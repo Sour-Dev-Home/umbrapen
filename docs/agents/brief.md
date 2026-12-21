@@ -31,8 +31,8 @@ dependencies, workflow or check changes, force-pushes or merges go in your repor
 
 1. **Claim the issue first:** assign yourself and comment. Stop if a branch or PR already covers it. Never delete
    someone else's branch.
-2. **Branch from `origin/main`** after `git fetch origin`. Leave `core.hooksPath` alone (it stays the relative
-   `scripts/githooks`).
+2. **Branch from `origin/main`** after `git fetch origin`. Leave `core.hooksPath` unset: hooks come
+   from `pre-commit install`, which refuses to install when it is set.
 3. **Test first,** with the `tdd` skill, running only the narrow test file while iterating. Run each new test once with
    the change reverted, to see it fail.
 4. **Review before the full run:** spawn a read-only reviewer on `git diff origin/main`, told to disprove that the change

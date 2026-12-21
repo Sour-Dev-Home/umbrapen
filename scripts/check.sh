@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# The one check command, for people, agents and CI (harness plan, item 1).
+#   public  needs no secrets: script tests and source headers. CI's `tests` job runs this.
+#   fast    public, plus the installed hooks, personal information and signing material (needs the private list).
+#   full    fast, plus gitleaks over the staged changes and the full history. Records the pass for the staged tree.
+# Every step runs even after a failure; the last line is the verdict.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+stage="${1:-}"
+case "$stage" in
+  public | fast | full) ;;
+  *) echo "usage: check.sh public|fast|full" >&2; exit 2 ;;
+esac
+
+# On Windows `python3` can be the Store's stub, which exists but doesn't run.
+py=python3
+"$py" -c '' >/dev/null 2>&1 || py=python
+
+failed=0
+step() {
+  local name="$1"
+  shift
+  if "$@"; then echo "ok    $name"; else echo "FAIL  $name"; failed=1; fi
+}
+
+file_list="$(mktemp)"
+trap 'rm -f "$file_list"' EXIT
+
+# guard SCRIPT [PATH...]: runs a guard on tracked and new files, so a file is checked before it is staged.
+# No files at all means a wrong path, not a pass.
+guard() {
+  local script="$1"
+  shift
+  git ls-files -z --cached --others --exclude-standard --deduplicate -- "$@" > "$file_list" || return 1
+  if [ ! -s "$file_list" ]; then
+    echo "$script: no files to check"
+    return 1
+  fi
+  xargs -0 "$py" "scripts/guards/$script" < "$file_list"
+}
+
+hooks_installed() {
+  local hook path
+  for hook in pre-commit commit-msg; do
+    path="$(git rev-parse --git-path "hooks/$hook")"
+    if [ ! -f "$path" ]; then
+      echo "The $hook hook is missing. Run: pre-commit install"
+      return 1
+    fi
+  done
+}
+
+# gitleaks reads its rules from these variables, or from the files below in the scanned tree. Use its defaults only.
+unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+no_gitleaks_overrides() {
+  local name
+  for name in .gitleaks.toml .gitleaksignore; do
+    if [ -e "$name" ]; then
+      echo "$name would change what gitleaks reports"
+      return 1
+    fi
+  done
+}
+
+# True when the files on disk are exactly the index: nothing unstaged or untracked, and no file whose changes git
+# was told to hide (`git ls-files -v` marks an ordinary file with H).
+all_staged() {
+  local changes flags
+  changes="$(git ls-files --modified --others --exclude-standard)" || return 1
+  flags="$(git ls-files -v)" || return 1
+  [ -z "$changes" ] && ! grep -q '^[^H]' <<< "$flags"
+}
+
+# The old record goes first, so a failed or interrupted run never leaves one behind.
+tree=""
+record=""
+clean=0
+if [ "$stage" = full ]; then
+  tree="$(git write-tree)"
+  record="$(git rev-parse --git-path check-full)/$tree"
+  rm -f "$record"
+  if all_staged; then clean=1; fi
+fi
+
+if [ "$stage" != public ] && ! hooks_installed; then
+  echo "check $stage: FAILED"
+  exit 1
+fi
+
+step "guard tests" "$py" scripts/tests/test_guards.py
+step "check tests" "$py" scripts/tests/test_check.py
+step "source headers" guard check_sources.py docs/raw-sources
+
+if [ "$stage" != public ]; then
+  step "personal information and local paths" guard check_private.py
+  step "signing material and file size" guard check_files.py
+fi
+if [ "$stage" = full ]; then
+  step "no gitleaks overrides" no_gitleaks_overrides
+  step "gitleaks, staged changes" gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow .
+  step "gitleaks, full history" gitleaks git --redact --no-banner --ignore-gitleaks-allow .
+fi
+
+if [ "$failed" -ne 0 ]; then
+  echo "check $stage: FAILED"
+  exit 1
+fi
+if [ "$stage" = full ]; then
+  # Same tree before and after, or the pass would vouch for content the steps never read.
+  if [ "$clean" -eq 1 ] && all_staged && [ "$(git write-tree)" = "$tree" ]; then
+    mkdir -p "$(dirname "$record")"
+    echo "check full: PASSED" > "$record"
+  else
+    # gitleaks never read the unstaged content, so this must not look like a full pass.
+    echo "check full: steps passed, NOT RECORDED (unstaged changes, or files changed during the run)"
+    exit 0
+  fi
+fi
+echo "check $stage: PASSED"

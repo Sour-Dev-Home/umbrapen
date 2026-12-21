@@ -11,6 +11,10 @@ why; this list is the order. Adapt each item to this project; drop what doesn't 
    a CI pass. Stages to start: `fast`, `pre-commit`, `commit-msg`, `pre-push`, `full`. Later, an `affected` stage that
    runs only the checks a change can reach and falls back to `full` for anything shared (metaphor-accessibility PR
    #2417: about 2 minutes instead of 5–7).
+   - **Started 2026-12-21:** `scripts/check.sh public|fast|full`, tested in `scripts/tests/test_check.py`. CI's `tests`
+     job runs `public` (no secrets). Still to come: the build and test steps per runtime, `pre-push`, `affected`.
+   - **Known gap** (security review, 2026-12-21, `[NEEDS VERIFICATION]`): gitleaks reads git diffs, so a `-diff` or
+     `binary` entry in `.gitattributes` may hide a text file from it, here and in CI. Review changes to that file.
 2. **Personal-information block.** General patterns (user-folder paths, email shapes, Apple Team ID and UDID shapes)
    plus a private pattern list in a git-ignored file, given to CI as a secret only `main` can read. Deny agents reading
    the private file. Lessons from gpu-fleet (2026-12-21, relayed by the maintainer):
@@ -40,7 +44,7 @@ why; this list is the order. Adapt each item to this project; drop what doesn't 
 3. **Signing-material block.** Fail on `.p12`, `.cer`, `.mobileprovision`, `.pem`, `.key`, `.xip`, `.ipa` and on
    anything over a size cap. `.gitignore` alone isn't a guard.
 4. **Record headers.** A saved source under `docs/raw-sources/` must start with its URL, date read and licence; the
-   check fails one without them.
+   check fails one without them. **Built 2026-12-21:** `scripts/guards/check_sources.py`.
 5. **Git hooks.** `pre-commit`, `commit-msg` (typed subject, at most 72 characters), `pre-push` (build and tests when
    code changed). **Decided 2026-12-21: hooks are installed by `pre-commit install`, not `core.hooksPath`.**
    `pre-commit` refuses to install when `core.hooksPath` is set, so agents are denied changing it. A fresh clone has no

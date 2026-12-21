@@ -32,3 +32,15 @@ repos:
         language: system
         pass_filenames: false
         files: ^scripts/(guards|tests)/
+      - id: check-tests
+        name: check command tests
+        entry: python scripts/tests/test_check.py
+        language: system
+        pass_filenames: false
+        files: ^scripts/(guards/|tests/|check\.sh$)
+      - id: check-sources
+        name: saved sources state their URL, date read and licence
+        entry: python scripts/guards/check_sources.py
+        language: system
+        types_or: [file, symlink]
+        files: ^docs/raw-sources/
