@@ -30,8 +30,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Guard tests (this branch's copy, so changes to the guards are tested)
-        run: python3 scripts/tests/test_guards.py
+      - name: The shared check command, without secrets (this branch's copy, so changes to the guards are tested)
+        run: bash scripts/check.sh public
 
   guards:
     runs-on: ubuntu-24.04
