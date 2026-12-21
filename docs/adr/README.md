@@ -13,6 +13,7 @@ rejected, what we gave up, when to revisit). A record stays **Proposed** until t
 | [0006](0006-one-folder-per-runtime-root-swift-manifest.md) | Repository layout: one folder per runtime, Swift manifest at the root | Accepted |
 | [0007](0007-crypto-agility-fixed-suites-psk-hedge.md) | Crypto agility: versioned fixed suites, one crypto module, a high-entropy PSK as a hedge | Accepted |
 | [0008](0008-name-umbrapen-owner-sour-dev-home.md) | The product is named Umbrapen; repositories live in the Sour-Dev-Home organization | Accepted |
+| [0009](0009-v1-scope-and-native-app-before-feel-work.md) | v1 maps the pen absolutely without a hover aid; the native app comes before the feel work | Accepted |
 
 Still to come in Phase 1: the transport, the input path (synthetic pointer now, HID dongle later), the build toolchain
 (xtool for development, Mac CI for release), and the security model.
