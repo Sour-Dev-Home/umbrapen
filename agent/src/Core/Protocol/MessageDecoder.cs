@@ -1,0 +1,166 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
+using System.Text.Unicode;
+
+namespace Umbrapen.Core.Protocol;
+
+/// <summary>Applies the decoding rules of spec-v0 §3, in their order. The input is untrusted.</summary>
+internal static class MessageDecoder
+{
+    public static bool TryDecode(
+        ReadOnlySpan<byte> source, [NotNullWhen(true)] out Message? message, out DecodeError error)
+    {
+        message = null;
+        if (source.Length < WireFormat.HeaderBytes)
+        {
+            error = DecodeError.TooShort;
+            return false;
+        }
+
+        var reader = new BodyReader(source);
+        var version = reader.U8();
+        var type = reader.U8();
+        var length = reader.U16();
+        var seq = reader.U32();
+
+        if (version != WireFormat.Version)
+            error = DecodeError.BadVersion;
+        else if (length != source.Length)
+            error = DecodeError.LengthMismatch;
+        else
+            (message, error) = Body(type, seq, ref reader);
+
+        if (error == DecodeError.None && message is not null)
+            return true;
+        message = null;
+        return false;
+    }
+
+    private static (Message? Message, DecodeError Error) Body(byte type, uint seq, ref BodyReader reader)
+    {
+        if (type == WireFormat.PenFrame)
+            return PenFrame(seq, ref reader);
+        if (type == WireFormat.DeviceName)
+            return DeviceName(seq, ref reader);
+
+        Message? message = type switch
+        {
+            WireFormat.Hello => new Message.Hello(
+                seq, reader.U8(), reader.U8(), (ClientKind)reader.U8(), reader.U16(), reader.F32(), reader.F32()),
+            WireFormat.HelloAck => new Message.HelloAck(seq, reader.U8(), reader.U16(), reader.U16(), reader.U16()),
+            WireFormat.PairingKey => new Message.PairingKey(
+                seq, reader.Take(WireFormat.KeyIdBytes).ToArray(), reader.Take(WireFormat.KeyBytes).ToArray()),
+            WireFormat.PairingKeyAck => new Message.PairingKeyAck(seq, reader.Take(WireFormat.KeyIdBytes).ToArray()),
+            WireFormat.EstimateUpdate => new Message.EstimateUpdate(
+                seq, reader.U32(), reader.F32(), reader.F32(), reader.F32()),
+            WireFormat.ButtonEvent => new Message.ButtonEvent(
+                seq, reader.U64(), (ButtonKind)reader.U8(), (ButtonPhase)reader.U8()),
+            WireFormat.Ping => new Message.Ping(seq, reader.U64()),
+            WireFormat.Pong => new Message.Pong(seq, reader.U64(), reader.U64(), reader.U64()),
+            WireFormat.Bye => new Message.Bye(seq, reader.U8()),
+            _ => null,
+        };
+
+        if (message is null)
+            return (null, DecodeError.UnknownType);
+        return (message, reader.Truncated ? DecodeError.Truncated : Check(message));
+    }
+
+    /// <summary>The field rules of the message types that have any.</summary>
+    private static DecodeError Check(Message message) => message switch
+    {
+        Message.Hello m => First(
+            Require(m.MinVersion <= m.MaxVersion),
+            Require(m.ClientKind is ClientKind.Web or ClientKind.Native),
+            Size(m.SurfaceWidthPt),
+            Size(m.SurfaceHeightPt)),
+        Message.EstimateUpdate m => First(
+            Require(m.UpdateIndex != 0),
+            OptionalInRange(m.Pressure01, 1),
+            OptionalInRange(m.AltitudeRad, MathF.PI / 2),
+            OptionalInRange(m.AzimuthRad, MathF.Tau)),
+        Message.ButtonEvent m => First(
+            Require(m.Kind is ButtonKind.DoubleTap or ButtonKind.Squeeze),
+            Require(m.Phase == ButtonPhase.Ended || (m.Phase == ButtonPhase.Began && m.Kind == ButtonKind.Squeeze))),
+        _ => DecodeError.None,
+    };
+
+    private static (Message? Message, DecodeError Error) DeviceName(uint seq, ref BodyReader reader)
+    {
+        var length = reader.U8();
+        var text = reader.Take(length);
+        if (reader.Truncated)
+            return (null, DecodeError.Truncated);
+        if (length is 0 or > WireFormat.MaxNameBytes)
+            return (null, DecodeError.OutOfRange);
+        if (!Utf8.IsValid(text))
+            return (null, DecodeError.InvalidText);
+        return (new Message.DeviceName(seq, Encoding.UTF8.GetString(text)), DecodeError.None);
+    }
+
+    private static (Message? Message, DecodeError Error) PenFrame(uint seq, ref BodyReader reader)
+    {
+        var stroke = reader.U16();
+        var sentUs = reader.U64();
+        int real = reader.U8();
+        int count = real + reader.U8();
+        if (reader.Truncated)
+            return (null, DecodeError.Truncated);
+        // Before the samples, so that a claimed count never decides how much memory is reserved.
+        if (real == 0 || count > Codec.MaxSamples)
+            return (null, DecodeError.OutOfRange);
+        if (reader.Remaining < count * WireFormat.SampleBytes)
+            return (null, DecodeError.Truncated);
+
+        var samples = new PenSample[count];
+        for (var i = 0; i < count; i++)
+        {
+            var error = Sample(sentUs, ref reader, out samples[i]);
+            if (error != DecodeError.None)
+                return (null, error);
+        }
+
+        var all = samples.AsMemory();
+        return (new Message.PenFrame(seq, stroke, sentUs, all[..real], all[real..]), DecodeError.None);
+    }
+
+    private static DecodeError Sample(ulong sentUs, ref BodyReader reader, out PenSample sample)
+    {
+        long offsetUs = reader.I32();
+        var inRange = offsetUs < 0 ? sentUs >= (ulong)-offsetUs : sentUs <= ulong.MaxValue - (ulong)offsetUs;
+        sample = new PenSample(
+            unchecked(sentUs + (ulong)offsetUs), reader.F32(), reader.F32(), reader.F32(), reader.F32(), reader.F32(),
+            reader.F32(), (PenPhase)reader.U8(), (SampleTraits)reader.U8(), reader.U32());
+        return First(
+            Require(inRange),
+            InRange(sample.X, 1),
+            InRange(sample.Y, 1),
+            InRange(sample.Pressure01, 1),
+            OptionalInRange(sample.AltitudeRad, MathF.PI / 2),
+            OptionalInRange(sample.AzimuthRad, MathF.Tau),
+            OptionalInRange(sample.HoverZ01, 1),
+            Require(sample.Phase <= PenPhase.Leave));
+    }
+
+    private static DecodeError First(params ReadOnlySpan<DecodeError> results)
+    {
+        foreach (var result in results)
+        {
+            if (result != DecodeError.None)
+                return result;
+        }
+
+        return DecodeError.None;
+    }
+
+    private static DecodeError Require(bool valid) => valid ? DecodeError.None : DecodeError.OutOfRange;
+
+    private static DecodeError InRange(float value, float max) =>
+        float.IsNaN(value) ? DecodeError.NotANumber : Require(value >= 0 && value <= max);
+
+    private static DecodeError OptionalInRange(float value, float max) =>
+        float.IsNaN(value) ? DecodeError.None : InRange(value, max);
+
+    private static DecodeError Size(float value) =>
+        float.IsNaN(value) ? DecodeError.NotANumber : Require(value > 0 && float.IsFinite(value));
+}

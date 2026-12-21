@@ -152,6 +152,7 @@ class CheckCommand(unittest.TestCase):
                      "guards/check_files"):
             self.write(f"scripts/{name}.py", "")
         self.write("docs/raw-sources/a.md", GOOD)
+        self.write("docs/protocol/vectors/make_vectors.py", "")
         self.write("agent/Umbrapen.slnx", "")
         self.write("agent/src/Core/Core.csproj", "")
         self.write("agent/src/Core/packages.lock.json", "{}")
@@ -279,6 +280,27 @@ class CheckCommand(unittest.TestCase):
         self.write("scripts/guards/check_sources.py", "raise SystemExit(1)\n")
         self.assert_failed_step("full", "source headers")
         self.assertEqual(len(self.dotnet_calls()), 4)
+
+    def test_old_tests_do_not_run_after_a_failed_build(self):
+        self.make_passing_repo()
+        self.set_dotnet(failing="build")
+        self.assertEqual(self.run_check("agent")[0], 1)
+        self.assertEqual(self.dotnet_calls()[-1].split("|")[1].split()[0], "build")
+
+    def test_hand_edited_vectors_fail_the_public_stage(self):
+        self.make_passing_repo()
+        folder = "docs/protocol/vectors"
+        shutil.copy(ROOT / folder / "make_vectors.py", self.tmp / folder / "make_vectors.py")
+        for name in ("valid.json", "invalid.json"):
+            shutil.copy(ROOT / folder / name, self.tmp / folder / name)
+        self.assertEqual(self.run_check("public")[0], 0)
+        for name in ("valid.json", "invalid.json"):
+            with self.subTest(name):
+                path = self.tmp / folder / name
+                original = path.read_bytes()
+                path.write_bytes(original.replace(b"ping", b"pong", 1))
+                self.assert_failed_step("public", "protocol vectors")
+                path.write_bytes(original)
 
     def test_nothing_from_a_package_runs_after_a_failed_restore(self):
         self.make_passing_repo()

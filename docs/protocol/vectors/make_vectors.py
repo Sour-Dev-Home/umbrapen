@@ -1,0 +1,227 @@
+"""Writes the shared test vectors, valid.json and invalid.json, next to this script.
+
+Usage: python docs/protocol/vectors/make_vectors.py [--check]
+
+--check writes nothing and fails when the files differ from what this script would write; scripts/check.sh runs it.
+
+It packs bytes straight from spec-v0.md section 3 and shares no code with any codec, so a codec can't agree with its
+own mistake. Floats are values that f32 holds exactly.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import pathlib
+import struct
+import sys
+
+NAN = b"\x00\x00\xc0\x7f"
+# The f32 values nearest to the limits. Both are slightly above the real numbers, and still allowed.
+HALF_PI = struct.unpack("<f", struct.pack("<f", math.pi / 2))[0]
+TWO_PI = struct.unpack("<f", struct.pack("<f", math.tau))[0]
+OVER_HALF_PI, OVER_TWO_PI = (struct.unpack("<f", struct.pack("<I", struct.unpack("<I", struct.pack("<f", v))[0] + 1))[0]
+                             for v in (HALF_PI, TWO_PI))
+U64_MAX = 2**64 - 1
+SENT = 1_000_000
+KEY_ID = bytes(range(16))
+KEY = bytes(range(100, 132))
+SAMPLE_FLOATS = ("x", "y", "pressure", "altitude", "azimuth", "hover_z")
+DOWN = {"dt_us": -4000, "x": 0.25, "y": 0.75, "pressure": 0.5, "altitude": 1.0, "azimuth": 3.0, "hover_z": None,
+        "phase": 1, "flags": 0, "update_index": 7}
+HOVER = {"dt_us": 0, "x": 0.0, "y": 1.0, "pressure": 0.0, "altitude": None, "azimuth": None, "hover_z": 0.5,
+         "phase": 0, "flags": 2, "update_index": 0}
+PREDICTED = DOWN | {"dt_us": 8000, "x": 0.375, "phase": 2, "flags": 1, "update_index": 0}
+
+
+def f32(value: float | None) -> bytes:
+    return NAN if value is None else struct.pack("<f", value)
+
+
+def message(kind: int, body: bytes, seq: int = 1, version: int = 0, length: int | None = None) -> bytes:
+    return struct.pack("<BBHI", version, kind, 8 + len(body) if length is None else length, seq) + body
+
+
+def sample(s: dict) -> bytes:
+    return (struct.pack("<i", s["dt_us"]) + b"".join(f32(s[name]) for name in SAMPLE_FLOATS)
+            + struct.pack("<BBI", s["phase"], s["flags"], s["update_index"]))
+
+
+def pen(real: list[dict], predicted: list[dict] = [], stroke: int = 3, sent: int = SENT) -> bytes:
+    counts = struct.pack("<HQBB", stroke, sent, len(real), len(predicted))
+    return counts + b"".join(sample(s) for s in real + predicted)
+
+
+def pen_fields(real: list[dict], predicted: list[dict] = [], stroke: int = 3, sent: int = SENT) -> dict:
+    return {"type": "PenFrame", "stroke": stroke, "sent_us": str(sent), "real": real, "predicted": predicted}
+
+
+def hello(low: int = 0, high: int = 0, kind: int = 1, caps: int = 0b110, width: float = 834.0,
+          height: float = 1112.0) -> bytes:
+    return struct.pack("<BBBHff", low, high, kind, caps, width, height)
+
+
+def name(text: bytes, length: int | None = None) -> bytes:
+    return bytes([len(text) if length is None else length]) + text
+
+
+def valid() -> list[dict]:
+    out: list[dict] = []
+
+    def add(title: str, data: bytes, fields: dict, seq: int = 1, reencodes: bool = True) -> None:
+        entry = {"name": title, "hex": data.hex(), "message": {"seq": seq} | fields}
+        out.append(entry if reencodes else entry | {"reencodes": False})
+
+    hello_fields = {"type": "Hello", "min_ver": 0, "max_ver": 0, "client_kind": 1, "caps": 6, "surface_w_pt": 834.0,
+                    "surface_h_pt": 1112.0}
+    add("hello from the web page", message(0x01, hello()), hello_fields)
+    add("hello from the app with every known and one unknown capability", message(0x01, hello(kind=2, caps=0x80FF)),
+        hello_fields | {"client_kind": 2, "caps": 0x80FF})
+    add("hello with bytes appended by a newer minor version", message(0x01, hello() + b"\x01\x02\x03"), hello_fields,
+        reencodes=False)
+    add("hello ack", message(0x02, struct.pack("<BHHH", 0, 240, 100, 250)),
+        {"type": "HelloAck", "version": 0, "max_rate_hz": 240, "contact_timeout_ms": 100, "range_timeout_ms": 250})
+    add("pairing key", message(0x03, KEY_ID + KEY), {"type": "PairingKey", "key_id": KEY_ID.hex(), "key": KEY.hex()})
+    add("pairing key ack", message(0x04, KEY_ID), {"type": "PairingKeyAck", "key_id": KEY_ID.hex()})
+    add("device name", message(0x05, name(b"iPad")), {"type": "DeviceName", "name": "iPad"})
+    accented = "Zoë’s iPad ✏"
+    add("device name with characters of 2 and 3 bytes", message(0x05, name(accented.encode())),
+        {"type": "DeviceName", "name": accented})
+    add("device name of 64 bytes", message(0x05, name(b"n" * 64)), {"type": "DeviceName", "name": "n" * 64})
+    add("pen frame with one touching sample", message(0x10, pen([DOWN])), pen_fields([DOWN]))
+    add("pen frame hovering with unknown angles", message(0x10, pen([HOVER])), pen_fields([HOVER]))
+    add("pen frame with two real samples and one predicted", message(0x10, pen([DOWN, HOVER], [PREDICTED])),
+        pen_fields([DOWN, HOVER], [PREDICTED]))
+    add("pen frame with 32 samples", message(0x10, pen([DOWN] * 30, [PREDICTED] * 2)),
+        pen_fields([DOWN] * 30, [PREDICTED] * 2))
+    edges = DOWN | {"x": 1.0, "y": 0.0, "pressure": 1.0, "altitude": 0.0, "azimuth": 0.0, "phase": 5, "flags": 0xFF,
+                    "update_index": 0xFFFFFFFF, "dt_us": -SENT}
+    add("pen frame at the edges of its ranges", message(0x10, pen([edges], stroke=0xFFFF), seq=0xFFFFFFFF),
+        pen_fields([edges], stroke=0xFFFF), seq=0xFFFFFFFF)
+    tops = HOVER | {"altitude": HALF_PI, "azimuth": TWO_PI, "hover_z": 1.0}
+    add("pen frame with every angle at its top", message(0x10, pen([tops])), pen_fields([tops]))
+    add("estimate update at the top of its ranges",
+        message(0x11, struct.pack("<I", 7) + f32(1.0) + f32(HALF_PI) + f32(TWO_PI)),
+        {"type": "EstimateUpdate", "update_index": 7, "pressure": 1.0, "altitude": HALF_PI, "azimuth": TWO_PI})
+    other_nan = message(0x10, pen([HOVER])).replace(NAN, b"\x01\x00\xc0\xff")
+    add("pen frame with another NaN", other_nan, pen_fields([HOVER]), reencodes=False)
+    add("estimate update that changes only the pressure",
+        message(0x11, struct.pack("<I", 7) + f32(0.625) + f32(None) + f32(None)),
+        {"type": "EstimateUpdate", "update_index": 7, "pressure": 0.625, "altitude": None, "azimuth": None})
+    add("double tap", message(0x12, struct.pack("<QBB", SENT, 1, 2)),
+        {"type": "ButtonEvent", "t_us": str(SENT), "kind": 1, "phase": 2})
+    add("squeeze began", message(0x12, struct.pack("<QBB", SENT, 2, 1)),
+        {"type": "ButtonEvent", "t_us": str(SENT), "kind": 2, "phase": 1})
+    add("ping", message(0x20, struct.pack("<Q", U64_MAX)), {"type": "Ping", "t_send_us": str(U64_MAX)})
+    add("pong", message(0x21, struct.pack("<QQQ", 1, 2, 3)),
+        {"type": "Pong", "t_ping_us": "1", "t_recv_us": "2", "t_send_us": "3"})
+    add("pen frame with bytes appended by a newer minor version", message(0x10, pen([DOWN]) + b"\x01\x02"),
+        pen_fields([DOWN]), reencodes=False)
+    add("ping with bytes appended by a newer minor version", message(0x20, struct.pack("<Q", 5) + b"\x01"),
+        {"type": "Ping", "t_send_us": "5"}, reencodes=False)
+    add("device name that starts with a byte order mark", message(0x05, name(b"\xef\xbb\xbfiPad")),
+        {"type": "DeviceName", "name": "\ufeffiPad"})
+    add("bye because another device is drawing", message(0x30, b"\x02"), {"type": "Bye", "reason": 2})
+    add("bye with an unknown reason", message(0x30, b"\xc8"), {"type": "Bye", "reason": 200})
+    return out
+
+
+def invalid() -> list[dict]:
+    out: list[dict] = []
+
+    def add(title: str, data: bytes, error: str) -> None:
+        out.append({"name": title, "hex": data.hex(), "error": error})
+
+    def bad_sample(title: str, error: str, **change: float | None) -> None:
+        add(f"pen sample with {title}", message(0x10, pen([DOWN | change])), error)
+
+    ping = struct.pack("<Q", 1)
+    add("nothing", b"", "TooShort")
+    add("seven bytes", message(0x20, ping)[:7], "TooShort")
+    add("a later major version", message(0x20, ping, version=1), "BadVersion")
+    add("a length above the bytes received", message(0x20, ping, length=17), "LengthMismatch")
+    add("a length below the bytes received", message(0x20, ping, length=15), "LengthMismatch")
+    add("a length below the header", message(0x20, ping, length=0), "LengthMismatch")
+    add("type 0", message(0x00, b""), "UnknownType")
+    add("an unknown type with a body", message(0x7F, b"\x01\x02"), "UnknownType")
+    for kind, body, title in ((0x01, hello(), "hello"), (0x02, bytes(7), "hello ack"), (0x03, bytes(48), "pairing key"),
+                              (0x04, bytes(16), "pairing key ack"), (0x05, name(b"iPad"), "device name"),
+                              (0x10, pen([DOWN, HOVER]), "pen frame"), (0x11, bytes(16), "estimate update"),
+                              (0x12, bytes(10), "button event"), (0x20, bytes(8), "ping"), (0x21, bytes(24), "pong"),
+                              (0x30, bytes(1), "bye")):
+        add(f"{title} one byte short", message(kind, body[:-1]), "Truncated")
+    add("hello with its versions swapped", message(0x01, hello(low=1, high=0)), "OutOfRange")
+    add("hello from client kind 0", message(0x01, hello(kind=0)), "OutOfRange")
+    add("hello from client kind 3", message(0x01, hello(kind=3)), "OutOfRange")
+    add("hello with no width", message(0x01, hello(width=0.0)), "OutOfRange")
+    add("hello with a negative height", message(0x01, hello(height=-1.0)), "OutOfRange")
+    add("hello with an infinite width", message(0x01, hello(width=math.inf)), "OutOfRange")
+    add("hello with a NaN height", message(0x01, hello()[:-4] + NAN), "NotANumber")
+    add("device name of length 0", message(0x05, name(b"")), "OutOfRange")
+    add("device name of 65 bytes", message(0x05, name(b"n" * 65)), "OutOfRange")
+    add("device name longer than its message", message(0x05, name(b"iPad", length=5)), "Truncated")
+    add("device name that isn't UTF-8", message(0x05, name(b"\xc3\x28")), "InvalidText")
+    add("pen frame without samples", message(0x10, pen([])), "OutOfRange")
+    add("pen frame with only a predicted sample", message(0x10, pen([], [PREDICTED])), "OutOfRange")
+    add("pen frame with 33 samples", message(0x10, pen([DOWN] * 32, [PREDICTED])), "OutOfRange")
+    add("pen frame claiming 255 and 255 samples", message(0x10, struct.pack("<HQBB", 1, SENT, 255, 255)), "OutOfRange")
+    add("pen frame claiming more samples than it holds", message(0x10, struct.pack("<HQBB", 1, SENT, 2, 0)
+                                                                 + sample(DOWN)), "Truncated")
+    add("pen sample from before time 0", message(0x10, pen([DOWN], sent=3999)), "OutOfRange")
+    add("pen sample after the last possible time", message(0x10, pen([DOWN | {"dt_us": 1}], sent=2**64 - 1)),
+        "OutOfRange")
+    for field in ("x", "y", "pressure"):
+        bad_sample(f"a NaN {field}", "NotANumber", **{field: None})
+    for field, above in (("x", 1.5), ("y", 1.5), ("pressure", 1.5), ("altitude", 1.75), ("azimuth", 6.5),
+                         ("hover_z", 1.5)):
+        bad_sample(f"{field} above its range", "OutOfRange", **{field: above})
+        bad_sample(f"{field} below its range", "OutOfRange", **{field: -0.5})
+        bad_sample(f"an infinite {field}", "OutOfRange", **{field: math.inf})
+    bad_sample("phase 6", "OutOfRange", phase=6)
+    add("a bad second sample", message(0x10, pen([DOWN, DOWN | {"x": 2.0}])), "OutOfRange")
+    add("a bad predicted sample", message(0x10, pen([DOWN], [PREDICTED | {"y": None}])), "NotANumber")
+    add("estimate update without an index", message(0x11, struct.pack("<I", 0) + f32(0.5) + NAN + NAN), "OutOfRange")
+    for index, field in enumerate(("pressure", "altitude", "azimuth")):
+        values = [None, None, None]
+        values[index] = 7.0
+        add(f"estimate update with {field} above its range",
+            message(0x11, struct.pack("<I", 7) + b"".join(f32(v) for v in values)), "OutOfRange")
+        for title, value in (("a negative", -0.5), ("an infinite", math.inf)):
+            values[index] = value
+            add(f"estimate update with {title} {field}",
+                message(0x11, struct.pack("<I", 7) + b"".join(f32(v) for v in values)), "OutOfRange")
+    bad_sample("altitude one step above its top", "OutOfRange", altitude=OVER_HALF_PI)
+    bad_sample("azimuth one step above its top", "OutOfRange", azimuth=OVER_TWO_PI)
+    bad_sample("x above its range before a NaN y", "OutOfRange", x=2.0, y=None)
+    bad_sample("a NaN x before y above its range", "NotANumber", x=None, y=2.0)
+    add("a later major version with a wrong length", message(0x20, ping, version=1, length=9), "BadVersion")
+    add("an unknown type with a wrong length", message(0x7F, b"", length=9), "LengthMismatch")
+    add("hello from client kind 0, cut short", message(0x01, hello(kind=0)[:-1]), "Truncated")
+    add("device name with an overlong zero", message(0x05, name(b"\xc0\x80")), "InvalidText")
+    add("device name with half a surrogate pair", message(0x05, name(b"\xed\xa0\x80")), "InvalidText")
+    for kind, phase in ((0, 2), (3, 2), (2, 0), (2, 3), (1, 1)):
+        add(f"button event of kind {kind} and phase {phase}", message(0x12, struct.pack("<QBB", SENT, kind, phase)),
+            "OutOfRange")
+    return out
+
+
+def main(check: bool) -> int:
+    folder = pathlib.Path(__file__).resolve().parent
+    stale = 0
+    for file, vectors in (("valid.json", valid()), ("invalid.json", invalid())):
+        names = [v["name"] for v in vectors]
+        if len(names) != len(set(names)):
+            sys.exit(f"{file}: two vectors share a name")
+        text = json.dumps(vectors, indent=1, ensure_ascii=False) + "\n"
+        path = folder / file
+        if not check:
+            path.write_text(text, encoding="utf-8", newline="\n")
+            print(f"{file}: {len(vectors)} vectors")
+        elif not path.is_file() or path.read_text(encoding="utf-8") != text:
+            print(f"{file} differs from what make_vectors.py writes. Change the script, then run it")
+            stale += 1
+    return 1 if stale else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(check="--check" in sys.argv[1:]))

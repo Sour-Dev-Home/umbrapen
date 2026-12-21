@@ -67,8 +67,32 @@ Little-endian. Every message starts with an 8-byte header:
 **Sample** (inside `PenFrame`, 34 bytes): `dt_us i32` (relative to the frame's `sent_us`), `x f32, y f32, pressure f32,
 altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 
-Minor versions only **append** fields to the end of a body; `length` lets old receivers skip them. A receiver ignores
-unknown `type` values and counts them.
+**Values:**
+- `caps` bits, from bit 0: hover, angles, coalesced, predicted, estimates, squeeze, double-tap.
+- `ButtonEvent.phase`: 1 began, 2 ended. A double-tap has only 2; with 1 it is `OutOfRange`.
+- **A sample's place in the frame decides whether it is predicted,** not its `flags` bit 0, which a receiver ignores.
+- `Bye.reason`: 1 finished, 2 busy, 3 pairing denied, 4 paused, 5 device removed. A receiver treats any other value as 1.
+- **A `PenFrame` holds 1 to 32 samples, at least one of them real.** That keeps a sealed frame under 1,200 bytes, so
+  one frame fits in one datagram.
+
+**Decoding rules.** Every decoder applies them in this order and returns the first error. It never throws and never
+reads past the input:
+1. Fewer than 8 bytes: `TooShort`. A `version` other than 0: `BadVersion`.
+2. `length` differs from the number of bytes received: `LengthMismatch`. One datagram or WebSocket message carries one
+   message.
+3. An unknown `type`: `UnknownType`. The receiver ignores the message and counts it.
+4. The body ends before its fields do: `Truncated`. A `PenFrame`'s sample counts are checked before its samples.
+5. Then each field in order; the first bad one gives the error. NaN where a value is required: `NotANumber`. Outside
+   its range, or infinite: `OutOfRange`.
+   That includes unknown values of `client_kind`, `kind` and `phase`, a `min_ver` above `max_ver`, a surface size that
+   isn't above 0, an `update_index` of 0 in `EstimateUpdate`, and a sample time (`sent_us + dt_us`) below 0 or above
+   the largest u64. Text that isn't valid UTF-8: `InvalidText`. A byte order mark is kept as part of the text.
+6. Bytes after the known fields are ignored: minor versions only **append** fields to the end of a body. Unknown bits
+   in `caps` and `flags` are kept and ignored.
+
+The upper limits of the angles are the f32 values nearest to π/2 and 2π, and those values are allowed.
+
+An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
 
 ## 4. Channel rules (unreliable, unordered transport)
 
@@ -176,12 +200,12 @@ between sessions.
 ## 6. Agent-side seams (C#)
 
 ```csharp
-public enum DecodeError { TooShort, BadVersion, LengthMismatch, OutOfRange, NotANumber, Truncated }
+public enum DecodeError { None, TooShort, BadVersion, LengthMismatch, UnknownType, Truncated, NotANumber, OutOfRange, InvalidText }
 
-public static class Codec                       // pure; never throws on any input (fuzzed)
+public static class Codec                       // pure; TryDecode never throws on any input (fuzzed)
 {
-    public static bool TryDecode(ReadOnlySpan<byte> src, out Message msg, out DecodeError error);
-    public static int Encode(in Message msg, Span<byte> dst);   // returns bytes written
+    public static bool TryDecode(ReadOnlySpan<byte> src, out Message? msg, out DecodeError error);
+    public static int Encode(Message msg, Span<byte> dst);   // returns bytes written; throws on a wrong size, count or time offset; doesn't check values
 }
 
 public interface IClock { long NowMicros { get; } }
@@ -250,3 +274,8 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
 
 `docs/protocol/vectors/*.json`: `{ "name", "hex", "message" }` for valid cases and `{ "name", "hex", "error" }` for
 invalid ones. Every codec implementation runs all of them. Every bug found by fuzzing becomes a new invalid vector.
+- `message` uses this document's field names, with `null` for NaN, hex text for bytes, and decimal text for u64 fields,
+  because JavaScript's `JSON.parse` rounds large numbers.
+- `"reencodes": false` marks a valid input that an encoder would write differently (extra bytes, another NaN).
+- The files are written by `docs/protocol/vectors/make_vectors.py`, which packs bytes from this document and shares no
+  code with any codec. Change the script, never the files.

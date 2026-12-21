@@ -1,0 +1,427 @@
+[
+ {
+  "name": "nothing",
+  "hex": "",
+  "error": "TooShort"
+ },
+ {
+  "name": "seven bytes",
+  "hex": "00201000010000",
+  "error": "TooShort"
+ },
+ {
+  "name": "a later major version",
+  "hex": "01201000010000000100000000000000",
+  "error": "BadVersion"
+ },
+ {
+  "name": "a length above the bytes received",
+  "hex": "00201100010000000100000000000000",
+  "error": "LengthMismatch"
+ },
+ {
+  "name": "a length below the bytes received",
+  "hex": "00200f00010000000100000000000000",
+  "error": "LengthMismatch"
+ },
+ {
+  "name": "a length below the header",
+  "hex": "00200000010000000100000000000000",
+  "error": "LengthMismatch"
+ },
+ {
+  "name": "type 0",
+  "hex": "0000080001000000",
+  "error": "UnknownType"
+ },
+ {
+  "name": "an unknown type with a body",
+  "hex": "007f0a00010000000102",
+  "error": "UnknownType"
+ },
+ {
+  "name": "hello one byte short",
+  "hex": "000114000100000000000106000080504400008b",
+  "error": "Truncated"
+ },
+ {
+  "name": "hello ack one byte short",
+  "hex": "00020e0001000000000000000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "pairing key one byte short",
+  "hex": "00033700010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "pairing key ack one byte short",
+  "hex": "0004170001000000000000000000000000000000000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "device name one byte short",
+  "hex": "00050c000100000004695061",
+  "error": "Truncated"
+ },
+ {
+  "name": "pen frame one byte short",
+  "hex": "0010570001000000030040420f0000000000020060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000000000000000000000000803f000000000000c07f0000c07f0000003f0002000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "estimate update one byte short",
+  "hex": "0011170001000000000000000000000000000000000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "button event one byte short",
+  "hex": "0012110001000000000000000000000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "ping one byte short",
+  "hex": "00200f000100000000000000000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "pong one byte short",
+  "hex": "00211f00010000000000000000000000000000000000000000000000000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "bye one byte short",
+  "hex": "0030080001000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "hello with its versions swapped",
+  "hex": "000115000100000001000106000080504400008b44",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "hello from client kind 0",
+  "hex": "000115000100000000000006000080504400008b44",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "hello from client kind 3",
+  "hex": "000115000100000000000306000080504400008b44",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "hello with no width",
+  "hex": "000115000100000000000106000000000000008b44",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "hello with a negative height",
+  "hex": "0001150001000000000001060000805044000080bf",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "hello with an infinite width",
+  "hex": "000115000100000000000106000000807f00008b44",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "hello with a NaN height",
+  "hex": "00011500010000000000010600008050440000c07f",
+  "error": "NotANumber"
+ },
+ {
+  "name": "device name of length 0",
+  "hex": "000509000100000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "device name of 65 bytes",
+  "hex": "00054a0001000000416e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e6e",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "device name longer than its message",
+  "hex": "00050d00010000000569506164",
+  "error": "Truncated"
+ },
+ {
+  "name": "device name that isn't UTF-8",
+  "hex": "00050b000100000002c328",
+  "error": "InvalidText"
+ },
+ {
+  "name": "pen frame without samples",
+  "hex": "0010140001000000030040420f00000000000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen frame with only a predicted sample",
+  "hex": "0010360001000000030040420f00000000000001401f00000000c03e0000403f0000003f0000803f000040400000c07f020100000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen frame with 33 samples",
+  "hex": "0010760401000000030040420f0000000000200160f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f010007000000401f00000000c03e0000403f0000003f0000803f000040400000c07f020100000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen frame claiming 255 and 255 samples",
+  "hex": "0010140001000000010040420f0000000000ffff",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen frame claiming more samples than it holds",
+  "hex": "0010360001000000010040420f0000000000020060f0ffff0000803e0000403f0000003f0000803f000040400000c07f010007000000",
+  "error": "Truncated"
+ },
+ {
+  "name": "pen sample from before time 0",
+  "hex": "001036000100000003009f0f000000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample after the last possible time",
+  "hex": "00103600010000000300ffffffffffffffff0100010000000000803e0000403f0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with a NaN x",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000c07f0000403f0000003f0000803f000040400000c07f010007000000",
+  "error": "NotANumber"
+ },
+ {
+  "name": "pen sample with a NaN y",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000c07f0000003f0000803f000040400000c07f010007000000",
+  "error": "NotANumber"
+ },
+ {
+  "name": "pen sample with a NaN pressure",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000c07f0000803f000040400000c07f010007000000",
+  "error": "NotANumber"
+ },
+ {
+  "name": "pen sample with x above its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000c03f0000403f0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with x below its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff000000bf0000403f0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with an infinite x",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000807f0000403f0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with y above its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000c03f0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with y below its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e000000bf0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with an infinite y",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000807f0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with pressure above its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000c03f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with pressure below its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f000000bf0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with an infinite pressure",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000807f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with altitude above its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000e03f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with altitude below its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f000000bf000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with an infinite altitude",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000807f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with azimuth above its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f0000d0400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with azimuth below its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000000bf0000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with an infinite azimuth",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f0000807f0000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with hover_z above its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c03f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with hover_z below its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f00004040000000bf010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with an infinite hover_z",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000807f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with phase 6",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c07f060007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "a bad second sample",
+  "hex": "0010580001000000030040420f0000000000020060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff000000400000403f0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "a bad predicted sample",
+  "hex": "0010580001000000030040420f0000000000010160f0ffff0000803e0000403f0000003f0000803f000040400000c07f010007000000401f00000000c03e0000c07f0000003f0000803f000040400000c07f020100000000",
+  "error": "NotANumber"
+ },
+ {
+  "name": "estimate update without an index",
+  "hex": "0011180001000000000000000000003f0000c07f0000c07f",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "estimate update with pressure above its range",
+  "hex": "0011180001000000070000000000e0400000c07f0000c07f",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "estimate update with a negative pressure",
+  "hex": "001118000100000007000000000000bf0000c07f0000c07f",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "estimate update with an infinite pressure",
+  "hex": "0011180001000000070000000000807f0000c07f0000c07f",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "estimate update with altitude above its range",
+  "hex": "0011180001000000070000000000c07f0000e0400000c07f",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "estimate update with a negative altitude",
+  "hex": "0011180001000000070000000000c07f000000bf0000c07f",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "estimate update with an infinite altitude",
+  "hex": "0011180001000000070000000000c07f0000807f0000c07f",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "estimate update with azimuth above its range",
+  "hex": "0011180001000000070000000000c07f0000c07f0000e040",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "estimate update with a negative azimuth",
+  "hex": "0011180001000000070000000000c07f0000c07f000000bf",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "estimate update with an infinite azimuth",
+  "hex": "0011180001000000070000000000c07f0000c07f0000807f",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with altitude one step above its top",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003fdc0fc93f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with azimuth one step above its top",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803fdc0fc9400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with x above its range before a NaN y",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff000000400000c07f0000003f0000803f000040400000c07f010007000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "pen sample with a NaN x before y above its range",
+  "hex": "0010360001000000030040420f0000000000010060f0ffff0000c07f000000400000003f0000803f000040400000c07f010007000000",
+  "error": "NotANumber"
+ },
+ {
+  "name": "a later major version with a wrong length",
+  "hex": "01200900010000000100000000000000",
+  "error": "BadVersion"
+ },
+ {
+  "name": "an unknown type with a wrong length",
+  "hex": "007f090001000000",
+  "error": "LengthMismatch"
+ },
+ {
+  "name": "hello from client kind 0, cut short",
+  "hex": "000114000100000000000006000080504400008b",
+  "error": "Truncated"
+ },
+ {
+  "name": "device name with an overlong zero",
+  "hex": "00050b000100000002c080",
+  "error": "InvalidText"
+ },
+ {
+  "name": "device name with half a surrogate pair",
+  "hex": "00050c000100000003eda080",
+  "error": "InvalidText"
+ },
+ {
+  "name": "button event of kind 0 and phase 2",
+  "hex": "001212000100000040420f00000000000002",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 3 and phase 2",
+  "hex": "001212000100000040420f00000000000302",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 2 and phase 0",
+  "hex": "001212000100000040420f00000000000200",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 2 and phase 3",
+  "hex": "001212000100000040420f00000000000203",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 1 and phase 1",
+  "hex": "001212000100000040420f00000000000101",
+  "error": "OutOfRange"
+ }
+]
