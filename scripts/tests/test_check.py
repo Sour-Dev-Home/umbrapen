@@ -3,6 +3,7 @@ Run from the repo root: python scripts/tests/test_check.py"""
 
 from __future__ import annotations
 
+import concurrent.futures
 import contextlib
 import io
 import os
@@ -133,17 +134,33 @@ class CheckCommand(unittest.TestCase):
                         f'exit {code}\n', encoding="utf-8", newline="\n")
         stub.chmod(0o755)
 
+    def set_dotnet(self, failing: str = "none") -> None:
+        """A stub dotnet that logs its folder and arguments, and fails for one subcommand."""
+        stub = self.bin / "dotnet"
+        stub.write_text('#!/usr/bin/env bash\n'
+                        'echo "${PWD##*/}|$*" >> "${0%/*}/dotnet.txt"\n'
+                        f'[ "$1" != {failing} ]\n', encoding="utf-8", newline="\n")
+        stub.chmod(0o755)
+
+    def dotnet_calls(self) -> list[str]:
+        log = self.bin / "dotnet.txt"
+        return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         for name in ("tests/test_guards", "tests/test_check", "guards/check_sources", "guards/check_private",
                      "guards/check_files"):
             self.write(f"scripts/{name}.py", "")
         self.write("docs/raw-sources/a.md", GOOD)
+        self.write("agent/Umbrapen.slnx", "")
+        self.write("agent/src/Core/Core.csproj", "")
+        self.write("agent/src/Core/packages.lock.json", "{}")
         for hook in ("pre-commit", "commit-msg"):
             self.write(f".git/hooks/{hook}", "")
         self.bin = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.bin, ignore_errors=True)
         self.set_gitleaks(0)
+        self.set_dotnet()
         self.env["PATH"] = str(self.bin) + os.pathsep + self.env["PATH"]
         self.git("add", "-A")
 
@@ -238,6 +255,84 @@ class CheckCommand(unittest.TestCase):
                 self.assert_failed_step("full", "no gitleaks overrides")
                 (self.tmp / name).unlink()
 
+    def test_the_agent_stage_restores_locked_then_checks_format_builds_and_tests(self):
+        self.make_passing_repo()
+        code, out = self.run_check("agent")
+        self.assertEqual(code, 0, out)
+        calls = self.dotnet_calls()
+        self.assertEqual([c.split("|")[1].split()[0] for c in calls], ["restore", "format", "build", "test"])
+        self.assertTrue(all(c.startswith("agent|") for c in calls), calls)
+        self.assertIn("--locked-mode", calls[0])
+        self.assertIn("--verify-no-changes", calls[1])
+
+    def test_each_failing_agent_step_fails_the_agent_and_full_stages(self):
+        self.make_passing_repo()
+        for command, step in (("restore", "agent: locked restore"), ("format", "agent: format"),
+                              ("build", "agent: build"), ("test", "agent: tests")):
+            self.set_dotnet(failing=command)
+            for stage in ("agent", "full"):
+                with self.subTest(command=command, stage=stage):
+                    self.assert_failed_step(stage, step)
+
+    def test_passing_agent_steps_do_not_hide_an_earlier_failure(self):
+        self.make_passing_repo()
+        self.write("scripts/guards/check_sources.py", "raise SystemExit(1)\n")
+        self.assert_failed_step("full", "source headers")
+        self.assertEqual(len(self.dotnet_calls()), 4)
+
+    def test_nothing_from_a_package_runs_after_a_failed_restore(self):
+        self.make_passing_repo()
+        self.set_dotnet(failing="restore")
+        self.assertEqual(self.run_check("agent")[0], 1)
+        self.assertEqual(len(self.dotnet_calls()), 1)
+
+    def test_a_project_without_a_tracked_lock_file_fails_before_any_restore(self):
+        lock = "agent/src/Core/packages.lock.json"
+        for name, break_it in (("deleted", lambda: (self.tmp / lock).unlink()),
+                               ("untracked", lambda: self.git("rm", "-q", "--cached", lock)),
+                               ("new project", lambda: self.write("agent/src/New/New.csproj", ""))):
+            with self.subTest(name):
+                self.make_passing_repo()
+                break_it()
+                self.assert_failed_step("agent", "agent: lock files")
+                self.assertEqual(self.dotnet_calls(), [])
+                shutil.rmtree(self.tmp / "agent" / "src" / "New", ignore_errors=True)
+
+    def test_the_public_stage_needs_no_dotnet(self):
+        self.make_passing_repo()
+        self.assertEqual(self.run_check("public")[0], 0)
+        self.assertEqual(self.dotnet_calls(), [])
+
+
+def run_in_parallel() -> int:
+    """Each CheckCommand test waits on its own bash processes in its own folder, so four run at once. The others
+    redirect stdout, which threads share, so they run one by one first."""
+    # Every test in this file is collected, so a new class can't be left out by mistake.
+    classes = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    tests = [test for one_class in classes for test in one_class]
+    alone = [test for test in tests if not isinstance(test, CheckCommand)]
+    parallel = [test for test in tests if isinstance(test, CheckCommand)]
+
+    def run(test: unittest.TestCase) -> unittest.TestResult:
+        result = unittest.TestResult()
+        test.run(result)
+        return result
+
+    results = [run(test) for test in alone]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        results += pool.map(run, parallel)
+    for result in results:
+        for test, trace in result.failures + result.errors:
+            print(f"FAIL: {test}\n{trace}")
+        for test, reason in result.skipped:
+            print(f"skipped: {test} ({reason})")
+    ran = sum(result.testsRun for result in results)
+    ok = ran > 0 and all(result.wasSuccessful() for result in results)
+    print(f"Ran {ran} tests: {'OK' if ok else 'FAILED'}")
+    return 0 if ok else 1
+
 
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) > 1:
+        unittest.main()  # named tests or options: the standard runner
+    sys.exit(run_in_parallel())

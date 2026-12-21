@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The one check command, for people, agents and CI (harness plan, item 1).
 #   public  needs no secrets: script tests and source headers. CI's `tests` job runs this.
-#   fast    public, plus the installed hooks, personal information and signing material (needs the private list).
+#   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
+#   fast    public and agent, plus the installed hooks, personal information and signing material (needs the private
+#           list).
 #   full    fast, plus gitleaks over the staged changes and the full history. Records the pass for the staged tree.
 # Every step runs even after a failure; the last line is the verdict.
 set -euo pipefail
@@ -9,8 +11,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 stage="${1:-}"
 case "$stage" in
-  public | fast | full) ;;
-  *) echo "usage: check.sh public|fast|full" >&2; exit 2 ;;
+  public | agent | fast | full) ;;
+  *) echo "usage: check.sh public|agent|fast|full" >&2; exit 2 ;;
 esac
 
 # On Windows `python3` can be the Store's stub, which exists but doesn't run.
@@ -38,6 +40,47 @@ guard() {
     return 1
   fi
   xargs -0 "$py" "scripts/guards/$script" < "$file_list"
+}
+
+# From agent/, where global.json pins the SDK and picks the test runner.
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+agent_dotnet() { (cd agent && dotnet "$@"); }
+
+# A locked restore fails on a changed lock file but quietly writes a missing one, which would unpin everything.
+agent_lock_files() {
+  local projects project lock ok=0
+  projects="$(git ls-files --cached --others --exclude-standard -- 'agent/*.csproj')" || return 1
+  if [ -z "$projects" ]; then
+    echo "no projects found under agent/"
+    return 1
+  fi
+  while IFS= read -r project; do
+    lock="${project%/*}/packages.lock.json"
+    if [ ! -f "$lock" ] || ! git ls-files --error-unmatch -- "$lock" >/dev/null 2>&1; then
+      echo "$project: no tracked packages.lock.json beside it. Run dotnet restore in agent/ and stage the file"
+      ok=1
+    fi
+  done <<< "$projects"
+  return "$ok"
+}
+
+# Stops after a failed lock file check or restore: a package that failed its hash check must not run build code.
+agent_steps() {
+  local failed_before="$failed"
+  failed=0
+  step "agent: lock files" agent_lock_files
+  if [ "$failed" -eq 0 ]; then
+    step "agent: locked restore" agent_dotnet restore Umbrapen.slnx --locked-mode
+  fi
+  if [ "$failed" -eq 0 ]; then
+    step "agent: format" agent_dotnet format Umbrapen.slnx --no-restore --verify-no-changes
+    # At most 4 build processes, none left running: the PC once froze under parallel builds.
+    step "agent: build" agent_dotnet build Umbrapen.slnx --no-restore -m:4 -nodeReuse:false
+    step "agent: tests" agent_dotnet test --solution Umbrapen.slnx --no-build
+  else
+    echo "skip  agent: format, build and tests"
+  fi
+  if [ "$failed_before" -ne 0 ]; then failed=1; fi
 }
 
 hooks_installed() {
@@ -83,16 +126,21 @@ if [ "$stage" = full ]; then
   if all_staged; then clean=1; fi
 fi
 
-if [ "$stage" != public ] && ! hooks_installed; then
+local_stage=0
+case "$stage" in fast | full) local_stage=1 ;; esac
+
+if [ "$local_stage" -eq 1 ] && ! hooks_installed; then
   echo "check $stage: FAILED"
   exit 1
 fi
 
-step "guard tests" "$py" scripts/tests/test_guards.py
-step "check tests" "$py" scripts/tests/test_check.py
-step "source headers" guard check_sources.py docs/raw-sources
-
-if [ "$stage" != public ]; then
+if [ "$stage" != agent ]; then
+  step "guard tests" "$py" scripts/tests/test_guards.py
+  step "check tests" "$py" scripts/tests/test_check.py
+  step "source headers" guard check_sources.py docs/raw-sources
+fi
+if [ "$stage" != public ]; then agent_steps; fi
+if [ "$local_stage" -eq 1 ]; then
   step "personal information and local paths" guard check_private.py
   step "signing material and file size" guard check_files.py
 fi
