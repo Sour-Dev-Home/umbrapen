@@ -3,6 +3,10 @@
 Questions not yet raised, with a recommended answer and the trade-off. They go to the maintainer in rounds; each
 answer becomes an ADR or an issue. Facts marked `[NEEDS VERIFICATION]` must be cited before the decision.
 
+**Round 1, 2026-12-21:** items 1 to 9, 12, 14 and 18 are decided
+([ADR 0008](adr/0008-name-umbrapen-owner-sour-dev-home.md) for the name,
+[ADR 0009](adr/0009-v1-scope-and-native-app-before-feel-work.md) for the rest). Still open: 10, 11, 13, 16 and 17.
+
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).
    Recommended: pick the name after a trademark and App Store search. **Owner decided 2026-12-21: `Sour-Dev-Home`.**
