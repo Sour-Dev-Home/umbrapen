@@ -1,0 +1,39 @@
+namespace Umbrapen.Core.Protocol;
+
+/// <summary>One protocol message (spec-v0 §3). <c>Seq</c> is the sender's counter; see <see cref="SequenceNumber"/>.</summary>
+public abstract record Message(uint Seq)
+{
+    /// <summary>The client's versions, capabilities (bits in spec-v0 §3) and surface size in points.</summary>
+    public sealed record Hello(
+        uint Seq, byte MinVersion, byte MaxVersion, ClientKind ClientKind, ushort Capabilities, float SurfaceWidthPt,
+        float SurfaceHeightPt) : Message(Seq);
+
+    public sealed record HelloAck(
+        uint Seq, byte Version, ushort MaxRateHz, ushort ContactTimeoutMs, ushort RangeTimeoutMs) : Message(Seq);
+
+    /// <summary>The new device key. <c>ToString</c> doesn't show the bytes, so it is safe in a log by mistake.</summary>
+    public sealed record PairingKey(uint Seq, ReadOnlyMemory<byte> KeyId, ReadOnlyMemory<byte> Key) : Message(Seq);
+
+    public sealed record PairingKeyAck(uint Seq, ReadOnlyMemory<byte> KeyId) : Message(Seq);
+
+    /// <summary>The device's own name: untrusted text, to be cleaned before it is shown (spec-v0 §5).</summary>
+    public sealed record DeviceName(uint Seq, string Name) : Message(Seq);
+
+    /// <summary>1 to 32 samples in all: the real ones, oldest first, then the predicted ones.</summary>
+    public sealed record PenFrame(
+        uint Seq, ushort Stroke, ulong SentUs, ReadOnlyMemory<PenSample> Real, ReadOnlyMemory<PenSample> Predicted)
+        : Message(Seq);
+
+    /// <summary>Better values for an earlier sample. NaN = unchanged.</summary>
+    public sealed record EstimateUpdate(
+        uint Seq, uint UpdateIndex, float Pressure01, float AltitudeRad, float AzimuthRad) : Message(Seq);
+
+    public sealed record ButtonEvent(uint Seq, ulong TimeUs, ButtonKind Kind, ButtonPhase Phase) : Message(Seq);
+
+    public sealed record Ping(uint Seq, ulong SentUs) : Message(Seq);
+
+    public sealed record Pong(uint Seq, ulong PingUs, ulong ReceivedUs, ulong SentUs) : Message(Seq);
+
+    /// <summary>The end of the session. Reasons are in spec-v0 §3; an unknown one means the same as 1.</summary>
+    public sealed record Bye(uint Seq, byte Reason) : Message(Seq);
+}

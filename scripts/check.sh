@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The one check command, for people, agents and CI (harness plan, item 1).
-#   public  needs no secrets: script tests and source headers. CI's `tests` job runs this.
+#   public  needs no secrets: script tests, source headers and protocol vectors. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
 #   fast    public and agent, plus the installed hooks, personal information and signing material (needs the private
 #           list).
@@ -23,7 +23,14 @@ failed=0
 step() {
   local name="$1"
   shift
-  if "$@"; then echo "ok    $name"; else echo "FAIL  $name"; failed=1; fi
+  if "$@"; then
+    echo "ok    $name"
+    last_failed=0
+  else
+    echo "FAIL  $name"
+    last_failed=1
+    failed=1
+  fi
 }
 
 file_list="$(mktemp)"
@@ -66,21 +73,22 @@ agent_lock_files() {
 
 # Stops after a failed lock file check or restore: a package that failed its hash check must not run build code.
 agent_steps() {
-  local failed_before="$failed"
-  failed=0
   step "agent: lock files" agent_lock_files
-  if [ "$failed" -eq 0 ]; then
+  if [ "$last_failed" -eq 0 ]; then
     step "agent: locked restore" agent_dotnet restore Umbrapen.slnx --locked-mode
   fi
-  if [ "$failed" -eq 0 ]; then
-    step "agent: format" agent_dotnet format Umbrapen.slnx --no-restore --verify-no-changes
-    # At most 4 build processes, none left running: the PC once froze under parallel builds.
-    step "agent: build" agent_dotnet build Umbrapen.slnx --no-restore -m:4 -nodeReuse:false
-    step "agent: tests" agent_dotnet test --solution Umbrapen.slnx --no-build
-  else
+  if [ "$last_failed" -ne 0 ]; then
     echo "skip  agent: format, build and tests"
+    return
   fi
-  if [ "$failed_before" -ne 0 ]; then failed=1; fi
+  step "agent: format" agent_dotnet format Umbrapen.slnx --no-restore --verify-no-changes
+  # At most 4 build processes, none left running: the PC once froze under parallel builds.
+  step "agent: build" agent_dotnet build Umbrapen.slnx --no-restore -m:4 -nodeReuse:false
+  if [ "$last_failed" -ne 0 ]; then
+    echo "skip  agent: tests (they would run the previous build)"
+    return
+  fi
+  step "agent: tests" agent_dotnet test --solution Umbrapen.slnx --no-build
 }
 
 hooks_installed() {
@@ -138,6 +146,7 @@ if [ "$stage" != agent ]; then
   step "guard tests" "$py" scripts/tests/test_guards.py
   step "check tests" "$py" scripts/tests/test_check.py
   step "source headers" guard check_sources.py docs/raw-sources
+  step "protocol vectors" "$py" docs/protocol/vectors/make_vectors.py --check
 fi
 if [ "$stage" != public ]; then agent_steps; fi
 if [ "$local_stage" -eq 1 ]; then

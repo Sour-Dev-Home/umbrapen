@@ -1,0 +1,25 @@
+namespace Umbrapen.Core.Protocol;
+
+/// <summary>The numbers of the wire format (spec-v0 §3).</summary>
+internal static class WireFormat
+{
+    public const byte Version = 0;
+    public const int HeaderBytes = 8;
+    public const int KeyIdBytes = 16;
+    public const int KeyBytes = 32;
+    public const int MaxNameBytes = 64;
+    public const int PenFrameFixedBytes = 12;
+    public const int SampleBytes = 34;
+
+    public const byte Hello = 0x01;
+    public const byte HelloAck = 0x02;
+    public const byte PairingKey = 0x03;
+    public const byte PairingKeyAck = 0x04;
+    public const byte DeviceName = 0x05;
+    public const byte PenFrame = 0x10;
+    public const byte EstimateUpdate = 0x11;
+    public const byte ButtonEvent = 0x12;
+    public const byte Ping = 0x20;
+    public const byte Pong = 0x21;
+    public const byte Bye = 0x30;
+}

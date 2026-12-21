@@ -8,6 +8,10 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The vectors every codec shares (docs/protocol/spec-v0.md §9). -->
+    <None Include="../../../docs/protocol/vectors/*.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Core/Umbrapen.Core.csproj" />
   </ItemGroup>
 </Project>
