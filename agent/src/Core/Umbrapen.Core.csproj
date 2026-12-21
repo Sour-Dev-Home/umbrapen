@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure logic only: no I/O, no Windows calls, time from an injected clock (docs/protocol/spec-v0.md §1). -->
+  <PropertyGroup>
+    <RootNamespace>Umbrapen.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

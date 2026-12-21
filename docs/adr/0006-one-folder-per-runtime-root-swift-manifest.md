@@ -30,13 +30,13 @@ docs/
   adr/  protocol/ (spec, vectors/)  reference/ (API cards)  security/ (threat model, dev environment, incidents)
   agents/ (brief, lanes)  metrics/ (benchmark CSVs)  raw-sources/  learning-log.md  release-checklist.md
 agent/               Windows agent, C#           ← its own AGENTS.md (C# rules), README (build/test in one command)
-  PenTablet.sln  global.json  Directory.Build.props  Directory.Packages.props (central versions)
+  Umbrapen.slnx  global.json  Directory.Build.props  Directory.Packages.props (central versions)
   src/   Core/ (pure: codec, filters, curve, mapper, watchdog)   Session/ (pairing, envelope)
          Transport/   Injection/ (Win32 sinks only)   App/ (tray UI, composition root)
   tests/ Core.Tests/  Contracts.Tests/ (shared IPenSink and codec suites)  Injection.Tests/ (local-only)
          Fuzz/  Bench/
 swift/               shared Swift core, no UIKit ← its own AGENTS.md (Swift rules)
-  Sources/PenTabletCore/   Tests/PenTabletCoreTests/
+  Sources/Umbrapen/   Tests/UmbrapenTests/
 web/                 Safari prototype, TypeScript ← its own AGENTS.md
   package.json  pnpm-lock.yaml  src/  tests/
 firmware/            later (milestone 7)

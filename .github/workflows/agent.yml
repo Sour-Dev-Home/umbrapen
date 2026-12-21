@@ -1,0 +1,32 @@
+# Builds and tests the Windows agent on Windows, with the same command people and agents run locally.
+# No secrets, and no path filter: a filtered-out job never reports, which would block a pull request that requires it.
+name: agent
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group: # for the merge queue (ADR 0002)
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request cancels its older run; every push to main gets its own result.
+  group: ${{ github.event_name == 'push' && format('agent-push-{0}', github.run_id) || format('agent-{0}', github.ref) }}
+  cancel-in-progress: true
+
+jobs:
+  agent:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: agent/global.json
+      - name: Locked restore, format, build and tests
+        shell: bash
+        run: bash scripts/check.sh agent

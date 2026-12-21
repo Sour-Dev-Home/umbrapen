@@ -26,6 +26,8 @@ anisette*/
 .build/
 bin/
 obj/
+TestResults/
+.vs/
 node_modules/
 __pycache__/
 .venv/

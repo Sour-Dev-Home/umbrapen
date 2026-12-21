@@ -60,6 +60,8 @@ why; this list is the order. Adapt each item to this project; drop what doesn't 
    version or SHA, **why it's here** and what it can touch, so a Dependabot or advisory alert maps straight to a reason and
    an owner. Dependabot security alerts on, and a CI check that fails when a manifest gains a package that
    `DEPENDENCIES.md` doesn't list. Seed it from the dependency table in the private Phase 0 audit.
+   - **Built 2026-12-21** for the agent (items 7 and 8): the `agent` workflow, NuGet lock files with locked restore, the
+     pinned SDK, Dependabot for NuGet, and `DEPENDENCIES.md`. Still to come: its CI check, CodeQL, and the iPad build.
 9. **Security review stamp.** A read-only `security-reviewer` agent (`.claude/agents/`) reviews staged changes in the
    review scope (the network listener and pairing, the input injection, the installer and firewall rules, signing and
    CI, every script, the guards, `.claude/settings.json` and `.claude/hooks/`). Scope by directory, not by file list.
