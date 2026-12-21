@@ -1,6 +1,7 @@
 # 0003. Define the protocol and module contracts before building
 
-- Status: **Accepted** (2026-12-21, by the maintainer); its open questions Q1–Q3 remain open
+- Status: **Accepted** (2026-12-21, by the maintainer). Its open questions are settled: Q1 (option a) and Q2 by
+  [0011](0011-security-model-noise-pairing-and-limits.md), Q3 by [0010](0010-transport-websocket-then-udp-then-usb.md)
 - Deciders: the maintainer
 - Spec: [`docs/protocol/spec-v0.md`](../protocol/spec-v0.md)
 

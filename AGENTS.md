@@ -6,7 +6,8 @@ and git-ignored. Read it first, every session, if you have it.
 
 ## Where we are
 
-**Phase 1: grilling, ADRs and repo setup.** Phase 0 closed on 2026-12-21: the maintainer chose **go with conditions**
+**Phase 1: repo setup and milestone 1.** The grilling closed on 2026-12-21 (ADRs 0009 to 0011); nothing listens on the
+network until the conditions in [ADR 0011](docs/adr/0011-security-model-noise-pairing-and-limits.md) are met. Phase 0 closed on 2026-12-21: the maintainer chose **go with conditions**
 (the conditions in [`docs/security-summary.md`](docs/security-summary.md) are binding; the full audit and its
 hardened procedure are in the private `umbrapen-app` repo) and accepted ADRs 0001–0007. The checklist is
 [`docs/harness-plan.md`](docs/harness-plan.md); open questions are in

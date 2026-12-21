@@ -23,17 +23,21 @@ computer exists. For pen strokes on a LAN, the value of that is low, but not zer
 1. **One crypto module.** All key exchange, encryption and key derivation lives behind `ISessionCrypto` (agent) and
    `SessionCrypto` (iPad and web). No other file imports a crypto API; a check fails any import outside it.
 2. **Fixed, versioned suites, not à-la-carte negotiation.** A suite is one named bundle (e.g. `suite 1 =
-   Noise_NNpsk0_25519_ChaChaPoly_SHA256`). The client offers suite IDs in `Hello`. The agent picks the highest it
-   allows. **The offered list is bound into the handshake transcript** (the Noise prologue), so a man in the middle
-   can't strip the strong suites (a downgrade).
+   Noise_NNpsk0_25519_ChaChaPoly_SHA256`). *Amended 2026-12-21 (ADR 0011):* the client offers **one** suite, its
+   highest, in the first handshake message, because `Hello` is already encrypted. **The suite is bound into the
+   handshake transcript** (the Noise prologue), and the client never retries with a lower one by itself, so a man in
+   the middle can't force a downgrade.
 3. **A floor and a kill path.** The agent has an allowlist with a minimum suite. Retiring an algorithm is an update
    that raises the floor. Old clients get "update required" instead of a weaker session. Pairing records store their
    suite, so a suite upgrade forces re-pairing.
 4. **The PSK is the quantum hedge.** The QR pairing secret is **256 random bits**, mixed into the handshake as a
    pre-shared key. A recorded session can only be decrypted by someone who breaks the key exchange **and** has the
-   PSK, and the PSK never crosses the network. This holds only while the PSK stays secret, and gives no forward
+   PSK, and the QR secret never crosses the network. This holds only while the PSK stays secret, and gives no forward
    secrecy against a later PSK leak.
-   `[NEEDS VERIFICATION: cite the Noise specification's PSK section for this property]`
+   **This is our reasoning, not a cited claim:** the Noise specification (§9.1) says the PSK is mixed into the
+   encryption keys, but makes no statement about a broken key exchange (`raw-sources/noise-and-crypto-libraries.md`,
+   read 2026-12-21). Since ADR 0011, the QR secret protects only pairing and a device key replaces it. That key is sent
+   inside the pairing session, so it inherits that session's protection.
 5. **A post-quantum suite when the libraries are there:** a hybrid of X25519 + ML-KEM (e.g. X-Wing). swift-crypto
    already ships X-Wing HPKE (it appears in its advisory
    [GHSA-9m44-rr2w-ppp7](https://github.com/advisories/GHSA-9m44-rr2w-ppp7), read 2026-12-21: "Swift Crypto: X-Wing HPKE Decapsulation
@@ -41,7 +45,7 @@ computer exists. For pen strokes on a LAN, the value of that is low, but not zer
    CryptoKit, .NET and audited JS: `[NEEDS VERIFICATION]`. It becomes suite 2 without changing the message layer.
 6. **Use primitives, don't invent them.** Prefer OS libraries (CryptoKit, Windows CNG). This also eases export
    compliance (ADR 0004). Use a reviewed library where the OS lacks a primitive. Every suite has test vectors.
-7. **A crypto inventory** in `docs/security/threat-model.md`: every place an algorithm is used (pairing, channel, the
+7. **A crypto inventory** in `docs/threat-model.md`: every place an algorithm is used (pairing, channel, the
    pairing store, code signing, release attestation, TLS to the stores), who owns it, and how it is replaced.
 
 | Decision | Chosen | Rejected | What we gave up | Revisit when |

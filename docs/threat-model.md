@@ -1,0 +1,63 @@
+# Threat model
+
+Updated 2026-12-21, before any product code. Every control below is **planned, not built**, until its row names a
+passing test. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
+this file in the same pull request, or says why nothing changes.
+
+Decisions: [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md),
+[ADR 0007](adr/0007-crypto-agility-fixed-suites-psk-hedge.md). Message formats:
+[`spec-v0.md`](protocol/spec-v0.md) §5.
+
+## What we protect
+
+1. **Control of the PC.** A pen can click, drag and open things, so injected input is remote control.
+2. **What the user draws,** including handwriting and signatures.
+3. **The device keys** that allow both.
+
+## Who we defend against
+
+| Attacker | In scope |
+|---|---|
+| Someone on the same network, listening or sending packets | Yes |
+| Someone actively altering traffic on that network | Yes for the native app. **No for the Safari page** (ADR 0011) |
+| Someone who photographs the QR code | Yes, after it is used or expires. **Before that, only in part:** they can scan first, and the user must notice that their own iPad isn't the one waiting (ADR 0011) |
+| Someone who sees a valid QR code **and** alters traffic on the network | **No: accepted risk** (ADR 0011). They could relay a pairing, keep the device key, and draw without the iPad until it is removed |
+| Someone holding a paired, unlocked iPad | Only by removing its key on the PC |
+| Software already running as the user on the PC | No: it can inject input without us |
+
+## Trust boundaries
+
+Network to session layer; session layer to codec; codec to injection; settings file and key storage to the agent.
+
+## Threats and controls
+
+| # | Threat | Control | Test |
+|---|---|---|---|
+| 1 | An unpaired device sends pen input | Nothing reaches the codec before a completed handshake | Unauthenticated packets never reach a recording sink |
+| 2 | Captured packets are replayed | Counter nonces and a 64-message replay window that moves only after decryption succeeds | At the session layer, before `seq` can hide a fault: a duplicate and a too-old counter are rejected, and a forged huge counter changes nothing |
+| 3 | A captured handshake is replayed | A session becomes active only after its first valid encrypted message, and until then never displaces the active one | A replayed first message leaves the current session drawing |
+| 4 | The QR code is photographed | Single use, enforced atomically; 2-minute expiry; the Allow prompt; replaced by a device key | A used or expired secret fails; of two simultaneous handshakes with one code, only one pairs and the other is told the code was used; no key is sent before Allow |
+| 5 | A malformed packet crashes the agent or corrupts memory | Bounds checks, a decoder that never throws, fuzzing | Fuzz corpus and invalid vectors |
+| 6 | A flood of new or replayed handshakes exhausts the agent or locks out a real device | The tag is checked before any state is kept; repeats share one half-open handshake; a 5 s limit and a cap per device, oldest out first | During a flood an active session stays within its latency budget, and a paired device can still connect. Cycling many captured handshakes can delay it (`spec-v0.md` §5); the test records by how much |
+| 7 | An attacker forces an older cipher suite | A minimum suite; the suite is bound into the handshake; the client never retries lower by itself | An altered suite byte fails; a suite below the minimum is refused; a forged `Refused` changes nothing |
+| 8 | The connection dies mid-stroke and the pen stays down | The watchdog lifts it | Silence for the timeout produces a lift |
+| 9 | Input reaches administrator windows | The agent never runs elevated `[NEEDS VERIFICATION: Windows blocks pen injection into elevated windows from a normal process]` | Manual check, once per release |
+| 10 | The agent listens on a public network | Bound only to private networks and closed while off; a network that turns public closes it; only local-subnet senders accepted, including over IPv6; the firewall rule matches and goes on uninstall | A network change closes the listener; a packet from outside the subnet is dropped; no rule remains after uninstall |
+| 11 | A lost iPad keeps access | Removing it on the PC deletes its key and ends its session | A removed device's next packet and handshake fail |
+| 12 | The user doesn't notice someone is connected | Tray state, a notice on connection, the pause hotkey | Pause stops injection at once |
+| 13 | Keys or strokes leak into logs or diagnostics | No key material or coordinates logged; the diagnostics export lists its contents first | The export is scanned for known test keys |
+| 14 | The Safari page is altered in transit | None possible over http: development only, off by default, never released | Release builds don't contain the page |
+| 15 | Packets are held back and delivered later, when the user has walked away | Sessions end after 3 s of silence; pen frames and button events older than 250 ms are dropped, by a clock the agent checks every second. An attacker who also delays that check stretches it to about 500 ms | Nothing older than 500 ms is injected, with the heartbeat normal, delayed or dropped; late frames don't hold the pen down |
+| 16 | A device draws before the user allows it | A pairing session accepts no pen messages | A `PenFrame` in a pairing session never reaches a recording sink |
+| 17 | A session ends or is replaced with the pen still down | Every end of a session lifts the pen first and clears its state | Each way of ending a session, mid-stroke, produces a lift |
+| 18 | A device name misleads the user in the Allow prompt | Plain text, 64 bytes at most, control and direction characters removed | Names with such characters show without them |
+
+## Where cryptography is used
+
+| Use | Algorithm | Owner | Replaced by |
+|---|---|---|---|
+| Channel and pairing | Noise suite 1 (X25519, ChaCha20-Poly1305, SHA-256) | Us | A new suite; the floor is raised (ADR 0007) |
+| Key storage on the PC | The operating system's per-user protection `[NEEDS VERIFICATION: DPAPI API]` | Microsoft | Its updates |
+| Key storage on the iPad | Keychain | Apple | Its updates |
+| App signing and store delivery | Store certificates | Apple, Microsoft | Their migrations |
+| Commit signatures and release attestation | GitHub | GitHub | Its migrations |
