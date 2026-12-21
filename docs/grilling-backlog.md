@@ -5,7 +5,16 @@ answer becomes an ADR or an issue. Facts marked `[NEEDS VERIFICATION]` must be c
 
 **Round 1, 2026-12-21:** items 1 to 9, 12, 14 and 18 are decided
 ([ADR 0008](adr/0008-name-umbrapen-owner-sour-dev-home.md) for the name,
-[ADR 0009](adr/0009-v1-scope-and-native-app-before-feel-work.md) for the rest). Still open: 10, 11, 13, 16 and 17.
+[ADR 0009](adr/0009-v1-scope-and-native-app-before-feel-work.md) for the rest).
+
+**Rounds 2 and 3, 2026-12-21:** the transport ([ADR 0010](adr/0010-transport-websocket-then-udp-then-usb.md)) and the
+security model ([ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md)) are decided, and so are:
+- **11:** no kernel drivers, ever.
+- **13:** decided; the numbers are in the private repository.
+- **16:** if development stops, the iPad app's source is published too.
+- **17:** the README says the code is built with AI help.
+
+Only 10 (the dongle's USB IDs) stays open, until milestone 7.
 
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).

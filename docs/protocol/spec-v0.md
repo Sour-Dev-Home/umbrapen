@@ -1,6 +1,6 @@
-# Umbrapen protocol and module contracts, v0 (Proposed)
+# Umbrapen protocol and module contracts, v0
 
-Status: **Proposed, 2026-12-21**, not yet approved by the maintainer. v0.x may break between milestones. It freezes as
+Status: **Accepted as the build target, 2026-12-21**, by the maintainer. v0.x may break between milestones. It freezes as
 1.0 when the native app ships (milestone 5). The decision record is [ADR 0003](../adr/0003-contracts-first.md).
 
 This is the target agents build against. A change to anything here is a protocol change: update this file, the test
@@ -54,6 +54,9 @@ Little-endian. Every message starts with an 8-byte header:
 |---|---|---|---|
 | 0x01 | `Hello` | client → agent | `min_ver u8, max_ver u8, client_kind u8 (1 web, 2 native)`, `caps u16` (hover, angles, coalesced, predicted, estimates, squeeze, double-tap), `surface_w_pt f32, surface_h_pt f32` |
 | 0x02 | `HelloAck` | agent → client | `version u8`, `max_rate_hz u16`, `contact_timeout_ms u16`, `range_timeout_ms u16` |
+| 0x03 | `PairingKey` | agent → client | `key_id 16 bytes, key 32 bytes`: the new device key. Only in a session opened with a QR secret (§5) |
+| 0x04 | `PairingKeyAck` | client → agent | `key_id 16 bytes`, sent once the client has stored the key |
+| 0x05 | `DeviceName` | client → agent | `len u8` (1 to 64), then that many bytes of UTF-8. Only in a pairing session (§5) |
 | 0x10 | `PenFrame` | client → agent | `stroke u16, sent_us u64, n_real u8, n_pred u8`, then `n_real + n_pred` samples (§4), real samples oldest first, then predicted |
 | 0x11 | `EstimateUpdate` | client → agent | `update_index u32, pressure f32, altitude f32, azimuth f32` (NaN = unchanged) |
 | 0x12 | `ButtonEvent` | client → agent | `t_us u64, kind u8 (1 double-tap, 2 squeeze), phase u8` |
@@ -73,11 +76,13 @@ unknown `type` values and counts them.
    pen state.
 2. **Stale frames are dropped.** The agent applies a frame only if `seq` is newer than the last applied (wrap-aware). A
    late frame's real samples may still feed the filter history, but they are never injected out of order.
+   A frame dropped by the age limit (§5) feeds nothing.
 3. **Terminal phases are repeated.** `Up`, `Cancel` and `Leave` are sent three times, about 8 ms apart. The receiver
    de-duplicates by `(stroke, phase)`.
-4. **The watchdog lifts the pen.** In contact with no frame for `contact_timeout_ms` (default 100), the agent injects
-   Up. In range with no frame for `range_timeout_ms` (default 250), it injects Leave. **This holds even if the network
-   dies mid-stroke.**
+4. **The watchdog lifts the pen.** In contact with no accepted frame for `contact_timeout_ms` (default 100), the
+   agent injects Up. In range with no accepted frame for `range_timeout_ms` (default 250), it injects Leave. **This holds even if the network
+   dies mid-stroke.** So the client must repeat its last sample while the pen is down and still. Milestone 1 tests
+   that a pen held still for 5 seconds isn't lifted.
 5. **Predicted samples are never injected as real.** They may drive a prediction step only, and are replaced by the
    next frame.
 6. **Estimated values are updated in place.** The agent keeps the last 64 samples by `update_index`. An update that
@@ -85,20 +90,88 @@ unknown `type` values and counts them.
 
 ## 5. Session and security envelope
 
-Normative requirements, whatever the cipher suite (that choice is the security-model ADR):
+Normative requirements. The suite and the reasons are in
+[ADR 0011](../adr/0011-security-model-noise-pairing-and-limits.md), the threats in
+[`threat-model.md`](../threat-model.md):
 - **No message reaches the codec before a completed pairing handshake.** Unauthenticated bytes are dropped by the
   session layer and counted. They are never parsed beyond the envelope header.
-- **Pairing uses a secret the PC shows** (a QR code with 256 random bits, also the quantum hedge in [ADR 0007](../adr/0007-crypto-agility-fixed-suites-psk-hedge.md); a typed code only via a PAKE). The secret
-  never crosses the network.
+- **Pairing uses a secret the PC shows** (a QR code with 256 random bits, also the quantum hedge in [ADR 0007](../adr/0007-crypto-agility-fixed-suites-psk-hedge.md); a typed code only via a PAKE). The QR
+  secret never crosses the network. The device key that replaces it does, once, encrypted.
 - **Every message is AEAD-sealed** with a per-direction counter nonce. The receiver keeps a 64-message replay window.
   **Forward secrecy** comes from an ephemeral key exchange per session.
-- **The envelope is `session_id u32, counter u64, ciphertext‖tag`.** The inner plaintext is a §3 message.
-- **Revoking a paired device deletes its key.** The next handshake from that device fails.
+- **Revoking a paired device deletes its key and ends its session.** The next handshake from that device fails.
 
-Open question for the security-model ADR: the cipher suite. Native candidates are X25519 + ChaCha20-Poly1305 in a Noise
-`NNpsk0` pattern. Safari over `http://<LAN IP>` is **not a secure context**, so `crypto.subtle` is unavailable there
-(`web-pointer-webrtc-crypto.md`), and the web client needs either a secure-context origin or an audited pure-JS
-implementation. See ADR 0003, Q1.
+**Suite 1** is `Noise_NNpsk0_25519_ChaChaPoly_SHA256`. The client is the initiator. Every datagram or WebSocket message
+starts with a `kind` byte; an unknown kind or a wrong length is dropped and counted.
+
+| Kind | Name | Direction | Layout after `kind` |
+|---|---|---|---|
+| 0x01 | `HandshakeInit` | client → agent | `suite u8, key_id 16 bytes`, then the first Noise message with an empty payload (48 bytes) |
+| 0x02 | `HandshakeReply` | agent → client | `key_id 16 bytes`, then the second Noise message whose payload is `session_id u32` (52 bytes) |
+| 0x03 | `Sealed` | either | `session_id u32, counter u64, ciphertext‖tag`; the inner plaintext is a §3 message |
+| 0x04 | `Refused` | agent → client | `key_id 16 bytes, reason u8` (1 update required, 2 code already used). Not encrypted; sent only for a `key_id` the agent knows |
+
+- **Prologue:** the ASCII bytes `umbrapen-v0`, then `suite`, then `key_id`, so changing either breaks the handshake.
+- **Sealing:** the Noise nonce is `counter`, starting at 0 per direction. The associated data is every byte before the
+  ciphertext. A counter is never reused; the session ends before it could wrap.
+- **No fallback:** the client offers its highest suite. If the agent refuses or stays silent, the client tells the user;
+  it never retries with a lower one by itself.
+  The agent sends `Refused` only to say why; it isn't authenticated, so the client may show it as a hint and does
+  nothing else because of it.
+- **Replay window:** the receiver first rejects a counter it has already accepted or one more than 63 below the highest
+  accepted. **The window moves only after decryption succeeds,** so a forged packet with a huge counter changes
+  nothing.
+
+**Handshakes under attack:**
+- The agent verifies the first message's tag before it keeps any state for it.
+- The client resends the identical `HandshakeInit` every 250 ms for up to 5 s. The agent answers a repeat with the same
+  reply and keeps one half-open handshake for it.
+- Half-open handshakes last 5 s and are capped at 8 per `key_id`; the oldest goes first. So replays of one device's
+  message can't use up another device's places. A real client that is pushed out gets back in by resending, unless an
+  attacker cycles through more than 8 captured messages faster than its round trip. That delays a connection; it never
+  opens one.
+
+**Session lifetime:**
+- **A session becomes active only after its first valid `Sealed` message** from the client (when pairing, only after
+  `DeviceName`). Until then it never
+  displaces another.
+- **One pen session.** A new session from the same `key_id` replaces the old one. A different paired device gets `Bye`
+  (busy) until the first disconnects or the user disconnects it. A pairing session is separate: it never takes or
+  waits for the pen session, and only one can be open. Showing a new QR code ends an open pairing session and its code.
+- **Idle limit:** the agent sends `Ping` every second. Either side ends a session after 3 s without a valid message.
+- **Age limit:** the agent maps the client's clock to its own from `Ping`/`Pong`. It uses only a `Pong` that arrives
+  within 500 ms of its `Ping`, and of those from the last 10 s, the one with the shortest round trip. With none, it has
+  no mapping and accepts no input. It drops a `PenFrame` (by `sent_us`) or `ButtonEvent` (by `t_us`) more than 250 ms
+  old. Someone who also delays the `Pong` can shift the mapping by up to 250 ms, so **the real bound is about 500 ms**.
+  A dropped frame doesn't feed the watchdog, so late frames can't hold the pen down.
+- **Every end of a session** (replaced, idle, revoked, paused, `Bye`, or the listener closing) calls `Lift()` first,
+  then clears the `seq`, de-duplication, filter and clock state.
+
+**Pairing:**
+1. The PC shows a QR code holding its address, a random `key_id` and a 256-bit secret. It expires after 2 minutes.
+2. The client runs the handshake with that secret as the PSK. **The first session to become active spends the secret:**
+   in one atomic step the agent deletes it and discards every other half-open handshake for that `key_id`. Until the
+   2 minutes are over, it answers later attempts with that `key_id` with `Refused` (code already used).
+3. The client sends `DeviceName` every 250 ms until the agent answers with `PairingKey` or `Bye`, or the session ends.
+   **Only `DeviceName` makes a pairing session active.** The PC then asks **"Allow <name>? Only if your iPad says it is
+   waiting for approval."** and waits up to 60 s. The client says it is waiting only once the agent's `Ping` shows the
+   session is active; after `Refused` (code already used) it says so and tells the user to choose Deny on the PC. The
+   name is untrusted text: it is shown as plain text, with control and direction characters removed.
+4. On Allow, the agent sends `PairingKey` with a new random `key_id` and key, every 250 ms for up to 5 s, until
+   `PairingKeyAck` arrives. The client stores the key, then answers every copy.
+5. The agent saves the device only on the acknowledgement, then ends the session. The client reconnects with the new
+   key. If that fails, the user pairs again.
+
+**In a pairing session the agent accepts only `DeviceName`, `PairingKeyAck`, `Ping`, `Pong` and `Bye`,** never pen
+input. Pairing a device again adds a second entry; the list shows when each was created and last seen, and the user
+removes the old one. Revoking discards the device's half-open handshakes too.
+
+**The Safari page** (development only, ADR 0011) takes the QR secret from the URL fragment, which isn't sent to the
+server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the address bar. It keeps its keys in memory only. `crypto.subtle` is unavailable there
+(`web-pointer-webrtc-crypto.md`), so it uses the noble libraries.
+
+**Known limit:** `key_id` is sent in the clear and stays the same, so someone on the network can recognise a device
+between sessions.
 
 ## 6. Agent-side seams (C#)
 
@@ -170,7 +243,7 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
   surface.
 - **Settings JSON** (versioned schema, `schema: 1`): target monitor or region, rotation, aspect lock, pressure curve
   points, filter parameters, timeouts, and the pause hotkey.
-- **Paired devices:** `id, name, created, last_seen`. Key material is in per-user protected storage, never in the
+- **Paired devices:** `key_id, name, suite, created, last_seen`. Key material is in per-user protected storage, never in the
   settings file `[NEEDS VERIFICATION: DPAPI API]`.
 
 ## 9. Test vectors
