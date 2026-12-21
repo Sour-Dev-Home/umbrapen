@@ -1,0 +1,34 @@
+# Umbrapen
+
+Turn an iPad and Apple Pencil into a real Windows pen tablet: pressure, tilt and hover reach Windows as a pen (not a
+mouse), with low latency. The iPad's screen can stay dark, so it works like a drawing tablet rather than a second
+display.
+
+**Status: design phase.** No product code yet.
+- [ADRs](docs/adr/) record the decisions so far.
+- The wire protocol draft is [`docs/protocol/spec-v0.md`](docs/protocol/spec-v0.md).
+- [`docs/reference/target-apps.md`](docs/reference/target-apps.md) lists which drawing and whiteboard apps the
+  approach reaches.
+- [`docs/security-summary.md`](docs/security-summary.md) summarises the audit of the development toolchain.
+
+## How it will work
+- An iPad app captures Apple Pencil input (pressure, tilt, hover) and sends it over the local network or USB.
+- A Windows agent injects it as a real pen through Windows' synthetic pointer API. Apps that read Windows Ink see a pen.
+
+## How this project is built
+Much of the code and documentation is written with AI assistance (Claude), under the maintainer's direction. Each
+design decision is recorded by a person in an ADR, and every change is checked by commit guards and CI:
+- no personal data or local paths;
+- no signing material;
+- gitleaks.
+
+See [`docs/harness-plan.md`](docs/harness-plan.md).
+
+## Licence
+- [Apache-2.0](LICENSE), except three development-tooling files (two under `.claude/`, plus
+  `docs/agents/brief.md`), which are GPL-3.0 (see
+  [`CREDITS.md`](CREDITS.md) and [`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)).
+- The iPad app's user-interface shell will live in a separate repository (ADR 0005).
+
+## Security
+See [`SECURITY.md`](SECURITY.md).

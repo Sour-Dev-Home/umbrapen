@@ -1,0 +1,134 @@
+# The commit guards again, in CI: the backstop for anything local hooks can't stop (a skipped hook, a deny rule that
+# only matches command text, a branch that weakens the guards). Harness plan, item 2.
+#
+# Two jobs, so that code from the branch never runs where the private list exists:
+#   tests  - the branch's own guard tests; no secrets.
+#   guards - main's copy of the guards, the private list, commit identity, gitleaks; runs no branch code.
+# Limit: on the free plan a private repo can't require this check, so until the repo is public it is advisory.
+name: guards
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group: # for the merge queue once the repo is public (ADR 0002)
+
+permissions:
+  contents: read
+
+concurrency:
+  # Every push run on main gets its own group: a cancelled or replaced push run would leave its commits unchecked,
+  # because the next run starts at its own `before`. PR runs share a group per ref and cancel older ones.
+  group: ${{ github.event_name == 'push' && format('guards-push-{0}', github.run_id) || format('guards-{0}', github.ref) }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Guard tests (this branch's copy, so changes to the guards are tested)
+        run: python3 scripts/tests/test_guards.py
+
+  guards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # Bumped by hand (Dependabot can't see these): update the version and the hash together, from the release's
+      # checksums file, and keep the local pre-commit gitleaks on the same version.
+      GITLEAKS_VERSION: 8.30.1
+      # From gitleaks_8.30.1_checksums.txt in the v8.30.1 release (read 2026-12-21).
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # all branches and history: main's guards, the commit range, gitleaks on full history
+          persist-credentials: false
+
+      - name: Take the guards from main's copy, so a branch can't weaken the check that judges it
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/guards"
+          for f in check_private.py check_files.py; do
+            git show "origin/main:scripts/guards/$f" > "$RUNNER_TEMP/guards/$f"
+          done
+
+      - name: Write the private pattern list from the secret (an unset secret leaves it empty, which fails)
+        env:
+          PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/dev-guards"
+          printf '%s\n' "$PRIVATE_PATTERNS" > "$HOME/.config/dev-guards/private-patterns.txt"
+
+      # `python3 -I` ignores PYTHONPATH and the working directory, so nothing in the checkout is imported.
+      - name: Every tracked file - personal information and local paths
+        run: |
+          set -euo pipefail
+          git ls-files -z | xargs -0 python3 -I "$RUNNER_TEMP/guards/check_private.py"
+
+      - name: Every tracked file - signing material and oversized files
+        run: |
+          set -euo pipefail
+          git ls-files -z | xargs -0 python3 -I "$RUNNER_TEMP/guards/check_files.py"
+
+      - name: New commits - messages and author identity
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            pull_request) range="$PR_BASE..$PR_HEAD" ;; # HEAD is GitHub's test merge commit, not the PR's own
+            merge_group) range="$MQ_BASE..HEAD" ;;
+            *)
+              # First push, or a force-push whose old head isn't in the clone: check the whole history.
+              if [ -n "$PUSH_BEFORE" ] && git rev-parse --verify --quiet "$PUSH_BEFORE^{commit}" >/dev/null; then
+                range="$PUSH_BEFORE..HEAD"
+              else
+                range="HEAD"
+              fi ;;
+          esac
+          # Separate statements, so a failing git command fails the step instead of yielding an empty list.
+          shas=$(git rev-list "$range")
+          emails=$(git log --format='%ae%n%ce' "$range")
+          mkdir -p "$RUNNER_TEMP/msgs"
+          for sha in $shas; do
+            git log -1 --format=%B "$sha" > "$RUNNER_TEMP/msgs/$sha.txt"
+          done
+          if [ -n "$shas" ]; then
+            python3 -I "$RUNNER_TEMP/guards/check_private.py" "$RUNNER_TEMP/msgs/"*.txt
+          fi
+          # GitHub no-reply addresses, including bots (`49699333+dependabot[bot]@...`) and web-flow merges.
+          bad=$(printf '%s\n' "$emails" | sort -u \
+            | grep -Ev '^$|^([0-9]+\+)?[A-Za-z0-9-]+(\[bot\])?@users\.noreply\.github\.com$|^noreply@github\.com$' \
+            || true)
+          if [ -n "$bad" ]; then
+            echo "A commit's author or committer email is not a GitHub no-reply address (value withheld)."
+            exit 1
+          fi
+
+      - name: gitleaks over the full history, with its default rules only
+        run: |
+          set -euo pipefail
+          # gitleaks reads .gitleaks.toml and .gitleaksignore from the scanned tree; a branch must not bring either.
+          for f in .gitleaks.toml .gitleaksignore; do
+            if [ -e "$f" ]; then echo "$f would change what gitleaks reports; it needs a reviewed change to this workflow."; exit 1; fi
+          done
+          cd "$RUNNER_TEMP"
+          curl -fsSLo gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --ignore-gitleaks-allow .
+
+      - name: Remove the private list
+        if: always()
+        run: rm -f "$HOME/.config/dev-guards/private-patterns.txt"

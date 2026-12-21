@@ -1,0 +1,270 @@
+"""Tests for scripts/guards. Run from the repo root: python scripts/tests/test_guards.py"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "guards"))
+import check_files  # noqa: E402
+import check_private  # noqa: E402
+
+# Invented values only: never real personal data in tests.
+FAKE_NAME = "zebulon quixfeather"
+FAKE_EMAIL = r"zq\.example@example\.invalid"
+
+
+def make_worktree(tmp: pathlib.Path) -> pathlib.Path:
+    """A scratch repo with one commit and a linked worktree, isolated from any GIT_* variables of the caller."""
+    if shutil.which("git") is None:
+        raise unittest.SkipTest("git not installed")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    repo = tmp / "repo"
+    repo.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+    subprocess.run(git + ["init", "-q", str(repo)], check=True, env=env)
+    (repo / "a.md").write_text("a\n", encoding="utf-8")
+    subprocess.run(git + ["-C", str(repo), "add", "a.md"], check=True, env=env)
+    subprocess.run(git + ["-C", str(repo), "commit", "-qm", "a"], check=True, env=env)
+    wt = tmp / "wt"
+    subprocess.run(git + ["-C", str(repo), "worktree", "add", "-q", str(wt)], check=True, env=env)
+    return wt
+
+
+class GuardCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.list = self.tmp / "patterns.txt"
+        self.list.write_text(f"# test list\n{FAKE_NAME}\n{FAKE_EMAIL}\n", encoding="utf-8")
+
+    def file(self, name: str, content: str | bytes) -> str:
+        p = self.tmp / name
+        if isinstance(content, bytes):
+            p.write_bytes(content)
+        else:
+            p.write_text(content, encoding="utf-8")
+        return str(p)
+
+    def private(self, *files: str, list_path: pathlib.Path | None = None) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = check_private.main(list(files), list_path or self.list)
+        return code, out.getvalue()
+
+    def files(self, *files: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = check_files.main(list(files))
+        return code, out.getvalue()
+
+
+class PrivateListFailsClosed(GuardCase):
+    def test_missing_list_blocks_the_commit(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.private(self.file("ok.md", "hello\n"), list_path=self.tmp / "absent.txt")
+        self.assertIn("not found", str(cm.exception.code))
+
+    def test_list_with_only_comments_blocks_the_commit(self):
+        self.list.write_text("# nothing yet\n\n", encoding="utf-8")
+        with self.assertRaises(SystemExit) as cm:
+            self.private(self.file("ok.md", "hello\n"))
+        self.assertIn("no patterns", str(cm.exception.code))
+
+    def test_invalid_regex_blocks_without_echoing_the_pattern(self):
+        self.list.write_text("secret(unclosed\n", encoding="utf-8")
+        with self.assertRaises(SystemExit) as cm:
+            self.private(self.file("ok.md", "hello\n"))
+        self.assertNotIn("secret(unclosed", str(cm.exception.code))
+
+    def test_default_location_is_under_the_home_folder(self):
+        home = self.tmp / "home"
+        (home / ".config" / "dev-guards").mkdir(parents=True)
+        (home / ".config" / "dev-guards" / "private-patterns.txt").write_text(FAKE_NAME + "\n", encoding="utf-8")
+        with mock.patch.object(check_private.pathlib.Path, "home", return_value=home):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = check_private.main([self.file("bad.md", f"by {FAKE_NAME}\n")])
+        self.assertEqual(code, 1, out.getvalue())
+
+    def test_no_environment_variable_can_redirect_the_list(self):
+        harmless = self.file("harmless.txt", "nothing-matches-this\n")
+        home = self.tmp / "emptyhome"
+        home.mkdir()
+        with mock.patch.dict(os.environ, {"DEV_PRIVATE_LIST": harmless}), \
+                mock.patch.object(check_private.pathlib.Path, "home", return_value=home):
+            with self.assertRaises(SystemExit):
+                check_private.main([self.file("ok.md", "hello\n")])
+
+    def test_list_is_found_from_inside_a_fresh_worktree(self):
+        # Simulate running inside a real commit's hook: git exports GIT_INDEX_FILE, which must not leak into the
+        # scratch repository (or the scratch file would be staged into the real commit).
+        decoy = self.tmp / "decoy-index"
+        with mock.patch.dict(os.environ, {"GIT_INDEX_FILE": str(decoy)}):
+            wt = make_worktree(self.tmp)
+        self.assertFalse(decoy.exists(), "the test's git commands wrote to the caller's index")
+        (wt / "leak.md").write_text(f"contact {FAKE_NAME}\n", encoding="utf-8")
+        old = os.getcwd()
+        os.chdir(wt)
+        self.addCleanup(os.chdir, old)
+        code, _ = self.private("leak.md")
+        self.assertEqual(code, 1)
+
+
+class PrivateMatches(GuardCase):
+    def test_private_pattern_in_content_is_blocked_without_echoing_it(self):
+        code, out = self.private(self.file("bad.md", "mail zq.example@example.invalid\n"))
+        self.assertEqual(code, 1)
+        self.assertIn("bad.md:1", out)
+        self.assertNotIn("example.invalid", out)
+
+    def test_private_pattern_in_file_name_is_blocked_without_echoing_the_name(self):
+        code, out = self.private(self.file("zebulon quixfeather notes.md", "fine\n"))
+        self.assertEqual(code, 1)
+        self.assertNotIn("zebulon", out.lower())
+
+    def test_matching_ignores_case(self):
+        self.assertEqual(self.private(self.file("bad.md", "ZEBULON QUIXFEATHER\n"))[0], 1)
+
+    def test_value_wrapped_across_lines_is_blocked(self):
+        self.assertEqual(self.private(self.file("bad.md", "written by zebulon\nquixfeather today\n"))[0], 1)
+
+    def test_value_split_by_a_non_breaking_space_is_blocked(self):
+        self.assertEqual(self.private(self.file("bad.md", "zebulon\u00a0quixfeather\n"))[0], 1)
+
+    def test_non_utf8_files_are_still_scanned(self):
+        cases = {
+            "cp1252.md": "café by zebulon quixfeather\n".encode("cp1252"),
+            "utf16.md": "by zebulon quixfeather\n".encode("utf-16"),
+            "blob.bin": b"\x00\xff\x10zebulon quixfeather\x00",
+        }
+        for name, data in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(self.private(self.file(name, data))[0], 1)
+
+    def test_exemption_is_by_exact_repo_path_and_never_skips_the_private_list(self):
+        nested = self.tmp / "elsewhere"
+        nested.mkdir()
+        lookalike = nested / "test_guards.py"
+        lookalike.write_text("C:\\Users\\bob\\x\n", encoding="utf-8")
+        self.assertEqual(self.private(str(lookalike))[0], 1)
+        old = os.getcwd()
+        os.chdir(self.tmp)
+        self.addCleanup(os.chdir, old)
+        (self.tmp / "scripts" / "tests").mkdir(parents=True)
+        (self.tmp / "scripts" / "tests" / "test_guards.py").write_text(f"{FAKE_NAME}\n", encoding="utf-8")
+        self.assertEqual(self.private("scripts/tests/test_guards.py")[0], 1)
+
+    def test_absolute_user_paths_are_blocked(self):
+        for text in ["C:\\Users\\bob\\x", "c:\\users\\bob", "c:/Users/bob/x", "/c/Users/bob", "/Users/bob/x",
+                     "/home/bob/x", "C:\\Users\\\u00c9mile\\x"]:
+            with self.subTest(text=text):
+                self.assertEqual(self.private(self.file("p.md", text + "\n"))[0], 1)
+
+    def test_placeholders_and_ci_runner_paths_are_allowed(self):
+        for text in ["no absolute path like `C:\\Users\\...`", "C:\\Users\\%USERNAME%\\x", "/home/$USER/x",
+                     "/home/runner/work/x", "/Users/runner/work/x"]:
+            with self.subTest(text=text):
+                code, out = self.private(self.file("ok.md", text + "\n"))
+                self.assertEqual(code, 0, out)
+
+    def test_symlink_target_is_checked(self):
+        link = self.tmp / "link"
+        try:
+            os.symlink("C:/Users/bob/secret", link)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks not permitted here")
+        self.assertEqual(self.private(str(link))[0], 1)
+
+    def test_text_below_a_scissors_line_is_still_checked(self):
+        # `git commit -F` keeps text below a scissors line, so nothing may be cut there: neither in the message file
+        # git hands the hook nor in a repository file that happens to share its name.
+        scissors = "# ------------------------ >8 ------------------------"
+        for rel in ["COMMIT_EDITMSG", "docs/COMMIT_EDITMSG"]:
+            with self.subTest(rel=rel):
+                p = self.tmp / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(f"feat: x\n{scissors}\nby {FAKE_NAME}\n", encoding="utf-8")
+                self.assertEqual(self.private(str(p))[0], 1)
+
+    def test_runner_exemption_is_exact(self):
+        self.assertEqual(self.private(self.file("p.md", "C:\\Users\\runner-x\\x\n"))[0], 1)
+
+    def test_udid_shape_is_blocked(self):
+        self.assertEqual(self.private(self.file("p.md", "device 00008103-001A2B3C4D5E6F70\n"))[0], 1)
+
+    def test_clean_file_passes(self):
+        code, out = self.private(self.file("ok.md", "pressure and tilt\n"))
+        self.assertEqual(code, 0, out)
+
+
+class SigningMaterial(GuardCase):
+    def test_blocked_suffixes_including_inner_ones(self):
+        for name in ["x.p12", "x.P12", "x.p8", "x.mobileprovision", "x.key", "x.xip", "x.ipa", "cert.p12.bak",
+                     "x.crt", "x.jks", "x.mobileconfig", "x.msixbundle", ".env", ".env.local",
+                     ".env.production"]:
+            with self.subTest(name=name):
+                self.assertEqual(self.files(self.file(name, "x"))[0], 1)
+
+    def test_key_file_names_without_suffix(self):
+        self.assertEqual(self.files(self.file("id_ed25519", "x"))[0], 1)
+
+    def test_renamed_der_blobs_are_caught_by_content(self):
+        version = b"\x02\x01\x00"  # INTEGER 0, as PKCS#8 keys start
+        cases = {
+            "short form (48-byte Ed25519 key)": b"\x30\x2e" + version + b"\x01" * 43,
+            "one length byte": b"\x30\x81\x90" + version + b"\x01" * 0x8D,
+            "two length bytes": b"\x30\x82\x01\x00" + b"\x30\x03" + version + b"\x01" * 0xFB,
+            "indefinite length (CMS)": b"\x30\x80\x06\x09" + b"\x01" * 12,
+            "two certificates back to back": (b"\x30\x2e" + version + b"\x01" * 43) * 2,
+        }
+        for label, data in cases.items():
+            with self.subTest(label=label):
+                self.assertEqual(self.files(self.file("key.bin", data))[0], 1)
+
+    def test_bytes_that_only_start_like_der_pass(self):
+        cases = {
+            "inconsistent length": b"\x30\x05abc",
+            "34-byte text starting with '0 '": b"0 " + b"plain text that is thirty-two b.",
+        }
+        for label, data in cases.items():
+            with self.subTest(label=label):
+                self.assertEqual(self.files(self.file("data.bin", data))[0], 0)
+
+    def test_pem_header_anywhere_in_a_text_file(self):
+        text = "x" * 5000 + "\n-----" + "BEGIN PRIVATE" + " KEY-----\nAAAA\n"
+        self.assertEqual(self.files(self.file("notes.txt", text))[0], 1)
+
+    def test_utf16_pem_is_caught(self):
+        text = "-----" + "BEGIN CERTI" + "FICATE-----\nAAAA\n"
+        self.assertEqual(self.files(self.file("cert.txt", text.encode("utf-16")))[0], 1)
+
+    def test_prose_about_pem_passes(self):
+        text = "PEM files start with -----" + "BEGIN and hold a CERTI" + "FICATE or a PRIVATE KEY.\n"
+        self.assertEqual(self.files(self.file("notes.md", text))[0], 0)
+
+    def test_env_templates_are_allowed(self):
+        for name in [".env.example", ".env.sample", ".env.template"]:
+            with self.subTest(name=name):
+                self.assertEqual(self.files(self.file(name, "API_KEY=\n"))[0], 0)
+
+    def test_oversized_file_is_blocked(self):
+        big = self.tmp / "big.bin"
+        big.write_bytes(b"\0" * 1_000_001)
+        self.assertEqual(self.files(str(big))[0], 1)
+
+    def test_normal_file_passes(self):
+        self.assertEqual(self.files(self.file("ok.md", "x"))[0], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

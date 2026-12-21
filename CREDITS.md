@@ -1,0 +1,24 @@
+# Credits
+
+## Code and files borrowed
+
+Source: [Sour-Dev-Home/metaphor-accessibility](https://github.com/Sour-Dev-Home/metaphor-accessibility), GPL-3.0.
+Adapted from `main` on 2026-12-21; the files were confirmed present at commit
+`a3023e112095f93fe4b572f4d4d3b9994ebe34fb` that day.
+
+| What | From | Licence | Where it's used |
+|---|---|---|---|
+| Security-review agent definition, adapted | The maintainer's metaphor-accessibility project, `.claude/agents/security-reviewer.md` | GPL-3.0 | `.claude/agents/security-reviewer.md` (stays GPL-3.0; [`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)) |
+| Implementing-agent steps, adapted text | The maintainer's metaphor-accessibility project, `docs/agents/brief.md` and `docs/agents/workflow.md` | GPL-3.0 | `docs/agents/brief.md` (stays GPL-3.0) |
+| Hook that refuses sleep loops on log files | The maintainer's metaphor-accessibility project, `.claude/hooks/refuse-log-polling.sh` | GPL-3.0 | `.claude/hooks/refuse-log-polling.sh` (stays GPL-3.0) |
+
+## Ideas borrowed (no code copied)
+
+| Idea | From | Where it's used |
+|---|---|---|
+| The order of harness steps (guards, CI, agents, lessons) | The maintainer's metaphor-accessibility project and private starter-kit notes, summarised in new words | `docs/harness-plan.md` |
+| A commit guard for personal information with a private pattern list | The maintainer's gpu-fleet project (`scripts/check_private.py`) | `scripts/guards/check_private.py`, rewritten to fail closed with the list outside the repository |
+
+## Third-party documentation quoted
+`docs/raw-sources/` holds short excerpts of third-party documentation. Each file names its source URL, the date it was
+read and its licence. They're quoted for review and commentary and stay under their owners' terms.

@@ -1,0 +1,31 @@
+# The brief holds the maintainer's name and site: keep it local. Move what the repo needs into ADRs and docs.
+# Anchored to the root: on Windows git matches names case-insensitively, so a bare `BRIEF.md` also ignored
+# docs/agents/brief.md.
+/BRIEF.md
+
+# Audit clones and builds: third-party code, read only, never committed.
+audit/
+
+# Apple toolchain and signing material: never committed.
+*.xip
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.pem
+*.key
+*.ipa
+.xtool/
+anisette*/
+
+# Local agent and editor state.
+.claude/settings.local.json
+.claude/worktrees/
+
+# Build output.
+.build/
+bin/
+obj/
+node_modules/
+__pycache__/
+.venv/

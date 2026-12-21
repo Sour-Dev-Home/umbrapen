@@ -1,0 +1,16 @@
+- URL: various, see below. All are SEARCH-RESULT SNIPPETS (not fetched pages); treat as unverified pointers.
+- Read: 2026-12-21
+- Licence: quoted for review
+- Commit: n/a
+
+- Photoshop: https://support.wacom.com/hc/en-us/articles/28688249979415 and https://helpx.adobe.com/photoshop/kb/tablet-support-faq-photoshop.html (both 403 on fetch). Snippet: "Adobe Photoshop uses Microsoft Windows Ink rather than Wacom's native input by default." Newer builds: Wintab option in Preferences (user report https://community.adobe.com/questions-712/pen-pressure-broken-since-27-4-and-the-27-11-use-wintab-setting-is-not-documented-1653995).
+- Blender: docs.blender.org input page (403 on fetch). Snippet: "Blender automatically selects the API for your operating system and tablet, however in case of problems this can be set manually." Windows Ink since 2.93 (bug tracker https://projects.blender.org/blender/blender/issues/87499).
+- Affinity: Ratta help snippet "set Affinity Photo's Tablet Input Method to Windows Ink under Edit -> Settings -> Tools" (https://support.supernote.com/extra-configuration-needed-to-enable-pressure-sensitivity); Wacom guide https://wacom-app.github.io/wacom-windows-ink.html (unofficial).
+- MS Whiteboard: https://support.microsoft.com/en-us/whiteboard/draw-and-ink-in-whiteboard : digital ink "whether you're using a mouse, pen, or finger"; "if you have an active pen, you can use the eraser on the pen". Tilt unsupported on one 2019 build per HP https://support.hp.com/my-en/document/c06536383 (Sketchpad tilt only).
+- Paint: https://www.microsoft.com/en-us/windows/learning-center/paint-your-guide-to-drawing-software-on-windows-11 : "pressure sensitivity, haptics, and stroke reassurance" in Pen & Windows Ink settings (marketing).
+- Sketchbook: Autodesk stopped offering SketchBook 2021-06-30; spun out as Sketchbook, Inc. (https://www.autodesk.com/products/sketchbook). Windows input API NOT FOUND.
+- Miro: community staff: tablet pen "is treated as a mouse"; users report no pressure (https://community.miro.com/ideas/pen-adjust-stroke-thickness-by-pen-pressure-7583). Help article https://help.miro.com/hc/articles/360017730573 lists Apple Pencil/Surface Pen/S Pen, no pressure mention.
+- FigJam: forum only, mixed pressure reports (https://forum.figma.com/report-a-problem-6/variable-width-update-broke-figjam-handwriting-with-drawing-tablet-42218). No official doc found.
+- Zoom Whiteboard: community reports of dropped strokes with Windows Ink on: https://community.zoom.com/whiteboard-8/problem-with-using-stylus-and-tablet-for-whiteboard-66350 ("disabling Windows Ink for my Wacom when using Zoom fixed the issue"). Not official.
+- Unity (injection-adjacent): "pressure only appeared when I turn Windows Ink on" https://discussions.unity.com/t/pen-stylus-input/803427
+- Xournal++: https://raw.githubusercontent.com/xournalpp/xournalpp/master/src/core/gui/inputdevices/InputContext.cpp routes pen events (GTK-event based); pressure read not located.
