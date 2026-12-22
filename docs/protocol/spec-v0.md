@@ -57,13 +57,15 @@ Little-endian. Every message starts with an 8-byte header:
 | 0x03 | `PairingKey` | agent → client | `key_id 16 bytes, key 32 bytes`: the new device key. Only in a session opened with a QR secret (§5) |
 | 0x04 | `PairingKeyAck` | client → agent | `key_id 16 bytes`, sent once the client has stored the key |
 | 0x05 | `DeviceName` | client → agent | `len u8` (1 to 64), then that many bytes of UTF-8. Only in a pairing session (§5) |
-| 0x10 | `PenFrame` | client → agent | `stroke u16, sent_us u64, n_real u8, n_pred u8`, then `n_real + n_pred` samples (§4), real samples oldest first, then predicted |
+| 0x10 | `PenFrame` | client → agent | `stroke u16, sent_us u64, n_real u8, n_pred u8`, then `n_real + n_pred` samples (§4), real samples oldest first, then predicted, then optionally `view u8` |
 | 0x11 | `EstimateUpdate` | client → agent | `update_index u32, pressure f32, altitude f32, azimuth f32` (NaN = unchanged) |
 | 0x12 | `ButtonEvent` | client → agent | `t_us u64, kind u8 (1 double-tap, 2 squeeze, 3 two-finger tap, 4 three-finger tap), phase u8` |
 | 0x13 | `Diagnostics` | client → agent | The client's own delay figures, 224 bytes (below). Counts and durations only |
 | 0x20 | `Ping` | either | `t_send_us u64` |
 | 0x21 | `Pong` | either | `t_ping_us u64, t_recv_us u64, t_send_us u64` (clock offset and RTT, NTP-style) |
 | 0x30 | `Bye` | either | `reason u8` |
+| 0x40 | `MirrorOffer` | agent → client | `mirroring u32, agent_key 32 bytes, client_key 32 bytes` (68 bytes): the start of one mirroring (§5, "Mirroring") |
+| 0x41 | `PictureShown` | client → agent | `shown u64`. Only on the picture connection (§5, "Mirroring") |
 
 **Sample** (inside `PenFrame`, 34 bytes): `dt_us i32` (relative to the frame's `sent_us`), `x f32, y f32, pressure f32,
 altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
@@ -78,6 +80,11 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 - `Bye.reason`: 1 finished, 2 busy, 3 pairing denied, 4 paused, 5 device removed. A receiver treats any other value as 1.
 - **A `PenFrame` holds 1 to 32 samples, at least one of them real.** That keeps a sealed frame under 1,200 bytes, so
   one frame fits in one datagram.
+- **`PenFrame.view`** is the number of the mirrored view the frame was drawn on
+  ([ADR 0016](../adr/0016-live-mirroring.md)). It is one byte after the last sample. A frame that ends at its last
+  sample has view 0, which means none; an encoder leaves view 0 out. The agent doesn't look at it yet (step 5 of the
+  ADR), and the page doesn't send it.
+- **A `MirrorOffer`'s two keys differ;** equal ones are `OutOfRange`, because both sides would use the same nonces.
 
 **Diagnostics.** What the client measured about itself since the `Diagnostics` before: never positions, pressure, text
 or anything about a single sample. The body is `waited_frames u16, max_queued_bytes u32, untimed_waits u16,
@@ -279,6 +286,67 @@ no `longtask` observer [NEEDS VERIFICATION]).
 **Known limit:** `key_id` is sent in the clear and stays the same, so someone on the network can recognise a device
 between sessions.
 
+### Mirroring
+
+The wire format of [ADR 0016](../adr/0016-live-mirroring.md), step 1. **Nothing sends or takes it yet:** there is no
+`/mirror`, no capture and no agreement. A `MirrorOffer` or `PictureShown` that arrives in a session is dropped, like a
+message that can't be read. The agreement, the limits in time and every end of a mirroring are in the ADR.
+
+**The offer.** For each start the agent picks a new mirroring number and two new random keys, one per direction, and
+sends them in `MirrorOffer`, only inside the open pen session. The keys are never logged or stored, and no error or
+text form of a value shows them. (In the page, a received offer's keys can be read but aren't enumerable, so JSON and a
+copy leave them out; a browser's developer tools can still unfold them.) Each side makes one picture channel per offer:
+a second would start the counters at 0 again with the same key.
+
+**The packets** of the picture connection, one per binary WebSocket message, in both directions:
+
+| Kind | Name | Layout after `kind` |
+|---|---|---|
+| 0x05 | `SealedPicture` | `mirroring u32, counter u64, ciphertext‖tag` |
+
+- **Sizes:** from the agent 30 to 1,000,000 bytes (1 to 999,971 bytes inside); from the client 30 to 1,200 bytes (1 to
+  1,171 inside). Anything else is refused by its size, before anything is decrypted or reserved for it.
+- **Sealing:** ChaCha20-Poly1305 with that direction's key and the nonce of a `Sealed` packet made from `counter`. The
+  associated data is every byte before the ciphertext: the kind, the mirroring number and the counter.
+- **Counters** start at 0 per direction, and each packet's is **exactly the one after the last.** The counter
+  2^64 - 1 is never sent or accepted. There is no replay window.
+- **Refusing:** an altered, repeated, skipped or reordered packet, one of another mirroring, kind or size, closes the
+  connection, and after a first packet was taken no later one is taken. Before that, a refused packet changes nothing
+  and closes only the connection it came on, so a stranger can't spend the offer.
+- **Binding (the agent enforces this from step 2):** the first accepted packet binds the picture channel to the
+  connection it came on. Every later connection is closed without any of its bytes reaching the channel.
+- **A dropped connection:** a client whose connection drops before its first packet is answered needs a **new offer**,
+  with new keys. It never sends counter 0 twice with different content, which would reuse a nonce. An offer is only ever
+  made after someone at the PC agreed to that mirroring: the agent never sends a new one by itself, because a lost
+  connection ends mirroring (ADR 0016).
+- **Content that can't be decoded,** in a packet that was taken: the receiver closes the connection and doesn't answer.
+- A session's channel drops kind 0x05, and a picture channel takes no other kind.
+
+**Inside the client's packets** is one §3 message, a `PictureShown`. `shown` is how many of the agent's packets the
+client has dealt with. Its first, 0, opens the connection; then it sends one for each packet of the agent, picture or
+keep-alive, each one higher. (The agent's checks of these numbers come with step 2.)
+
+**Inside the agent's packets** is not a §3 message, whose `length` is too small for a picture, but one of:
+
+| `type` | Content | Layout |
+|---|---|---|
+| 1 | A picture | `type u8, header_length u8, view u8, width u16, height u16, left f32, top f32, right f32, bottom f32`, then the JPEG (at least 1 byte) |
+| 2 | Keep-alive | `type u8`, nothing after it |
+
+- `header_length` counts the header's bytes from `type`: 23 as written here. A newer minor version appends fields and
+  sends a larger number; the receiver ignores the extra bytes, as with a message's (§3), and the JPEG starts after them.
+- `width` and `height` are the picture's size in pixels, 1 to 1,920 each. `left`, `top`, `right` and `bottom` are the
+  edges of the part of the monitor it shows, in fractions of the monitor: `0 <= left < right <= 1` and
+  `0 <= top < bottom <= 1`. They are edges, not a width and height, because a rounded `left + width` can pass 1.
+  `view` is the view it was made for.
+- **A `type` not in the table** is one of a newer minor version. The client counts it as handled, so it answers it with
+  a `PictureShown` like any other packet, does nothing else with it and keeps the connection.
+- A decoder checks, in order: nothing at all is `TooShort`; more than 999,971 bytes `OutOfRange`; another `type` is
+  then accepted as above; a keep-alive with more bytes is `LengthMismatch`; a picture of 23 bytes or fewer `Truncated`;
+  a `header_length` under 23 or over the packet's length `LengthMismatch`; one that leaves no byte of JPEG `Truncated`;
+  then `width` and `height` (`OutOfRange`), NaN in the area (`NotANumber`) and the area (`OutOfRange`). The JPEG isn't
+  looked at here: whoever decodes it must not trust its own size to match.
+
 ## 6. Agent-side seams (C#)
 
 ```csharp
@@ -460,6 +528,8 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
 - `message` uses this document's field names, with `null` for NaN, hex text for bytes, and decimal text for u64 fields,
   because JavaScript's `JSON.parse` rounds large numbers.
 - `"reencodes": false` marks a valid input that an encoder would write differently (extra bytes, another NaN).
+- `pictures.json` holds what the agent's mirroring packets carry (§5, "Mirroring"): `{ "name", "hex", "picture" }`
+  (null for a keep-alive or an unknown type) or `{ "name", "hex", "error" }`, with `"reencodes": false` as above.
 - The files are written by `docs/protocol/vectors/make_vectors.py`, which packs bytes from this document and shares no
   code with any codec. Change the script, never the files.
 - `noise/cacophony-nnpsk0.json` is a published vector for suite 1 (`CREDITS.md`). Its prologue and payloads aren't
@@ -467,3 +537,5 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
 - `noise/session.json` is a whole session of §5: the prologue, both handshake packets, sealed messages in both
   directions, and packets the agent must reject. `noise/make_session_vectors.py` writes it with its own cryptography,
   proven first on the published vector.
+- `noise/mirroring.json` is the picture connection: sealed packets, sequences of packets with which of them are taken,
+  and the largest sizes. The same script writes it. Its keys are made up.

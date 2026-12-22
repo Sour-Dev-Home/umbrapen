@@ -48,7 +48,7 @@ function bodyBytes(m: Message): number {
     case "PenFrame": {
       const samples = m.real.length + m.predicted.length;
       demand(m.real.length > 0 && samples <= MAX_SAMPLES, "A frame has 1 to 32 samples, one of them real.");
-      return PEN_FRAME_FIXED_BYTES + samples * SAMPLE_BYTES;
+      return PEN_FRAME_FIXED_BYTES + samples * SAMPLE_BYTES + (m.view ? 1 : 0);
     }
     case "EstimateUpdate":
       return 16;
@@ -62,6 +62,11 @@ function bodyBytes(m: Message): number {
       return 24;
     case "Bye":
       return 1;
+    case "MirrorOffer":
+      demand(m.agentKey.length === KEY_BYTES && m.clientKey.length === KEY_BYTES, "Wrong key size.");
+      return 4 + 2 * KEY_BYTES;
+    case "PictureShown":
+      return 8;
   }
 }
 
@@ -101,6 +106,7 @@ function writeBody(m: Message, w: Writer): void {
       w.u8(m.predicted.length);
       for (const sample of m.real) writeSample(sample, m.sentUs, w);
       for (const sample of m.predicted) writeSample(sample, m.sentUs, w);
+      if (m.view) w.u8(m.view);
       break;
     case "EstimateUpdate":
       w.u32(m.updateIndex);
@@ -126,6 +132,14 @@ function writeBody(m: Message, w: Writer): void {
       break;
     case "Bye":
       w.u8(m.reason);
+      break;
+    case "MirrorOffer":
+      w.u32(m.mirroring);
+      w.bytes(m.agentKey);
+      w.bytes(m.clientKey);
+      break;
+    case "PictureShown":
+      w.u64(m.shown);
       break;
   }
 }

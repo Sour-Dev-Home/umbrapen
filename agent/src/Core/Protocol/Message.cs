@@ -19,10 +19,13 @@ public abstract record Message(uint Seq)
     /// <summary>The device's own name: untrusted text, to be cleaned before it is shown (spec-v0 §5).</summary>
     public sealed record DeviceName(uint Seq, string Name) : Message(Seq);
 
-    /// <summary>1 to 32 samples in all: the real ones, oldest first, then the predicted ones.</summary>
+    /// <summary>
+    /// 1 to 32 samples in all: the real ones, oldest first, then the predicted ones. <c>View</c> is the number of the
+    /// mirrored view the pen was drawn on, 0 for none. Nothing reads it yet (ADR 0016, step 5).
+    /// </summary>
     public sealed record PenFrame(
-        uint Seq, ushort Stroke, ulong SentUs, ReadOnlyMemory<PenSample> Real, ReadOnlyMemory<PenSample> Predicted)
-        : Message(Seq);
+        uint Seq, ushort Stroke, ulong SentUs, ReadOnlyMemory<PenSample> Real, ReadOnlyMemory<PenSample> Predicted,
+        byte View = 0) : Message(Seq);
 
     /// <summary>Better values for an earlier sample. NaN = unchanged.</summary>
     public sealed record EstimateUpdate(
@@ -47,4 +50,14 @@ public abstract record Message(uint Seq)
 
     /// <summary>The end of the session. Reasons are in spec-v0 §3; an unknown one means the same as 1.</summary>
     public sealed record Bye(uint Seq, byte Reason) : Message(Seq);
+
+    /// <summary>
+    /// The keys of one mirroring, one per direction (spec-v0 §5, "Mirroring"). <c>ToString</c> doesn't show the bytes,
+    /// so it is safe in a log by mistake. Nothing sends it yet (ADR 0016, step 2).
+    /// </summary>
+    public sealed record MirrorOffer(uint Seq, uint Mirroring, ReadOnlyMemory<byte> AgentKey, ReadOnlyMemory<byte> ClientKey)
+        : Message(Seq);
+
+    /// <summary>The iPad's answer on the picture connection: how many of the agent's packets it has dealt with.</summary>
+    public sealed record PictureShown(uint Seq, ulong Shown) : Message(Seq);
 }

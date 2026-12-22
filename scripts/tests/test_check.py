@@ -307,26 +307,30 @@ class CheckCommand(unittest.TestCase):
         self.make_passing_repo()
         folder = "docs/protocol/vectors"
         shutil.copy(ROOT / folder / "make_vectors.py", self.tmp / folder / "make_vectors.py")
-        for name in ("valid.json", "invalid.json"):
+        for name in ("valid.json", "invalid.json", "pictures.json"):
             shutil.copy(ROOT / folder / name, self.tmp / folder / name)
         self.assertEqual(self.run_check("public")[0], 0)
-        for name in ("valid.json", "invalid.json"):
+        for name in ("valid.json", "invalid.json", "pictures.json"):
             with self.subTest(name):
                 path = self.tmp / folder / name
                 original = path.read_bytes()
-                path.write_bytes(original.replace(b"ping", b"pong", 1))
+                path.write_bytes(original.replace(b'"name": "', b'"name": "x', 1))
                 self.assert_failed_step("public", "protocol vectors")
                 path.write_bytes(original)
 
     def test_hand_edited_session_vectors_fail_the_public_stage(self):
         self.make_passing_repo()
         folder = "docs/protocol/vectors/noise"
-        for name in ("make_session_vectors.py", "session.json", "cacophony-nnpsk0.json"):
+        for name in ("make_session_vectors.py", "session.json", "mirroring.json", "cacophony-nnpsk0.json"):
             shutil.copy(ROOT / folder / name, self.tmp / folder / name)
         self.assertEqual(self.run_check("public")[0], 0)
-        path = self.tmp / folder / "session.json"
-        path.write_bytes(path.read_bytes().replace(b"first message", b"last message", 1))
-        self.assert_failed_step("public", "session vectors")
+        for file in ("session.json", "mirroring.json"):
+            with self.subTest(file):
+                path = self.tmp / folder / file
+                original = path.read_bytes()
+                path.write_bytes(original.replace(b'"name": "', b'"name": "x', 1))
+                self.assert_failed_step("public", "session vectors")
+                path.write_bytes(original)
 
     def test_nothing_from_a_package_runs_after_a_failed_restore(self):
         self.make_passing_repo()

@@ -1,0 +1,779 @@
+{
+ "comment": "Written by make_session_vectors.py. Made-up test keys: never use them.",
+ "mirroring": 7,
+ "agent_key": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+ "client_key": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+ "sealed": [
+  {
+   "name": "the client opens the connection",
+   "from": "client",
+   "counter": "0",
+   "plaintext": "00411000010000000000000000000000",
+   "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea"
+  },
+  {
+   "name": "a keep-alive",
+   "from": "agent",
+   "counter": "0",
+   "plaintext": "02",
+   "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a"
+  },
+  {
+   "name": "a picture",
+   "from": "agent",
+   "counter": "1",
+   "plaintext": "0117030400020000000000000000000000803f0000803fffd8ffd9",
+   "datagram": "05070000000100000000000000e20677097e7d27e66205da168a7486ea19cf13de1fa931f9186bc85d5e2ac4ba585c8d6992419262f18414"
+  },
+  {
+   "name": "a counter that needs all 8 bytes",
+   "from": "agent",
+   "counter": "72623859790382856",
+   "plaintext": "0117030400020000000000000000000000803f0000803fffd8ffd9",
+   "datagram": "05070000000807060504030201f5a6edbf50d85bdd23b1718b0e7765dff3f36beb32aaac51d3cfa12dbf9c95bc331df360bfbf6117a6282e"
+  },
+  {
+   "name": "the last counter that Noise allows",
+   "from": "client",
+   "counter": "18446744073709551614",
+   "plaintext": "00411000010000000000000000000000",
+   "datagram": "0507000000feffffffffffffff90f0bdb05400af0de107518c1971e71ed3e0aabe764b2111ceddc4490503edd7"
+  }
+ ],
+ "sequences": [
+  {
+   "name": "to the agent: in order",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": true
+    },
+    {
+     "datagram": "050700000002000000000000000577396669e0f3186f3214dcfc726426a1b7d08befafdc640ebf3a43b648607e",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: repeated",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the agent: skipped",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "050700000002000000000000000577396669e0f3186f3214dcfc726426a1b7d08befafdc640ebf3a43b648607e",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the agent: reordered",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "050700000002000000000000000577396669e0f3186f3214dcfc726426a1b7d08befafdc640ebf3a43b648607e",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the agent: not starting at 0",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the kind altered in the first packet",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "04070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the kind altered later",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "0407000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the mirroring number altered in the first packet",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05060000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the mirroring number altered later",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "0506000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the counter altered in the first packet",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000100000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the counter altered later",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "0507000000000000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the ciphertext altered in the first packet",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a797e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the ciphertext altered later",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "0507000000010000000000000092b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the tag altered in the first packet",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaeb",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the tag altered later",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d60",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000010000000000000093b2be3f074a38d340ec2f703b7aff743418109214a2f6f6c40261b9ca814d61",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the agent: another mirroring, sealed as such",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05080000000000000000000000a697e5f1ab066a9e7a5fd05849c0389ac52202d5428fbf5b1525764e526953ea",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: the kind of a session packet, sealed as such",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "03070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a95dc1fbf8c8d1ed88d0a7ac15a25ecf4",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: sealed with the other direction's key",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: one byte short",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6ea",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: one byte too many",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea00",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: only a header",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the agent: nothing",
+   "receiver": "agent",
+   "packets": [
+    {
+     "datagram": "",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: in order",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": true
+    },
+    {
+     "datagram": "0507000000020000000000000040027010e44b45a7569db99c616278695f",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: repeated",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the client: skipped",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "0507000000020000000000000040027010e44b45a7569db99c616278695f",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the client: reordered",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "0507000000020000000000000040027010e44b45a7569db99c616278695f",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the client: not starting at 0",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: the kind altered in the first packet",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0407000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: the kind altered later",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "04070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the client: the mirroring number altered in the first packet",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0506000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: the mirroring number altered later",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "05060000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the client: the counter altered in the first packet",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000010000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: the counter altered later",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "05070000000000000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the client: the ciphertext altered in the first packet",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000029c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: the ciphertext altered later",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "05070000000100000000000000e04242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the client: the tag altered in the first packet",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65b",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: the tag altered later",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ef",
+     "accepted": false
+    },
+    {
+     "datagram": "05070000000100000000000000e14242e7f00d5f9bd8d3662b466cc283ee",
+     "accepted": false
+    }
+   ]
+  },
+  {
+   "name": "to the client: another mirroring, sealed as such",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0508000000000000000000000028ff550995552843615554b5cd51aeeada",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: the kind of a session packet, sealed as such",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0307000000000000000000000028f8bf403c8ddd0df870127ead2119b691",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: sealed with the other direction's key",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000a697e5f1ab066a9e7a5fd05849c0389a0ae77c260f4e5fbb235a4ee440f6eaea",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: one byte short",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b6",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: one byte too many",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a00",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: only a header",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "05070000000000000000000000",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  },
+  {
+   "name": "to the client: nothing",
+   "receiver": "client",
+   "packets": [
+    {
+     "datagram": "",
+     "accepted": false
+    },
+    {
+     "datagram": "0507000000000000000000000028c271301d65bc533eb2b3645a7b81b65a",
+     "accepted": true
+    }
+   ]
+  }
+ ],
+ "sizes": [
+  {
+   "name": "to the agent: 1,200 bytes",
+   "receiver": "agent",
+   "plaintext_length": 1171,
+   "accepted": true
+  },
+  {
+   "name": "to the agent: 1,201 bytes",
+   "receiver": "agent",
+   "plaintext_length": 1172,
+   "accepted": false
+  },
+  {
+   "name": "to the agent: nothing inside",
+   "receiver": "agent",
+   "plaintext_length": 0,
+   "accepted": false
+  },
+  {
+   "name": "to the client: 1,000,000 bytes",
+   "receiver": "client",
+   "plaintext_length": 999971,
+   "accepted": true
+  },
+  {
+   "name": "to the client: 1,000,001 bytes",
+   "receiver": "client",
+   "plaintext_length": 999972,
+   "accepted": false
+  },
+  {
+   "name": "to the client: nothing inside",
+   "receiver": "client",
+   "plaintext_length": 0,
+   "accepted": false
+  }
+ ]
+}

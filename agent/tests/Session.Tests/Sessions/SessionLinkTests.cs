@@ -61,6 +61,20 @@ public sealed class SessionLinkTests : IDisposable
     }
 
     [Fact]
+    public void The_mirroring_messages_are_not_handed_over()
+    {
+        var keys = (Agent: Enumerable.Repeat((byte)1, 32).ToArray(), Client: Enumerable.Repeat((byte)2, 32).ToArray());
+        Message[] messages = [new Message.MirrorOffer(0, 7, keys.Agent, keys.Client), new Message.PictureShown(1, 0)];
+
+        foreach (var sent in messages)
+        {
+            Assert.True(_link.TryReceive(FromClient(sent), Now, out var message, out var reply));
+            Assert.Null(message);
+            Assert.Null(reply);
+        }
+    }
+
+    [Fact]
     public void A_message_that_cannot_be_read_keeps_the_session_but_is_not_handed_over()
     {
         Assert.True(_client.TrySeal([0, 0x7F, 8, 0, 0, 0, 0, 0], out var unknownType));

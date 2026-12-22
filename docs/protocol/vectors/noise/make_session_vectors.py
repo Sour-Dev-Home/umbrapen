@@ -1,4 +1,5 @@
-"""Writes session.json next to this script: a whole session of spec-v0.md section 5, byte by byte.
+"""Writes session.json next to this script: a whole session of spec-v0.md section 5, byte by byte. Also
+mirroring.json: the packets of the picture connection.
 
 Usage: python docs/protocol/vectors/noise/make_session_vectors.py [--check]
 
@@ -186,18 +187,98 @@ def session() -> dict:
     }
 
 
+def mirroring() -> dict:
+    """The picture connection of spec-v0 section 5, "Mirroring". Its keys are made up, for tests only."""
+    number = 7
+    agent_key, client_key = bytes(range(0x80, 0xA0)), bytes(range(0xC0, 0xE0))
+
+    def packet(sender: str, counter: int, plaintext: bytes | None = None, *, mirroring: int = number,
+               kind: int = 5) -> bytes:
+        key = agent_key if sender == "agent" else client_key
+        if plaintext is None:
+            plaintext = b"\x02" if sender == "agent" else struct.pack("<BBHIQ", 0, 0x41, 16, counter + 1, counter)
+        return sealed(key, counter, plaintext, session=mirroring, kind=kind)
+
+    picture = struct.pack("<BBBHHffff", 1, 23, 3, 4, 2, 0.0, 0.0, 1.0, 1.0) + b"\xff\xd8\xff\xd9"
+
+    def message(name: str, sender: str, counter: int, plaintext: bytes) -> dict:
+        return {"name": name, "from": sender, "counter": str(counter), "plaintext": plaintext.hex(),
+                "datagram": packet(sender, counter, plaintext).hex()}
+
+    sequences: list[dict] = []
+
+    def sequence(name: str, receiver: str, *packets: tuple[bytes, bool]) -> None:
+        sequences.append({"name": name, "receiver": receiver,
+                          "packets": [{"datagram": data.hex(), "accepted": ok} for data, ok in packets]})
+
+    # Each case in both directions, named after who receives.
+    for receiver, sender, other in (("agent", "client", "agent"), ("client", "agent", "client")):
+        first, second, third = (packet(sender, i) for i in range(3))
+
+        def case(name: str, *packets: tuple[bytes, bool]) -> None:
+            sequence(f"to the {receiver}: {name}", receiver, *packets)
+
+        case("in order", (first, True), (second, True), (third, True))
+        case("repeated", (first, True), (first, False), (second, False))
+        case("skipped", (first, True), (third, False), (second, False))
+        case("reordered", (first, True), (third, False), (second, False))
+        case("not starting at 0", (second, False), (first, True), (second, True))
+        # A packet that was never accepted can't end the mirroring, so a stranger's connection costs nothing.
+        for name, at in (("the kind", 0), ("the mirroring number", 1), ("the counter", 5), ("the ciphertext", 13),
+                         ("the tag", -1)):
+            def altered(data: bytes) -> bytes:
+                changed = bytearray(data)
+                changed[at] ^= 1
+                return bytes(changed)
+
+            case(f"{name} altered in the first packet", (altered(first), False), (first, True))
+            case(f"{name} altered later", (first, True), (altered(second), False), (second, False))
+        for name, bad in (
+                ("another mirroring, sealed as such", packet(sender, 0, mirroring=number + 1)),
+                ("the kind of a session packet, sealed as such", packet(sender, 0, kind=3)),
+                ("sealed with the other direction's key", packet(other, 0)),
+                ("one byte short", first[:-1]),
+                ("one byte too many", first + b"\x00"),
+                ("only a header", first[:13]),
+                ("nothing", b"")):
+            case(name, (bad, False), (first, True))
+
+    return {
+        "comment": "Written by make_session_vectors.py. Made-up test keys: never use them.",
+        "mirroring": number, "agent_key": agent_key.hex(), "client_key": client_key.hex(),
+        "sealed": [
+            message("the client opens the connection", "client", 0, struct.pack("<BBHIQ", 0, 0x41, 16, 1, 0)),
+            message("a keep-alive", "agent", 0, b"\x02"),
+            message("a picture", "agent", 1, picture),
+            message("a counter that needs all 8 bytes", "agent", 0x0102030405060708, picture),
+            message("the last counter that Noise allows", "client", 2**64 - 2, struct.pack("<BBHIQ", 0, 0x41, 16, 1, 0)),
+        ],
+        "sequences": sequences,
+        # Too large to write out: the tests seal this many zero bytes themselves, with the keys above, as counter 0.
+        "sizes": [{"name": name, "receiver": receiver, "plaintext_length": length, "accepted": ok}
+                  for name, receiver, length, ok in (
+                      ("to the agent: 1,200 bytes", "agent", 1200 - 29, True),
+                      ("to the agent: 1,201 bytes", "agent", 1201 - 29, False),
+                      ("to the agent: nothing inside", "agent", 0, False),
+                      ("to the client: 1,000,000 bytes", "client", 1_000_000 - 29, True),
+                      ("to the client: 1,000,001 bytes", "client", 1_000_001 - 29, False),
+                      ("to the client: nothing inside", "client", 0, False))],
+    }
+
+
 def main(check: bool) -> int:
     prove_on_published_vector()
-    text = json.dumps(session(), indent=1, ensure_ascii=False) + "\n"
-    path = FOLDER / "session.json"
-    if not check:
-        path.write_text(text, encoding="utf-8", newline="\n")
-        print("session.json written")
-        return 0
-    if path.is_file() and path.read_text(encoding="utf-8") == text:
-        return 0
-    print("session.json differs from what make_session_vectors.py writes. Change the script, then run it")
-    return 1
+    stale = 0
+    for file, vectors in (("session.json", session()), ("mirroring.json", mirroring())):
+        text = json.dumps(vectors, indent=1, ensure_ascii=False) + "\n"
+        path = FOLDER / file
+        if not check:
+            path.write_text(text, encoding="utf-8", newline="\n")
+            print(f"{file} written")
+        elif not path.is_file() or path.read_text(encoding="utf-8") != text:
+            print(f"{file} differs from what make_session_vectors.py writes. Change the script, then run it")
+            stale += 1
+    return 1 if stale else 0
 
 
 if __name__ == "__main__":

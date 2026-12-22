@@ -43,7 +43,10 @@ internal static class MessageEncoder
             case Message.PenFrame m:
                 var samples = m.Real.Length + m.Predicted.Length;
                 Require(m.Real.Length > 0 && samples <= Codec.MaxSamples, "A frame has 1 to 32 samples, one of them real.");
-                return (WireFormat.PenFrame, WireFormat.PenFrameFixedBytes + (samples * WireFormat.SampleBytes));
+                var viewBytes = m.View == 0 ? 0 : 1;
+                return (
+                    WireFormat.PenFrame,
+                    WireFormat.PenFrameFixedBytes + (samples * WireFormat.SampleBytes) + viewBytes);
             case Message.EstimateUpdate:
                 return (WireFormat.EstimateUpdate, 16);
             case Message.ButtonEvent:
@@ -58,6 +61,13 @@ internal static class MessageEncoder
                 return (WireFormat.Pong, 24);
             case Message.Bye:
                 return (WireFormat.Bye, 1);
+            case Message.MirrorOffer m:
+                Require(
+                    m.AgentKey.Length == WireFormat.KeyBytes && m.ClientKey.Length == WireFormat.KeyBytes,
+                    "Wrong key size.");
+                return (WireFormat.MirrorOffer, WireFormat.MirrorOfferBodyBytes);
+            case Message.PictureShown:
+                return (WireFormat.PictureShown, 8);
             default:
                 throw new ArgumentException($"{message.GetType().Name} has no wire format.", nameof(message));
         }
@@ -121,6 +131,14 @@ internal static class MessageEncoder
             case Message.Bye m:
                 writer.U8(m.Reason);
                 break;
+            case Message.MirrorOffer m:
+                writer.U32(m.Mirroring);
+                writer.Bytes(m.AgentKey.Span);
+                writer.Bytes(m.ClientKey.Span);
+                break;
+            case Message.PictureShown m:
+                writer.U64(m.Shown);
+                break;
         }
     }
 
@@ -150,6 +168,8 @@ internal static class MessageEncoder
             Sample(sample, frame.SentUs, ref writer);
         foreach (ref readonly var sample in frame.Predicted.Span)
             Sample(sample, frame.SentUs, ref writer);
+        if (frame.View != 0)
+            writer.U8(frame.View);
     }
 
     private static void Sample(in PenSample sample, ulong sentUs, ref BodyWriter writer)
