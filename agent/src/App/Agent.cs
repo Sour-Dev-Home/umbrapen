@@ -16,6 +16,9 @@ internal sealed class Agent : IDisposable
     private const int ServerPeriodMs = 100;
     private const int ConnectionPeriodMs = 1000;
 
+    // Far more than a write of a few hundred bytes takes, and short enough that Quit doesn't seem to hang.
+    private static readonly TimeSpan LastSaveLimit = TimeSpan.FromSeconds(2);
+
     private readonly DeviceStore _store;
     private readonly SyntheticPointerSink _sink;
     private readonly SessionServer _server;
@@ -65,7 +68,8 @@ internal sealed class Agent : IDisposable
                 ? null
                 : new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff));
         prompt.Window = Window;
-        _desktopWatch = new DesktopWatch(_server, OnError);
+        // A notice of its own, so that it doesn't use up the one report of a later error.
+        _desktopWatch = new DesktopWatch(_server, OnError, AgentWiring.Notices(post, () => Window!));
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);
         // Its own thread, because closing the port can take 2 s.
@@ -79,6 +83,13 @@ internal sealed class Agent : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        // A disk that hangs keeps the old file, whole.
+        AgentWiring.TakeApart(
+            ReleasePen, () => Window.Pen.FinishSaving(LastSaveLimit), _store.Dispose, ExitNotice.Show);
+    }
+
+    private void ReleasePen()
+    {
         try
         {
             // First, because it lifts the pen; the open port then has nothing left to reach.
@@ -97,7 +108,6 @@ internal sealed class Agent : IDisposable
                 _penTimer.Dispose();
                 // Removing the pen's device ends a contact even when no lift worked.
                 _sink.Dispose();
-                _store.Dispose();
                 _desktopWatch.Dispose();
             }
         }

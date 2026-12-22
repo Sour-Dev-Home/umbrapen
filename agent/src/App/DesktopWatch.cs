@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using Umbrapen.Session.Sessions;
@@ -19,12 +18,22 @@ internal sealed partial class DesktopWatch : IDisposable
     private const uint ToWindow = 0; // DEVICE_NOTIFY_WINDOW_HANDLE, winuser.h
     private const int Popup = unchecked((int)0x8000_0000); // WS_POPUP, winuser.h, without WS_VISIBLE
 
+    // Without its message, a lock is still found at the next tick, but a sleep only by the ticks missed, after waking.
+    private const string NoLockMessage =
+        "Windows won't tell Umbrapen when the PC locks. Umbrapen still checks by itself, but may notice a little later.";
+    private const string NoSleepMessage =
+        "Windows won't tell Umbrapen when the PC sleeps. Umbrapen only notices that after the PC wakes up.";
+    private const string NoMessages =
+        "Windows won't tell Umbrapen when the PC locks or sleeps. Umbrapen still notices a lock by itself, maybe a "
+        + "little later, but a sleep only after the PC wakes up.";
+
     private readonly HwndSource _receiver;
     private readonly nint _power;
 
     /// <param name="server">Who stops the pen.</param>
     /// <param name="onError">Told about an error, because one here must not end the app.</param>
-    public DesktopWatch(SessionServer server, Action<Exception> onError)
+    /// <param name="onRefused">Told once when Windows refuses to send either kind of message.</param>
+    public DesktopWatch(SessionServer server, Action<Exception> onError, Action<string> onRefused)
     {
         // Never shown. Not a message-only window: those get no broadcasts.
         _receiver = new HwndSource(new HwndSourceParameters("Umbrapen desktop watch", 0, 0) { WindowStyle = Popup });
@@ -36,21 +45,19 @@ internal sealed partial class DesktopWatch : IDisposable
         _power = Register(
             () => WTSRegisterSessionNotification(_receiver.Handle, ThisSessionOnly),
             () => RegisterSuspendResumeNotification(_receiver.Handle, ToWindow),
-            onError);
+            onRefused);
     }
 
     /// <summary>
-    /// Asks Windows for both kinds of message and reports each refusal. The app goes on: the server's ticks remain.
+    /// Asks Windows for both kinds of message and says once when it refuses. The app goes on: the server's ticks remain.
     /// </summary>
     /// <returns>The power registration, or 0.</returns>
-    internal static nint Register(Func<bool> session, Func<nint> power, Action<Exception> onError)
+    internal static nint Register(Func<bool> session, Func<nint> power, Action<string> refused)
     {
-        // Win32Exception takes the error of the call just made.
-        if (!session())
-            onError(new Win32Exception());
+        var sessions = session();
         var registration = power();
-        if (registration == 0)
-            onError(new Win32Exception());
+        if (!sessions || registration == 0)
+            refused(sessions ? NoSleepMessage : registration != 0 ? NoLockMessage : NoMessages);
         return registration;
     }
 
@@ -82,7 +89,7 @@ internal sealed partial class DesktopWatch : IDisposable
         }
     }
 
-    [LibraryImport("wtsapi32.dll", SetLastError = true)]
+    [LibraryImport("wtsapi32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool WTSRegisterSessionNotification(nint window, uint flags);
@@ -92,7 +99,7 @@ internal sealed partial class DesktopWatch : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool WTSUnRegisterSessionNotification(nint window);
 
-    [LibraryImport("user32.dll", SetLastError = true)]
+    [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial nint RegisterSuspendResumeNotification(nint recipient, uint flags);
 

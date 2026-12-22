@@ -10,6 +10,11 @@ namespace Umbrapen.Session.Sessions;
 /// <param name="PairingFailed">
 /// Whether the latest code's pairing was ended before the user could be asked. False again with the next code.
 /// </param>
+/// <param name="IsDesktopClosed">Whether the desktop has stayed closed, as a locked PC's does.</param>
+/// <param name="IsAwaitingSleep">
+/// Whether the pen is still held off for a sleep, longer than the usual second. True for a sleep Windows gave up.
+/// </param>
+/// <param name="IsStalled">Whether the ticks have stopped coming, so that all input is dropped.</param>
 internal sealed record ServerStatus(
     bool IsPaused, byte[]? ConnectedKeyId, PairingStep Pairing, long? LastPenInputUs = null,
-    bool PairingFailed = false, bool IsDesktopClosed = false);
+    bool PairingFailed = false, bool IsDesktopClosed = false, bool IsAwaitingSleep = false, bool IsStalled = false);

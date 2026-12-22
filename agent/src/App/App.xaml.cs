@@ -66,7 +66,7 @@ internal sealed partial class App : Application
 
         model.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(WindowModel.Notice) && model.Notice is not null && !_window.IsOnScreen)
+            if (model.Tells(e.PropertyName) && !_window.IsOnScreen)
                 _tray.PointToNotice();
         };
         _refresh = new DispatcherTimer(RefreshPeriod, DispatcherPriority.Normal, (_, _) => model.Refresh(), Dispatcher);

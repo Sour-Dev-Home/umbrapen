@@ -11,6 +11,12 @@ public sealed class PenModelTests : IDisposable
 {
     private const long SecondUs = 1_000_000;
 
+    private const string NotSaved =
+        "The last change to the pen settings couldn't be saved, so it only lasts until Umbrapen closes.";
+
+    // Only reached when something is broken: no test waits this long.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+
     private static readonly PenRegion Monitor = new(0, 0, 1920, 1080);
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
@@ -100,14 +106,14 @@ public sealed class PenModelTests : IDisposable
     public void A_click_that_waited_for_a_slow_save_counts_as_made_back_then()
     {
         var guard = new PenGuard(_clock, () => _lastPenInputUs);
-        var pen = new PenModel(_path, Monitor, chosen =>
+        var pen = new PenModel(_path, Monitor, apply: chosen =>
         {
             if (chosen.Feel != PenFeel.Firm)
                 return;
             // It takes 5 s, and the pen is used after the first.
             _lastPenInputUs = _clock.NowMicros + SecondUs;
             _clock.NowMicros += 5 * SecondUs;
-        }, guard);
+        }, guard, runSave: save => save());
 
         pen.ChooseFeel(PenFeel.Firm);
 
@@ -179,7 +185,8 @@ public sealed class PenModelTests : IDisposable
     [InlineData(1080, 1920, 91.125, 162)]
     public void The_picture_has_the_monitors_proportions(int width, int height, double pictureWidth, double pictureHeight)
     {
-        var pen = new PenModel(_path, new PenRegion(0, 0, width, height), _applied.Add, Guard());
+        var pen = new PenModel(
+            _path, new PenRegion(0, 0, width, height), _applied.Add, Guard(), runSave: save => save());
         pen.ChooseSize(0.5);
 
         Assert.Equal((pictureWidth, pictureHeight), (pen.PictureWidth, pen.PictureHeight));
@@ -546,7 +553,178 @@ public sealed class PenModelTests : IDisposable
 
     private PenGuard Guard() => new(_clock, () => _lastPenInputUs);
 
-    private PenModel Model() => new(_path, Monitor, _applied.Add, Guard());
+    [Fact]
+    public void A_disk_that_hangs_holds_up_neither_the_choice_nor_the_pen()
+    {
+        using var disk = new HangingDisk();
+        var pen = Model(disk.Write);
+
+        pen.ChooseFeel(PenFeel.Firm);
+
+        Assert.False(disk.GaveUp, "The choice waited for the disk.");
+        Assert.Equal(PenFeel.Firm, _applied[^1].Feel);
+        Assert.False(pen.FinishSaving(TimeSpan.Zero));
+
+        disk.Answer();
+        Assert.True(pen.FinishSaving(Patience));
+    }
+
+    [Fact]
+    public void Saves_go_one_at_a_time_and_the_latest_choice_wins()
+    {
+        using var disk = new HangingDisk();
+        var pen = Model(disk.Write);
+        pen.ChooseFeel(PenFeel.Firm);
+        disk.WaitUntilAsked();
+
+        pen.ChooseFeel(PenFeel.Soft);
+        pen.ChooseSize(0.5);
+        disk.Answer();
+
+        Assert.True(pen.FinishSaving(Patience));
+        Assert.Equal(
+            [
+                PenSettings.Default with { Feel = PenFeel.Firm },
+                new PenSettings(PenFeel.Soft, DrawingArea.Centred(0.5)),
+            ],
+            disk.Written);
+        Assert.Equal(1, disk.MostAtOnce);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_save_that_fails_later_is_shown_at_the_next_look(bool throws)
+    {
+        using var disk = new HangingDisk { Fails = !throws, Throws = throws };
+        var pen = Model(disk.Write);
+        pen.ChooseFeel(PenFeel.Firm);
+        Assert.Null(pen.Problem);
+        var changed = Changes(pen);
+
+        disk.Answer();
+        Assert.False(pen.FinishSaving(Patience));
+        pen.Refresh();
+
+        Assert.Equal(NotSaved, pen.Problem);
+        Assert.Equal([nameof(PenModel.Problem)], changed);
+
+        (disk.Fails, disk.Throws) = (false, false);
+        pen.Leave();
+        Assert.True(pen.FinishSaving(Patience));
+        pen.Refresh();
+        Assert.Null(pen.Problem);
+    }
+
+    [Fact]
+    public void A_save_that_takes_long_is_said_until_it_succeeds()
+    {
+        using var disk = new HangingDisk();
+        var pen = Model(disk.Write);
+        pen.ChooseFeel(PenFeel.Firm);
+        disk.WaitUntilAsked();
+
+        _clock.NowMicros += 2 * SecondUs;
+        pen.Refresh();
+        Assert.Null(pen.Problem);
+
+        _clock.NowMicros += 1;
+        pen.Refresh();
+        Assert.Equal(
+            "Still saving the last change to the pen settings. If Umbrapen closes now, it may be lost.", pen.Problem);
+
+        disk.Answer();
+        Assert.True(pen.FinishSaving(Patience));
+        pen.Refresh();
+        Assert.Null(pen.Problem);
+    }
+
+    [Fact]
+    public void A_last_save_that_failed_is_not_finished()
+    {
+        var pen = new PenModel(
+            _path, Monitor, _applied.Add, Guard(), write: (_, _) => false, runSave: save => save());
+
+        pen.ChooseFeel(PenFeel.Firm);
+
+        Assert.False(pen.FinishSaving(TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void A_thread_that_cannot_start_counts_as_a_failed_save_and_the_next_one_works()
+    {
+        var starts = false;
+        var pen = new PenModel(_path, Monitor, _applied.Add, Guard(), runSave: save =>
+        {
+            if (!starts)
+                throw new InvalidOperationException("No thread");
+            save();
+        });
+
+        pen.ChooseFeel(PenFeel.Firm);
+
+        Assert.Equal(NotSaved, pen.Problem);
+        Assert.False(pen.FinishSaving(TimeSpan.Zero));
+
+        starts = true;
+        pen.ChooseFeel(PenFeel.Soft);
+
+        Assert.Null(pen.Problem);
+        Assert.True(pen.FinishSaving(TimeSpan.Zero));
+        Assert.Equal(PenFeel.Soft, SettingsFile.Read(_path, out _).Feel);
+    }
+
+    [Fact]
+    public void Without_a_stand_in_the_real_file_is_written()
+    {
+        var pen = new PenModel(_path, Monitor, _applied.Add, Guard());
+
+        pen.ChooseFeel(PenFeel.Firm);
+
+        Assert.True(pen.FinishSaving(Patience));
+        Assert.Equal(PenFeel.Firm, SettingsFile.Read(_path, out _).Feel);
+    }
+
+    private PenModel Model(Func<string, PenSettings, bool> write) =>
+        new(_path, Monitor, _applied.Add, Guard(), write);
+
+    private PenModel Model() => new(_path, Monitor, _applied.Add, Guard(), runSave: save => save());
+
+    /// <summary>A disk that answers only when told to.</summary>
+    private sealed class HangingDisk : IDisposable
+    {
+        private readonly ManualResetEventSlim _answer = new();
+        private readonly ManualResetEventSlim _asked = new();
+        private int _atOnce;
+
+        public List<PenSettings> Written { get; } = [];
+
+        public int MostAtOnce { get; private set; }
+
+        public bool Fails { get; set; }
+
+        public bool Throws { get; set; }
+
+        /// <summary>Whether a write stopped waiting for its answer.</summary>
+        public bool GaveUp { get; private set; }
+
+        public bool Write(string path, PenSettings settings)
+        {
+            MostAtOnce = Math.Max(MostAtOnce, Interlocked.Increment(ref _atOnce));
+            _asked.Set();
+            GaveUp |= !_answer.Wait(Patience);
+            Written.Add(settings);
+            Interlocked.Decrement(ref _atOnce);
+            return Throws ? throw new InvalidOperationException("The disk broke") : !Fails;
+        }
+
+        public void WaitUntilAsked() => Assert.True(_asked.Wait(Patience));
+
+        public void Answer() => _answer.Set();
+
+        // The events stay: a write may still be waiting on them after a failed test.
+        public void Dispose() => _answer.Set();
+    }
 
     private sealed class Clock : IClock
     {

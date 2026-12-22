@@ -83,6 +83,17 @@ internal sealed class WindowModel : INotifyPropertyChanged
     /// <summary>Why the pen does nothing although nobody paused it, or nothing.</summary>
     public string? PenOffText { get; private set => Set(ref field, value); }
 
+    /// <summary>What the pen page says about saving, for the first page: the choice may not survive a restart.</summary>
+    public string? SaveText { get; private set => Set(ref field, value); }
+
+    /// <summary>Whether a change of this property is news for someone who doesn't see the window.</summary>
+    public bool Tells(string? property) => property switch
+    {
+        nameof(Notice) => Notice is not null,
+        nameof(SaveText) => SaveText is not null,
+        _ => false,
+    };
+
     /// <summary>Something the user must know, or nothing.</summary>
     public string? Notice
     {
@@ -140,7 +151,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
 
         IsPaused = status.IsPaused;
         IsConnected = connected is not null;
-        PenOffText = status.IsDesktopClosed ? "The pen is off: Windows looks locked, or didn't say." : null;
+        PenOffText = WhyOff(status);
         var names = Distinct(devices);
         DeviceRow[] rows = [.. devices.Select((d, i) => new DeviceRow(d.KeyId, names[i], Detail(d, d == connected)))];
         Status = status.IsPaused ? "Paused"
@@ -153,6 +164,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
         if (PenHint is not null && !Pen.Guard.IsPenInUse())
             PenHint = null;
         Pen.Refresh();
+        SaveText = Pen.Problem;
         FollowPairing(status, devices.Count);
         Delay?.Refresh();
     }
@@ -202,7 +214,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
         CodeText = null;
         PenHint = null;
         _server.HidePairingCode();
-        // After the code, which must not stay usable while a save waits for the disk.
+        // After the code: it must not stay usable while the pen is told the last choice.
         Pen.Leave();
         Page = WindowPage.Home;
     }
@@ -235,7 +247,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
         if (paused)
         {
             var connected = _server.Status.ConnectedKeyId;
-            // The pen first: leaving the page can save settings, which waits for the disk.
+            // The pen first, before anything that the page does when it is left.
             EndSession(_server.Pause);
             GoHome();
             _connection.Pause(connected);
@@ -330,6 +342,18 @@ internal sealed class WindowModel : INotifyPropertyChanged
 
         return names;
     }
+
+    // One reason at a time. A pause is the user's own and is shown as the status, and no promise of the pen's return
+    // holds during it. Then a locked PC says the most, and a stall outlasts whatever the last tick left.
+    internal static string? WhyOff(ServerStatus status) => status switch
+    {
+        { IsPaused: true } => null,
+        { IsDesktopClosed: true } => "The pen is off: Windows looks locked, or didn't say.",
+        { IsStalled: true } => "The pen is off: Umbrapen has fallen behind. If this stays, restart it.",
+        { IsAwaitingSleep: true } =>
+            "The pen is off: the PC was about to sleep. It comes back within about a minute.",
+        _ => null,
+    };
 
     private static string Detail(PairedDevice device, bool isConnected) => isConnected
         ? "Connected"

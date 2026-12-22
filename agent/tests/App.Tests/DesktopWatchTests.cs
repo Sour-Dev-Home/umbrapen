@@ -78,16 +78,37 @@ public sealed class DesktopWatchTests : IDisposable
         Assert.Empty(_world.Input);
     }
 
+    // Said once, and by a way of its own: a refusal must not use up the one report of a later problem.
     [Theory]
     [InlineData(true, 1, 0)]
     [InlineData(false, 1, 1)]
     [InlineData(true, 0, 1)]
-    [InlineData(false, 0, 2)]
-    public void A_registration_that_Windows_refuses_is_reported(bool session, int power, int reported)
+    [InlineData(false, 0, 1)]
+    public void A_registration_that_Windows_refuses_is_said_once(bool session, int power, int reported)
     {
-        var registration = DesktopWatch.Register(() => session, () => power, _errors.Add);
+        var said = 0;
 
-        Assert.Equal((power, reported), ((int)registration, _errors.Count));
+        var registration = DesktopWatch.Register(() => session, () => power, _ => said++);
+
+        Assert.Equal((power, reported), ((int)registration, said));
+    }
+
+    // Each says what was refused, and promises no more than Umbrapen can still do.
+    [Theory]
+    [InlineData(false, 1,
+        "Windows won't tell Umbrapen when the PC locks. Umbrapen still checks by itself, but may notice a little later.")]
+    [InlineData(true, 0,
+        "Windows won't tell Umbrapen when the PC sleeps. Umbrapen only notices that after the PC wakes up.")]
+    [InlineData(false, 0,
+        "Windows won't tell Umbrapen when the PC locks or sleeps. Umbrapen still notices a lock by itself, maybe a "
+        + "little later, but a sleep only after the PC wakes up.")]
+    public void A_refusal_names_what_was_refused(bool session, int power, string expected)
+    {
+        var said = new List<string>();
+
+        _ = DesktopWatch.Register(() => session, () => power, said.Add);
+
+        Assert.Equal([expected], said);
     }
 
     private void Pass(int message, int kind) => DesktopWatch.Pass(message, kind, _server, _errors.Add);
