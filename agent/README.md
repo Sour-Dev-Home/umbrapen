@@ -6,6 +6,12 @@ key and decide which one has the pen. Its window and tray icon (`src/App`) work.
 opens TCP port 47810 on a private network, and so does resuming after a pause that sent an iPad away (ADR 0012). It needs the rule of `scripts/firewall-allow.ps1` and a debug
 build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program.
 
+**Pen settings** (in the window): the feel (Soft, Normal or Firm: how hard the Pencil has to be pressed) and the
+drawing area (the part of the main monitor that the iPad covers). A change counts from the next stroke, without
+reconnecting. Both are saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
+guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
+seconds.
+
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 
 ```bash

@@ -25,8 +25,9 @@ internal sealed class Agent : IDisposable
     private bool _disposed;
 
     /// <param name="store">The paired devices. The agent disposes it.</param>
+    /// <param name="settingsPath">The file with what the user chose about the pen.</param>
     /// <param name="post">Runs an action on the window's thread later.</param>
-    public Agent(DeviceStore store, Action<Action> post)
+    public Agent(DeviceStore store, string settingsPath, Action<Action> post)
     {
         _store = store;
         var clock = new SystemClock();
@@ -49,7 +50,11 @@ internal sealed class Agent : IDisposable
         _connection = new Connection(
             _server, store, clock, ConnectionParts.Real(_server, clock, OnError),
             problem => post(() => Window!.Explain(problem)));
-        Window = new WindowModel(_server, store, clock, _connection, delay);
+        Window = new WindowModel(
+            _server, store, clock, _connection,
+            new PenModel(
+                settingsPath, MainScreen(), pen.Choose, new PenGuard(clock, () => _server.Status.LastPenInputUs)),
+            delay);
         prompt.Window = Window;
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);

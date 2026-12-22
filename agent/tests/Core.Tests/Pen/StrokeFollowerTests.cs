@@ -479,7 +479,7 @@ public sealed class StrokeFollowerTests : IDisposable
         _follower.Apply(Make(_seq++, stroke, samples), Now);
 
     /// <summary>Writes down what the pen did. A lift of a pen that is away does nothing, as in Windows.</summary>
-    private sealed class RecordingSink : IPenSink
+    internal sealed class RecordingSink : IPenSink
     {
         public List<string> Log { get; } = [];
 

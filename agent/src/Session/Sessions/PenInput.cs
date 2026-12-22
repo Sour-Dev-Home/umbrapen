@@ -67,6 +67,12 @@ internal sealed class PenInput : IPenInput
         }
     }
 
+    /// <summary>
+    /// What the user chose, for the strokes from the next one on. From any thread, and without the pen's lock: the
+    /// window never waits for a sink that is stuck.
+    /// </summary>
+    public void Choose(PenSettings settings) => _follower.Choose(settings);
+
     // Without the pen's lock, so that a frame that is only counted never waits for a sink that is stuck.
     public void Skip(Message.PenFrame frame)
     {

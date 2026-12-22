@@ -40,6 +40,8 @@ To build before the tools, each with its own security review:
 - **24:** The pen could press "Add iPad" and "Allow" in Umbrapen's own window (threat 28). **Built.**
 - **28:** Nothing detects that the PC is locked, so the pen doesn't stop then (threat 30). Find out how fast
   `WTS_SESSION_LOCK` arrives, and stop all injection but lifts and owed releases. Sleep and a change of user belong to it.
+- **30:** The pen settings are saved on the window's thread, so a disk that hangs also holds up Pause and Ctrl+Alt+P
+  while a connected iPad draws on. Save on another thread, where the latest choice wins.
 
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).

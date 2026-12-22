@@ -153,7 +153,7 @@ the removal of the first. **Fixed before the tools** (threat 28), by two rules t
 - **While the "Allow" question is open, the session server injects nothing but the lift** and owed releases. It
   enforces this itself, under its lock. The pen session stays, and drawing starts again with a new stroke.
 - **A button of ours that gives access, removes a device or loosens a setting ignores a click within 2 s of the last
-  injected input:** Add iPad, Show a new code, Remove and its Yes, and later Turn on, the switches and the drawing area.
+  injected input:** Add iPad, Show a new code, Remove and its Yes, the pen settings, and later Turn on and the switches.
 - **Pause, Stop, Deny, Cancel and Quit always work.** An iPad that keeps the pen hovering could otherwise block "Remove".
   So an ignored "Remove" tells the user to press Pause and wait two seconds. The others, which don't work while paused,
   say to put the pen down and wait.
