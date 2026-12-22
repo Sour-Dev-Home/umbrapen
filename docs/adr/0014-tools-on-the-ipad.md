@@ -80,10 +80,14 @@ error, in Debug builds either. The page's address and content are never read.
 - **Built: the button,** on a bar on the Safari page with a grip, "Clear lines" (the iPad's own picture only) and
   folding. Undo and redo aren't built and aren't shown. Folded, the bar keeps the grip, Eraser and the button that
   unfolds it. The bar's place is all that the page stores. "Settings", with the transparency and the hand, isn't built.
+- **Built: on the iPad, the eraser takes the lines away.** It first left a wide trace close to the paper's colour. In
+  the maintainer's test on 2026-12-22 that looked like another kind of line. Its width there is the page's own: the
+  page can't know how wide the PC's program erases.
+- **Found in the same test: Krita 5.3.5 didn't erase.** The cause isn't known yet.
 - The state is in each sample, so nothing can stay on in the PC. The iPad turns the eraser off after a pause or a
   reload, and keeps it when the connection comes back by itself. It also turns it off when the session ends so that only
   the user can connect again.
-- Not tried on an iPad. The hand test is in [`web/README.md`](../../web/README.md).
+- Tried on the iPad on 2026-12-22: moving the bar and "Clear lines" work. The rest of the hand test is open: [`web/README.md`](../../web/README.md).
 
 ## Undo, redo and brush size
 

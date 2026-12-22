@@ -38,7 +38,7 @@ help.
 ## The bar
 
 A small bar holds a grip, **Eraser**, **Clear lines** and a button that folds it. Eraser makes the PC's pen an eraser
-from the next stroke on. Clear lines clears only the picture on the iPad. The page stores the bar's place in
+from the next stroke on, and takes away the lines on the iPad that it crosses. Clear lines clears only the picture on the iPad. The page stores the bar's place in
 `localStorage`, and nothing else.
 
 **Checking it** (by hand, on the iPad, paired; the tests use a fake browser):
@@ -62,4 +62,4 @@ Apple Pencil 1 on an iPad Air 3, which has no barrel button and no hover:
 - **A late `pointerleave` from an earlier touch while another pen hovers:** the PC sees the pen leave until its next
   movement.
 
-Not tried yet: Safari on an iPad, and the C# agent over a real socket.
+Drawing from Safari on an iPad to the C# agent works (first tried on 2026-12-22). The cases above weren't provoked there.
