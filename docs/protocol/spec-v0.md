@@ -102,7 +102,9 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
    late frame's real samples may still feed the filter history, but they are never injected out of order.
    A frame dropped by the age limit (§5) feeds nothing.
 3. **Terminal phases are repeated.** `Up`, `Cancel` and `Leave` are sent three times, about 8 ms apart. The receiver
-   de-duplicates by `(stroke, phase)`.
+   de-duplicates by `(stroke, phase)`. **A different `stroke`, in a frame with a newer `seq`, ends the one before
+   it:** the receiver lifts the pen first if it is still down, so a client that starts a new stroke stops repeating the end of the old one. A `Hover` cancels the
+   `Leave` copies that are still waiting, and a `Leave` after a later `Hover` counts again, whatever its stroke.
 4. **The watchdog lifts the pen.** In contact with no accepted frame for `contact_timeout_ms` (default 100), the
    agent injects Up. In range with no accepted frame for `range_timeout_ms` (default 250), it injects Leave. **This holds even if the network
    dies mid-stroke.** So the client must repeat its last sample while the pen is down and still. Milestone 1 tests
@@ -166,12 +168,15 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 - **One pen session.** A new session from the same `key_id` replaces the old one. A different paired device gets `Bye`
   (busy) until the first disconnects or the user disconnects it. A pairing session is separate: it never takes or
   waits for the pen session, and only one can be open. Showing a new QR code ends an open pairing session and its code.
-- **Idle limit:** the agent sends `Ping` every second. Either side ends a session after 3 s without a valid message.
+- **Idle limit:** the agent sends `Ping` every second. Either side ends a session after 3 s without a valid packet,
+  even one whose message it can't read. The agent also ends it after 10 s without a usable `Pong` (next rule), so
+  someone who holds packets back can't keep it open. A packet that arrives after a limit never revives the session.
 - **Age limit:** the agent maps the client's clock to its own from `Ping`/`Pong`. It uses only a `Pong` that arrives
   within 500 ms of its `Ping`, and of those from the last 10 s, the one with the shortest round trip. With none, it has
   no mapping and accepts no input. It drops a `PenFrame` (by `sent_us`) or `ButtonEvent` (by `t_us`) more than 250 ms
   old. Someone who also delays the `Pong` can shift the mapping by up to 250 ms, so **the real bound is about 500 ms**.
-  A dropped frame doesn't feed the watchdog, so late frames can't hold the pen down.
+  A dropped frame doesn't feed the watchdog, so late frames can't hold the pen down. Input more than 250 ms in the
+  future is dropped too: the client's clock must have jumped.
 - **Session ids** are chosen by the agent and are unique among its active sessions and half-open handshakes.
 - **The agent replies to the address of the last packet that decrypted.** Nothing unauthenticated changes that address.
 - **Ending a session waits for a packet that is being handled,** from decryption to injection, and none is handled

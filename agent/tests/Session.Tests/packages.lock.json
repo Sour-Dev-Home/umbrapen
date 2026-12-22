@@ -126,10 +126,14 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "umbrapen.core": {
+        "type": "Project"
+      },
       "umbrapen.session": {
         "type": "Project",
         "dependencies": {
-          "NSec.Cryptography": "[26.4.0, )"
+          "NSec.Cryptography": "[26.4.0, )",
+          "Umbrapen.Core": "[1.0.0, )"
         }
       },
       "NSec.Cryptography": {
