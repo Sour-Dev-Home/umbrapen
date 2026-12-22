@@ -16,6 +16,7 @@ rejected, what we gave up, when to revisit). A record stays **Proposed** until t
 | [0009](0009-v1-scope-and-native-app-before-feel-work.md) | v1 maps the pen absolutely without a hover aid; the native app comes before the feel work | Accepted |
 | [0010](0010-transport-websocket-then-udp-then-usb.md) | Transport: WebSocket for the Safari page, then UDP over Wi-Fi, then USB | Accepted |
 | [0011](0011-security-model-noise-pairing-and-limits.md) | Security model: Noise with a QR secret, a key per device, and pen input only | Accepted |
+| [0012](0012-when-and-where-the-agent-listens.md) | The agent listens only when needed, on one address of a private network, behind its own firewall rule | Accepted |
 
 Decided elsewhere, without their own record: the input path (synthetic pointer now, HID dongle later) in the brief and
 `spec-v0.md` §6, and the build toolchain (xtool for development, a Mac runner for release) in

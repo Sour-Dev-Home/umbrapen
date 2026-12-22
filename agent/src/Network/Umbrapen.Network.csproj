@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The listener: the Safari page's files and one WebSocket (docs/protocol/spec-v0.md §6). -->
+  <PropertyGroup>
+    <RootNamespace>Umbrapen.Network</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="Umbrapen.Network.Tests" />
+    <ProjectReference Include="../Session/Umbrapen.Session.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Umbrapen.Core;
 using Umbrapen.Core.Protocol;
@@ -20,6 +21,7 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
 
     private readonly Lock _turn = new();
     private readonly HalfOpenHandshakes _halfOpen = new();
+    private readonly KeyExchangeLimiter _exchanges = new(clock.NowMicros);
     private Active? _active;
     private PairingCode? _code;
     private PairingSession? _pairing;
@@ -209,14 +211,22 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         var key = code == PairingCodeState.Valid ? _code!.Secret.ToArray() : null;
         if (key is null && !devices.TryGetKey(init.KeyId, out key))
             return false;
+        var id = BinaryPrimitives.ReadUInt128LittleEndian(init.KeyId);
         try
         {
             if (init.Suite != Datagram.Suite1)
+            {
                 reply = Datagram.Refused(init.KeyId, RefusalReason.UpdateRequired);
-            else if (Handshake.TryAnswer(init, key, NewSessionId(nowUs), out reply, out var channel))
+            }
+            else if (Handshake.TryAnswer(
+                init, key, NewSessionId(nowUs), out reply, out var channel, () => _exchanges.TryTake(id, nowUs)))
+            {
                 _halfOpen.Add(datagram, reply, channel, nowUs);
+            }
             else
+            {
                 return false;
+            }
         }
         finally
         {
@@ -246,6 +256,7 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         {
             if (!active.Link.TryReceive(datagram, nowUs, out var message, out var reply))
                 return false;
+            from.Accepted();
             active.Peer = from;
             Handle(active, message, reply, nowUs);
             return true;
@@ -255,6 +266,7 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         {
             if (!pairing.Link.TryReceive(datagram, nowUs, out var message, out var reply))
                 return false;
+            from.Accepted();
             pairing.Peer = from;
             HandlePairing(pairing, message, reply);
             return true;
@@ -269,6 +281,7 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         if (!link.TryReceive(datagram, nowUs, out var message, out var reply))
             return false;
 
+        from.Accepted();
         var keyId = _halfOpen.KeyIdOf(channel);
         if (_code is { } code && code.KeyId.SequenceEqual(keyId))
         {

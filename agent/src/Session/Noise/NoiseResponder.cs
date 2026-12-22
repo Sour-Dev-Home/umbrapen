@@ -17,10 +17,11 @@ internal static class NoiseResponder
         [NotNullWhen(true)] out NoiseReply? reply) =>
         TryRespond(prologue, psk, init, replyPayload, static () => Key.Create(KeyAgreementAlgorithm.X25519), out reply);
 
-    // The tests pass the fixed key of a published vector.
+    // The tests pass the fixed key of a published vector. mayExchange is asked once the tag has proven the sender and
+    // before the key exchange; false refuses the message.
     internal static bool TryRespond(
         ReadOnlySpan<byte> prologue, ReadOnlySpan<byte> psk, ReadOnlySpan<byte> init, ReadOnlySpan<byte> replyPayload,
-        Func<Key> createEphemeral, [NotNullWhen(true)] out NoiseReply? reply)
+        Func<Key> createEphemeral, [NotNullWhen(true)] out NoiseReply? reply, Func<bool>? mayExchange = null)
     {
         reply = null;
         // Checked before anything is reserved for the message.
@@ -33,7 +34,7 @@ internal static class NoiseResponder
         state.MixEphemeral(theirs);
         // The tag proves that the sender knows the secret, so it comes before the costly key exchange.
         var initPayload = new byte[ciphertext.Length - SealingKey.TagBytes];
-        if (!state.TryDecryptAndHash(ciphertext, initPayload))
+        if (!state.TryDecryptAndHash(ciphertext, initPayload) || mayExchange?.Invoke() == false)
             return false;
 
         using var ephemeral = createEphemeral();

@@ -10,6 +10,7 @@ A pull request that adds or removes one changes this file too. Packages they pul
 |---|---|---|---|---|
 | `NSec.Cryptography` (MIT) | Klaus Hartke (ektrah) | 26.4.0, `agent/Directory.Packages.props` | X25519 and ChaCha20-Poly1305 for the encrypted session (ADR 0011). It brings the native `libsodium` package, 1.0.22, which on Windows needs the Visual C++ Redistributable (NSec's `docs/install.md`): the installer must check for it | Every key and message, inside the agent's process |
 | `QRCoder` (MIT) | Shane32/QRCoder | 1.10.0, `agent/Directory.Packages.props` | Turns the pairing link into a QR code; the app draws it itself | The pairing secret, inside the agent's process |
+| ASP.NET Core shared framework (`Microsoft.AspNetCore.App`, MIT) | Microsoft (.NET) | The installed .NET 10 runtime; `agent/global.json` pins the SDK. A `FrameworkReference`, not a package | Kestrel and WebSockets for the listener (`agent/src/Network`). The app doesn't use it yet; once it does, the PC needs this runtime too | Every packet from the network, inside the agent's process |
 | `System.Security.Cryptography.ProtectedData` (MIT) | Microsoft (.NET) | 10.0.16, `agent/Directory.Packages.props` | Windows' per-user protection (DPAPI) for the keys of paired devices (ADR 0011) | Those keys, inside the agent's process |
 
 ## Build and test

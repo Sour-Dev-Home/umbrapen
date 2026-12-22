@@ -266,11 +266,48 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
 `[NEEDS VERIFICATION: positions on a second monitor left of or above the main one]`
 
 **What the parts around the session server must do** (it is built; they aren't). Each needs a test:
-- **Listener:** drop packets from outside the local subnet before the server sees them; keep a bounded queue; survive
-  any exception; call `Tick` at least every 100 ms, whatever the packets do. **Limit new key exchanges,** per `key_id`
-  and overall: each different replayed `HandshakeInit` costs one, under the same lock as the pen. Measure the cost of a
-  flood before choosing the numbers. Limit sealed frames per session too: the pen takes at most 1000 samples a second
-  (burst 250) and drops the rest, but each frame is still decrypted under the server's lock.
+- **Listener** (built: `PageListener`, for the Safari page; the app doesn't start it yet). Kestrel without a host or
+  logger, plain HTTP/1.1, on one address that its caller gives, never a wildcard. The caller still has to call `Tick`
+  at least every 100 ms.
+  - **Who is answered:** a sender outside the local subnet (`LocalSubnet`) is dropped before its request is read.
+    `Host` must be the listener's own address and port; the WebSocket at `/pen` also needs that `Origin`. A
+    `LocalSubnet` refuses a prefix shorter than 16 bits (IPv4) or 64 (IPv6)
+    `[NEEDS VERIFICATION: that no home network uses a shorter one]`.
+  - **What is served:** the page's `.html`, `.js` and `.css` files, read once at the start, with headers that forbid
+    framing, caching and anything from elsewhere. Request bodies are refused and compression is never agreed on.
+  - **Messages:** one binary WebSocket message is one datagram. A text message or one above 1,200 bytes closes the
+    connection, as does 10 s without a whole message. Each connection's messages are handled one at a time. A
+    connection's outgoing queue holds 64 packets and then drops. Every WebSocket frame counts, pings, pongs and
+    empty fragments too: more than 500 a second (burst 2,000) closes the connection.
+  - **Before and after proof:** a connection is proven once the server has accepted a sealed packet from it
+    (`IPeer.Accepted`). A proven one gets 400 messages a second (burst 400), its own budget. An unproven one gets 8 a
+    second (burst 8), also charged to its address (40 and 40) and to everyone (1,000 and 1,000); reconnecting resets
+    only the first. What is over a budget is dropped unread. A WebSocket still unproven after 10 s is closed.
+  - **Senders:** an address is an IPv4 address or an IPv6 /64. Each may hold 12 of the 32 connections and 4 of the 8
+    WebSockets. At most 256 addresses are remembered; the one unused for longest, with nothing open, goes first.
+  - **Key exchanges** are limited by the session server, after the repeat and key lookups and the tag check, before
+    the exchange: 4 a second (burst 8) per `key_id` and 50 a second (burst 40) overall. So an unknown `key_id`, a
+    wrong secret, a repeat (5 s, 8 per `key_id`) and an active session's own packets are never charged.
+  - **Cost under the server's lock,** measured on the development PC: an answered handshake 166 µs (p99 277), a
+    wrong secret 20 µs (p99 40), an unknown `key_id` 0.4 µs, a sealed ping 1.5 µs. So senders without a key hold the
+    lock for about 3% of the time at most: 2% in wrong secrets and 0.8% in answered captured handshakes. A paired
+    device can hold it for about 6% (8 connections of wrong secrets at 400 a second).
+  - **Errors:** when handling a packet throws, that connection closes and the caller's callback gets the exception
+    alone, at most once a second.
+  - **Closing** ends the pen session (which lifts the pen) and the pairing code, says `Bye`, and doesn't wait more
+    than about 2 s for a client.
+  - **Still open:** someone who floods new, captured handshakes of one device can keep that device from connecting
+    while the flood lasts; it connects at its first resend afterwards. 25 addresses can use up the budget for
+    everyone, so that no new connection gets through; 2 can hold all WebSockets and 3 all connections. Over IPv6,
+    every device on the link shares one address's budget and caps. Proven connections keep their budget throughout.
+    One device can claim several addresses, so it can do all of this alone, and it can cut the iPad off below this
+    level anyway, by claiming the PC's address. A connection stays proven after its session ends, so a removed device
+    can hold its 4 WebSockets; and whoever delivers a captured sealed packet before the original does is proven too.
+    None of this moves the pen.
+- **Choice of the network** (built: `HomeNetwork`, `NetworkReader`): one adapter that says it is Ethernet or Wi-Fi, has
+  a router, and whose network Windows marks as private. Among several it takes the lowest address, which can be a VPN;
+  the app must let the user choose then. It must also look again after it starts to listen, and close when the network
+  changes.
 - **Pause** (built: `SessionServer.Pause`): lifts the pen, ends every session and the pairing code, and ignores all
   packets until the user resumes.
 - **Clock** (built: `SystemClock`): never goes back, and keeps counting while the PC sleeps. Windows' performance
