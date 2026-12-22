@@ -4,6 +4,7 @@
   </PropertyGroup>
   <!-- Each package needs a row in DEPENDENCIES.md. -->
   <ItemGroup>
+    <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
   </ItemGroup>
 </Project>

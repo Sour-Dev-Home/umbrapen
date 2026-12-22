@@ -1,7 +1,7 @@
 # Umbrapen Windows agent
 
 Receives pen samples from the iPad and gives them to Windows as a real pen. So far it can read and write the
-protocol's messages and move a simulated pen; nothing listens on the network.
+protocol's messages, move a simulated pen and do the encryption handshake; nothing listens on the network.
 
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 

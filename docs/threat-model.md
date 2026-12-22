@@ -1,7 +1,8 @@
 # Threat model
 
 Updated 2026-12-21, before any product code. Every control below is **planned, not built**, until its row names a
-passing test. Pen output exists since milestone 1, step 3, but nothing on the network can reach it. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
+passing test. Pen output exists since milestone 1, step 3, but nothing on the network can reach it. The Noise handshake is built (`NoiseHandshakeTests`: a published vector,
+altered bytes, wrong secrets); the envelope, sessions and pairing around it aren't. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
 this file in the same pull request, or says why nothing changes.
 
 Decisions: [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md),

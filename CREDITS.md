@@ -11,6 +11,7 @@ Adapted from `main` on 2026-12-21; the files were confirmed present at commit
 | Security-review agent definition, adapted | The maintainer's metaphor-accessibility project, `.claude/agents/security-reviewer.md` | GPL-3.0 | `.claude/agents/security-reviewer.md` (stays GPL-3.0; [`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)) |
 | Implementing-agent steps, adapted text | The maintainer's metaphor-accessibility project, `docs/agents/brief.md` and `docs/agents/workflow.md` | GPL-3.0 | `docs/agents/brief.md` (stays GPL-3.0) |
 | Hook that refuses sleep loops on log files | The maintainer's metaphor-accessibility project, `.claude/hooks/refuse-log-polling.sh` | GPL-3.0 | `.claude/hooks/refuse-log-polling.sh` (stays GPL-3.0) |
+| Test vector for the Noise handshake, one entry copied unchanged | [cacophony](https://github.com/haskell-cryptography/cacophony), `vectors/cacophony.txt` at `8ee9d41e34a1a596cfa3ab12aa4069ff87dc1247` | Unlicense | `docs/protocol/vectors/noise/cacophony-nnpsk0.json` |
 
 ## Ideas borrowed (no code copied)
 

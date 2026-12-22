@@ -148,6 +148,7 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 
 **Handshakes under attack:**
 - The agent verifies the first message's tag before it keeps any state for it.
+- The client tries each `HandshakeReply` on a copy of its handshake state, so a forged reply doesn't end the handshake.
 - The client resends the identical `HandshakeInit` every 250 ms for up to 5 s. The agent answers a repeat with the same
   reply and keeps one half-open handshake for it.
 - Half-open handshakes last 5 s and are capped at 8 per `key_id`; the oldest goes first. So replays of one device's
@@ -279,3 +280,5 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
 - `"reencodes": false` marks a valid input that an encoder would write differently (extra bytes, another NaN).
 - The files are written by `docs/protocol/vectors/make_vectors.py`, which packs bytes from this document and shares no
   code with any codec. Change the script, never the files.
+- `noise/cacophony-nnpsk0.json` is a published vector for suite 1 (`CREDITS.md`). Its prologue and payloads aren't
+  ours. Every implementation of the handshake must match it on both sides.
