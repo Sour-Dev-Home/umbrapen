@@ -10,7 +10,7 @@ namespace Umbrapen.Session.Pairing;
 /// </summary>
 internal sealed class PairingCode(long createdUs) : IDisposable
 {
-    private const long LifetimeUs = 120_000_000;
+    public const long LifetimeUs = 120_000_000;
 
     private readonly byte[] _keyId = RandomNumberGenerator.GetBytes(Datagram.KeyIdBytes);
     private readonly byte[] _secret = RandomNumberGenerator.GetBytes(SealingKey.KeyBytes);

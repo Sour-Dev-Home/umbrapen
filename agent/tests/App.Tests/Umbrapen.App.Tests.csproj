@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- These open no window and inject nothing, so they run in CI. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Umbrapen.App.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The simulated client and pen of the session tests. -->
+    <Compile Include="../Session.Tests/Sessions/TestClient.cs;../Session.Tests/Sessions/World.cs" LinkBase="Session" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/App/Umbrapen.App.csproj" />
+  </ItemGroup>
+</Project>

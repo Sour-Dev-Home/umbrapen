@@ -1,0 +1,26 @@
+namespace Umbrapen.App;
+
+/// <summary>What the window shows.</summary>
+internal enum WindowPage
+{
+    /// <summary>The pause switch and the paired iPads.</summary>
+    Home,
+
+    /// <summary>The QR code.</summary>
+    Code,
+
+    /// <summary>The QR code ran out before a device used it.</summary>
+    Expired,
+
+    /// <summary>"Allow this device?"</summary>
+    Question,
+
+    /// <summary>The user said yes, and the device is getting its key.</summary>
+    Saving,
+
+    /// <summary>The device is paired.</summary>
+    Paired,
+
+    /// <summary>The device went away, or couldn't be saved.</summary>
+    Failed,
+}

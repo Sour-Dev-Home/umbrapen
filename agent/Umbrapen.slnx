@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/App/Umbrapen.App.csproj" />
     <Project Path="src/Core/Umbrapen.Core.csproj" />
     <Project Path="src/Injection/Umbrapen.Injection.csproj" />
     <Project Path="src/Platform/Umbrapen.Platform.csproj" />
@@ -9,6 +10,7 @@
     <Project Path="tools/PenTest/Umbrapen.PenTest.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/App.Tests/Umbrapen.App.Tests.csproj" />
     <Project Path="tests/Core.Tests/Umbrapen.Core.Tests.csproj" />
     <Project Path="tests/Injection.Tests/Umbrapen.Injection.Tests.csproj" />
     <Project Path="tests/Platform.Tests/Umbrapen.Platform.Tests.csproj" />

@@ -191,6 +191,7 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 
 **Pairing:**
 1. The PC shows a QR code holding its address, a random `key_id` and a 256-bit secret. It expires after 2 minutes.
+   Its text is the address, `#`, and 49 bytes in base64url without padding: the version (1), `key_id` and the secret.
 2. The client runs the handshake with that secret as the PSK. **The first session to become active spends the secret:**
    in one atomic step the agent deletes it and discards every other half-open handshake for that `key_id`. Until the
    2 minutes are over, it answers later attempts with that `key_id` with `Refused` (code already used).
@@ -262,15 +263,15 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   and overall: each different replayed `HandshakeInit` costs one, under the same lock as the pen. Measure the cost of a
   flood before choosing the numbers. Limit sealed frames per session too: the pen takes at most 1000 samples a second
   (burst 250) and drops the rest, but each frame is still decrypted under the server's lock.
-- **Pause:** stop handing packets to the server until the user resumes. Ending the session alone lets the device
-  reconnect at once.
+- **Pause** (built: `SessionServer.Pause`): lifts the pen, ends every session and the pairing code, and ignores all
+  packets until the user resumes.
 - **Clock** (built: `SystemClock`): never goes back, and keeps counting while the PC sleeps. Windows' performance
   counter does (`raw-sources/windows-clock-timer-dpapi.md`) `[NEEDS VERIFICATION: that .NET's Stopwatch reads it]`.
 - **Key storage** (built: `DeviceStore`): answer from memory, never throw, and never call the server while holding a
   lock. The app removes the key first, then ends the session; it tells the user when a removal couldn't be saved,
   because the device would be back after a restart, and when the file was unreadable. Only one copy of the app can
-  have the store open: a second one must say so and stop.
-- **Prompt:** work on the window's own thread and never make the server wait. Pressing Allow doesn't close the pairing
+  have the store open: a second one shows the first one's window, or an error when it can't, and stops.
+- **Prompt** (built: `PostedPrompt`, `WindowModel`): work on the window's own thread and never make the server wait. Pressing Allow doesn't close the pairing
   window, because that would end the pairing.
 - **Pen** (built: `PenInput`, `StrokeFollower`): retry a lift that failed, and run the watchdog independently of the
   server. Its timer (built: `RepeatingTimer`) ticks every 10 ms, never twice at once, and survives any exception. On
@@ -308,7 +309,8 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
 ## 8. Local configuration (agent)
 
 - **One process.** The tray UI and the core run in one process, with **no local HTTP or IPC API**, so no new attack
-  surface.
+  surface. The one exception is a named Windows event that a second start uses to make the running copy show its
+  window; it carries no data.
 - **Settings JSON** (versioned schema, `schema: 1`): target monitor or region, rotation, aspect lock, pressure curve
   points, filter parameters, timeouts, and the pause hotkey.
 - **Paired devices:** a file of their own with `schema: 1` and, for each device, its key id, key, name and pairing time.

@@ -32,7 +32,13 @@ as it was sent. `PenTest self` sent 384 samples and received 384: "363 touching;
 -56 to 56 degrees". Each touching sample had the position (to 1 pixel), pressure and tilt that were sent. Buttons and
 the eraser weren't tested.
 
-**Not verified yet:** that the apps above treat an injected pen exactly like a real one. The next check is a test page in Edge (pointerType, pressure, tilt) and Krita in Ink mode.
+**Krita 5.3.5 in Ink mode, 2026-12-21** (same PC, judged by eye by the maintainer): `PenTest draw krita` drew a line
+that went thin, thick, thin with the pressure, and an even one while the tilt changed. The third line, at an even 20%
+pressure, wasn't visible with that brush, but was with Basic-1, which drew all three equally thick. So light touches
+arrive, and the brush decides how much they show. Whether Krita reads the tilt wasn't tested.
+
+**Not verified yet:** that the other apps above treat an injected pen exactly like a real one. The next check is a test
+page in Edge (pointerType, pressure, tilt).
 
 **What users must do:**
 - In apps with a Wintab/Ink choice (Krita, Clip Studio, Photoshop, Blender, Affinity), choose **Windows Ink /

@@ -23,6 +23,7 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
     private Active? _active;
     private PairingCode? _code;
     private PairingSession? _pairing;
+    private bool _paused;
     private bool _disposed;
 
     /// <summary>Packets that no session or handshake could use, for diagnostics.</summary>
@@ -36,7 +37,7 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
     {
         lock (_turn)
         {
-            if (_disposed)
+            if (_disposed || _paused)
                 return;
             // Read inside the lock: a packet that waited for its turn is that much older.
             var nowUs = clock.NowMicros;
@@ -64,11 +65,14 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
     }
 
     /// <summary>Makes a new QR code. An earlier one stops working, and a pairing that is under way ends.</summary>
+    /// <exception cref="InvalidOperationException">The server is paused, so no device could use the code.</exception>
     public QrSecret ShowPairingCode()
     {
         lock (_turn)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_paused)
+                throw new InvalidOperationException("Resume before pairing.");
             DropCode();
             _code = new PairingCode(clock.NowMicros);
             return new QrSecret(_code.KeyId.ToArray(), _code.Secret.ToArray());
@@ -104,9 +108,45 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         }
     }
 
+    /// <summary>What the server is doing now.</summary>
+    public ServerStatus Status
+    {
+        get
+        {
+            lock (_turn)
+                return new ServerStatus(_paused, _active?.KeyId.ToArray(), Step(clock.NowMicros));
+        }
+    }
+
     /// <summary>
-    /// Ends the pen session, when there is one. The device may connect again at once, so pausing needs more than this:
-    /// the listener stops handing over packets.
+    /// Lifts the pen, ends every session and the pairing code, and ignores all packets until <see cref="Resume"/>.
+    /// When it throws, because lifting the pen failed, the server is paused all the same.
+    /// </summary>
+    public void Pause()
+    {
+        lock (_turn)
+        {
+            _paused = true;
+            try
+            {
+                End(ByeReason.Paused);
+            }
+            finally
+            {
+                DropCode();
+            }
+        }
+    }
+
+    public void Resume()
+    {
+        lock (_turn)
+            _paused = false;
+    }
+
+    /// <summary>
+    /// Ends the pen session, when there is one. The device may connect again at once: to prevent that, use
+    /// <see cref="Pause"/>.
     /// </summary>
     public void Disconnect(ByeReason reason)
     {
@@ -143,6 +183,13 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
             }
         }
     }
+
+    private PairingStep Step(long nowUs) => _pairing switch
+    {
+        { Allowed: null } => PairingStep.Question,
+        not null => PairingStep.Saving,
+        null => _code?.StateOf(_code.KeyId, nowUs) == PairingCodeState.Valid ? PairingStep.Code : PairingStep.None,
+    };
 
     private bool TryAnswer(ReadOnlySpan<byte> datagram, in InitPacket init, IPeer from, long nowUs)
     {

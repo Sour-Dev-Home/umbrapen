@@ -1,0 +1,84 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace Umbrapen.App.Tests;
+
+/// <summary>Draws the window's content into a picture, without opening a window. Use it on an STA thread.</summary>
+internal sealed class PageRenderer
+{
+    private const int PageWidth = 400;
+    private const int PageHeight = 530;
+    private const double Dpi = 144;
+
+    private readonly Border _page;
+
+    public PageRenderer(WindowModel model)
+    {
+        var window = new MainWindow(model);
+        var content = (UIElement)window.Content;
+        window.Content = null;
+        _page = new Border { Child = content, DataContext = model, Width = PageWidth, Height = PageHeight };
+        _page.SetResourceReference(Border.BackgroundProperty, "ApplicationBackgroundBrush");
+    }
+
+    /// <summary>Whether the last picture's corner was dark.</summary>
+    public bool IsDark { get; private set; }
+
+    /// <summary>Saves the page as a PNG beside the tests, and gives the texts on it.</summary>
+    public IReadOnlyList<string> Render(string name)
+    {
+        _page.Measure(new Size(PageWidth, PageHeight));
+        _page.Arrange(new Rect(0, 0, PageWidth, PageHeight));
+        // Bindings and templates finish their work here.
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        _page.UpdateLayout();
+
+        var picture = new RenderTargetBitmap(
+            (int)(PageWidth * Dpi / 96), (int)(PageHeight * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32);
+        picture.Render(_page);
+        var corner = new byte[4];
+        picture.CopyPixels(new Int32Rect(0, 0, 1, 1), corner, corner.Length, 0);
+        IsDark = corner[0] < 128;
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(picture));
+        var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "pages"));
+        using var file = File.Create(Path.Combine(folder.FullName, $"{name}.png"));
+        encoder.Save(file);
+        return [.. TextsIn(_page)];
+    }
+
+    /// <summary>The texts, outside buttons, that are as dark or as light as the page behind them.</summary>
+    public IReadOnlyList<string> Unreadable() => [.. UnreadableIn(_page)];
+
+    private IEnumerable<string> UnreadableIn(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is Button or UIElement { Visibility: not Visibility.Visible })
+                continue;
+            if (child is TextBlock { Foreground: SolidColorBrush { Color: var color } } text && color.G < 128 == IsDark)
+                yield return text.Text;
+            foreach (var inner in UnreadableIn(child))
+                yield return inner;
+        }
+    }
+
+    private static IEnumerable<string> TextsIn(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is UIElement { Visibility: not Visibility.Visible })
+                continue;
+            if (child is TextBlock { Text.Length: > 0 } text)
+                yield return text.Text;
+            foreach (var inner in TextsIn(child))
+                yield return inner;
+        }
+    }
+}
