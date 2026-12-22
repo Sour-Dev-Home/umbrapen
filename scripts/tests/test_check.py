@@ -153,6 +153,7 @@ class CheckCommand(unittest.TestCase):
             self.write(f"scripts/{name}.py", "")
         self.write("docs/raw-sources/a.md", GOOD)
         self.write("docs/protocol/vectors/make_vectors.py", "")
+        self.write("docs/protocol/vectors/noise/make_session_vectors.py", "")
         self.write("agent/Umbrapen.slnx", "")
         self.write("agent/src/Core/Core.csproj", "")
         self.write("agent/src/Core/packages.lock.json", "{}")
@@ -301,6 +302,16 @@ class CheckCommand(unittest.TestCase):
                 path.write_bytes(original.replace(b"ping", b"pong", 1))
                 self.assert_failed_step("public", "protocol vectors")
                 path.write_bytes(original)
+
+    def test_hand_edited_session_vectors_fail_the_public_stage(self):
+        self.make_passing_repo()
+        folder = "docs/protocol/vectors/noise"
+        for name in ("make_session_vectors.py", "session.json", "cacophony-nnpsk0.json"):
+            shutil.copy(ROOT / folder / name, self.tmp / folder / name)
+        self.assertEqual(self.run_check("public")[0], 0)
+        path = self.tmp / folder / "session.json"
+        path.write_bytes(path.read_bytes().replace(b"first message", b"last message", 1))
+        self.assert_failed_step("public", "session vectors")
 
     def test_nothing_from_a_package_runs_after_a_failed_restore(self):
         self.make_passing_repo()
