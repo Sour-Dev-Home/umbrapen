@@ -130,23 +130,29 @@ public sealed class TapKeysTests : IDisposable
     }
 
     [Fact]
-    public void After_20_in_10_s_no_more_count()
+    public void After_40_in_10_s_no_more_count()
     {
-        Tap20();
+        Tap40();
 
         Tap();
-        Assert.Equal(20, _keys.Calls.Count);
+        Assert.Equal(40, _keys.Calls.Count);
 
-        // The first of them was 10 s ago.
-        WaitWithSession(8_000);
+        // The first of them was 9.9 s ago.
+        WaitWithSession(5_000);
+        Later(900);
         Tap();
-        Assert.Equal(21, _keys.Calls.Count);
+        Assert.Equal(40, _keys.Calls.Count);
+
+        // And now 10 s ago.
+        Later(100);
+        Tap();
+        Assert.Equal(41, _keys.Calls.Count);
     }
 
     [Fact]
     public void Neither_reconnecting_nor_a_pause_nor_another_device_resets_the_limits()
     {
-        Tap20();
+        Tap40();
 
         Reconnect();
         Tap();
@@ -162,7 +168,7 @@ public sealed class TapKeysTests : IDisposable
         Later(100);
         Tap();
 
-        Assert.Equal(20, _keys.Calls.Count);
+        Assert.Equal(40, _keys.Calls.Count);
     }
 
     [Fact]
@@ -458,10 +464,10 @@ public sealed class TapKeysTests : IDisposable
         }
     }
 
-    /// <summary>20 taps that count, 100 ms apart, with the ticks that keep the server from seeing a sleep.</summary>
-    private void Tap20()
+    /// <summary>40 taps that count, 100 ms apart, with the ticks that keep the server from seeing a sleep.</summary>
+    private void Tap40()
     {
-        for (var i = 0; i < 20; i++)
+        for (var i = 0; i < 40; i++)
         {
             Tap();
             Later(100);

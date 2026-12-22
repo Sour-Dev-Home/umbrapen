@@ -16,7 +16,7 @@ internal sealed class TapKeys(IKeyboard keyboard, IClock clock)
 {
     private const long MinGapUs = 100_000;
     private const long WindowUs = 10_000_000;
-    private const int MaxInWindow = 20;
+    private const int MaxInWindow = 40;
 
     // Instead of a time in _lastSentUs.
     private const long Never = long.MinValue;

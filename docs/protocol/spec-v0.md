@@ -143,7 +143,7 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
    [ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md): the user switched it on (off by default); no stroke is open
    (from a `Down` or `Move` the agent follows, interrupted strokes and those before the surface is known too, until `Up`,
    `Cancel`, `Hover`, `Leave` or 250 ms without a frame, and while the pen is in contact or a raise is owed); 100 ms have passed since the newest tap
-   received, counted or not, and fewer than 20 counted in 10 s; no modifier key is held; no key release is owed. A tap
+   received, counted or not, and fewer than 40 counted in 10 s; no modifier key is held; no key release is owed. A tap
    dropped by §5 (age, pause, pairing, lock) is never kept for later, and one dropped while pairing, paused or locked
    doesn't count for the rate limit. The keys are the agent's own: Ctrl+Z and
    Ctrl+Shift+Z.
