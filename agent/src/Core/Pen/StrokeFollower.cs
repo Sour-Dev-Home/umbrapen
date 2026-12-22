@@ -24,6 +24,10 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     private uint? _lastSeq;
     private ushort? _stroke;
     private bool _strokeEnded;
+    private bool _isOpenForTaps;
+
+    // When the last frame that says so arrived. Not the watchdog's, which only counts frames that are followed.
+    private long _tapFrameUs;
 
     // The tip or the eraser, as the first contact sample of the stroke under way had it.
     private PenButtons? _tool;
@@ -47,6 +51,13 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     /// at any time: it only leaves a reference, which the follower picks up between strokes.
     /// </summary>
     public void Choose(PenSettings settings) => Volatile.Write(ref _chosen, settings);
+
+    /// <summary>
+    /// Whether a finger tap must be ignored (spec-v0 §4.7): the pen touches, a raise is owed, or a contact was last
+    /// heard of less than 250 ms ago, followed or not yet followable. When a stroke can go on is decided elsewhere.
+    /// </summary>
+    public bool IsStrokeOpen(long nowUs) => _pen.Contact == PenContact.Contact || _owed == PenContact.Hover
+        || (_isOpenForTaps && nowUs - _tapFrameUs < RangeTimeoutUs);
 
     /// <summary>
     /// The client's surface size, unless a newer one was set before. Nothing moves before it is known, because it
@@ -76,12 +87,18 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     public void Apply(Message.PenFrame frame, long nowUs, Action<ulong, bool>? injected = null)
     {
         Settle();
-        if (_mapper is null || (_lastSeq is { } last && !SequenceNumber.IsNewer(frame.Seq, last)))
+        if (_mapper is null)
+        {
+            NoteForTaps(frame, nowUs);
+            return;
+        }
+
+        if (_lastSeq is { } last && !SequenceNumber.IsNewer(frame.Seq, last))
             return;
         if (!TryPay(frame.Real.Length, nowUs))
             return;
         _lastSeq = frame.Seq;
-        _lastFrameUs = nowUs;
+        _lastFrameUs = _tapFrameUs = nowUs;
 
         if (frame.Stroke != _stroke)
         {
@@ -144,6 +161,15 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         Leave();
     }
 
+    // Without the surface's size nothing moves, and the Pencil may be on the glass all the same.
+    private void NoteForTaps(Message.PenFrame frame, long nowUs)
+    {
+        if (frame.Real.IsEmpty)
+            return;
+        _isOpenForTaps = frame.Real.Span[^1].Phase is PenPhase.Down or PenPhase.Move;
+        _tapFrameUs = nowUs;
+    }
+
     private bool TryPay(int samples, long nowUs)
     {
         // An empty frame costs something too.
@@ -170,7 +196,11 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         {
             case PenPhase.Down or PenPhase.Move:
                 // A Move can come first, when the Down was lost or the network paused.
-                if (_strokeEnded || (_awaitsDown && sample.Phase != PenPhase.Down))
+                if (_strokeEnded)
+                    return false;
+                // Before the next return: an interrupted stroke still counts for taps.
+                _isOpenForTaps = true;
+                if (_awaitsDown && sample.Phase != PenPhase.Down)
                     return false;
                 _awaitsDown = false;
                 var state = At(sample, PenContact.Contact, mapper, _inUse.Feel);
@@ -181,10 +211,13 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
                 return Move(state);
             case PenPhase.Up or PenPhase.Cancel:
                 _strokeEnded = true;
+                _isOpenForTaps = false;
                 return Raise();
             case PenPhase.Hover:
+                _isOpenForTaps = false;
                 return Move(At(sample, PenContact.Hover, mapper, _inUse.Feel));
             case PenPhase.Leave:
+                _isOpenForTaps = false;
                 return Leave();
             default:
                 return false;

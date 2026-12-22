@@ -470,6 +470,71 @@ public sealed class StrokeFollowerTests : IDisposable
     }
 
     [Theory]
+    [InlineData(PenPhase.Down, true)]
+    [InlineData(PenPhase.Move, true)]
+    [InlineData(PenPhase.Up, false)]
+    [InlineData(PenPhase.Cancel, false)]
+    [InlineData(PenPhase.Hover, false)]
+    [InlineData(PenPhase.Leave, false)]
+    public void For_taps_a_stroke_is_open_from_a_down_or_move_until_its_end(PenPhase last, bool isOpen)
+    {
+        Assert.False(_follower.IsStrokeOpen(Now));
+        Frame(1, Sample(PenPhase.Down, 0.1f, 0.5f));
+        Frame(1, Sample(last, 0.1f, 0.5f));
+
+        Assert.Equal(isOpen, _follower.IsStrokeOpen(Now));
+    }
+
+    [Fact]
+    public void For_taps_a_stroke_stays_open_for_250_ms_after_the_watchdog_raised_the_pen()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 0.5f));
+        _follower.Tick(Now + (100 * Ms));
+
+        Assert.True(_follower.IsStrokeOpen(Now + (250 * Ms) - 1));
+        Assert.False(_follower.IsStrokeOpen(Now + (250 * Ms)));
+    }
+
+    [Fact]
+    public void For_taps_an_interrupted_stroke_is_still_open()
+    {
+        _follower.Interrupt();
+
+        Frame(1, Sample(PenPhase.Move, 0.1f, 0.5f));
+
+        Assert.True(_follower.IsStrokeOpen(Now));
+    }
+
+    [Theory]
+    [InlineData(PenPhase.Down, true)]
+    [InlineData(PenPhase.Move, true)]
+    [InlineData(PenPhase.Up, false)]
+    public void For_taps_a_contact_is_open_before_the_surface_is_known(PenPhase last, bool isOpen)
+    {
+        var follower = new StrokeFollower(_pen, new PenRegion(0, 0, 1000, 1000));
+
+        follower.Apply(Make(1, 1, Sample(PenPhase.Down, 0.1f, 0.5f)), Now);
+        follower.Apply(Make(2, 1, Sample(last, 0.1f, 0.5f)), Now);
+
+        Assert.Equal(isOpen, follower.IsStrokeOpen(Now));
+        Assert.False(follower.IsStrokeOpen(Now + (250 * Ms)));
+        Assert.Empty(_pen.Log);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void For_taps_a_stroke_is_open_while_the_pen_touches_or_a_raise_is_owed(bool raiseFails)
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 0.5f));
+        _pen.FailsToHover = raiseFails;
+        if (raiseFails)
+            Assert.Throws<InvalidOperationException>(() => Frame(1, Sample(PenPhase.Up, 0.1f, 0)));
+
+        Assert.True(_follower.IsStrokeOpen(Now + (10_000 * Ms)));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void A_stroke_keeps_the_tool_of_its_first_contact_sample(bool eraser)

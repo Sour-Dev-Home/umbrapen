@@ -38,6 +38,8 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
 
     public long? LastInputUs { get; set; }
 
+    public bool IsStrokeOpen { get; set; }
+
     /// <summary>Runs when the question appears.</summary>
     public Action? OnAsk { get; set; }
 

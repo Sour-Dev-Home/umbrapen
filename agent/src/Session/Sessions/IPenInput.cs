@@ -29,6 +29,12 @@ internal interface IPenInput
     long? LastInputUs { get; }
 
     /// <summary>
+    /// Whether a stroke counts as open, for finger taps only (spec-v0 §4.7). It waits for the pen's lock and lets go of
+    /// it again.
+    /// </summary>
+    bool IsStrokeOpen { get; }
+
+    /// <summary>
     /// Takes the pen away while the session goes on. The stroke that was under way doesn't continue. Like
     /// <see cref="End"/>, an implementation that can't lift the pen throws and keeps trying by itself.
     /// </summary>

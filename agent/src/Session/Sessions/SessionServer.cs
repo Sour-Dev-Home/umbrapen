@@ -14,7 +14,8 @@ namespace Umbrapen.Session.Sessions;
 /// waits for the packet being handled and nothing is injected after it.
 /// </summary>
 internal sealed class SessionServer(
-    IDeviceKeys devices, IPenInput pen, IPairingPrompt prompt, IClock clock, IDesktop desktop, DelayStats? delay = null)
+    IDeviceKeys devices, IPenInput pen, IPairingPrompt prompt, IClock clock, IDesktop desktop, DelayStats? delay = null,
+    TapKeys? taps = null)
     : IDisposable
 {
     private const ushort MaxRateHz = 240;
@@ -99,12 +100,21 @@ internal sealed class SessionServer(
             }
             finally
             {
-                var nowUs = clock.NowMicros;
-                EndIfOver(nowUs);
-                SendDue(nowUs);
-                // An expired code goes, so that its secret doesn't stay in memory. A device that used it may still wait.
-                if (_pairing is null && _code?.StateOf(_code.KeyId, nowUs) == PairingCodeState.None)
-                    DropCode();
+                try
+                {
+                    var nowUs = clock.NowMicros;
+                    EndIfOver(nowUs);
+                    SendDue(nowUs);
+                    // An expired code goes, so that its secret doesn't stay in memory. A device that used it may still
+                    // wait.
+                    if (_pairing is null && _code?.StateOf(_code.KeyId, nowUs) == PairingCodeState.None)
+                        DropCode();
+                }
+                finally
+                {
+                    // Whatever failed above, also while paused and without a session.
+                    taps?.Retry();
+                }
             }
         }
     }
@@ -163,7 +173,9 @@ internal sealed class SessionServer(
             {
                 // Asked again, so that nothing is said between an unlock and the tick that sees it.
                 return new ServerStatus(
-                    _paused, _active?.KeyId.ToArray(), Step(clock.NowMicros), pen.LastInputUs, _pairingFailed,
+                    _paused, _active?.KeyId.ToArray(), Step(clock.NowMicros),
+                    // A tap's keys count too, for the 2 s rule in our own window: of the two, the later one.
+                    new[] { pen.LastInputUs, taps?.LastSentUs }.Max(), _pairingFailed,
                     _closedTurns >= SettleTurns && !desktop.IsOpen);
             }
         }
@@ -253,6 +265,8 @@ internal sealed class SessionServer(
             }
             finally
             {
+                // The last try for keys that are still down.
+                taps?.Retry();
                 DropCode();
                 _halfOpen.Dispose();
             }
@@ -508,6 +522,12 @@ internal sealed class SessionServer(
 
         switch (message)
         {
+            case Message.ButtonEvent { Kind: ButtonKind.TwoFingerTap or ButtonKind.ThreeFingerTap } tap:
+                // Asked again, because the message of a lock or an administrator prompt can be late. A tiny race
+                // remains (ADR 0013).
+                if (desktop.IsOpen)
+                    taps?.Tap(tap, active.Link.IsFresh(tap.TimeUs, nowUs), pen, nowUs);
+                break;
             case Message.Hello:
                 pen.Handle(message, nowUs);
                 var ack = active.Link.Send(seq =>
@@ -588,6 +608,7 @@ internal sealed class SessionServer(
         if (_active is not { } active)
             return;
         _active = null;
+        taps?.EndSession();
         try
         {
             pen.End();

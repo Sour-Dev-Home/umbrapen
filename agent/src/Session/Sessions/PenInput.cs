@@ -46,6 +46,15 @@ internal sealed class PenInput : IPenInput
     // through the server, under the server's lock, so a sink stuck inside a server call still makes it wait.
     public long? LastInputUs => _sink.LastUs;
 
+    public bool IsStrokeOpen
+    {
+        get
+        {
+            lock (_turn)
+                return _follower.IsStrokeOpen(_clock.NowMicros);
+        }
+    }
+
     public void Handle(Message message, long nowUs, long? ageUs = null, Arrival arrival = default)
     {
         lock (_turn)
@@ -63,8 +72,8 @@ internal sealed class PenInput : IPenInput
                     _follower.Apply(frame, nowUs);
                     break;
                 default:
-                    // Every sample is injected at once, so an EstimateUpdate has nothing left to change. A
-                    // ButtonEvent has no action in v1.
+                    // Every sample is injected at once, so an EstimateUpdate has nothing left to change. A finger tap
+                    // never comes here (the server gives it to TapKeys), and the Pencil's gestures have no action.
                     break;
             }
         }

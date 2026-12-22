@@ -132,7 +132,14 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
 6. **Estimated values are updated in place.** The agent keeps the last 64 samples by `update_index`. An update that
    arrives after its sample was injected adjusts only what hasn't been injected yet.
 7. **A finger tap is sent once, never repeated.** A lost tap costs the user another tap; a repeated one would undo
-   twice. The agent acts on it only if its `seq` is newer than that of the last tap (wrap-aware).
+   twice. The agent acts on it only if its `seq` is newer than that of the last tap (wrap-aware), and only by
+   [ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md): the user switched it on (off by default); no stroke is open
+   (from a `Down` or `Move` the agent follows, interrupted strokes and those before the surface is known too, until `Up`,
+   `Cancel`, `Hover`, `Leave` or 250 ms without a frame, and while the pen is in contact or a raise is owed); 100 ms have passed since the newest tap
+   received, counted or not, and fewer than 20 counted in 10 s; no modifier key is held; no key release is owed. A tap
+   dropped by §5 (age, pause, pairing, lock) is never kept for later, and one dropped while pairing, paused or locked
+   doesn't count for the rate limit. The keys are the agent's own: Ctrl+Z and
+   Ctrl+Shift+Z.
 
 ## 5. Session and security envelope
 
@@ -207,7 +214,7 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
   after it. Otherwise a packet opened just before the end could press the pen again after `Lift()`.
 - **Every end of a session** (replaced, idle, revoked, paused, `Bye`, or the listener closing) calls `Lift()` first,
   then clears the `seq`, de-duplication, filter and clock state. Keys pressed for a finger tap are released too, by the
-  rules of ADR 0013 (not built).
+  rules of ADR 0013: a release that Windows didn't take is tried at every tick, and once more at exit.
 
 **Pairing:**
 1. The PC shows a QR code holding its address, a random `key_id` and a 256-bit secret. It expires after 2 minutes.
@@ -432,7 +439,8 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
 - **Settings JSON** (versioned schema, `schema: 1`): target monitor or region, rotation, aspect lock, pressure curve
   points, filter parameters, timeouts, the pause hotkey, and whether finger taps undo and redo (ADR 0013).
   Built so far (`SettingsFile`, in the local application data folder), and only these:
-  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1}}`, the area in
+  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1},"tapsUndo":false}`
+  (`tapsUndo`: whether finger taps undo and redo; off when the file lacks it, and it counts at once), the area in
   fractions of the monitor, at least 0.25 wide and high and inside it. The file is replaced as a whole. A missing one
   means the defaults. One that is broken, over 4,096 bytes or out of range also means the defaults, and is kept beside
   the new one as `.unreadable`. One that couldn't be opened means the defaults too, and is copied there before the

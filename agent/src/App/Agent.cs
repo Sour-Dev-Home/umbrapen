@@ -43,7 +43,8 @@ internal sealed class Agent : IDisposable
 #endif
         var pen = new PenInput(_sink, MainScreen(), clock, delay);
         var prompt = new PostedPrompt(post);
-        _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay);
+        var taps = new TapKeys(new SyntheticKeyboard(), clock);
+        _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay, taps);
         // Everything goes on after an error, and the user hears about the first one.
         void OnError(Exception e)
         {
@@ -57,8 +58,12 @@ internal sealed class Agent : IDisposable
         Window = new WindowModel(
             _server, store, clock, _connection,
             new PenModel(
-                settingsPath, MainScreen(), pen.Choose, new PenGuard(clock, () => _server.Status.LastPenInputUs)),
-            delay is null ? null : new DelayModel(delay, DelayFolderBeside(settingsPath)));
+                settingsPath, MainScreen(),
+                ChosenSettings.For(pen.Choose, taps),
+                new PenGuard(clock, () => _server.Status.LastPenInputUs)),
+            delay is null
+                ? null
+                : new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff));
         prompt.Window = Window;
         _desktopWatch = new DesktopWatch(_server, OnError);
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
