@@ -71,20 +71,24 @@ public sealed class SyntheticPointerSinkTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void When_the_first_contact_is_refused_the_device_is_replaced(bool hoversFirst)
+    [InlineData(false, 0)] // Its own hover is refused.
+    [InlineData(false, 1)] // The hover is taken, the contact refused.
+    [InlineData(true, 0)]
+    public void When_the_first_contact_is_refused_the_device_is_replaced(bool hoversFirst, int acceptedFirst)
     {
         if (hoversFirst)
             _sink.Apply(Contact with { Contact = PenContact.Hover });
-        _refusals = 1;
+        (_acceptances, _refusals) = (acceptedFirst, 1);
 
         _sink.Apply(Contact);
         _sink.Apply(Contact);
 
         Assert.Equal(2, _devices.Count);
         Assert.True(_devices[0].Disposed);
-        Assert.True(Assert.Single(_devices[1].Accepted).Flags.HasFlag(PointerFlags.Down));
+        // The new one is unknown to programs too.
+        Assert.Equal(
+            [PointerFlags.InRange | PointerFlags.Update, Touching | PointerFlags.Down],
+            _devices[1].Accepted.Select(f => f.Flags));
     }
 
     [Theory]
@@ -120,7 +124,10 @@ public sealed class SyntheticPointerSinkTests : IDisposable
         _sink.Lift();
         _sink.Lift();
 
-        Assert.Equal(2, Assert.Single(_devices).Accepted.Count);
+        // The hover before the first touch, the touch and one lift.
+        var accepted = Assert.Single(_devices).Accepted;
+        Assert.Equal(3, accepted.Count);
+        Assert.Equal(PointerFlags.Up, accepted[^1].Flags);
     }
 
     [Fact]
@@ -250,15 +257,36 @@ public sealed class SyntheticPointerSinkTests : IDisposable
         Assert.True(Assert.Single(_devices).Disposed);
         _failsToOpen = false;
         Assert.True(_sink.Apply(Contact));
-        Assert.Equal(PenFlags.None, _devices[1].Accepted[^1].PenFlags);
+        Assert.Equal(
+            [PointerFlags.InRange | PointerFlags.Update, Touching | PointerFlags.Down],
+            _devices[1].Accepted.Select(f => f.Flags));
+        Assert.All(_devices[1].Accepted, f => Assert.Equal(PenFlags.None, f.PenFlags));
     }
 
     [Fact]
-    public void The_tip_touches_without_hovering_first()
+    public void Only_the_first_stroke_of_a_pen_hovers_before_it_touches()
     {
         _sink.Apply(Contact);
+        _sink.Lift();
+        _sink.Apply(Contact);
 
-        Assert.Equal(Touching | PointerFlags.Down, Assert.Single(Assert.Single(_devices).Accepted).Flags);
+        Assert.Equal(
+            [
+                PointerFlags.InRange | PointerFlags.Update, Touching | PointerFlags.Down, PointerFlags.Up,
+                Touching | PointerFlags.Down,
+            ],
+            Assert.Single(_devices).Accepted.Select(f => f.Flags));
+    }
+
+    [Fact]
+    public void A_pen_that_already_hovered_touches_at_once()
+    {
+        _sink.Apply(Contact with { Contact = PenContact.Hover });
+        _sink.Apply(Contact);
+
+        Assert.Equal(
+            [PointerFlags.InRange | PointerFlags.Update, Touching | PointerFlags.Down],
+            Assert.Single(_devices).Accepted.Select(f => f.Flags));
     }
 
     [Theory]
