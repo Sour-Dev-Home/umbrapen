@@ -4,6 +4,8 @@
     <RootNamespace>Umbrapen.Session</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Umbrapen" />
+    <InternalsVisibleTo Include="Umbrapen.App.Tests" />
     <InternalsVisibleTo Include="Umbrapen.Platform" />
     <InternalsVisibleTo Include="Umbrapen.Platform.Tests" />
     <InternalsVisibleTo Include="Umbrapen.Session.Tests" />

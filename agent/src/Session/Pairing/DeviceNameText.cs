@@ -17,7 +17,11 @@ internal static class DeviceNameText
         {
             if (!IsVisible(Rune.GetUnicodeCategory(rune)) || LooksBlank(rune.Value))
                 continue;
-            text.Append(rune);
+            // Many spaces would push what follows the name out of sight.
+            if (!Rune.IsWhiteSpace(rune))
+                text.Append(rune);
+            else if (text.Length > 0 && text[^1] != ' ')
+                text.Append(' ');
             showsSomething |= !Rune.IsWhiteSpace(rune) && !IsMark(Rune.GetUnicodeCategory(rune));
         }
 

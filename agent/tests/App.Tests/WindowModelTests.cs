@@ -1,0 +1,443 @@
+using System.Buffers.Text;
+using System.IO;
+using Umbrapen.Core.Protocol;
+using Umbrapen.Platform;
+using Umbrapen.Session.Sessions;
+using Umbrapen.Session.Tests.Sessions;
+
+namespace Umbrapen.App.Tests;
+
+/// <summary>The window's behaviour with the real server and store, and a simulated iPad.</summary>
+public sealed class WindowModelTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
+    private readonly World _world = new();
+    private readonly Queue<Action> _posted = new();
+    private readonly List<TestClient> _clients = [];
+    private readonly DeviceStore _store;
+    private readonly SessionServer _server;
+    private readonly WindowModel _window;
+
+    public WindowModelTests()
+    {
+        _store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
+        var prompt = new PostedPrompt(_posted.Enqueue);
+        _server = new SessionServer(_store, _world, prompt, _world);
+        _window = new WindowModel(_server, _store, _world, new Uri("http://192.168.1.20:8080/"));
+        prompt.Window = _window;
+        Refresh();
+    }
+
+    public void Dispose()
+    {
+        _world.PenFails = false;
+        _server.Dispose();
+        _store.Dispose();
+        _clients.ForEach(c => c.Dispose());
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public void Pairing_goes_from_the_code_to_the_new_device()
+    {
+        _window.AddDevice();
+        Assert.Equal((WindowPage.Code, 120), (_window.Page, _window.SecondsLeft));
+
+        var client = Scan();
+        client.Send(_server, seq => new Message.DeviceName(seq, "My iPad"));
+        Refresh();
+        Assert.Equal((WindowPage.Question, "My iPad"), (_window.Page, _window.DeviceName));
+        Assert.Null(_window.CodeText);
+
+        _world.NowMicros += 500 * World.Ms;
+        _window.Answer(allow: true);
+        Refresh();
+        Assert.Equal(WindowPage.Saving, _window.Page);
+
+        var key = client.Messages().OfType<Message.PairingKey>().Single();
+        client.Send(_server, seq => new Message.PairingKeyAck(seq, key.KeyId));
+        Refresh();
+        Assert.Equal(WindowPage.Paired, _window.Page);
+        Assert.Equal("My iPad", Assert.Single(_window.Devices).Name);
+
+        _window.GoHome();
+        Assert.Equal(WindowPage.Home, _window.Page);
+    }
+
+    [Fact]
+    public void Deny_saves_nothing_and_goes_home()
+    {
+        var client = Asked();
+
+        _window.Answer(allow: false);
+        Refresh();
+
+        Assert.Equal(WindowPage.Home, _window.Page);
+        Assert.Equal((byte)ByeReason.PairingDenied, client.Messages().OfType<Message.Bye>().Single().Reason);
+        Assert.Empty(_window.Devices);
+    }
+
+    [Fact]
+    public void Leaving_the_code_makes_it_worthless()
+    {
+        _window.AddDevice();
+        var client = Client();
+
+        _window.GoHome();
+
+        Assert.Equal((WindowPage.Home, null), (_window.Page, _window.CodeText));
+        _server.Receive(client.Init, client);
+        Assert.Empty(client.Received);
+    }
+
+    [Fact]
+    public void The_countdown_ends_with_an_expired_code()
+    {
+        _window.AddDevice();
+
+        _world.NowMicros += 60_500 * World.Ms;
+        Refresh();
+        Assert.Equal((WindowPage.Code, 60), (_window.Page, _window.SecondsLeft));
+        _world.NowMicros += 60_000 * World.Ms;
+        Refresh();
+
+        Assert.Equal((WindowPage.Expired, null), (_window.Page, _window.CodeText));
+        _window.AddDevice();
+        Assert.Equal(WindowPage.Code, _window.Page);
+    }
+
+    [Fact]
+    public void A_device_that_gives_up_takes_its_question_away()
+    {
+        var client = Asked();
+
+        client.Send(_server, seq => new Message.Bye(seq, 1));
+        Refresh();
+
+        Assert.Equal(WindowPage.Failed, _window.Page);
+        _window.Answer(allow: true);
+        Refresh();
+        Assert.Equal(WindowPage.Failed, _window.Page);
+        Assert.Empty(_window.Devices);
+    }
+
+    [Fact]
+    public void An_allowed_device_that_never_answers_is_a_failure()
+    {
+        Asked();
+        _window.Answer(allow: true);
+
+        for (var i = 0; i < 70; i++)
+        {
+            _world.NowMicros += 100 * World.Ms;
+            _server.Tick();
+            Refresh();
+        }
+
+        Assert.Equal(WindowPage.Failed, _window.Page);
+    }
+
+    [Fact]
+    public void Pausing_stops_the_pen_and_the_pairing()
+    {
+        Asked();
+
+        _window.SetPaused(true);
+        Refresh();
+        Assert.Equal((true, WindowPage.Home), (_window.IsPaused, _window.Page));
+        Assert.Equal("Paused", _window.Status);
+
+        _window.AddDevice();
+        Assert.Equal(WindowPage.Home, _window.Page);
+        _window.SetPaused(false);
+        Assert.False(_window.IsPaused);
+    }
+
+    [Fact]
+    public void A_pen_that_fails_does_not_stop_the_window_from_pausing()
+    {
+        Connect();
+        _world.PenFails = true;
+
+        _window.SetPaused(true);
+
+        Assert.True(_window.IsPaused);
+        Assert.NotNull(_window.Notice);
+    }
+
+    [Fact]
+    public void The_connected_device_is_shown()
+    {
+        Assert.Equal("Waiting for your iPad", _window.Status);
+
+        Connect();
+        Refresh();
+
+        Assert.Equal((true, "Connected: iPad"), (_window.IsConnected, _window.Status));
+        Assert.Equal("Connected", Assert.Single(_window.Devices).Detail);
+    }
+
+    [Fact]
+    public void The_status_names_the_connected_device_as_the_list_does()
+    {
+        Assert.True(((IDeviceKeys)_store).TryAdd([.. Enumerable.Repeat((byte)1, 16)], new byte[32], "iPad"));
+
+        Connect();
+        Refresh();
+
+        Assert.Equal("iPad (2)", _window.Devices.Single(d => d.Detail == "Connected").Name);
+        Assert.Equal("Connected: iPad (2)", _window.Status);
+    }
+
+    [Fact]
+    public void Removing_a_device_ends_its_session_and_deletes_its_key()
+    {
+        var client = Connect();
+        Refresh();
+
+        _window.Remove(_window.Devices[0]);
+
+        Assert.Empty(_window.Devices);
+        Assert.False(_window.IsConnected);
+        Assert.Equal((byte)ByeReason.DeviceRemoved, client.Messages().OfType<Message.Bye>().Single().Reason);
+        Assert.Empty(_store.Devices);
+        Assert.Null(_window.Notice);
+    }
+
+    [Fact]
+    public void A_removal_that_cannot_be_saved_is_reported()
+    {
+        Connect();
+        Refresh();
+
+        using (new FileStream(Path.Combine(_folder, "devices.dat"), FileMode.Open, FileAccess.Read, FileShare.None))
+            _window.Remove(_window.Devices[0]);
+
+        Assert.Empty(_window.Devices);
+        Assert.Contains("restart", _window.Notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unreadable_store_is_reported()
+    {
+        var path = Path.Combine(_folder, "other.dat");
+        File.WriteAllText(path, "damaged");
+        using var store = DeviceStore.Open(path, TimeProvider.System);
+
+        var window = new WindowModel(_server, store, _world, new Uri("http://192.168.1.20/"));
+
+        Assert.Contains("again", window.Notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_click_that_was_meant_for_the_page_before_allows_nobody()
+    {
+        var client = Asked();
+        _world.NowMicros -= 1;
+
+        _window.Answer(allow: true);
+        Refresh();
+        Assert.Equal(WindowPage.Question, _window.Page);
+        Assert.Empty(client.Messages().OfType<Message.PairingKey>());
+
+        _world.NowMicros += 1;
+        _window.Answer(allow: true);
+        Refresh();
+        Assert.Equal(WindowPage.Saving, _window.Page);
+    }
+
+    [Fact]
+    public void A_key_that_was_meant_for_another_program_allows_nobody()
+    {
+        _ = Asked();
+        _window.Reappeared();
+
+        _window.Answer(allow: true);
+        Assert.Equal(WindowPage.Question, _window.Page);
+
+        _world.NowMicros += 500 * World.Ms;
+        _window.Answer(allow: true);
+        Assert.Equal(WindowPage.Saving, _window.Page);
+    }
+
+    [Fact]
+    public void A_device_cannot_take_the_number_of_another()
+    {
+        string[] names = ["iPad", "iPad (2)", "iPad"];
+        for (byte i = 0; i < names.Length; i++)
+            Assert.True(((IDeviceKeys)_store).TryAdd([.. Enumerable.Repeat(i, 16)], new byte[32], names[i]));
+
+        Refresh();
+
+        Assert.Equal(["iPad", "iPad (2)", "iPad (3)"], _window.Devices.Select(d => d.Name));
+    }
+
+    [Fact]
+    public void A_second_notice_does_not_hide_the_first()
+    {
+        _window.Report("first");
+        _window.Report("second");
+
+        Assert.Contains("first", _window.Notice, StringComparison.Ordinal);
+        Assert.Contains("second", _window.Notice, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, "Ctrl+Alt+P")]
+    [InlineData(false, null)]
+    public void The_shortcut_is_named_only_when_it_works(bool works, string? named)
+    {
+        _window.SetPauseShortcut(works);
+
+        Assert.Equal(named, _window.PauseShortcut);
+        Assert.Equal(works, _window.Notice is null);
+    }
+
+    [Fact]
+    public void Devices_with_the_same_name_can_be_told_apart()
+    {
+        for (byte i = 1; i <= 3; i++)
+            Assert.True(((IDeviceKeys)_store).TryAdd([.. Enumerable.Repeat(i, 16)], new byte[32], i == 2 ? "Other" : "iPad"));
+
+        Refresh();
+
+        Assert.Equal(["iPad", "Other", "iPad (2)"], _window.Devices.Select(d => d.Name));
+    }
+
+    [Fact]
+    public void Every_change_is_announced_and_nothing_else()
+    {
+        var changes = 0;
+        _window.PropertyChanged += (_, _) => changes++;
+
+        Refresh();
+        Assert.Equal(0, changes);
+        _window.AddDevice();
+
+        Assert.NotEqual(0, changes);
+    }
+
+    /// <summary>One test for all pages, because a process can have only one WPF application.</summary>
+    [Fact]
+    public void Every_page_shows_its_texts_in_both_themes()
+    {
+        Exception? problem = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                RenderPages();
+            }
+#pragma warning disable CA1031 // It is thrown again on the test's own thread.
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                problem = e;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(problem);
+    }
+
+    private void RenderPages()
+    {
+        var app = new App();
+        app.InitializeComponent();
+        void Shows(string page, params string[] texts)
+        {
+            foreach (var isDark in new[] { false, true })
+            {
+#pragma warning disable WPF0001 // Setting the theme in code is experimental; the app itself only follows Windows.
+                app.ThemeMode = isDark ? System.Windows.ThemeMode.Dark : System.Windows.ThemeMode.Light;
+#pragma warning restore WPF0001
+                // A new one each time: a change of theme only reaches content that is in an open window.
+                var renderer = new PageRenderer(_window);
+                var shown = renderer.Render($"{page}-{(isDark ? "dark" : "light")}");
+                Assert.Equal(isDark, renderer.IsDark);
+                Assert.Empty(renderer.Unreadable());
+                Assert.All(texts, text => Assert.Contains(text, shown));
+                Assert.Equal(page == "home" || page == "home-empty" || page == "home-paused", shown.Contains("Add iPad"));
+            }
+        }
+
+        Shows("home-empty", "Waiting for your iPad", "None yet. Choose Add iPad to pair yours.", "Pause");
+        _window.AddDevice();
+        Shows("code", "Scan this with your iPad", "Works for another 120 seconds", "Cancel");
+        _world.NowMicros += 121_000 * World.Ms;
+        Refresh();
+        Shows("expired", "The code has expired", "Show a new code");
+
+        var client = Asked();
+        Shows("question", "Allow this iPad to control the pen?", "My iPad", "Allow", "Deny");
+        _window.Answer(allow: true);
+        Shows("saving", "Pairing…");
+        var key = client.Messages().OfType<Message.PairingKey>().Single();
+        client.Send(_server, seq => new Message.PairingKeyAck(seq, key.KeyId));
+        Refresh();
+        Shows("paired", "Your iPad is paired", "My iPad can now control the pen.", "Done");
+
+        _window.GoHome();
+        Connect();
+        Refresh();
+        Shows("home", "Connected: iPad", "Connected", "My iPad", "Remove");
+        _window.SetPaused(true);
+        _window.Report("Another program uses Ctrl+Alt+P, so that shortcut doesn't pause the pen.");
+        Shows("home-paused", "Paused", "Resume");
+        _window.SetPaused(false);
+        client = Asked();
+        client.Send(_server, seq => new Message.Bye(seq, 1));
+        Refresh();
+        Shows("failed", "That didn't work", "Back");
+        Assert.False(app.HasAgent);
+        Assert.DoesNotContain(true, app.Windows.OfType<System.Windows.Window>().Select(w => w.IsVisible));
+        app.Shutdown();
+    }
+
+    /// <summary>A few tenths of a second go by in the window.</summary>
+    private void Refresh()
+    {
+        while (_posted.TryDequeue(out var action))
+            action();
+        _window.Refresh();
+    }
+
+    /// <summary>An iPad that read the code from the window.</summary>
+    private TestClient Client()
+    {
+        var content = Base64Url.DecodeFromChars(_window.CodeText.AsSpan(_window.CodeText!.IndexOf('#') + 1));
+        var client = new TestClient(content[1..17], content[17..]);
+        _clients.Add(client);
+        return client;
+    }
+
+    private TestClient Scan()
+    {
+        var client = Client();
+        client.Shake(_server);
+        return client;
+    }
+
+    private TestClient Asked()
+    {
+        _window.AddDevice();
+        var client = Scan();
+        client.Send(_server, seq => new Message.DeviceName(seq, "My iPad"));
+        client.Received.Clear();
+        Refresh();
+        _world.NowMicros += 500 * World.Ms;
+        return client;
+    }
+
+    private TestClient Connect()
+    {
+        byte[] keyId = [.. Enumerable.Repeat((byte)7, 16)];
+        Assert.True(((IDeviceKeys)_store).TryAdd(keyId, new byte[32], "iPad"));
+        var client = new TestClient(keyId, new byte[32]);
+        _clients.Add(client);
+        _world.Activate(_server, client);
+        return client;
+    }
+}
