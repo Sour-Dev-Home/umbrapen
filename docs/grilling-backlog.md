@@ -21,13 +21,25 @@ Only 10 (the dongle's USB IDs) stays open, until milestone 7.
 - **26:** the tray icon still shows a connection in quiet mode.
 - **27:** the iPad may pick one of the three setups; only the PC changes what they hold.
 
+**Round 5, 2026-12-22:** item 25, live mirroring of the monitor, is decided ([ADR 0016](adr/0016-live-mirroring.md)):
+1. agree on the PC every time, for 2 hours at most, 10 minutes without touch, 30 minutes with the Safari page;
+2. a lost connection ends it, as in ADR 0015;
+3. never together with remote control in the Safari page; in the native app both, each with its own agreement;
+4. the sign shows in quiet mode too, and isn't hidden from screen sharing;
+5. Desktop Duplication, and JPEG on the processor first;
+6. the new rule 7a for the security reviewer.
+
+**Answers 1 and 3 depend on item 29.**
+
 Open for the maintainer:
-- **25:** Live mirroring of the monitor: its own record, which must look at remote control and mirroring together.
+- **29:** Try by hand, **before the first real capture** (ADR 0016, step 4): whether the injected pen reaches Windows'
+  on-screen keyboard. If it does, a stolen iPad can type with the pen alone while it sees the screen (threat 31). The
+  maintainer then decides again, between remote control's limits for mirroring and blocking the pen over that keyboard.
 
 To build before the tools, each with its own security review:
 - **24:** The pen could press "Add iPad" and "Allow" in Umbrapen's own window (threat 28). **Built.**
 - **28:** Nothing detects that the PC is locked, so the pen doesn't stop then (threat 30). Find out how fast
-  `WTS_SESSION_LOCK` arrives, and stop all injection but lifts and owed releases.
+  `WTS_SESSION_LOCK` arrives, and stop all injection but lifts and owed releases. Sleep and a change of user belong to it.
 - **30:** The pen settings are saved on the window's thread, so a disk that hangs also holds up Pause and Ctrl+Alt+P
   while a connected iPad draws on. Save on another thread, where the latest choice wins.
 
@@ -65,6 +77,7 @@ To build before the tools, each with its own security review:
 5. **Pen-display mode (milestone 4).** Screen capture, hardware video encode, iPad decode, latency both ways: about
    as large as everything else combined.
    - Recommended: decide after milestone 3's latency numbers. It may be a separate paid tier.
+   - Decided earlier, on 2026-12-22, after a test with made-up pictures: go. See item 25 and ADR 0016.
 6. **Finger touches.** Ignore them (palm rejection by Pencil only), or map them to gestures (two-finger undo,
    pan/zoom)?
    - Recommended: Pencil only in v1; gestures are a feature request.
