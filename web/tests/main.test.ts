@@ -35,8 +35,8 @@ class FakeWebSocket {
 }
 
 /** Just enough of a browser for page/main.ts to wire itself up. */
-/** `hash` is the address's fragment when the page opens. */
-async function loadPage(hash = "") {
+/** `hash` is the address's fragment when the page opens, `storage` its localStorage. */
+async function loadPage(hash = "", storage?: unknown) {
   const sockets: FakeWebSocket[] = [];
   class Socket extends FakeWebSocket {
     constructor() {
@@ -46,13 +46,42 @@ async function loadPage(hash = "") {
   }
   const line = { textContent: "", dataset: {} as Record<string, string> };
   const lines: { from: number; to: number }[] = [];
+  /** The colour of each piece drawn. */
+  const colours: string[] = [];
+  let cleared = 0;
   let from = 0;
   const context = {
+    strokeStyle: "",
     setTransform: () => {},
     beginPath: () => {},
-    stroke: () => {},
+    stroke: () => void colours.push(context.strokeStyle),
+    clearRect: () => void cleared++,
     moveTo: (x: number) => (from = x),
     lineTo: (x: number) => lines.push({ from, to: x }),
+  };
+  /** An element of the bar, 50 by 50 px at the screen's corner unless it says otherwise. */
+  const element = (width = 50, height = 50) => {
+    const attributes: Record<string, string> = {};
+    return Object.assign(new EventTarget(), {
+      attributes,
+      dataset: {} as Record<string, string>,
+      style: {} as Record<string, string>,
+      hidden: false,
+      textContent: "",
+      setAttribute: (name: string, value: string) => void (attributes[name] = value),
+      setPointerCapture: () => {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width, height }),
+    });
+  };
+  const bar = element(50, 200);
+  const areaSize = { left: 0, top: 0, width: 1000, height: 700 };
+  const parts = {
+    "#bar-area": Object.assign(element(), { getBoundingClientRect: () => areaSize }),
+    "#bar": bar,
+    "#bar-grip": element(),
+    "#bar-eraser": element(),
+    "#bar-clear": element(),
+    "#bar-fold": element(),
   };
   let size = 100;
   const canvas = Object.assign(new EventTarget(), {
@@ -62,8 +91,13 @@ async function loadPage(hash = "") {
   });
   const page = Object.assign(new EventTarget(), {
     visibilityState: "visible",
-    body: { classList: { toggle: () => {}, remove: () => {} } },
-    querySelector: (selector: string) => (selector === "#surface" ? canvas : selector === "#status" ? line : {}),
+    body: { classList: { toggle: () => {}, remove: () => {} }, dataset: {} as Record<string, string> },
+    querySelector: (selector: string) =>
+      selector === "#surface"
+        ? canvas
+        : selector === "#status"
+          ? line
+          : (parts[selector as keyof typeof parts] ?? {}),
   });
   const location = { hash, pathname: "/", search: "", protocol: "http:", host: "localhost" };
   const view = Object.assign(new EventTarget(), {
@@ -71,11 +105,14 @@ async function loadPage(hash = "") {
     history: { replaceState: () => void (location.hash = "") },
     crypto: globalThis.crypto,
     WebSocket: Socket,
+    localStorage: storage,
   });
   vi.stubGlobal("document", page);
   vi.stubGlobal("window", view);
   vi.stubGlobal("devicePixelRatio", 1);
-  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "1" }));
+  // A colour is its own name, so that a test can tell them apart; every length is 1.
+  const token = (name: string) => (name === "--ink" || name === "--eraser-trace" ? name : "1");
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: token }));
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
   await import("../src/page/main");
 
@@ -115,7 +152,41 @@ async function loadPage(hash = "") {
     view.dispatchEvent(new Event("resize"));
   };
   const pass = (ms: number) => vi.advanceTimersByTime(ms);
-  return { pen, finger, twoFingerTap, page, view, lines, frames, phases, collapse, resizeTo, pass, sockets, line };
+  /** A pointer event at an element. The fake elements don't bubble, so the bar and the page are told in turn. */
+  const point = (part: keyof typeof parts, type: string, pointerType: string, x = 10, y = 10, pointerId = 9) => {
+    for (const target of [parts[part], ...(part === "#bar" ? [] : [bar]), page]) {
+      const event = Object.assign(new Event(type), { pointerType, pointerId, clientX: x, clientY: y });
+      Object.defineProperty(event, "timeStamp", { value: performance.now() });
+      target.dispatchEvent(event);
+    }
+  };
+  const press = (part: keyof typeof parts, pointerType = "touch") => {
+    point(part, "pointerdown", pointerType);
+    point(part, "pointerup", pointerType);
+  };
+  const erasing = () => parts["#bar-eraser"].attributes["aria-pressed"] === "true";
+  return {
+    pen,
+    finger,
+    twoFingerTap,
+    page,
+    view,
+    lines,
+    frames,
+    phases,
+    collapse,
+    resizeTo,
+    pass,
+    sockets,
+    line,
+    point,
+    press,
+    erasing,
+    parts,
+    areaSize,
+    colours,
+    cleared: () => cleared,
+  };
 }
 
 afterEach(() => {
@@ -364,5 +435,278 @@ describe("the page", () => {
       { from: 10, to: 10 },
       { from: 10, to: 20 },
     ]);
+  });
+});
+
+describe("the bar on the page", () => {
+  const flags = (frames: PenFrame[]) => frames.map((f) => f.real[0]!.flags);
+
+  it("turns the eraser on and off, and draws its strokes differently", async () => {
+    const { pen, press, erasing, frames, colours, pass } = await loadPage();
+    press("#bar-eraser");
+    expect(erasing()).toBe(true);
+    pen("pointerdown", 10);
+    pen("pointerup", 10);
+    pass(100);
+    expect(new Set(flags(frames()))).toEqual(new Set([16]));
+    expect(colours).toEqual(["--eraser-trace"]);
+    pass(500);
+    press("#bar-eraser");
+    expect(erasing()).toBe(false);
+    pen("pointerdown", 20);
+    expect(flags(frames()).at(-1)).toBe(0);
+    expect(colours.at(-1)).toBe("--ink");
+  });
+
+  it("ignores a finger while the Pencil touches and shortly after, not the Pencil", async () => {
+    const { pen, press, erasing, pass } = await loadPage();
+    pen("pointerdown", 10);
+    press("#bar-eraser");
+    expect(erasing()).toBe(false);
+    pen("pointerup", 10);
+    pass(400);
+    press("#bar-eraser");
+    expect(erasing()).toBe(false);
+    press("#bar-eraser", "pen");
+    expect(erasing()).toBe(true);
+    // The Pencil's own press on the bar is a contact too.
+    pass(500);
+    press("#bar-eraser");
+    expect(erasing()).toBe(false);
+  });
+
+  it("presses nothing when the pointer lifts somewhere else", async () => {
+    const { point, erasing } = await loadPage();
+    point("#bar-eraser", "pointerdown", "touch");
+    point("#bar-eraser", "pointerup", "touch", 300);
+    expect(erasing()).toBe(false);
+  });
+
+  it("never makes a stroke or a tap of a touch that began on the bar", async () => {
+    const { point, pen, finger, frames, lines, sockets, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    session.ack();
+    session.skip();
+    // The Pencil and a finger go down on the bar and slide on to the surface.
+    point("#bar", "pointerdown", "pen", 10, 10, 1);
+    pen("pointermove", 40);
+    point("#bar", "pointerup", "pen", 10, 10, 1);
+    pass(500);
+    point("#bar", "pointerdown", "touch", 10, 10, 9);
+    // Two fingers tap the surface meanwhile: the bar's finger is no part of that, so it neither adds to it nor spoils it.
+    finger("pointerdown", 7);
+    finger("pointerdown", 8);
+    finger("pointermove", 9);
+    finger("pointerup", 9);
+    finger("pointerup", 7);
+    finger("pointerup", 8);
+    pass(200);
+    expect([frames().filter((f) => f.type === "PenFrame"), lines]).toEqual([[], []]);
+    const kinds = session.received().flatMap((r) => (r.ok && r.message.type === "ButtonEvent" ? [r.message.kind] : []));
+    expect(kinds).toEqual([3]);
+    // The next contact on the surface draws, whatever its pointer's number.
+    pen("pointerdown", 20);
+    pen("pointermove", 30);
+    expect(lines).toHaveLength(2);
+  });
+
+  it("clears the lines on the iPad and sends nothing", async () => {
+    const { press, cleared, frames } = await loadPage();
+    const before = cleared();
+    press("#bar-clear");
+    expect(cleared()).toBe(before + 1);
+    expect(frames()).toEqual([]);
+  });
+
+  it("folds and unfolds, keeping the eraser", async () => {
+    const { press, parts } = await loadPage();
+    press("#bar-fold");
+    expect([parts["#bar-clear"].hidden, parts["#bar-eraser"].hidden]).toEqual([true, false]);
+    expect(parts["#bar-fold"].attributes["aria-expanded"]).toBe("false");
+    press("#bar-fold");
+    expect(parts["#bar-clear"].hidden).toBe(false);
+  });
+
+  it("follows the grip and snaps to the nearest edge, also when storage throws", async () => {
+    const broken = () => {
+      throw new Error("SecurityError");
+    };
+    const { point, parts, page } = await loadPage("", { getItem: broken, setItem: broken });
+    const { style, dataset } = parts["#bar"];
+    expect(dataset["edge"]).toBe("right");
+    point("#bar-grip", "pointerdown", "touch", 0, 0);
+    point("#bar-grip", "pointermove", "touch", -550, 250);
+    expect(style).toMatchObject({ left: "400px", top: "500px" });
+    point("#bar-grip", "pointerup", "touch", -550, 250);
+    expect(dataset["edge"]).toBe("bottom");
+    expect(page.body.dataset["barEdge"]).toBe("bottom");
+  });
+
+  it("opens at the stored place and stores a new one", async () => {
+    const items = new Map([["umbrapen.bar", '{"edge":"left","along":0.5}']]);
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+    };
+    const { point, parts } = await loadPage("", storage);
+    expect(parts["#bar"].style).toMatchObject({ left: "0px", top: "250px" });
+    point("#bar-grip", "pointerdown", "pen", 0, 0);
+    point("#bar-grip", "pointerup", "pen", 400, -250);
+    expect(JSON.parse(items.get("umbrapen.bar")!).edge).toBe("top");
+    expect(items.size).toBe(1);
+  });
+
+  it("puts the bar back when the Pencil touches during a finger's drag", async () => {
+    const { point, pen, parts } = await loadPage();
+    point("#bar-grip", "pointerdown", "touch", 0, 0);
+    point("#bar-grip", "pointermove", "touch", -600, 0);
+    pen("pointerdown", 10);
+    point("#bar-grip", "pointermove", "touch", -700, 0);
+    point("#bar-grip", "pointerup", "touch", -700, 0);
+    expect(parts["#bar"].dataset["edge"]).toBe("right");
+    expect(parts["#bar"].style["left"]).toBe("950px");
+  });
+
+  it("never presses or drags for a finger that was down when the Pencil touched, however late it lifts", async () => {
+    const { point, pen, pass, erasing, parts } = await loadPage();
+    point("#bar-eraser", "pointerdown", "touch");
+    point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
+    pen("pointerdown", 10);
+    pen("pointerup", 10);
+    pass(600);
+    point("#bar-grip", "pointermove", "touch", -600, 0, 11);
+    point("#bar-grip", "pointerup", "touch", -600, 0, 11);
+    point("#bar-eraser", "pointerup", "touch");
+    expect(erasing()).toBe(false);
+    expect([parts["#bar"].dataset["edge"], parts["#bar"].style["left"]]).toEqual(["right", "950px"]);
+  });
+
+  it.each(["pointerdown", "pointercancel"])("keeps the Pencil's press through a palm's %s on the same button", async (type) => {
+    const { point, erasing } = await loadPage();
+    point("#bar-eraser", "pointerdown", "pen", 10, 10, 2);
+    point("#bar", "pointerdown", "pen", 10, 10, 2);
+    point("#bar-eraser", type, "touch");
+    point("#bar-eraser", "pointerup", "pen", 10, 10, 2);
+    expect(erasing()).toBe(true);
+  });
+
+  it("lets the Pencil take the grip from a resting finger", async () => {
+    const { point, parts } = await loadPage();
+    point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
+    point("#bar-grip", "pointerdown", "pen", 0, 0, 2);
+    point("#bar", "pointerdown", "pen", 0, 0, 2);
+    point("#bar-grip", "pointerup", "pen", -950, 0, 2);
+    expect(parts["#bar"].dataset["edge"]).toBe("left");
+  });
+
+  it.each(["pointerup", "pointercancel"])(
+    "takes a Pencil on the bar, until its %s, as the Pencil touching",
+    async (end) => {
+      const { point, press, erasing, pass } = await loadPage();
+      point("#bar-eraser", "pointerdown", "touch");
+      point("#bar", "pointerdown", "pen", 10, 10, 2);
+      press("#bar-eraser");
+      expect(erasing()).toBe(false);
+      point("#bar", end, "pen", 10, 10, 2);
+      pass(400);
+      press("#bar-eraser");
+      expect(erasing()).toBe(false);
+      pass(200);
+      press("#bar-eraser");
+      expect(erasing()).toBe(true);
+    },
+  );
+
+  it("counts no tap while the Pencil is on the bar, or shortly after", async () => {
+    const { point, twoFingerTap, sockets, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    session.ack();
+    session.skip();
+    const taps = () => {
+      const got = session.received().filter((r) => r.ok && r.message.type === "ButtonEvent");
+      session.skip();
+      return got.length;
+    };
+    point("#bar", "pointerdown", "pen", 10, 10, 2);
+    twoFingerTap();
+    pass(200);
+    expect(taps()).toBe(0);
+    point("#bar", "pointerup", "pen", 10, 10, 2);
+    twoFingerTap();
+    pass(200);
+    expect(taps()).toBe(0);
+    pass(500);
+    twoFingerTap();
+    pass(200);
+    expect(taps()).toBe(1);
+  });
+
+  it("ends a stroke whose end was lost when the Pencil touches the bar", async () => {
+    const { point, pen, phases, pass } = await loadPage();
+    pen("pointerdown", 10);
+    point("#bar", "pointerdown", "pen", 10, 10, 2);
+    expect(phases()).toEqual([Down, Cancel]);
+    pass(500);
+    expect(phases()).toEqual([Down, Cancel, Cancel, Cancel]);
+  });
+
+  it("puts the bar at its place again when the screen changes", async () => {
+    const { parts, areaSize, view } = await loadPage();
+    Object.assign(areaSize, { width: 700, height: 1000 });
+    view.dispatchEvent(new Event("resize"));
+    expect(parts["#bar"].style).toMatchObject({ left: "650px", top: "400px" });
+  });
+
+  it.each([
+    ["off after a pause, also when it was pressed during it", 4, false],
+    ["on when a lost connection comes back by itself", undefined, true],
+  ])("leaves the eraser %s", async (_name, byeReason, isOn) => {
+    const { press, erasing, sockets, line, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    pair(sockets, encode).ack();
+    sockets.at(-1)!.onclose!();
+    let sessionId = 3;
+    /** The page connects again by itself, and the PC sends this. */
+    const reconnect = (message: Message) => {
+      const before = sockets.length;
+      while (sockets.length === before) pass(100);
+      const socket = sockets.at(-1)!;
+      socket.onopen!();
+      const agent = respond(socket.sent[0]!, new Uint8Array(32).fill(0x22), { sessionId: sessionId++ });
+      socket.onmessage!({ data: agent.reply.slice().buffer });
+      socket.onmessage!({ data: agent.channel.seal(encode(message))!.slice().buffer });
+    };
+    if (byeReason !== undefined) {
+      reconnect({ type: "Bye", seq: 0, reason: byeReason });
+      expect(line.dataset["status"]).toBe("paused");
+    }
+    press("#bar-eraser");
+    expect(erasing()).toBe(true);
+    reconnect({ type: "HelloAck", seq: 0, version: 0, maxRateHz: 240, contactTimeoutMs: 100, rangeTimeoutMs: 250 });
+    expect(line.dataset["status"]).toBe("connected");
+    expect(erasing()).toBe(isOn);
+  });
+
+  it("turns the eraser off at a pause, not when the connection is lost", async () => {
+    const { press, erasing, sockets, line, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const first = pair(sockets, encode);
+    first.ack();
+    press("#bar-eraser");
+    sockets.at(-1)!.onclose!();
+    expect(line.dataset["status"]).toBe("lost");
+    expect(erasing()).toBe(true);
+    // It comes back by itself, and the PC then says that it is paused.
+    pass(2_000);
+    const socket = sockets.at(-1)!;
+    socket.onopen!();
+    const agent = respond(socket.sent[0]!, new Uint8Array(32).fill(0x22), { sessionId: 3 });
+    socket.onmessage!({ data: agent.reply.slice().buffer });
+    const bye = encode({ type: "Bye", seq: 0, reason: 4 });
+    socket.onmessage!({ data: agent.channel.seal(bye)!.slice().buffer });
+    expect(line.dataset["status"]).toBe("paused");
+    expect(erasing()).toBe(false);
   });
 });

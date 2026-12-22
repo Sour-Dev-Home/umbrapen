@@ -1,6 +1,6 @@
 // Samples to PenFrame bytes (spec-v0 §3 and §4). Pure: the caller passes the time and calls `tick`.
 import { encode } from "../protocol/encode";
-import { MAX_SAMPLES, PenPhase, type PenSample } from "../protocol/message";
+import { ERASER_FLAG, MAX_SAMPLES, PenPhase, type PenSample } from "../protocol/message";
 
 /**
  * Where finished frames go: the bytes of one PenFrame message. `endsStroke` is true when it holds an Up, Cancel or
@@ -30,6 +30,9 @@ const STALE_CONTACT_US = 10_000_000n;
  */
 const MAX_TIME_SKEW_US = 1_000_000n;
 
+const withTool = (sample: PenSample, eraser: boolean): PenSample =>
+  eraser ? { ...sample, flags: sample.flags | ERASER_FLAG } : sample;
+
 interface Copy {
   sample: PenSample;
   stroke: number;
@@ -54,11 +57,20 @@ export class FrameBuilder {
   private copies: Copy[] = [];
   private copyDueUs = 0n;
 
+  /** Whether the eraser is chosen. A stroke takes this when it starts and keeps it (ADR 0014). */
+  eraser = false;
+  private erases = false;
+
   constructor(private readonly sink: FrameSink) {}
 
   /** The number of the latest stroke, as sent in its frames. */
   get strokeNumber(): number {
     return this.stroke;
+  }
+
+  /** Whether the latest stroke is the eraser's. */
+  get strokeErases(): boolean {
+    return this.erases;
   }
 
   /** False when the samples are ignored: another pointer's stroke is open. */
@@ -114,14 +126,15 @@ export class FrameBuilder {
         // The new stroke supersedes the old one's remaining copies.
         this.copies = [];
         this.stroke = (this.stroke + 1) & 0xffff;
-        this.touch(sample, nowUs);
+        this.erases = this.eraser;
+        this.touch(withTool(sample, this.erases), nowUs);
         break;
       case PenPhase.Move:
         // The tip can touch without a pointerdown of its own, when the barrel button was already down. And a stroke
         // the PC has lifted can't go on: take the pen's contact as a new one.
         if (this.contact === undefined || this.wasLifted(nowUs))
           return this.take({ ...sample, phase: PenPhase.Down }, nowUs);
-        this.touch(sample, nowUs);
+        this.touch(withTool(sample, this.erases), nowUs);
         break;
       case PenPhase.Hover:
         // The pen whose stroke is open now hovers: its tip was lifted, as with the barrel button held, where no
@@ -131,12 +144,12 @@ export class FrameBuilder {
         this.copies = this.copies.filter((copy) => copy.sample.phase !== PenPhase.Leave);
         this.inRange = true;
         this.position = sample;
-        this.batch.push(sample);
+        this.batch.push(withTool(sample, this.eraser));
         break;
       case PenPhase.Up:
         if (this.contact === undefined) return;
         this.contact = undefined;
-        this.terminal(this.atLastPosition(sample), nowUs);
+        this.terminal(this.atLastPosition(withTool(sample, this.erases)), nowUs);
         break;
       case PenPhase.Cancel:
         this.endContact(sample.timeUs, nowUs);
