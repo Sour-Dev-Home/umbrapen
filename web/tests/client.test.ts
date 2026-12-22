@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { encode } from "../src/protocol/encode";
 import { decode } from "../src/protocol/decode";
-import { PenPhase } from "../src/protocol/message";
+import { ButtonKind, ButtonPhase, PenPhase } from "../src/protocol/message";
 import { DEVICE_ID, DEVICE_SECRET, QR_ID, setup, type AgentSession } from "./harness";
 import { fromHex, toHex } from "./fakeAgent";
 
@@ -288,6 +288,44 @@ describe("the pen session", () => {
     expect(session.of("PenFrame")).toHaveLength(1);
     t.client.sendFrame(frame(), true);
     expect(session.of("PenFrame")).toHaveLength(2);
+  });
+
+  it("sends a finger tap once, as one ButtonEvent that has ended", () => {
+    const t = setup();
+    const session = t.connected();
+    t.client.sendTap(ButtonKind.TwoFingerTap, 123n);
+    t.pass(1_000);
+    expect(session.of("ButtonEvent")).toEqual([
+      expect.objectContaining({ kind: 3, phase: ButtonPhase.Ended, timeUs: 123n }),
+    ]);
+  });
+
+  it("drops a tap outside an open pen session, and never sends it later", () => {
+    const t = setup();
+    t.client.sendTap(ButtonKind.TwoFingerTap, 1n); // No session at all.
+    t.start();
+    const pairing = t.answer();
+    t.client.sendTap(ButtonKind.TwoFingerTap, 2n); // A pairing session.
+    pairing.ping();
+    pairing.key();
+    pairing.bye(1);
+    t.socket().events.open();
+    const session = t.answer();
+    t.client.sendTap(ButtonKind.TwoFingerTap, 3n); // Before HelloAck.
+    session.ack();
+    t.socket().buffered = 100_000;
+    t.client.sendTap(ButtonKind.TwoFingerTap, 4n); // A backed-up socket would queue it.
+    t.socket().buffered = 0;
+    t.socket().events.closed();
+    t.client.sendTap(ButtonKind.TwoFingerTap, 5n); // The connection is lost.
+    t.pass(500);
+    t.socket().events.open();
+    const again = t.answer();
+    again.ack();
+    t.pass(1_000);
+    expect([...pairing.of("ButtonEvent"), ...session.of("ButtonEvent"), ...again.of("ButtonEvent")]).toEqual([]);
+    t.client.sendTap(ButtonKind.ThreeFingerTap, 6n); // The control: the new session takes taps.
+    expect(again.of("ButtonEvent").map((e) => e.timeUs)).toEqual([6n]);
   });
 
   it("answers pings in any order, once each, and ignores forged packets", () => {

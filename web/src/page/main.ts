@@ -1,6 +1,7 @@
 // Wiring only: the canvas, the readout, the connection and the timer around the pure parts.
 import { FrameBuilder } from "../frame/frameBuilder";
-import { listenForPen, onPageInterrupted } from "../input/listen";
+import { listenForPen, listenForTouches, onPageInterrupted } from "../input/listen";
+import { TapRecognizer } from "../input/taps";
 import { PenPhase, type PenSample } from "../protocol/message";
 import { Ink, strokeWidth, type Segment } from "./ink";
 import { startNetwork } from "./network";
@@ -81,7 +82,12 @@ function show(): void {
   readout.bytes.textContent = String(bytes);
 }
 
+const taps = new TapRecognizer();
+listenForTouches(canvas, nowUs, taps);
+
 listenForPen(canvas, nowUs, (sample, pointerId, isPrimary) => {
+  // Before the builder can refuse the sample: any Pencil on the glass rules out a tap.
+  taps.pen(sample.phase, sample.timeUs);
   if (!builder.add([sample], nowUs(), pointerId, isPrimary)) return;
   rate.add(performance.now());
   latest = sample;
@@ -93,6 +99,7 @@ listenForPen(canvas, nowUs, (sample, pointerId, isPrimary) => {
 onPageInterrupted(document, window, () => {
   builder.cancel(nowUs());
   ink.reset();
+  taps.interrupted(nowUs());
   document.body.classList.remove("drawing");
 });
 
@@ -105,5 +112,7 @@ resize();
 setInterval(() => {
   builder.tick(nowUs());
   network.tick();
+  const tap = taps.poll(nowUs());
+  if (tap !== undefined) network.sendTap(tap.kind, tap.timeUs);
 }, TICK_MS);
 setInterval(show, READOUT_MS);

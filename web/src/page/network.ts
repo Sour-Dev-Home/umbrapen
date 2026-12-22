@@ -29,6 +29,7 @@ export interface PageSources {
 export interface Network {
   tick(): void;
   sendFrame(frame: Uint8Array, endsStroke: boolean): void;
+  sendTap(kind: number, timeUs: bigint): void;
 }
 
 export function startNetwork(view: View, line: StatusLine, page: PageSources): Network {
@@ -68,5 +69,6 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
   return {
     tick: () => client?.tick(),
     sendFrame: (frame, endsStroke) => client?.sendFrame(frame, endsStroke),
+    sendTap: (kind, timeUs) => client?.sendTap(kind, timeUs),
   };
 }
