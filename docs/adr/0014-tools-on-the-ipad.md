@@ -90,7 +90,8 @@ error, in Debug builds either. The page's address and content are never read.
   likely cause: in `PenTest`, Windows delivered the tip as an eraser for at least 400 ms after an eraser stroke.
   **Built:** each change of tool gets a new pen device, which hovers once before it touches. That a program needs this
   hover for the tip isn't measured. `StrokeFollower` charges each change as 20 samples, so that an iPad can
-  force at most about 48 a second for long. Not tried in Krita since.
+  force at most about 48 a second for long. Tried in Krita by the maintainer on 2026-12-22: the pen draws right
+  after erasing.
 - The state is in each sample, so nothing can stay on in the PC. The iPad turns the eraser off after a pause or a
   reload, and keeps it when the connection comes back by itself. It also turns it off when the session ends so that only
   the user can connect again.

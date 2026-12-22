@@ -37,7 +37,7 @@ class FakeWebSocket {
 }
 
 function fakeView(hash: string, random = true) {
-  const location = { hash, pathname: "/", search: "", protocol: "http:", host: "localhost:5173" };
+  const location = { hash, pathname: "/", search: "", protocol: "http:", host: "localhost:5173", reload: vi.fn() };
   const view = Object.assign(new EventTarget(), {
     location,
     history: { replaceState: () => void (location.hash = "") },
@@ -87,17 +87,34 @@ describe("the page's connection", () => {
     never.mockRestore();
   });
 
-  it("starts over with a new code put in the address of the open page", () => {
+  // The PC may have been updated since this page was loaded, and only a load gets its page.
+  it.each([
+    ["a new code", code],
+    ["a link that only a newer page may read", "#nonsense"],
+  ])("loads itself again for %s in the open page, and leaves the address as it is", (_name, hash) => {
     const view = fakeView("");
     start(view);
-    view.location.hash = code;
+    view.location.hash = hash;
     view.dispatchEvent(new Event("hashchange"));
-    expect(view.location.hash).toBe("");
+    expect(view.location.reload).toHaveBeenCalledOnce();
+    // The page that loads takes it from there: this one must not use it up.
+    expect(view.location.hash).toBe(hash);
+    expect(FakeWebSocket.all).toHaveLength(0);
+  });
+
+  it("stays when the fragment only goes away", () => {
+    const view = fakeView(code);
+    start(view);
+    view.dispatchEvent(new Event("hashchange"));
+    expect(view.location.reload).not.toHaveBeenCalled();
+  });
+
+  // What keeps it from loading again and again: only a change in the open page does it, never the start.
+  it("never loads itself again for the code it starts with", () => {
+    const view = fakeView(code);
+    start(view);
+    expect(view.location.reload).not.toHaveBeenCalled();
     expect(FakeWebSocket.all).toHaveLength(1);
-    view.location.hash = code;
-    view.dispatchEvent(new Event("hashchange"));
-    expect(FakeWebSocket.all[0]!.closed).toBe(true);
-    expect(FakeWebSocket.all).toHaveLength(2);
   });
 
   it("passes frames on once the session takes pen input", () => {
