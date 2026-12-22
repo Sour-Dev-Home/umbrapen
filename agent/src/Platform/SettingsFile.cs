@@ -1,0 +1,150 @@
+using System.Text.Json;
+using Umbrapen.Core.Pen;
+
+namespace Umbrapen.Platform;
+
+/// <summary>
+/// What the user chose, as JSON that a person can read (spec-v0 §8). It holds no secret: pairing keys have a file of
+/// their own (<see cref="DeviceStore"/>).
+/// </summary>
+public static class SettingsFile
+{
+    private const int Schema = 1;
+
+    // What is written takes under 200 bytes. The rest is room for a person who edits it.
+    private const int MaxBytes = 4096;
+
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    /// <summary>
+    /// The settings in the file, or the defaults when there is none or it can't be used. A file that was read but not
+    /// understood, too large or out of range is kept as <c>.unreadable</c> beside the new one. Never throws for what is
+    /// in the file.
+    /// </summary>
+    /// <param name="path">The settings file.</param>
+    /// <param name="wasUnreadable">Whether there is a file that couldn't be used, so that the user can be told.</param>
+    public static PenSettings Read(string path, out bool wasUnreadable)
+    {
+        wasUnreadable = false;
+        var content = new byte[MaxBytes + 1];
+        int length;
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            length = file.ReadAtLeast(content, content.Length, throwOnEndOfStream: false);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return PenSettings.Default;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Left where it is: nothing says that the file is at fault.
+            wasUnreadable = true;
+            return PenSettings.Default;
+        }
+
+        if (length <= MaxBytes && TryParse(content.AsSpan(0, length), out var settings))
+            return settings;
+        wasUnreadable = true;
+        SetAside(path);
+        return PenSettings.Default;
+    }
+
+    /// <summary>
+    /// Copies a file that <see cref="Read"/> couldn't use to <c>.unreadable</c> beside it, so that the next
+    /// <see cref="TryWrite"/> loses nothing. True when there is a copy or no file, false when it couldn't be copied.
+    /// </summary>
+    public static bool TryKeep(string path)
+    {
+        try
+        {
+            File.Copy(path, path + ".unreadable", overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Writes a new file and then puts it in the old one's place, as <see cref="DeviceFile.TryWrite"/> does. False
+    /// when it couldn't, and the old file is as before.
+    /// </summary>
+    public static bool TryWrite(string path, PenSettings settings)
+    {
+        var area = settings.Area;
+        var content = new Content(
+            Schema, Name(settings.Feel), new AreaContent(area.Left, area.Top, area.Width, area.Height));
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+            var next = path + ".new";
+            using (var file = new FileStream(next, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(file, content, Json);
+                // On the disk before the old file goes, or a power cut could leave neither.
+                file.Flush(flushToDisk: true);
+            }
+
+            File.Move(next, path, overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryParse(ReadOnlySpan<byte> content, out PenSettings settings)
+    {
+        settings = PenSettings.Default;
+        try
+        {
+            if (JsonSerializer.Deserialize<Content>(content, Json) is not
+                {
+                    Schema: Schema,
+                    PenFeel: { } name,
+                    DrawingArea: { Left: { } left, Top: { } top, Width: { } width, Height: { } height },
+                })
+            {
+                return false;
+            }
+
+            var feels = Enum.GetValues<PenFeel>().Where(feel => Name(feel) == name).ToList();
+            var area = new DrawingArea(left, top, width, height);
+            if (feels.Count != 1 || !area.IsValid)
+                return false;
+            settings = new PenSettings(feels[0], area);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string Name(PenFeel feel) => JsonNamingPolicy.CamelCase.ConvertName(feel.ToString());
+
+    private static void SetAside(string path)
+    {
+        try
+        {
+            File.Move(path, path + ".unreadable", overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The caller tries TryKeep before it saves. The user still hears that it couldn't be read.
+        }
+    }
+
+    // The file can lack any of these, or hold null.
+    private sealed record Content(int? Schema, string? PenFeel, AreaContent? DrawingArea);
+
+    private sealed record AreaContent(double? Left, double? Top, double? Width, double? Height);
+}

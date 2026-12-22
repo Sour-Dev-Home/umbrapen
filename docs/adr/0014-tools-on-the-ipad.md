@@ -105,7 +105,7 @@ every program and gives the iPad no new power, because the pen stays inside the 
 - **It breaks the aim that the user has learned,** so the bar shows when the view isn't the whole area, and the PC has a
   switch for the gesture.
 
-**Settings** live in the file of `spec-v0.md` §8, not built yet. Only the Umbrapen window writes it, and no message
+**Settings** live in the file of `spec-v0.md` §8. Only the Umbrapen window writes it, and no message
 changes it. The pen can click in that window too: [0015](0015-remote-control.md), "The pen and our own window".
 
 ## Later: held keys need their own record

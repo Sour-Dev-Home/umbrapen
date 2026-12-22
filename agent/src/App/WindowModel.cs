@@ -15,10 +15,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
     private const long SecondUs = 1_000_000;
     private const long TooSoonUs = 500_000;
 
-    // The window can't tell the pen's click from the mouse's, but the pen's comes right after input. PenHint names it.
-    private const long PenStillUs = 2_000_000;
     // Adding and allowing don't work while paused. Removing does, and a pause stops a pen someone else holds.
-    private const string PutItDown = "The pen was just used. Put it down, wait two seconds, then try again.";
     private const string PauseFirst = "The pen was just used. Press Pause, wait two seconds, then try again.";
     private const string Shortcut = "Ctrl+Alt+P";
 
@@ -32,25 +29,30 @@ internal sealed class WindowModel : INotifyPropertyChanged
     private long _codeMadeUs;
     private int _devicesBefore;
 
-    // When adding a device last kept the window's thread busy.
-    private long _busyFromUs;
-    private long _busyToUs;
-
     /// <param name="server">The session server.</param>
     /// <param name="store">The paired devices.</param>
     /// <param name="clock">The server's clock, for the countdown.</param>
     /// <param name="connection">Opens the port that the QR code leads to.</param>
+    /// <param name="pen">The pen page.</param>
     /// <param name="delay">The pen's delay figures. Null in a release, which measures nothing.</param>
     public WindowModel(
-        SessionServer server, DeviceStore store, IClock clock, Connection connection, DelayStats? delay = null)
+        SessionServer server, DeviceStore store, IClock clock, Connection connection, PenModel pen,
+        DelayStats? delay = null)
     {
-        (_server, _store, _clock, _connection, _delay) = (server, store, clock, connection, delay);
+        (_server, _store, _clock, _connection, Pen, _delay) = (server, store, clock, connection, pen, delay);
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
+        if (pen.WasUnreadable)
+            Report("The pen settings couldn't be read, so Umbrapen is using the standard ones.");
         Refresh();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public PenModel Pen { get; }
+
+    /// <summary>Shows the pen's feel and drawing area.</summary>
+    public void OpenPen() => Page = WindowPage.Pen;
 
     public WindowPage Page
     {
@@ -123,8 +125,9 @@ internal sealed class WindowModel : INotifyPropertyChanged
             : "Not connected";
         if (!rows.SequenceEqual(Devices))
             Devices = rows;
-        if (PenHint is not null && !IsPenInUse(status.LastPenInputUs))
+        if (PenHint is not null && !Pen.Guard.IsPenInUse())
             PenHint = null;
+        Pen.Refresh();
         FollowPairing(status, devices.Count);
         if (_delay is not null)
             DelayText = DelayLine.Write(_delay.Summarise());
@@ -138,13 +141,13 @@ internal sealed class WindowModel : INotifyPropertyChanged
         Refresh();
         // Before the check, so that no input falls between the two.
         var fromUs = _clock.NowMicros;
-        if (IsPaused || !MayChangeAccess(PutItDown))
+        if (IsPaused || !MayChangeAccess(PenGuard.PutItDown))
             return;
         Notice = null;
         _question = null;
         // On another thread: while Windows answers this one, it could let the pause shortcut in halfway.
         var start = Task.Run(_connection.StartPairing).GetAwaiter().GetResult();
-        (_busyFromUs, _busyToUs) = (fromUs, _clock.NowMicros);
+        Pen.Guard.WasBusy(fromUs);
         switch (start)
         {
             case PairingStart.Ready ready:
@@ -175,6 +178,8 @@ internal sealed class WindowModel : INotifyPropertyChanged
         CodeText = null;
         PenHint = null;
         _server.HidePairingCode();
+        // After the code, which must not stay usable while a save waits for the disk.
+        Pen.Leave();
         Page = WindowPage.Home;
     }
 
@@ -186,7 +191,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
     {
         if (_question is not { } question || (allow && _clock.NowMicros - _askedUs < TooSoonUs))
             return;
-        if (allow && !MayChangeAccess(PutItDown))
+        if (allow && !MayChangeAccess(PenGuard.PutItDown))
             return;
         _question = null;
         _devicesBefore = _store.Devices.Count;
@@ -206,8 +211,9 @@ internal sealed class WindowModel : INotifyPropertyChanged
         if (paused)
         {
             var connected = _server.Status.ConnectedKeyId;
-            GoHome();
+            // The pen first: leaving the page can save settings, which waits for the disk.
             EndSession(_server.Pause);
+            GoHome();
             _connection.Pause(connected);
         }
         else
@@ -230,7 +236,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
     /// </summary>
     public void Remove(DeviceRow device)
     {
-        if (IsPenInUse(_server.Status.LastPenInputUs))
+        if (Pen.Guard.IsPenInUse())
         {
             PenHint = null;
             Notice = $"{device.Name} was NOT removed, because the pen was just used. Press Pause, wait two seconds, then try again.";
@@ -282,17 +288,8 @@ internal sealed class WindowModel : INotifyPropertyChanged
     // The click may come from a paired iPad's pen, and only someone at the PC may decide who has access.
     private bool MayChangeAccess(string hint)
     {
-        PenHint = IsPenInUse(_server.Status.LastPenInputUs) ? hint : null;
+        PenHint = Pen.Guard.IsPenInUse() ? hint : null;
         return PenHint is null;
-    }
-
-    private bool IsPenInUse(long? lastUs)
-    {
-        var nowUs = _clock.NowMicros;
-        // A click made while the window's thread was busy is handled only afterwards, however long that took. So the
-        // pen's input from that time stays recent for as long again.
-        return lastUs is { } us
-            && (nowUs - us < PenStillUs || (us >= _busyFromUs && nowUs - _busyToUs < _busyToUs - _busyFromUs));
     }
 
     /// <summary>The devices' names, with a number after one that an earlier device already shows.</summary>

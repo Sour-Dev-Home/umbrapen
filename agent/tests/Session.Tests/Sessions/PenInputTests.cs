@@ -61,6 +61,31 @@ public sealed class PenInputTests : IDisposable
     }
 
     [Fact]
+    public void A_choice_never_waits_for_the_pen_and_counts_from_the_next_stroke()
+    {
+        var firm = new PenSettings(PenFeel.Firm, DrawingArea.Whole);
+        var wasTaken = false;
+        _pen.OnApply = () =>
+        {
+            _pen.OnApply = null;
+            // From another thread, as the window's, while this one holds the pen.
+            var window = new Thread(() => _input.Choose(firm));
+            window.Start();
+            wasTaken = window.Join(TimeSpan.FromSeconds(5));
+        };
+        SayHello();
+
+        Send(PenPhase.Down, 0.5f);
+        Send(PenPhase.Move, 0.5f);
+        Send(PenPhase.Up, 0.5f);
+        _server.Receive(Seal(PenPhase.Down, 0.5f, stroke: 2), _client);
+
+        Assert.True(wasTaken);
+        // Half the pressure as it came, then on the firm curve.
+        Assert.Equal([512u, 512u, 0u, 294u], _pen.States.Select(s => s.Pressure));
+    }
+
+    [Fact]
     public void The_pen_rises_without_the_servers_help()
     {
         SayHello();
