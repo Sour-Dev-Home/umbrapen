@@ -1,0 +1,89 @@
+:root {
+  color-scheme: light dark;
+
+  --paper: #fbfaf7;
+  --ink: #1c1b1a;
+  --panel: rgb(0 0 0 / 6%);
+  --muted: #5f5c58;
+
+  --space-s: 0.25rem;
+  --space-m: 0.75rem;
+  --space-l: 1rem;
+  --radius: 0.5rem;
+
+  --stroke-min: 1px;
+  --stroke-max: 12px;
+
+  --duration: 200ms;
+  --easing: ease-in-out;
+  --readout-dimmed: 0.4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #161514;
+    --ink: #eeebe6;
+    --panel: rgb(255 255 255 / 8%);
+    --muted: #a8a49e;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--paper);
+  color: var(--ink);
+  font: 0.875rem/1.5 system-ui, sans-serif;
+  transition:
+    background-color var(--duration) var(--easing),
+    color var(--duration) var(--easing);
+}
+
+body {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#surface {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#readout {
+  position: fixed;
+  top: max(var(--space-l), env(safe-area-inset-top));
+  left: max(var(--space-l), env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: auto minmax(5ch, auto);
+  gap: var(--space-s) var(--space-m);
+  margin: 0;
+  padding: var(--space-m);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+  /* The pen draws through it. */
+  pointer-events: none;
+  transition: opacity var(--duration) var(--easing);
+}
+
+#readout dt {
+  color: var(--muted);
+}
+
+#readout dd {
+  margin: 0;
+  text-align: right;
+}
+
+.drawing #readout {
+  opacity: var(--readout-dimmed);
+}

@@ -2,8 +2,9 @@
 # The one check command, for people, agents and CI (harness plan, item 1).
 #   public  needs no secrets: script tests, source headers and protocol vectors. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
-#   fast    public and agent, plus the installed hooks, personal information and signing material (needs the private
-#           list).
+#   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
+#   fast    public, agent and web, plus the installed hooks, personal information and signing material (needs the
+#           private list).
 #   full    fast, plus gitleaks over the staged changes and the full history. Records the pass for the staged tree.
 # Every step runs even after a failure; the last line is the verdict.
 set -euo pipefail
@@ -11,8 +12,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 stage="${1:-}"
 case "$stage" in
-  public | agent | fast | full) ;;
-  *) echo "usage: check.sh public|agent|fast|full" >&2; exit 2 ;;
+  public | agent | web | fast | full) ;;
+  *) echo "usage: check.sh public|agent|web|fast|full" >&2; exit 2 ;;
 esac
 
 # On Windows `python3` can be the Store's stub, which exists but doesn't run.
@@ -91,6 +92,32 @@ agent_steps() {
   step "agent: tests" agent_dotnet test --solution Umbrapen.slnx --no-build
 }
 
+web_pnpm() { (cd web && pnpm "$@"); }
+
+# Without a tracked lockfile there is nothing to freeze the install to.
+web_lock_file() {
+  local lock=web/pnpm-lock.yaml
+  if [ ! -f "$lock" ] || ! git ls-files --error-unmatch -- "$lock" >/dev/null 2>&1; then
+    echo "no tracked $lock. Run pnpm install in web/ and stage the file"
+    return 1
+  fi
+}
+
+# Stops after a failed lock file check or install, as the agent's steps do.
+web_steps() {
+  step "web: lock file" web_lock_file
+  if [ "$last_failed" -eq 0 ]; then
+    step "web: frozen install" web_pnpm install --frozen-lockfile --ignore-scripts
+  fi
+  if [ "$last_failed" -ne 0 ]; then
+    echo "skip  web: type check, tests and build"
+    return
+  fi
+  step "web: type check" web_pnpm run typecheck
+  step "web: tests" web_pnpm run test
+  step "web: build" web_pnpm run build
+}
+
 hooks_installed() {
   local hook path
   for hook in pre-commit commit-msg; do
@@ -142,14 +169,15 @@ if [ "$local_stage" -eq 1 ] && ! hooks_installed; then
   exit 1
 fi
 
-if [ "$stage" != agent ]; then
+if [ "$stage" != agent ] && [ "$stage" != web ]; then
   step "guard tests" "$py" scripts/tests/test_guards.py
   step "check tests" "$py" scripts/tests/test_check.py
   step "source headers" guard check_sources.py docs/raw-sources
   step "protocol vectors" "$py" docs/protocol/vectors/make_vectors.py --check
   step "session vectors" "$py" docs/protocol/vectors/noise/make_session_vectors.py --check
 fi
-if [ "$stage" != public ]; then agent_steps; fi
+if [ "$stage" != public ] && [ "$stage" != web ]; then agent_steps; fi
+if [ "$stage" != public ] && [ "$stage" != agent ]; then web_steps; fi
 if [ "$local_stage" -eq 1 ]; then
   step "personal information and local paths" guard check_private.py
   step "signing material and file size" guard check_files.py

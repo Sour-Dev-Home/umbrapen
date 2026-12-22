@@ -2,7 +2,7 @@
 
 One row per direct dependency and external tool: who owns it, the pinned version, why it's here and what it can touch.
 A pull request that adds or removes one changes this file too. Packages they pull in are pinned with hashes in
-`agent/tests/Core.Tests/packages.lock.json` and its siblings.
+`agent/tests/Core.Tests/packages.lock.json` and its siblings, and in `web/pnpm-lock.yaml`.
 
 ## Shipped in the product
 
@@ -16,6 +16,11 @@ A pull request that adds or removes one changes this file too. Packages they pul
 |---|---|---|---|---|
 | .NET SDK | Microsoft | 10.0.405, `agent/global.json`, no roll-forward | Builds and tests the agent | The build |
 | `xunit.v3.mtp-v2` (Apache-2.0, from the package's own `.nuspec`) | xunit.net | 4.0.4, `agent/Directory.Packages.props` | Test framework, with the .NET 10 test runner | Test projects only |
+| Node.js | OpenJS Foundation | Installed by each person, not pinned; the range in `web/package.json` | Runs the web page's tools | The build |
+| pnpm (MIT) | pnpm | 12.30.1, `web/package.json` (`packageManager`), hashes in `web/pnpm-lock.yaml` | Installs the web page's packages from the lockfile, with scripts off | The network and the build |
+| `typescript` (Apache-2.0) | Microsoft | 7.1.2, `web/package.json` | Type check | Development only |
+| `vite` (MIT) | vitejs | 8.4.4, `web/package.json` | Bundles the page and serves it on localhost | Development only; a local server |
+| `vitest` (MIT) | vitest-dev | 5.1.2, `web/package.json` | Tests the page's code | Development only |
 | `actions/checkout` | GitHub | v7.0.1 by commit, `.github/workflows/` | Fetches the code in CI | A read-only token |
 | `actions/setup-dotnet` | GitHub | v6.1.0 by commit, `.github/workflows/agent.yml` | Installs the pinned SDK in CI | The CI machine |
 | gitleaks | gitleaks | 8.30.1 by checksum, `.github/workflows/guards.yml` | Finds committed secrets | Reads the repository |

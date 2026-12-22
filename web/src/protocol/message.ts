@@ -1,0 +1,91 @@
+// The messages of spec-v0 §3 and their wire numbers. NaN means unknown (§2).
+
+export const PROTOCOL_VERSION = 0;
+export const HEADER_BYTES = 8;
+export const KEY_ID_BYTES = 16;
+export const KEY_BYTES = 32;
+export const MAX_NAME_BYTES = 64;
+/** The most samples in one pen frame, so that a sealed frame fits in one datagram. */
+export const MAX_SAMPLES = 32;
+export const PEN_FRAME_FIXED_BYTES = 12;
+export const SAMPLE_BYTES = 34;
+/** The f32 values nearest to the angle limits, which are themselves allowed (§3). */
+export const MAX_ALTITUDE_RAD = Math.fround(Math.PI / 2);
+export const MAX_AZIMUTH_RAD = Math.fround(Math.PI * 2);
+
+export const MessageType = {
+  Hello: 0x01,
+  HelloAck: 0x02,
+  PairingKey: 0x03,
+  PairingKeyAck: 0x04,
+  DeviceName: 0x05,
+  PenFrame: 0x10,
+  EstimateUpdate: 0x11,
+  ButtonEvent: 0x12,
+  Ping: 0x20,
+  Pong: 0x21,
+  Bye: 0x30,
+} as const;
+
+export const PenPhase = { Hover: 0, Down: 1, Move: 2, Up: 3, Cancel: 4, Leave: 5 } as const;
+export type PenPhase = (typeof PenPhase)[keyof typeof PenPhase];
+
+export const ClientKind = { Web: 1, Native: 2 } as const;
+export const ButtonKind = { DoubleTap: 1, Squeeze: 2 } as const;
+export const ButtonPhase = { Began: 1, Ended: 2 } as const;
+
+export interface PenSample {
+  /** The sender's monotonic clock, in microseconds. */
+  timeUs: bigint;
+  /** 0..1 of the capture surface, from the left. */
+  x: number;
+  /** 0..1 of the capture surface, from the top. */
+  y: number;
+  /** 0..1; 0 when not in contact. */
+  pressure: number;
+  /** 0 (flat) to π/2 (upright), or NaN. */
+  altitudeRad: number;
+  /** 0 to 2π, clockwise from +x, or NaN. */
+  azimuthRad: number;
+  /** 0..1, 1 = farthest; NaN in contact or when unsupported. */
+  hoverZ: number;
+  phase: PenPhase;
+  /** Bits from §2: predicted, coalesced, pressure estimated, angles estimated, eraser, barrel. */
+  flags: number;
+  /** Matches a later EstimateUpdate; 0 = none. */
+  updateIndex: number;
+}
+
+export type Message = { seq: number } & (
+  | {
+      type: "Hello";
+      minVersion: number;
+      maxVersion: number;
+      clientKind: number;
+      capabilities: number;
+      surfaceWidthPt: number;
+      surfaceHeightPt: number;
+    }
+  | { type: "HelloAck"; version: number; maxRateHz: number; contactTimeoutMs: number; rangeTimeoutMs: number }
+  | { type: "PairingKey"; keyId: Uint8Array; key: Uint8Array }
+  | { type: "PairingKeyAck"; keyId: Uint8Array }
+  | { type: "DeviceName"; name: string }
+  | { type: "PenFrame"; stroke: number; sentUs: bigint; real: PenSample[]; predicted: PenSample[] }
+  | { type: "EstimateUpdate"; updateIndex: number; pressure: number; altitudeRad: number; azimuthRad: number }
+  | { type: "ButtonEvent"; timeUs: bigint; kind: number; phase: number }
+  | { type: "Ping"; sentUs: bigint }
+  | { type: "Pong"; pingUs: bigint; receivedUs: bigint; sentUs: bigint }
+  | { type: "Bye"; reason: number }
+);
+
+export type DecodeError =
+  | "TooShort"
+  | "BadVersion"
+  | "LengthMismatch"
+  | "UnknownType"
+  | "Truncated"
+  | "NotANumber"
+  | "OutOfRange"
+  | "InvalidText";
+
+export type DecodeResult = { ok: true; message: Message } | { ok: false; error: DecodeError };
