@@ -9,13 +9,16 @@ namespace Umbrapen.App;
 internal sealed class ShowSignal : IDisposable
 {
     private readonly EventWaitHandle _signal;
-    private readonly RegisteredWaitHandle _wait;
+    private readonly ManualResetEvent _closing = new(false);
+    private readonly Thread _thread;
+    private bool _disposed;
 
+    // A thread of its own: the thread pool keeps the event, and so its name, for a moment after it is closed.
     private ShowSignal(EventWaitHandle signal, Action asked)
     {
         _signal = signal;
-        _wait = ThreadPool.RegisterWaitForSingleObject(
-            _signal, (_, _) => asked(), null, Timeout.Infinite, executeOnlyOnce: false);
+        _thread = new Thread(() => Listen(asked)) { IsBackground = true, Name = "show signal" };
+        _thread.Start();
     }
 
     /// <summary>
@@ -23,7 +26,7 @@ internal sealed class ShowSignal : IDisposable
     /// made by somebody else may never stop asking.
     /// </summary>
     /// <param name="name">Without a prefix, so it belongs to the user's own Windows session.</param>
-    /// <param name="asked">Called on another thread at each request.</param>
+    /// <param name="asked">Called on another thread at each request. It must not wait: closing waits for it.</param>
     public static ShowSignal? TryCreate(string name, Action asked)
     {
         try
@@ -59,9 +62,23 @@ internal sealed class ShowSignal : IDisposable
     private static bool IsNameTaken(Exception error) =>
         error is WaitHandleCannotBeOpenedException or UnauthorizedAccessException or IOException;
 
+    /// <summary>Stops listening. The name is free when it returns.</summary>
     public void Dispose()
     {
-        _ = _wait.Unregister(null);
+        if (_disposed)
+            return;
+        _disposed = true;
+        _closing.Set();
+        _thread.Join();
         _signal.Dispose();
+        _closing.Dispose();
+    }
+
+    private void Listen(Action asked)
+    {
+        // Closing comes first in the list, so it wins when both are set.
+        WaitHandle[] either = [_closing, _signal];
+        while (WaitHandle.WaitAny(either) != 0)
+            asked();
     }
 }
