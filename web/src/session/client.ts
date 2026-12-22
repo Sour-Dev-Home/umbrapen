@@ -2,6 +2,7 @@
 // and keep the pen session going. Pure: the socket, the clock and the randomness are passed in. Keys live in memory
 // only.
 import type { Diagnostics } from "../protocol/diagnostics";
+import type { Message } from "../protocol/message";
 import { Attempt } from "./attempt";
 import type { PairingKeys } from "./envelope";
 import { Link } from "./link";
@@ -39,7 +40,18 @@ const WAKE_GAP_US = 1_000_000n;
 const EPHEMERAL_BYTES = 32;
 const ByeReason = { Busy: 2, PairingDenied: 3, Paused: 4, DeviceRemoved: 5 } as const;
 
+/** What opens one picture connection. */
+export interface MirrorKeys {
+  mirroring: number;
+  agentKey: Uint8Array;
+  clientKey: Uint8Array;
+}
+
 export interface ClientDeps {
+  /** A new offer of the pen session. The keys are cleared when this returns, so it takes copies. */
+  onMirrorOffer?: (offer: MirrorKeys) => void;
+  /** The pen session's connection is gone, whatever the reason. */
+  onMirrorEnd?: () => void;
   connect: Connect;
   /** Fresh secure random bytes. */
   random: (length: number) => Uint8Array;
@@ -203,6 +215,7 @@ export class Client {
     this.socket = undefined;
     this.socketOpen = false;
     socket?.close();
+    this.deps.onMirrorEnd?.();
   }
 
   private opened(): void {
@@ -228,6 +241,7 @@ export class Client {
     const message = state.phase.link.receive(datagram, nowUs);
     if (message === undefined) return void (state.phase.link.isOver(nowUs) && this.lost());
     if (message.type === "Bye") return this.bye(message.reason);
+    if (message.type === "MirrorOffer") return this.offered(message);
     state.phase.receive(message);
     if (state.phase instanceof PairingPhase) {
       if (message.type === "Ping" && state.phase.device === undefined) this.show("waiting");
@@ -250,6 +264,16 @@ export class Client {
     if (attempt.pairing) this.show("connecting");
     // At once: the agent makes a session active only after its first message.
     phase.tick(nowUs);
+  }
+
+  /** Only a pen session that takes input may open a picture connection. */
+  private offered(offer: Extract<Message, { type: "MirrorOffer" }>): void {
+    const { mirroring, agentKey, clientKey } = offer;
+    // By name: a received offer's keys aren't enumerable, so a copy of the message would lose them.
+    if (this.state.at === "pen" && this.state.phase.ready)
+      this.deps.onMirrorOffer?.({ mirroring, agentKey, clientKey });
+    agentKey.fill(0);
+    clientKey.fill(0);
   }
 
   /** The connection is gone, without a Bye. */

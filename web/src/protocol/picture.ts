@@ -1,5 +1,5 @@
 // What the agent's mirroring packets hold (spec-v0 §5, "Mirroring"): a picture or a keep-alive. These aren't §3
-// messages, whose length field is too small for a picture. Nothing in the page reads them yet (ADR 0016, step 2).
+// messages, whose length field is too small for a picture.
 import type { DecodeError } from "./message";
 import { Reader } from "./reader";
 

@@ -126,5 +126,6 @@
     </DockPanel>
     <TextBlock Text="{Binding Notes}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
     <TextBlock Text="{Binding TapsText}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
+    <TextBlock Text="{Binding MirrorText}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
   </StackPanel>
 </UserControl>

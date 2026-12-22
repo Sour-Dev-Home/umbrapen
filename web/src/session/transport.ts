@@ -20,8 +20,15 @@ export const PEN_PATH = "/pen";
 /** `WebSocket.OPEN`. */
 const OPEN = 1;
 
-export const penUrl = (location: { protocol: string; host: string }): string =>
-  `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${PEN_PATH}`;
+/** The second path, for mirroring's pictures. Only a development build of the agent answers on it. */
+export const MIRROR_PATH = "/mirror";
+
+const url = (location: { protocol: string; host: string }, path: string): string =>
+  `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${path}`;
+
+export const penUrl = (location: { protocol: string; host: string }): string => url(location, PEN_PATH);
+
+export const mirrorUrl = (location: { protocol: string; host: string }): string => url(location, MIRROR_PATH);
 
 /** One binary message is one datagram. A closed or unopened socket loses what is sent, as a network would. */
 export function webSocketConnect(Socket: typeof WebSocket, url: string): Connect {

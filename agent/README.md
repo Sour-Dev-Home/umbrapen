@@ -33,6 +33,47 @@ leftmost and topmost one.
 
 `dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.
 
+**Trying the picture connection** (ADR 0016, step 2, by hand, with a paired iPad). A development build can send
+made-up, moving pictures to the page: a page of fake writing with a grey square that moves for 20 s and stands still
+for 5 s. **Nothing looks at your screen.** There is no question, no sign on the PC and no time limit yet, so it is
+behind a start option that is off by default, and a release has none of it.
+
+**Start.** Quit Umbrapen first (tray icon, Quit), because a second start only shows the running one's window. Build the
+page (`pnpm build` in `web/`), then in this folder:
+
+```bash
+dotnet run --project src/App -- --mirror-test
+```
+
+Press "Add iPad", scan the code and allow the iPad. The pictures start by themselves, under your lines. **Once per start
+of Umbrapen:** after any end (Pause, a lock, a new code, a lost connection, leaving Safari), quit and start again, and
+add the iPad again.
+
+**Look at:**
+1. The square moves smoothly, and for 5 s of every 25 it stands still; the picture stays through that.
+2. You can draw all along, with no new delay that you feel.
+3. Pause (Ctrl+Alt+P) and Win+L: the picture goes away at once. After resuming or unlocking it doesn't come back.
+4. **On the iPad,** top right, only while the pictures run: "Open ms" (decrypting one picture), "Decode ms", "Draw ms",
+   all medians.
+5. **On the PC,** under the delay table: make, compress, seal, send and answered (handed over to the iPad's answer).
+
+**The two limits. Stop, and write the figures down, if either is crossed** (ADR 0016; then smaller pictures or the
+changed rectangle come first):
+- **Opening a picture takes over 4 ms (median):** "Open ms" on the iPad. Safari's clock may be coarse, so a figure near
+  the limit is uncertain.
+- **The pen's transport p95 rises by over 5 ms.** Compare the **p95** column of the row **"Network"** (named
+  "Network, less waiting" once a frame has waited) in the delay table of the Umbrapen window. It takes two runs, both
+  from this folder with the page already built:
+  1. **Without mirroring.** Quit Umbrapen (tray icon, Quit). Run `dotnet run --project src/App`. Press "Add iPad", scan
+     the code with the iPad and allow it. In the delay table press "Start again", draw for one minute, and write down
+     the Network p95.
+  2. **With mirroring.** Quit Umbrapen (tray icon, Quit). Run `dotnet run --project src/App -- --mirror-test`. Press
+     "Add iPad", scan the new code and allow the iPad. When the square moves, press "Start again", draw the same way
+     for one minute, and write down the Network p95.
+
+  The limit is crossed if the second figure is more than 5 ms above the first. "Pictures a second" under the table says
+  how fast the pictures went.
+
 **Checking the lock** (threat 30, by hand, with a paired iPad and a new empty drawing in Krita). The tests only simulate
 Windows. In steps 1, 2 and 4, **while the PC is locked or shows the other screen, keep making new strokes for 10 s:** put
 the Pencil down, drag, lift it, again and again, also upwards from the bottom edge and across the middle, where the

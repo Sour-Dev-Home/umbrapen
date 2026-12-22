@@ -9,7 +9,7 @@ public readonly record struct PictureHeader(
 
 /// <summary>
 /// What the agent's mirroring packets hold (spec-v0 §5, "Mirroring"): a picture or a keep-alive. These aren't §3
-/// messages, whose length field is too small for a picture. Nothing sends them yet (ADR 0016, step 2).
+/// messages, whose length field is too small for a picture. Only a development build sends them (ADR 0016, step 2).
 /// </summary>
 public static class PictureCodec
 {

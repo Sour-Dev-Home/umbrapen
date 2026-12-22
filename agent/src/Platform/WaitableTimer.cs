@@ -7,7 +7,7 @@ namespace Umbrapen.Platform;
 /// A Windows timer that lets one waiting thread go at each turn. .NET's own timers follow the system's timer
 /// resolution, which is coarser than the watchdog needs; <c>PenTest timer</c> compares them.
 /// </summary>
-internal sealed class WaitableTimer : WaitHandle
+public sealed class WaitableTimer : WaitHandle
 {
     /// <exception cref="Win32Exception">Windows refused.</exception>
     public WaitableTimer(int periodMs)

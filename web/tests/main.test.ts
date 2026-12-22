@@ -84,6 +84,14 @@ async function loadPage(hash = "", storage?: unknown) {
     "#bar-clear": element(),
     "#bar-fold": element(),
   };
+  const mirrorParts = {
+    "#mirror": { width: 0, height: 0, getContext: () => ({ drawImage: () => {}, clearRect: () => {} }) },
+    "#mirror-readout": { hidden: true },
+    "#mirror-pictures": { textContent: "" },
+    "#mirror-open": { textContent: "" },
+    "#mirror-decode": { textContent: "" },
+    "#mirror-draw": { textContent: "" },
+  };
   let size = 100;
   const canvas = Object.assign(new EventTarget(), {
     getContext: () => context,
@@ -98,7 +106,7 @@ async function loadPage(hash = "", storage?: unknown) {
         ? canvas
         : selector === "#status"
           ? line
-          : (parts[selector as keyof typeof parts] ?? {}),
+          : ({ ...parts, ...mirrorParts }[selector as keyof typeof parts] ?? {}),
   });
   const location = { hash, pathname: "/", search: "", protocol: "http:", host: "localhost" };
   const view = Object.assign(new EventTarget(), {
@@ -191,6 +199,7 @@ async function loadPage(hash = "", storage?: unknown) {
     press,
     erasing,
     parts,
+    mirrorParts,
     areaSize,
     strokes,
     cleared: () => cleared,
@@ -260,6 +269,45 @@ describe("the page with a code", () => {
     pen("pointerup", 20);
     pass(100);
     expect(sentFrames().length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("shows the mirroring's figures only while its pictures come", async () => {
+    const workers: { onmessage: (event: { data: unknown }) => void }[] = [];
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage = () => {};
+        constructor() {
+          workers.push(this);
+        }
+        postMessage() {}
+      },
+    );
+    const { sockets, pass, mirrorParts } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    const list = mirrorParts["#mirror-readout"];
+    session.ack();
+    session.send({
+      type: "MirrorOffer",
+      seq: 90,
+      mirroring: 7,
+      agentKey: new Uint8Array(32),
+      clientKey: new Uint8Array(32).fill(1),
+    });
+    pass(100);
+    expect(list.hidden).toBe(true);
+
+    const bitmap = { width: 64, height: 48, close: () => {} };
+    workers[0]!.onmessage({ data: { type: "picture", bitmap, openMs: 3.21, decodeMs: 9 } });
+    pass(100);
+    expect(list.hidden).toBe(false);
+    expect(mirrorParts["#mirror-pictures"].textContent).toBe("1");
+    expect(mirrorParts["#mirror-open"].textContent).toBe("3.2");
+
+    workers[0]!.onmessage({ data: { type: "ended" } });
+    pass(100);
+    expect(list.hidden).toBe(true);
   });
 
   it("tells the PC about once a second how long it took, and nothing about the pen", async () => {

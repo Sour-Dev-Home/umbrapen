@@ -53,7 +53,7 @@ public abstract record Message(uint Seq)
 
     /// <summary>
     /// The keys of one mirroring, one per direction (spec-v0 §5, "Mirroring"). <c>ToString</c> doesn't show the bytes,
-    /// so it is safe in a log by mistake. Nothing sends it yet (ADR 0016, step 2).
+    /// so it is safe in a log by mistake. Only a development build sends it (ADR 0016, step 2).
     /// </summary>
     public sealed record MirrorOffer(uint Seq, uint Mirroring, ReadOnlyMemory<byte> AgentKey, ReadOnlyMemory<byte> ClientKey)
         : Message(Seq);

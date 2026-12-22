@@ -161,7 +161,7 @@ class CheckCommand(unittest.TestCase):
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         for name in ("tests/test_guards", "tests/test_check", "guards/check_sources", "guards/check_private",
-                     "guards/check_files"):
+                     "guards/check_files", "guards/check_release"):
             self.write(f"scripts/{name}.py", "")
         self.write("docs/raw-sources/a.md", GOOD)
         self.write("docs/protocol/vectors/make_vectors.py", "")
@@ -277,7 +277,8 @@ class CheckCommand(unittest.TestCase):
         code, out = self.run_check("agent")
         self.assertEqual(code, 0, out)
         calls = self.dotnet_calls()
-        self.assertEqual([c.split("|")[1].split()[0] for c in calls], ["restore", "format", "build", "test"])
+        self.assertEqual([c.split("|")[1].split()[0] for c in calls], ["restore", "format", "build", "test", "build"])
+        self.assertIn("-c Release", calls[4])
         self.assertTrue(all(c.startswith("agent|") for c in calls), calls)
         self.assertIn("--locked-mode", calls[0])
         self.assertIn("--verify-no-changes", calls[1])
@@ -295,7 +296,12 @@ class CheckCommand(unittest.TestCase):
         self.make_passing_repo()
         self.write("scripts/guards/check_sources.py", "raise SystemExit(1)\n")
         self.assert_failed_step("full", "source headers")
-        self.assertEqual(len(self.dotnet_calls()), 4)
+        self.assertEqual(len(self.dotnet_calls()), 5)
+
+    def test_mirroring_in_a_release_fails_the_agent_stage(self):
+        self.make_passing_repo()
+        self.write("scripts/guards/check_release.py", "raise SystemExit(1)\n")
+        self.assert_failed_step("agent", "agent: no mirroring in the release")
 
     def test_old_tests_do_not_run_after_a_failed_build(self):
         self.make_passing_repo()

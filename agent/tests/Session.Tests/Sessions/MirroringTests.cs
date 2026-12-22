@@ -1,0 +1,284 @@
+#if DEBUG
+using Umbrapen.Core.Delay;
+using Umbrapen.Core.Protocol;
+using Umbrapen.Session.Envelope;
+using Umbrapen.Session.Sessions;
+
+namespace Umbrapen.Session.Tests.Sessions;
+
+/// <summary>One mirroring's connection, counters and limits (spec-v0 §5, "Mirroring"; ADR 0016).</summary>
+public sealed class MirroringTests : IDisposable
+{
+    private const long Ms = World.Ms;
+
+    private readonly World _world = new();
+    private readonly Mirroring _mirroring;
+    private readonly PictureChannel _client;
+    private readonly object _connection = new();
+    private readonly byte[] _packet = new byte[2_000];
+    private readonly MirrorTimings _timings = new();
+    private uint _seq;
+
+    public MirroringTests()
+    {
+        _mirroring = Mirroring.Create(_world, _timings, out var agentKey, out var clientKey);
+        _client = PictureChannel.ForClient(_mirroring.Number, agentKey, clientKey);
+    }
+
+    public void Dispose() => _client.Dispose();
+
+    [Fact]
+    public void The_interval_counts_from_when_a_picture_was_begun_not_from_its_sealing()
+    {
+        Bind();
+        var fromUs = _world.NowMicros;
+        _world.NowMicros += 12 * Ms; // Making and compressing.
+        Assert.True(SendPicture(fromUs));
+
+        Assert.False(_mirroring.MayMakePicture(fromUs + 16_665));
+        Assert.True(_mirroring.MayMakePicture(fromUs + 16_666));
+    }
+
+    [Fact]
+    public void Only_pictures_are_timed_as_answered()
+    {
+        Bind();
+        Assert.True(Send());
+        Assert.True(_mirroring.TryReceive(Shown(1), _connection));
+        Assert.DoesNotContain("Answered", _timings.Text(), StringComparison.Ordinal);
+
+        // A keep-alive behind a picture, and a picture behind a keep-alive.
+        Assert.True(SendPicture(_world.NowMicros));
+        Assert.True(Send());
+        Assert.True(_mirroring.TryReceive(Shown(2), _connection));
+        Assert.True(SendPicture(_world.NowMicros));
+        Assert.True(_mirroring.TryReceive(Shown(3), _connection));
+        Assert.True(_mirroring.TryReceive(Shown(4), _connection));
+
+        Assert.Matches("Answered: p50 [0-9.]+, p95 [0-9.]+ ms, 2$", _timings.Text());
+    }
+
+    [Fact]
+    public void Pictures_a_second_are_shown_without_the_still_times()
+    {
+        Bind();
+        ulong shown = 0;
+        // 50 a second, five seconds of stillness, and 50 a second again.
+        foreach (var gapMs in new[] { 20, 20, 20, 5_000, 20, 20 })
+        {
+            _world.NowMicros += gapMs * Ms;
+            Assert.True(SendPicture(_world.NowMicros));
+            Assert.True(_mirroring.TryReceive(Shown(++shown), _connection));
+        }
+
+        Assert.Contains("\nPictures a second: 50.0", _timings.Text(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_first_packet_that_opens_binds_the_connection()
+    {
+        Assert.True(_mirroring.CanBind);
+
+        Assert.True(_mirroring.TryReceive(Shown(0), _connection));
+
+        Assert.False(_mirroring.CanBind);
+        Assert.False(_mirroring.IsEnded);
+    }
+
+    [Fact]
+    public void Another_connection_never_reaches_the_channel()
+    {
+        Bind();
+        Send();
+        var answer = Shown(1);
+
+        Assert.False(_mirroring.TryReceive(answer, new object()));
+        Assert.False(_mirroring.TryReceive(new byte[40], new object()));
+
+        // The counter wasn't used up and nothing ended: the bound connection still delivers the same bytes.
+        Assert.False(_mirroring.IsEnded);
+        Assert.True(_mirroring.TryReceive(answer, _connection));
+    }
+
+    [Fact]
+    public void A_stranger_cannot_spend_the_offer()
+    {
+        var right = Shown(0);
+        var altered = (byte[])right.Clone();
+        altered[^1] ^= 1;
+
+        Assert.False(_mirroring.TryReceive(altered, new object()));
+        Assert.False(_mirroring.TryReceive(new byte[40], new object()));
+
+        Assert.True(_mirroring.TryReceive(right, _connection));
+    }
+
+    [Theory]
+    [InlineData(3UL)] // Above what was sent.
+    [InlineData(1UL)] // Not further.
+    [InlineData(0UL)] // Back.
+    public void A_wrong_count_ends_it(ulong shown)
+    {
+        Bind();
+        Send();
+        Send();
+        Assert.True(_mirroring.TryReceive(Shown(1), _connection));
+
+        Assert.False(_mirroring.TryReceive(Shown(shown), _connection));
+
+        Assert.True(_mirroring.IsEnded);
+    }
+
+    [Fact]
+    public void A_count_above_what_was_sent_ends_it()
+    {
+        Bind();
+
+        Assert.False(_mirroring.TryReceive(Shown(1), _connection));
+
+        Assert.True(_mirroring.IsEnded);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_replayed_or_altered_packet_ends_it(bool replayed)
+    {
+        Bind();
+        Send();
+        var answer = Shown(1);
+        if (replayed)
+            Assert.True(_mirroring.TryReceive(answer, _connection));
+        else
+            answer[^1] ^= 1;
+
+        Assert.False(_mirroring.TryReceive(answer, _connection));
+
+        Assert.True(_mirroring.IsEnded);
+    }
+
+    [Fact]
+    public void A_packet_that_opens_but_cannot_be_decoded_ends_it()
+    {
+        Bind();
+
+        Assert.False(_mirroring.TryReceive(Seal([1, 2, 3]), _connection));
+
+        Assert.True(_mirroring.IsEnded);
+    }
+
+    [Fact]
+    public void No_more_than_two_are_on_their_way()
+    {
+        Bind();
+        Assert.True(Send());
+        Assert.True(Send());
+
+        _world.NowMicros += 2_000 * Ms;
+
+        Assert.False(Send());
+        Assert.False(_mirroring.MayMakePicture(_world.NowMicros));
+        Assert.False(_mirroring.KeepAliveDue(_world.NowMicros));
+        Assert.True(_mirroring.TryReceive(Shown(1), _connection));
+        Assert.True(Send());
+        Assert.False(Send());
+    }
+
+    [Fact]
+    public void Nothing_is_sent_before_the_iPad_has_opened_the_connection()
+    {
+        Assert.False(_mirroring.MayMakePicture(_world.NowMicros));
+        Assert.False(Send());
+    }
+
+    [Fact]
+    public void Three_seconds_without_an_answer_end_it()
+    {
+        Bind();
+        Send();
+
+        Assert.False(_mirroring.IsOver(_world.NowMicros + (3_000 * Ms)));
+        Assert.True(_mirroring.IsOver(_world.NowMicros + (3_001 * Ms)));
+
+        // A late answer doesn't revive it.
+        _world.NowMicros += 3_001 * Ms;
+        Assert.False(_mirroring.TryReceive(Shown(1), _connection));
+        Assert.True(_mirroring.IsEnded);
+    }
+
+    [Fact]
+    public void A_still_screen_stays_on_with_a_keep_alive_every_second()
+    {
+        Bind();
+        for (ulong shown = 1; shown <= 30; shown++)
+        {
+            _world.NowMicros += 1_000 * Ms;
+            Assert.True(_mirroring.KeepAliveDue(_world.NowMicros));
+            Assert.True(Send());
+            Assert.False(_mirroring.KeepAliveDue(_world.NowMicros));
+            Assert.True(_mirroring.TryReceive(Shown(shown), _connection));
+        }
+
+        Assert.False(_mirroring.IsOver(_world.NowMicros + (60_000 * Ms)));
+    }
+
+    [Fact]
+    public void An_offer_nobody_takes_is_over_after_ten_seconds()
+    {
+        Assert.False(_mirroring.IsOver(_world.NowMicros + (10_000 * Ms)));
+        Assert.True(_mirroring.IsOver(_world.NowMicros + (10_001 * Ms)));
+
+        _world.NowMicros += 10_001 * Ms;
+        Assert.False(_mirroring.TryReceive(Shown(0), _connection));
+    }
+
+    [Fact]
+    public async Task Ending_takes_nothing_more_and_wipes_the_keys()
+    {
+        Bind();
+        var answer = Shown(0);
+
+        _mirroring.End();
+
+        Assert.True(_mirroring.IsEnded);
+        Assert.False(_mirroring.CanBind);
+        Assert.False(Send());
+        Assert.False(_mirroring.TryReceive(answer, _connection));
+        await Eventually(() => _mirroring.IsWiped && _mirroring.Ended.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task A_mark_without_an_abort_still_aborts_soon()
+    {
+        // The lift may hang between the two (ADR 0016, "Ending").
+        _mirroring.Mark();
+
+        await Eventually(() => _mirroring.Ended.IsCancellationRequested);
+    }
+
+    private static async Task Eventually(Func<bool> condition)
+    {
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (!condition())
+            await Task.Delay(10, patience.Token);
+    }
+
+    private void Bind() => Assert.True(_mirroring.TryReceive(Shown(0), _connection));
+
+    private bool Send() => _mirroring.TrySeal([2], new byte[64], pictureFromUs: null, out _);
+
+    private bool SendPicture(long fromUs) => _mirroring.TrySeal([2], new byte[64], fromUs, out _);
+
+    private byte[] Shown(ulong shown)
+    {
+        Span<byte> bytes = stackalloc byte[Codec.MaxMessageBytes];
+        return Seal(bytes[..Codec.Encode(new Message.PictureShown(_seq++, shown), bytes)].ToArray());
+    }
+
+    private byte[] Seal(byte[] plaintext)
+    {
+        Assert.True(_client.TrySeal(plaintext, _packet, out var length));
+        return _packet[..length];
+    }
+}
+#endif

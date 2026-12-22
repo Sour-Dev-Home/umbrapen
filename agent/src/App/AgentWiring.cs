@@ -11,6 +11,14 @@ internal static class AgentWiring
     public static Action<string> Notices(Action<Action> post, Func<WindowModel> window) =>
         notice => post(() => window().Report(notice));
 
+#if DEBUG
+    /// <summary>
+    /// A notice for a failure of mirroring, which leaves the pen working: apart from the one report of the pen's own.
+    /// </summary>
+    public static Action<Exception> MirrorFailures(Action<string> tell) => failure => tell(
+        $"Mirroring stopped ({failure.GetType().Name}). The pen still works. To try again, quit and start Umbrapen.");
+#endif
+
     /// <summary>
     /// The end of the agent. The wait for the last save comes after the pen is gone, and before the store, which also
     /// keeps a second copy from starting, is let go: that copy would read the old settings.

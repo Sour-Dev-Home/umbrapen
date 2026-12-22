@@ -111,10 +111,10 @@ internal sealed class Listening : IDisposable
 
     /// <summary>Asks for the WebSocket by hand and returns the response's head. The connection stays open.</summary>
     public async Task<(TcpClient Tcp, string Head)> UpgradeAsync(
-        string? host = null, string? origin = null, string extra = "")
+        string? host = null, string? origin = null, string extra = "", string path = "/pen")
     {
         var tcp = await ConnectAsync();
-        var request = $"GET /pen HTTP/1.1\r\nHost: {host ?? Listener.Host}\r\n"
+        var request = $"GET {path} HTTP/1.1\r\nHost: {host ?? Listener.Host}\r\n"
             + (origin == "" ? "" : $"Origin: {origin ?? Listener.Origin}\r\n")
             + "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n"
             + $"Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n{extra}\r\n";
@@ -139,12 +139,12 @@ internal sealed class Listening : IDisposable
     }
 
     /// <param name="from">Another loopback address to connect from, so that the sender looks like another device.</param>
-    public async Task<ClientWebSocket> OpenAsync(IPAddress? from = null)
+    public async Task<ClientWebSocket> OpenAsync(IPAddress? from = null, string path = "/pen")
     {
         var socket = new ClientWebSocket();
         _owned.Add(socket);
         socket.Options.SetRequestHeader("Origin", Listener.Origin);
-        var uri = new Uri($"ws://{Listener.Host}/pen");
+        var uri = new Uri($"ws://{Listener.Host}{path}");
         if (from is null)
         {
             await socket.ConnectAsync(uri, Patience());

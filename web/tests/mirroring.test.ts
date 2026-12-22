@@ -156,10 +156,7 @@ it("shows no key of a received offer when it is printed or turned into JSON", ()
   expect(received.message.clientKey).toEqual(clientKey);
 });
 
-it.each<Message>([
-  { type: "MirrorOffer", seq: 1, mirroring: 7, agentKey, clientKey },
-  { type: "PictureShown", seq: 1, shown: 0n },
-])("the page drops a $type it receives in a session", (message) => {
+it.each<Message>([{ type: "PictureShown", seq: 1, shown: 0n }])("the page drops a $type it receives in a session", (message) => {
   const one = new Uint8Array(32).fill(1);
   const two = new Uint8Array(32).fill(2);
   const agent = new Channel(7, one, two, new Uint8Array(32));

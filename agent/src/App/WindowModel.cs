@@ -246,6 +246,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
         Notice = null;
         if (paused)
         {
+            // Asked before the pause, which ends the session. It waits for nothing.
             var connected = _server.Status.ConnectedKeyId;
             // The pen first, before anything that the page does when it is left.
             EndSession(_server.Pause);
@@ -281,6 +282,8 @@ internal sealed class WindowModel : INotifyPropertyChanged
 
         PenHint = null;
         Notice = null;
+        // Before the list, which may wait for the disk (ADR 0016, "Ending").
+        _server.Removing(device.KeyId.Span);
         var isSaved = _store.Remove(device.KeyId.Span);
         EndSession(() => _server.Remove(device.KeyId.Span));
         if (!isSaved)

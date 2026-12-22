@@ -57,7 +57,7 @@ internal sealed class SessionLink(SecureChannel channel, long nowUs) : IDisposab
                 if (_clock.Add(pong, nowUs))
                     _lastAnswerUs = nowUs;
                 break;
-            // Mirroring isn't built (ADR 0016, step 2): in a pen session these have no place yet.
+            // The agent sends offers and takes PictureShown on the picture connection only: here these have no place.
             case Message.MirrorOffer or Message.PictureShown:
                 break;
             default:
@@ -73,7 +73,10 @@ internal sealed class SessionLink(SecureChannel channel, long nowUs) : IDisposab
     {
         Span<byte> bytes = stackalloc byte[Codec.MaxMessageBytes];
         var length = Codec.Encode(create(unchecked(_nextSeq++)), bytes);
-        return channel.TrySeal(bytes[..length], out var datagram) ? datagram : null;
+        var isSealed = channel.TrySeal(bytes[..length], out var datagram);
+        // A device key or a mirroring's keys may have been in it.
+        bytes.Clear();
+        return isSealed ? datagram : null;
     }
 
     /// <summary>The next ping when one is due: at once, then every second. Otherwise null.</summary>

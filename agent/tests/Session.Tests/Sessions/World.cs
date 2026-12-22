@@ -22,6 +22,9 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
 
     public bool PenFails { get; set; }
 
+    /// <summary>Runs while the pen takes a message, under the server's lock.</summary>
+    public Action<Message>? OnHandle { get; set; }
+
     /// <summary>Runs when the question closes, as a window's own closing event would.</summary>
     public Action<PairingRequest>? OnClose { get; set; }
 
@@ -88,6 +91,7 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
         Assert.False(_inPen, "Two calls to the pen at once");
         _inPen = true;
         Thread.SpinWait(500);
+        OnHandle?.Invoke(message);
         Input.Add(message.GetType().Name);
         _inPen = false;
     }
