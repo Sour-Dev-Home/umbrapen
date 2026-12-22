@@ -82,16 +82,23 @@ internal sealed class PageListener : IDisposable
     /// <exception cref="IOException">The port is taken.</exception>
     public static PageListener Start(
         IPAddress address, int port, LocalSubnet subnet, string pageFolder, SessionServer server, IClock clock,
+        ListenerLimits? limits = null, Action<Exception>? onError = null) =>
+        Start(new IPEndPoint(address, port), subnet, pageFolder, server, clock, limits, onError);
+
+    /// <summary>The same, on an end point that a test can use to hold up an accept.</summary>
+    internal static PageListener Start(
+        IPEndPoint endPoint, LocalSubnet subnet, string pageFolder, SessionServer server, IClock clock,
         ListenerLimits? limits = null, Action<Exception>? onError = null)
     {
+        var address = endPoint.Address;
         if (!IsOneAddress(address))
-            throw new ArgumentException("Listen on one address, not on all of them.", nameof(address));
+            throw new ArgumentException("Listen on one address, not on all of them.", nameof(endPoint));
 
         limits ??= new ListenerLimits();
         var files = PageFiles.Read(pageFolder);
         var remotes = new RemoteBudgets(clock, limits);
         var options = Configure(limits);
-        options.Listen(address, port, listen =>
+        options.Listen(endPoint, listen =>
         {
             listen.Protocols = HttpProtocols.Http1;
             // Before anything of the request is read.
@@ -138,8 +145,8 @@ internal sealed class PageListener : IDisposable
     }
 
     /// <summary>
-    /// Ends the pen session, which lifts the pen, says goodbye and closes every connection, within about 2 s even
-    /// when a client doesn't answer.
+    /// Ends the pen session, which lifts the pen, says goodbye and closes every connection. A client that doesn't
+    /// answer holds this up for about 2 s at most.
     /// </summary>
     public void Dispose()
     {
@@ -163,6 +170,10 @@ internal sealed class PageListener : IDisposable
             using var giveUp = new CancellationTokenSource(StopWait);
             Task.Run(() => _kestrel.StopAsync(giveUp.Token)).GetAwaiter().GetResult();
             Release();
+            // .NET forgets, without closing it, a connection that Windows accepted just as the port closed
+            // (dotnet/runtime issue 138140, seen in v10.0.16). Its finalizer closes it, shortly after this. Remove this
+            // once .NET is fixed.
+            GC.Collect();
             // Again: a packet that was on its way could have made a session active after the first time.
             Server.Disconnect(ByeReason.Finished);
         }

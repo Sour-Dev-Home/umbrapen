@@ -56,6 +56,36 @@ public sealed class PageCloseTests
     }
 
     [Fact]
+    public async Task Closing_ends_a_connection_whose_accept_was_still_being_finished()
+    {
+        using var listening = new Listening();
+        // A loopback address of its own, so that no parallel test can take the port once it is free again.
+        var address = IPAddress.Parse("127.0.0.9");
+        using var endPoint = new HeldEndPoint(address);
+        using var listener = PageListener.Start(
+            endPoint, new LocalSubnet([(address, 16)]), listening.PageFolder, listening.Server, listening.World,
+            Patient);
+        endPoint.HoldNextAccept();
+        using var client = new TcpClient();
+        await client.ConnectAsync(address, listener.Port, Listening.Patience());
+        await endPoint.Held.WaitAsync(Listening.Patience());
+
+        var closing = Task.Run(listener.Dispose, Listening.Patience());
+        try
+        {
+            await RefusedAsync(address, listener.Port);
+        }
+        finally
+        {
+            endPoint.Release();
+        }
+
+        await closing.WaitAsync(Listening.Patience());
+
+        await Listening.ReadToEndAsync(client);
+    }
+
+    [Fact]
     public async Task The_same_port_opens_again_right_after_closing()
     {
         // A loopback address of its own, so that no parallel test can take the port once it is free again.
@@ -158,6 +188,59 @@ public sealed class PageCloseTests
         listening.Listener.Dispose();
 
         Assert.Equal(0, listening.World.Ends);
+    }
+
+    /// <summary>Returns once nothing listens there any more.</summary>
+    private static async Task RefusedAsync(IPAddress address, int port)
+    {
+        var patience = Listening.Patience();
+        while (true)
+        {
+            using var probe = new TcpClient();
+            try
+            {
+                await probe.ConnectAsync(address, port, patience);
+            }
+            catch (SocketException)
+            {
+                return;
+            }
+
+            await Task.Delay(10, patience);
+        }
+    }
+
+    /// <summary>
+    /// Holds up an accept after Windows has connected the client and before .NET hands out the socket: .NET then asks
+    /// the listening socket's end point for its bytes (FinishOperationSyncSuccess in SocketAsyncEventArgs.cs,
+    /// dotnet/runtime v10.0.16).
+    /// </summary>
+    private sealed class HeldEndPoint(IPAddress address) : IPEndPoint(address, 0), IDisposable
+    {
+        private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly ManualResetEventSlim _release = new();
+        private volatile bool _hold;
+
+        public Task Held => _held.Task;
+
+        public void HoldNextAccept() => _hold = true;
+
+        public void Release() => _release.Set();
+
+        public override SocketAddress Serialize()
+        {
+            if (_hold)
+            {
+                _hold = false;
+                _held.SetResult();
+                // A time, not a token: an exception on this thread would end the test process.
+                _release.Wait(TimeSpan.FromSeconds(30));
+            }
+
+            return base.Serialize();
+        }
+
+        public void Dispose() => _release.Dispose();
     }
 
     private sealed class Stuck : SynchronizationContext
