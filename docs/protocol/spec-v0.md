@@ -112,7 +112,9 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
    agent injects Up. In range with no accepted frame for `range_timeout_ms` (default 250), it injects Leave. **This holds even if the network
    dies mid-stroke.** So the client must repeat its last sample while the pen is down and still. Milestone 1 tests
    that a pen held still for 5 seconds isn't lifted. When frames of
-   the same stroke arrive again after a gap, the pen touches again: only `Up` or `Cancel` ends a stroke for good.
+   the same stroke arrive again after a gap, the pen touches again: only `Up` or `Cancel` ends a stroke for good. The
+   exception is an interruption, when the agent takes the pen away to ask about a pairing: no stroke goes on after it,
+   and only a new `Down` touches again.
 5. **Predicted samples are never injected as real.** They may drive a prediction step only, and are replaced by the
    next frame.
 6. **Estimated values are updated in place.** The agent keeps the last 64 samples by `update_index`. An update that
@@ -332,7 +334,8 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   because the device would be back after a restart, and when the file was unreadable. Only one copy of the app can
   have the store open: a second one shows the first one's window, or an error when it can't, and stops.
 - **Prompt** (built: `PostedPrompt`, `WindowModel`): work on the window's own thread and never make the server wait. Pressing Allow doesn't close the pairing
-  window, because that would end the pairing.
+  window, because that would end the pairing. From before the question until the pairing is over the server keeps the
+  pen away and drops the pen session's input, while that session stays connected; then only a new Down draws again.
 - **Pen** (built: `PenInput`, `StrokeFollower`): retry a lift that failed, and run the watchdog independently of the
   server. Its timer (built: `RepeatingTimer`) ticks every 10 ms, never twice at once, and survives any exception. On
   the development PC, `PenTest timer` measured a median of 10.1 ms and at most 10.8 ms over 20 s; .NET's own timer

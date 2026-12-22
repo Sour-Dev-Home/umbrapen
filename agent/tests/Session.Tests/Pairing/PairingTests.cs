@@ -117,6 +117,119 @@ public sealed class PairingTests : IDisposable
     }
 
     [Fact]
+    public void While_the_question_is_open_the_connected_pen_is_away_and_its_input_is_dropped()
+    {
+        using var drawing = Drawing();
+        var interruptionsAtTheQuestion = 0;
+        _world.OnAsk = () => interruptionsAtTheQuestion = _world.Interruptions;
+
+        AskedClient();
+        Assert.Equal(1, interruptionsAtTheQuestion);
+        DrawAndPress(drawing);
+        Assert.Empty(_world.Input);
+        Assert.Equal(0, _world.Skipped);
+
+        // The session itself goes on: it is pinged, and it may say its size.
+        _world.NowMicros += 1_000 * Ms;
+        _server.Tick();
+        _world.Answer(_server, drawing, drawing.Messages().OfType<Message.Ping>().Single());
+        drawing.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, 800, 600));
+        Assert.IsType<Message.HelloAck>(Assert.Single(drawing.Messages()));
+        Assert.Equal(["Hello"], _world.Input);
+        Assert.Equal(_world.Devices[0].KeyId, _server.Status.ConnectedKeyId);
+
+        _server.AnswerPairing(_world.Question!, allow: false);
+        // What arrived meanwhile isn't made up for.
+        Assert.Equal(["Hello"], _world.Input);
+        drawing.Send(_server, _world.PenFrame);
+        Assert.Equal(["Hello", "PenFrame"], _world.Input);
+        Assert.Equal(0, _world.Ends);
+    }
+
+    [Fact]
+    public void After_allow_the_pen_stays_away_until_the_pairing_is_over()
+    {
+        using var drawing = Drawing();
+        var client = AskedClient();
+        _server.AnswerPairing(_world.Question!, allow: true);
+        var key = client.Messages().OfType<Message.PairingKey>().Single();
+
+        DrawAndPress(drawing);
+        Assert.Empty(_world.Input);
+
+        client.Send(_server, seq => new Message.PairingKeyAck(seq, key.KeyId));
+        drawing.Send(_server, _world.PenFrame);
+        Assert.Equal(["PenFrame"], _world.Input);
+    }
+
+    [Fact]
+    public void A_question_that_times_out_gives_the_pen_back()
+    {
+        using var drawing = Drawing();
+        var client = AskedClient();
+        for (var second = 1; second <= 60; second++)
+        {
+            PassSecond(client);
+            foreach (var ping in drawing.Messages().OfType<Message.Ping>())
+                _world.Answer(_server, drawing, ping);
+            drawing.Send(_server, _world.PenFrame);
+        }
+
+        Assert.Empty(_world.Input);
+        _world.NowMicros += 1;
+        drawing.Send(_server, _world.PenFrame);
+
+        Assert.Null(_world.Question);
+        Assert.Equal(["PenFrame"], _world.Input);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_pen_session_that_starts_during_the_question_with_a_frame_injects_nothing(bool reconnects)
+    {
+        using var drawing = Drawing();
+        if (!reconnects)
+            _server.Disconnect(ByeReason.Finished);
+        AskedClient();
+        using var next = new TestClient(_world.Devices[0].KeyId, _world.Devices[0].Key);
+        next.Shake(_server);
+
+        next.Send(_server, _world.PenFrame);
+
+        Assert.Equal(_world.Devices[0].KeyId, _server.Status.ConnectedKeyId);
+        Assert.Empty(_world.Input);
+        // Not even counted as too old: it never got to the pen.
+        Assert.Equal(0, _world.Skipped);
+
+        // Nor once the server knows its clock, when a frame would be drawn.
+        _world.Answer(_server, next, next.Messages().OfType<Message.Ping>().First());
+        next.Send(_server, _world.PenFrame);
+        Assert.Empty(_world.Input);
+    }
+
+    [Fact]
+    public void A_pen_that_cannot_be_lifted_prevents_the_question()
+    {
+        using var drawing = Drawing();
+        var asked = false;
+        _world.OnAsk = () => asked = true;
+        var client = Client(_server.ShowPairingCode());
+        client.Shake(_server);
+        _world.PenFails = true;
+
+        Assert.Throws<InvalidOperationException>(() => client.Send(_server, Name("iPad")));
+        _world.PenFails = false;
+
+        Assert.False(asked);
+        Assert.Equal(PairingStep.None, _server.Status.Pairing);
+        Assert.Equal((byte)ByeReason.PairingDenied, Assert.IsType<Message.Bye>(Assert.Single(client.Messages())).Reason);
+        // The code is spent, so the device can't bring the question up again.
+        client.Send(_server, Name("iPad"));
+        Assert.False(asked);
+    }
+
+    [Fact]
     public void Of_two_devices_with_one_code_only_the_first_pairs()
     {
         var qr = _server.ShowPairingCode();
@@ -332,6 +445,24 @@ public sealed class PairingTests : IDisposable
         _server.Dispose();
 
         Assert.Null(_world.Question);
+    }
+
+    /// <summary>A paired device that has the pen.</summary>
+    private TestClient Drawing()
+    {
+        Assert.True(_world.TryAdd([.. Enumerable.Repeat((byte)0xA, 16)], new byte[32], "A"));
+        var client = new TestClient(_world.Devices[0].KeyId, _world.Devices[0].Key);
+        _world.Activate(_server, client);
+        return client;
+    }
+
+    /// <summary>Everything that could move the pen or press something.</summary>
+    private void DrawAndPress(TestClient client)
+    {
+        client.Send(_server, _world.PenFrame);
+        client.Send(_server, seq => new Message.EstimateUpdate(seq, 1, 0.5f, float.NaN, float.NaN));
+        client.Send(_server, seq =>
+            new Message.ButtonEvent(seq, (ulong)_world.NowMicros, ButtonKind.DoubleTap, ButtonPhase.Ended));
     }
 
     private static Func<uint, Message> Name(string name) => seq => new Message.DeviceName(seq, name);

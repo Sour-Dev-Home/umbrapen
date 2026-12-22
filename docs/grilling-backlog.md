@@ -25,9 +25,7 @@ Open for the maintainer:
 - **25:** Live mirroring of the monitor: its own record, which must look at remote control and mirroring together.
 
 To build before the tools, each with its own security review:
-- **24:** The pen can press "Add iPad" and "Allow" in Umbrapen's own window (threat 28). The fix is in ADR 0015, "The
-  pen and our own window". Lifting the pen for the question must keep the session's surface size: `StrokeFollower.End`
-  forgets it.
+- **24:** The pen could press "Add iPad" and "Allow" in Umbrapen's own window (threat 28). **Built.**
 - **28:** Nothing detects that the PC is locked, so the pen doesn't stop then (threat 30). Find out how fast
   `WTS_SESSION_LOCK` arrives, and stop all injection but lifts and owed releases.
 

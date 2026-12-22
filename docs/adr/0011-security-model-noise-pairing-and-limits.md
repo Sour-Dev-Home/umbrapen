@@ -64,5 +64,9 @@ this weakness.
 
 ## Consequences
 
-- A stolen, unlocked iPad can draw on the PC until its key is removed there.
+- A stolen, unlocked iPad can draw on the PC until its key is removed there. Its pen can't press "Allow" directly: the
+  pen is away from that question until the pairing is over, and the buttons that add, allow or remove a device ignore
+  clicks within 2 s of pen input (added 2026-12-22). The pen can use every other program on the PC, though, so a
+  program started with it could still allow a device later. After a theft, remove the iPad, look for iPads in the list
+  that you don't know, and treat the PC as if a stranger had used it.
 - Losing the agent's protected storage means pairing every device again.

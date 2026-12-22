@@ -245,19 +245,94 @@ public sealed class PenInputTests : IDisposable
         Assert.Equal(0, _delay.Summarise().Injected);
     }
 
+    [Fact]
+    public void The_last_input_is_when_the_pen_last_did_anything_even_by_itself()
+    {
+        SayHello();
+        Assert.Null(_server.Status.LastPenInputUs);
+
+        Send(PenPhase.Down, 0.5f);
+        Assert.Equal(_world.NowMicros, _server.Status.LastPenInputUs);
+
+        // Raised by the watchdog, which finishes a click.
+        _world.NowMicros += 100 * Ms;
+        _input.Tick();
+        Assert.Equal(_world.NowMicros, _server.Status.LastPenInputUs);
+        _world.NowMicros += 150 * Ms;
+        _input.Tick();
+        var awayUs = _world.NowMicros;
+        Assert.Equal(awayUs, _server.Status.LastPenInputUs);
+
+        // A pen that is away already does nothing more.
+        _world.NowMicros += 100 * Ms;
+        _input.Tick();
+        Send(PenPhase.Leave, 0.5f);
+        _server.Disconnect(ByeReason.Finished);
+        Assert.Equal(awayUs, _server.Status.LastPenInputUs);
+    }
+
+    [Fact]
+    public void A_hovering_pen_and_a_failing_one_count_as_input()
+    {
+        SayHello();
+        Send(PenPhase.Hover, 0.5f);
+        Assert.Equal(_world.NowMicros, _server.Status.LastPenInputUs);
+
+        _world.NowMicros += 10 * Ms;
+        _pen.OnApply = () => throw new InvalidOperationException("The pen broke");
+        Assert.Throws<InvalidOperationException>(() => Send(PenPhase.Hover, 0.6f));
+        _pen.OnApply = null;
+
+        Assert.Equal(_world.NowMicros, _server.Status.LastPenInputUs);
+    }
+
+    [Fact]
+    public void The_question_finds_the_pen_away_and_the_stroke_does_not_go_on_after_it()
+    {
+        SayHello();
+        Send(PenPhase.Down, 0.2f);
+        PenContact? atTheQuestion = null;
+        _world.OnAsk = () => atTheQuestion = _pen.States[^1].Contact;
+
+        using var device = AskToPair();
+        Assert.Equal(PenContact.OutOfRange, atTheQuestion);
+        var before = _pen.States.Count;
+        Send(PenPhase.Move, 0.3f);
+        // A new size moves nothing either.
+        SayHello(width: 50);
+        Assert.Equal(before, _pen.States.Count);
+
+        _server.AnswerPairing(_world.Question!, allow: false);
+        Send(PenPhase.Move, 0.4f);
+        Assert.Equal(before, _pen.States.Count);
+        Send(PenPhase.Up, 0.4f);
+        Send(PenPhase.Down, 0.5f, stroke: 2);
+        Assert.Equal(PenContact.Contact, _pen.States[^1].Contact);
+    }
+
+    private TestClient AskToPair()
+    {
+        var code = _server.ShowPairingCode();
+        var device = new TestClient(code.KeyId, code.Secret);
+        device.Shake(_server);
+        device.Send(_server, seq => new Message.DeviceName(seq, "new"));
+        return device;
+    }
+
     private void SayHello(float width = 100, float height = 100) =>
         _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, width, height));
 
-    private void Send(PenPhase phase, float x) => _server.Receive(Seal(phase, x), _client);
+    private void Send(PenPhase phase, float x, ushort stroke = 1) =>
+        _server.Receive(Seal(phase, x, stroke: stroke), _client);
 
     private static PenSample Sample(PenPhase phase, float x, ulong timeUs) =>
         new(timeUs, x, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, phase, default, 0);
 
-    private byte[] Seal(PenPhase phase, float x, int samples = 1, long ageUs = 0) => _client.Seal(seq =>
+    private byte[] Seal(PenPhase phase, float x, int samples = 1, long ageUs = 0, ushort stroke = 1) => _client.Seal(seq =>
     {
         var now = (ulong)_world.NowMicros;
         var real = Enumerable.Repeat(Sample(phase, x, now - (ulong)ageUs), samples).ToArray();
-        return new Message.PenFrame(seq, 1, now, real, ReadOnlyMemory<PenSample>.Empty);
+        return new Message.PenFrame(seq, stroke, now, real, ReadOnlyMemory<PenSample>.Empty);
     });
 
     private sealed class TimerClock(World world) : IClock

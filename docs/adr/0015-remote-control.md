@@ -147,21 +147,20 @@ allows it isn't in a release build, like the page itself.
 
 ## The pen and our own window
 
-**The pen can press "Add iPad" and "Allow" today,** so whoever holds a paired iPad could pair a second device, which
-outlives the removal of the first. Confirmed by reading, not tried: `SessionServer.StartPairing` leaves the pen session
-active, and `WindowModel` only ignores a yes in the first 500 ms. **The fix comes before the tools:**
+**The pen could press "Add iPad" and "Allow",** so whoever held a paired iPad could pair a second device, which outlived
+the removal of the first. **Fixed before the tools** (threat 28), by two rules that remote control needs too:
 
 - **While the "Allow" question is open, the session server injects nothing but the lift** and owed releases. It
   enforces this itself, under its lock. The pen session stays, and drawing starts again with a new stroke.
 - **A button of ours that gives access, removes a device or loosens a setting ignores a click within 2 s of the last
   injected input:** Add iPad, Show a new code, Remove and its Yes, and later Turn on, the switches and the drawing area.
 - **Pause, Stop, Deny, Cancel and Quit always work.** An iPad that keeps the pen hovering could otherwise block "Remove".
-  So an ignored "Remove" says: "Press Pause, wait two seconds, then try again." The others, which don't work while
-  paused, say: "Put the pen down, wait two seconds, then try again."
+  So an ignored "Remove" tells the user to press Pause and wait two seconds. The others, which don't work while paused,
+  say to put the pen down and wait.
 
 ## Required before it merges
 
-1. The fix above and the detection of a lock (threats 28 and 30) are built.
+1. The two rules above cover its own question and buttons too, and the detection of a lock (threat 30) is built.
 2. The threat model's rows 24 to 28 and 30 have passing tests, and the release test has been done.
 3. `security-reviewer` finds nothing critical or important, by its new rule 7.
 4. Before any public release: the outside review of ADR 0011 covers this too.
