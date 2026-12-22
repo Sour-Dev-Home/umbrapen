@@ -45,6 +45,12 @@ only when it hovered with INVERTED (2) before it touched. The flags that `GetPoi
 One hover right before the touch, with no pause, was enough (3 of 3). Injecting gave no error in any case. Before the
 fix, Krita's tablet tester showed only "Pen tip" for the iPad's eraser, which never hovers.
 
+**From the eraser back to the tip, 2026-12-22** (same PC and throwaway `PenTest`, each case once): after an eraser
+stroke that ended out of range, a tip stroke (0) on the same device arrived as an eraser (6) after pauses of 0, 100 and
+400 ms, with or without a hover (0) first. After 1500 ms it arrived as the tip. A new device, opened after the old one
+was removed, gave the tip after 0, 100 and 400 ms, without a hover. Removing the old one and opening the new one took
+0.1 to 1.6 ms together (6 times). A second eraser stroke on the same device arrived as an eraser after every pause.
+
 **Krita 5.3.5 in Ink mode, 2026-12-21** (same PC, judged by eye by the maintainer): `PenTest draw krita` drew a line
 that went thin, thick, thin with the pressure, and an even one while the tilt changed. The third line, at an even 20%
 pressure, wasn't visible with that brush, but was with Basic-1, which drew all three equally thick. So light touches

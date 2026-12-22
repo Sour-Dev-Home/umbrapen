@@ -15,6 +15,10 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     private const long SampleCostUs = 1_000;
     private const long BurstUs = 250_000;
 
+    // What a change of tool costs on top: the sink replaces the pen's device for it. Charged once it happens, so later
+    // frames wait for it.
+    private const long ToolChangeCostUs = 20 * SampleCostUs;
+
     // What the user chose last, and what the stroke under way was begun with.
     private PenSettings _chosen = PenSettings.Default;
     private PenSettings _inUse = PenSettings.Default;
@@ -39,6 +43,9 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     // Until when the samples so far have used up the allowed rate. It outlives the session, so reconnecting gains
     // nothing.
     private long _paidUntilUs = long.MinValue;
+
+    // The tool the sink was last given. It outlives the session, as the sink's device does.
+    private PenButtons? _shownTool;
 
     // What the sink last took. It changes only after the sink accepted it.
     private PenState _pen;
@@ -285,6 +292,10 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         // that throws is owed, so the other tool never touches before it.
         if (_pen.Contact != PenContact.OutOfRange && ((state.Buttons ^ _pen.Buttons) & PenButtons.Eraser) != 0)
             Leave();
+        var tool = state.Buttons & PenButtons.Eraser;
+        if (_shownTool is { } shown && shown != tool)
+            _paidUntilUs += ToolChangeCostUs;
+        _shownTool = tool;
         var taken = sink.Apply(state);
         _pen = state;
         return taken;

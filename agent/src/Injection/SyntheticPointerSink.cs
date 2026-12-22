@@ -9,6 +9,9 @@ public sealed class SyntheticPointerSink : IPenSink
     private readonly PenSequence _sequence;
     private readonly Func<IPenDevice> _open;
     private IPenDevice? _device;
+
+    /// <summary>The tool this device was last used as, or null for a new one.</summary>
+    private bool? _isErasing;
     private bool _disposed;
 
     /// <exception cref="Win32Exception">Windows refused to create the pen device.</exception>
@@ -35,9 +38,11 @@ public sealed class SyntheticPointerSink : IPenSink
     public bool Apply(in PenState state)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        var isOtherTool = ChangeTool(state);
         // Windows delivers an eraser only when the pen hovered inverted before it touched; otherwise it arrives as the
-        // tip (docs/reference/target-apps.md). An iPad without hover never sends that.
-        var hoversFirst = _sequence.StartsErasing(state);
+        // tip (docs/reference/target-apps.md). An iPad without hover never sends that. After a change of tool, the
+        // tip hovers too, so that a program hears of it before the stroke begins. Whether any needs that isn't measured.
+        var hoversFirst = _sequence.StartsErasing(state) || (isOtherTool && state.Contact == PenContact.Contact);
         if ((!hoversFirst || TrySend(state with { Contact = PenContact.Hover })) && TrySend(state))
             return true;
 
@@ -46,9 +51,7 @@ public sealed class SyntheticPointerSink : IPenSink
         // the device is certain to end it.
         if (_sequence.TryNext(default, out var lift) && lift.Flags.HasFlag(PointerFlags.Up) && TrySend(default))
             return false;
-        _device?.Dispose();
-        _device = null;
-        _sequence.Reset();
+        RemoveDevice();
         return false;
     }
 
@@ -59,6 +62,35 @@ public sealed class SyntheticPointerSink : IPenSink
         Lift();
         _disposed = true;
         _device?.Dispose();
+    }
+
+    /// <summary>
+    /// Gives the other tool a pen of its own, and says whether it did. For a while after an eraser stroke, Windows
+    /// delivers the same device's tip as an eraser, whatever it is sent (docs/reference/target-apps.md).
+    /// </summary>
+    private bool ChangeTool(in PenState state)
+    {
+        if (state.Contact == PenContact.OutOfRange)
+            return false;
+        var isErasing = (state.Buttons & PenButtons.Eraser) != 0;
+        var isOther = _isErasing is { } before && before != isErasing;
+        if (isOther)
+        {
+            // If Windows refuses the lift, removing the device ends the contact.
+            TrySend(default);
+            RemoveDevice();
+        }
+
+        _isErasing = isErasing;
+        return isOther;
+    }
+
+    private void RemoveDevice()
+    {
+        _device?.Dispose();
+        _device = null;
+        _isErasing = null;
+        _sequence.Reset();
     }
 
     private bool TrySend(in PenState state)

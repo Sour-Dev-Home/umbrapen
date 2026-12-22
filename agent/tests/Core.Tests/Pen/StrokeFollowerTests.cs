@@ -469,6 +469,30 @@ public sealed class StrokeFollowerTests : IDisposable
         Assert.Equal(350, _pen.Log.Count);
     }
 
+    [Fact]
+    public void Each_change_of_tool_costs_as_much_as_20_samples_more()
+    {
+        var hover = Sample(PenPhase.Hover, 0.1f, 0);
+        void Alternate(long nowUs)
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                var traits = _seq % 2 == 0 ? SampleTraits.Eraser : SampleTraits.None;
+                _follower.Apply(Make(_seq++, 1, hover with { Traits = traits }), nowUs);
+            }
+        }
+
+        Alternate(Now);
+        Assert.Equal(13, _pen.States.Count(s => s.Contact == PenContact.Hover)); // 12 changes, of the burst of 250.
+
+        _follower.End(); // Reconnecting gains nothing.
+        _follower.SetSurface(1, 100, 100);
+        _seq++; // It goes on with the other tool than it ended with, which is a change too.
+        Alternate(Now + (100 * Ms));
+
+        Assert.Equal(18, _pen.States.Count(s => s.Contact == PenContact.Hover));
+    }
+
     [Theory]
     [InlineData(PenPhase.Down, true)]
     [InlineData(PenPhase.Move, true)]
