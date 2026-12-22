@@ -60,6 +60,7 @@ Little-endian. Every message starts with an 8-byte header:
 | 0x10 | `PenFrame` | client → agent | `stroke u16, sent_us u64, n_real u8, n_pred u8`, then `n_real + n_pred` samples (§4), real samples oldest first, then predicted |
 | 0x11 | `EstimateUpdate` | client → agent | `update_index u32, pressure f32, altitude f32, azimuth f32` (NaN = unchanged) |
 | 0x12 | `ButtonEvent` | client → agent | `t_us u64, kind u8 (1 double-tap, 2 squeeze, 3 two-finger tap, 4 three-finger tap), phase u8` |
+| 0x13 | `Diagnostics` | client → agent | The client's own delay figures, 224 bytes (below). Counts and durations only |
 | 0x20 | `Ping` | either | `t_send_us u64` |
 | 0x21 | `Pong` | either | `t_ping_us u64, t_recv_us u64, t_send_us u64` (clock offset and RTT, NTP-style) |
 | 0x30 | `Bye` | either | `reason u8` |
@@ -77,6 +78,17 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 - `Bye.reason`: 1 finished, 2 busy, 3 pairing denied, 4 paused, 5 device removed. A receiver treats any other value as 1.
 - **A `PenFrame` holds 1 to 32 samples, at least one of them real.** That keeps a sealed frame under 1,200 bytes, so
   one frame fits in one datagram.
+
+**Diagnostics.** What the client measured about itself since the `Diagnostics` before: never positions, pressure, text
+or anything about a single sample. The body is `waited_frames u16, max_queued_bytes u32, untimed_waits u16,
+below_zero u16, late_timers u16, max_late_us u32`, then four stages in the order `event`, `build`, `encrypt`, `wait`,
+each `max_us u32` and 24 counts of `u16`. Every count, the four `u16` ones included, is at most 15,000;
+`max_queued_bytes` at most 16,777,216; every time at most 60,000,000 µs. Anything above is `OutOfRange`.
+
+A stage's counts are a histogram. The upper edges of the first 23 buckets, in µs, are 0, 100, 200, 500, 1,000, 2,000,
+3,000, 4,000, 5,000, 6,000, 8,000, 10,000, 12,000, 16,000, 20,000, 25,000, 33,000, 50,000, 75,000, 100,000, 150,000,
+250,000 and 500,000; a bucket holds what is above the edge before it, up to its own, and the 24th everything above the
+last. A receiver adds the counts of all messages, so a lost one costs only its own figures. See "Delay figures" in §5.
 
 **Decoding rules.** Every decoder applies them in this order and returns the first error. It never throws and never
 reads past the input:
@@ -235,6 +247,28 @@ server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the add
 - `HelloAck` doesn't say which `Hello` it answers. That is enough on a WebSocket, which keeps the order; a client on UDP
   could take an old one for the answer to its new size.
 
+**Delay figures** (development builds only; a release measures and shows nothing). The agent takes `Diagnostics` only
+from the open pen session, adds it to its figures where it measures, and otherwise ignores it. It never moves the pen
+or feeds the watchdog, and none is taken in a pairing session or while one is open. A client that never sends it works
+the same; its stages stay empty. The page sends it about once a second, only when its socket holds nothing back.
+
+| Stage | Measured by | From, to | What it can't see |
+|---|---|---|---|
+| Pencil to page | page | `PointerEvent.timeStamp` to the handler's start | the time from the touch to that stamp; only as fine as `performance.now()` [NEEDS VERIFICATION: Safari's steps, and that both have the same zero] |
+| Page: build frame | page | handler's start to the finished `PenFrame` | the same |
+| Page: encrypt and send | page | finished frame to the return of `WebSocket.send` | the same |
+| Waiting to send | page | a frame handed over while `bufferedAmount` is above 0, until what was sent up to its end has left that count; looked at every 4 ms | **the operating system's own buffers**, and Wi-Fi's; an estimate, late by up to a timer step or more [NEEDS VERIFICATION: how Safari updates `bufferedAmount`] |
+| Network | agent | the frame's `sent_us` to the socket read | it rests on the clock estimate, so it can be wrong by half the difference of the ping's two ways; the agent shows half the round trip as the bound. It holds the two stages above that follow `sent_us` |
+| PC: checks | agent | socket read to the pen's code (decrypt, decode, limits, the pen's own lock), less the next | what Windows held before the read |
+| PC: waiting | agent | the wait for the session server's lock | |
+| Windows | agent | the calls into the injection API for the sample | what Windows and the program drawn in do after the call returns |
+| Total | agent | `sample time` to the return of the injection call | as Network; it is measured per sample, so the stages don't add up to it |
+
+Only frames made by a pen event are timed by the page. When frames waited, the agent shows Network less the waiting,
+each percentile less the other's: the client doesn't say which frame waited, so this is approximate. Both sides also
+count their pauses: the agent the .NET garbage collector's, the page gaps of 20 ms or more in its 4 ms timer (Safari has
+no `longtask` observer [NEEDS VERIFICATION]).
+
 **Known limit:** `key_id` is sent in the clear and stays the same, so someone on the network can recognise a device
 between sessions.
 
@@ -345,7 +379,7 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
     the lock. After the message that the PC goes to sleep it takes 600, about a minute, or 10 from the message that it
     woke up or from a gap in the ticks. The limit is for a sleep that Windows gives up, which may send neither
     `[NEEDS VERIFICATION]`. Then hovering returns, and drawing needs a new Down.
-  - **A query that hangs** holds the server's lock, so Pause and Quit wait for it. The pen's watchdog, which has its own
+  - **A query that hangs** holds the server's lock, so Pause, Remove and Quit wait for it. The pen's watchdog, which has its own
     lock, still lifts the pen.
   - The user's pause is separate: it stays, and ending it doesn't end a lock.
 - **Clock** (built: `SystemClock`): never goes back, and keeps counting while the PC sleeps. .NET's Stopwatch reads

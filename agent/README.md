@@ -48,8 +48,9 @@ program was opened, clicked or moved, and no text was typed. Watch the screen, o
 2. **An administrator prompt in the middle of a stroke** (Windows' default, which dims the screen): press Win+R
    beforehand, type `regedit`, and press Enter while drawing. Make the strokes, also over Yes and No. Answer No with the
    mouse. Only a new stroke draws, after about a second. Do it again with Ctrl+Alt+Del and Cancel.
-3. **Sleep from the Start menu in the middle of a stroke.** After waking, keep making new strokes for 10 s on the lock
-   screen, and check as above. Nothing draws before a new stroke. If Windows asks for no password after waking, do this
+3. **Sleep from the Start menu in the middle of a stroke.** After waking, wait on the lock screen until the iPad says
+   that it is connected again: without a connection this step proves nothing. If it doesn't connect, say so and stop.
+   Then keep making new strokes for 10 s on the lock screen, and check as above. Unlock holding the Pencil down. Nothing draws before a new stroke. If Windows asks for no password after waking, do this
    step with that setting too: then only a new stroke draws, after about a second.
 4. **Switch user** (Ctrl+Alt+Del) in the middle of a stroke. Make the strokes on the sign-in screen, then come back: as in
    step 1.

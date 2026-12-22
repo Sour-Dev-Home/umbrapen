@@ -2,6 +2,8 @@ export interface Socket {
   send(datagram: Uint8Array): void;
   /** Bytes taken but not yet sent. */
   buffered(): number;
+  /** Bytes taken in all, sent or not. */
+  sentBytes(): number;
   close(): void;
 }
 
@@ -32,11 +34,15 @@ export function webSocketConnect(Socket: typeof WebSocket, url: string): Connect
     socket.onmessage = ({ data }) => {
       if (data instanceof ArrayBuffer) events.message(new Uint8Array(data));
     };
+    let sent = 0;
     return {
       send: (datagram) => {
-        if (socket.readyState === OPEN) socket.send(datagram as Uint8Array<ArrayBuffer>);
+        if (socket.readyState !== OPEN) return;
+        socket.send(datagram as Uint8Array<ArrayBuffer>);
+        sent += datagram.length;
       },
       buffered: () => socket.bufferedAmount,
+      sentBytes: () => sent,
       close: () => socket.close(),
     };
   };

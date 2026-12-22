@@ -21,6 +21,13 @@
   <sys:Double x:Key="TitleSize">20</sys:Double>
   <sys:Double x:Key="CodeSize">248</sys:Double>
   <Duration x:Key="PageFade">0:0:0.2</Duration>
+  <!-- The delay table of development builds. -->
+  <sys:Double x:Key="DelayFontSize">12</sys:Double>
+  <GridLength x:Key="DelayTimeColumn">40</GridLength>
+  <GridLength x:Key="DelayCountColumn">44</GridLength>
+  <sys:Double x:Key="DelayMarkWidth">3</sys:Double>
+  <Thickness x:Key="DelayRowPadding">8,2,0,2</Thickness>
+  <Thickness x:Key="DelayHeadPadding">8,0,0,0</Thickness>
 
   <Style x:Key="Title" TargetType="TextBlock">
     <Setter Property="FontSize" Value="{StaticResource TitleSize}" />

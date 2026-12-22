@@ -1,4 +1,5 @@
 // The pen session, opened with the device key: Hello, then pen frames and finger taps (spec-v0 §5, "Session lifetime").
+import type { Diagnostics } from "../protocol/diagnostics";
 import { ButtonPhase, ClientKind, PROTOCOL_VERSION, type Message } from "../protocol/message";
 import type { Link } from "./link";
 
@@ -60,9 +61,16 @@ export class PenPhase {
     this.helloDue = false;
   }
 
-  sendFrame(frame: Uint8Array, endsStroke: boolean, buffered: number): void {
-    if (!this.ready || (!endsStroke && buffered > MAX_BUFFERED_BYTES)) return;
+  /** False when the frame was dropped. */
+  sendFrame(frame: Uint8Array, endsStroke: boolean, buffered: number): boolean {
+    if (!this.ready || (!endsStroke && buffered > MAX_BUFFERED_BYTES)) return false;
     this.link.sendEncoded(frame);
+    return true;
+  }
+
+  /** Never behind anything else: the figures must not make the pen wait. */
+  sendDiagnostics(figures: Diagnostics, buffered: number): void {
+    if (this.ready && buffered === 0) this.link.send({ type: "Diagnostics", ...figures });
   }
 
   /** A backed-up socket would hold the tap and send it late, so it is dropped then, as pen movement is. */

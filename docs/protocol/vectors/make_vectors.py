@@ -65,6 +65,30 @@ def name(text: bytes, length: int | None = None) -> bytes:
     return bytes([len(text) if length is None else length]) + text
 
 
+STAGES = ("event", "build", "encrypt", "wait")
+BUCKETS = 24
+# The limits of spec-v0 section 3, "Diagnostics".
+MAX_COUNT = 15_000
+MAX_TIME_US = 60_000_000
+MAX_QUEUED = 16_777_216
+
+
+def stage(max_us: int = 0, counts: dict[int, int] = {}) -> dict:
+    return {"max_us": max_us, "counts": [counts.get(i, 0) for i in range(BUCKETS)]}
+
+
+def diagnostics_fields(**change: object) -> dict:
+    return {"type": "Diagnostics", "waited_frames": 0, "max_queued_bytes": 0, "untimed_waits": 0, "below_zero": 0,
+            "late_timers": 0, "max_late_us": 0} | {name: stage() for name in STAGES} | change
+
+
+def diagnostics(**change: object) -> bytes:
+    m = diagnostics_fields(**change)
+    head = struct.pack("<HIHHHI", m["waited_frames"], m["max_queued_bytes"], m["untimed_waits"], m["below_zero"],
+                       m["late_timers"], m["max_late_us"])
+    return head + b"".join(struct.pack(f"<I{BUCKETS}H", m[n]["max_us"], *m[n]["counts"]) for n in STAGES)
+
+
 def valid() -> list[dict]:
     out: list[dict] = []
 
@@ -129,6 +153,15 @@ def valid() -> list[dict]:
         {"type": "DeviceName", "name": "\ufeffiPad"})
     add("bye because another device is drawing", message(0x30, b"\x02"), {"type": "Bye", "reason": 2})
     add("bye with an unknown reason", message(0x30, b"\xc8"), {"type": "Bye", "reason": 200})
+    usual = {"waited_frames": 3, "max_queued_bytes": 2490, "untimed_waits": 1, "below_zero": 2, "late_timers": 4,
+             "max_late_us": 33_000, "event": stage(9_000, {4: 200, 10: 1}), "build": stage(1_000, {0: 180, 4: 21}),
+             "encrypt": stage(2_000, {0: 201}), "wait": stage(12_000, {0: 198, 12: 3})}
+    add("diagnostics of one second of drawing", message(0x13, diagnostics(**usual)), diagnostics_fields(**usual))
+    add("diagnostics with nothing measured", message(0x13, diagnostics()), diagnostics_fields())
+    tops = {"waited_frames": MAX_COUNT, "max_queued_bytes": MAX_QUEUED, "untimed_waits": MAX_COUNT,
+            "below_zero": MAX_COUNT, "late_timers": MAX_COUNT, "max_late_us": MAX_TIME_US} | {
+                name: stage(MAX_TIME_US, {i: MAX_COUNT for i in range(BUCKETS)}) for name in STAGES}
+    add("diagnostics at the top of every range", message(0x13, diagnostics(**tops)), diagnostics_fields(**tops))
     return out
 
 
@@ -154,8 +187,20 @@ def invalid() -> list[dict]:
                               (0x04, bytes(16), "pairing key ack"), (0x05, name(b"iPad"), "device name"),
                               (0x10, pen([DOWN, HOVER]), "pen frame"), (0x11, bytes(16), "estimate update"),
                               (0x12, bytes(10), "button event"), (0x20, bytes(8), "ping"), (0x21, bytes(24), "pong"),
-                              (0x30, bytes(1), "bye")):
+                              (0x30, bytes(1), "bye"), (0x13, diagnostics(), "diagnostics")):
         add(f"{title} one byte short", message(kind, body[:-1]), "Truncated")
+    for field in ("waited_frames", "untimed_waits", "below_zero", "late_timers"):
+        add(f"diagnostics with {field} above its range",
+            message(0x13, diagnostics(**{field: MAX_COUNT + 1})), "OutOfRange")
+    add("diagnostics with max_queued_bytes above its range",
+        message(0x13, diagnostics(max_queued_bytes=MAX_QUEUED + 1)), "OutOfRange")
+    add("diagnostics with max_late_us above its range",
+        message(0x13, diagnostics(max_late_us=MAX_TIME_US + 1)), "OutOfRange")
+    for name_ in STAGES:
+        add(f"diagnostics with a {name_} maximum above its range",
+            message(0x13, diagnostics(**{name_: stage(MAX_TIME_US + 1)})), "OutOfRange")
+        add(f"diagnostics with a {name_} count above its range",
+            message(0x13, diagnostics(**{name_: stage(0, {BUCKETS - 1: MAX_COUNT + 1})})), "OutOfRange")
     add("hello with its versions swapped", message(0x01, hello(low=1, high=0)), "OutOfRange")
     add("hello from client kind 0", message(0x01, hello(kind=0)), "OutOfRange")
     add("hello from client kind 3", message(0x01, hello(kind=3)), "OutOfRange")

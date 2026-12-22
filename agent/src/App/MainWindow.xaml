@@ -116,19 +116,6 @@
       <Button DockPanel.Dock="Bottom" Content="Pen settings" HorizontalAlignment="Stretch"
               Margin="{StaticResource GapBelow}" Click="OnPen" />
 
-      <!-- Development builds only: a release has no figures, so this is never shown. -->
-      <TextBlock DockPanel.Dock="Bottom" Text="{Binding DelayText}" Margin="{StaticResource GapBelow}">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding DelayText}" Value="{x:Null}">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
-
       <TextBlock DockPanel.Dock="Top" Text="Paired iPads" FontWeight="SemiBold" Margin="{StaticResource GapBelow}" />
       <TextBlock DockPanel.Dock="Top" Text="None yet. Choose Add iPad to pair yours.">
         <TextBlock.Style>
@@ -143,22 +130,43 @@
         </TextBlock.Style>
       </TextBlock>
       <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="{StaticResource GapBelow}">
-        <ItemsControl ItemsSource="{Binding Devices}" Focusable="False">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Border Style="{StaticResource Card}">
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Content="Remove" VerticalAlignment="Center" Click="OnRemove"
-                          AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" />
-                  <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Quiet}" />
-                  </StackPanel>
-                </DockPanel>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <StackPanel Margin="{StaticResource ScrollBarRoom}">
+          <ItemsControl ItemsSource="{Binding Devices}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource Card}">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Remove" VerticalAlignment="Center" Click="OnRemove"
+                            AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" />
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Detail}" Style="{StaticResource Quiet}" />
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Development builds only: a release has no figures, so this is never shown. -->
+          <ContentControl Content="{Binding Delay}" Focusable="False">
+            <ContentControl.Style>
+              <Style TargetType="ContentControl">
+                <Style.Triggers>
+                  <!-- Without this the template is built for nothing too. -->
+                  <DataTrigger Binding="{Binding Delay}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ContentControl.Style>
+            <ContentControl.ContentTemplate>
+              <DataTemplate>
+                <app:DelayTable />
+              </DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+        </StackPanel>
       </ScrollViewer>
     </DockPanel>
 

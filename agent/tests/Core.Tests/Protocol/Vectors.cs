@@ -47,6 +47,13 @@ internal static class Vectors
             ("azimuth", Number(m.AzimuthRad)),
         ],
         Message.ButtonEvent m => [("t_us", U64(m.TimeUs)), ("kind", (int)m.Kind), ("phase", (int)m.Phase)],
+        Message.Diagnostics m =>
+        [
+            ("waited_frames", m.WaitedFrames), ("max_queued_bytes", m.MaxQueuedBytes),
+            ("untimed_waits", m.UntimedWaits), ("below_zero", m.BelowZero), ("late_timers", m.LateTimers),
+            ("max_late_us", m.MaxLateUs), ("event", Stage(m.Event)), ("build", Stage(m.Build)),
+            ("encrypt", Stage(m.Encrypt)), ("wait", Stage(m.Wait)),
+        ],
         Message.Ping m => [("t_send_us", U64(m.SentUs))],
         Message.Pong m =>
         [
@@ -54,6 +61,12 @@ internal static class Vectors
         ],
         Message.Bye m => [("reason", m.Reason)],
         _ => throw new ArgumentException($"No vector format for {message.GetType().Name}", nameof(message)),
+    };
+
+    private static JsonObject Stage(in StageCounts stage) => new()
+    {
+        ["max_us"] = stage.MaxUs,
+        ["counts"] = new JsonArray([.. stage.Counts.ToArray().Select(c => (JsonNode)c)]),
     };
 
     private static JsonArray Samples(ReadOnlyMemory<PenSample> samples, ulong sentUs) =>

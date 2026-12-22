@@ -1,0 +1,129 @@
+<UserControl x:Class="Umbrapen.App.DelayTable"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <UserControl.Resources>
+    <!-- One line of the table, so that the head and the rows share their columns. -->
+    <Style x:Key="Cell" TargetType="TextBlock">
+      <Setter Property="TextAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="{StaticResource GapLeftHalf}" />
+    </Style>
+    <Style x:Key="HeadCell" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+  </UserControl.Resources>
+
+  <StackPanel Margin="{StaticResource GapAbove}">
+    <TextBlock Text="Delay" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}"
+               AutomationProperties.HeadingLevel="Level2" />
+    <Grid Margin="{StaticResource DelayHeadPadding}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="{StaticResource DelayTimeColumn}" />
+        <ColumnDefinition Width="{StaticResource DelayTimeColumn}" />
+        <ColumnDefinition Width="{StaticResource DelayTimeColumn}" />
+        <ColumnDefinition Width="{StaticResource DelayTimeColumn}" />
+        <ColumnDefinition Width="{StaticResource DelayCountColumn}" />
+      </Grid.ColumnDefinitions>
+      <TextBlock Text="Stage" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+      <TextBlock Grid.Column="1" Text="p50" Style="{StaticResource HeadCell}" />
+      <TextBlock Grid.Column="2" Text="p95" Style="{StaticResource HeadCell}" />
+      <TextBlock Grid.Column="3" Text="p99" Style="{StaticResource HeadCell}" />
+      <TextBlock Grid.Column="4" Text="max" Style="{StaticResource HeadCell}" />
+      <TextBlock Grid.Column="5" Text="count" Style="{StaticResource HeadCell}" />
+    </Grid>
+
+    <!-- A list, so that the arrow keys and a screen reader go row by row. -->
+    <ListBox ItemsSource="{Binding Rows}" Background="Transparent" BorderThickness="0" Padding="0"
+             FontSize="{StaticResource DelayFontSize}" AutomationProperties.Name="Delay by stage"
+             KeyboardNavigation.TabNavigation="Once" Margin="{StaticResource GapBelowSmall}">
+      <!-- Without a scroll viewer of its own, which would keep the mouse wheel from the page. -->
+      <ListBox.Template>
+        <ControlTemplate TargetType="ListBox">
+          <ItemsPresenter />
+        </ControlTemplate>
+      </ListBox.Template>
+      <ListBox.ItemContainerStyle>
+        <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+          <Setter Property="Padding" Value="0" />
+          <Setter Property="Margin" Value="0" />
+          <Setter Property="MinHeight" Value="0" />
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Setter Property="AutomationProperties.Name" Value="{Binding Spoken}" />
+        </Style>
+      </ListBox.ItemContainerStyle>
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <Grid>
+            <!-- The slowest stage: a bar, bold type and a word, not colour alone. -->
+            <Border x:Name="Mark" Opacity="0" HorizontalAlignment="Left"
+                    Width="{StaticResource DelayMarkWidth}"
+                    Background="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Grid Margin="{StaticResource DelayRowPadding}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{StaticResource DelayTimeColumn}" />
+                <ColumnDefinition Width="{StaticResource DelayTimeColumn}" />
+                <ColumnDefinition Width="{StaticResource DelayTimeColumn}" />
+                <ColumnDefinition Width="{StaticResource DelayTimeColumn}" />
+                <ColumnDefinition Width="{StaticResource DelayCountColumn}" />
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="Stage" Text="{Binding Name}" TextWrapping="Wrap" />
+              <TextBlock Grid.Column="1" Text="{Binding P50}" Style="{StaticResource Cell}" />
+              <TextBlock Grid.Column="2" Text="{Binding P95}" Style="{StaticResource Cell}" />
+              <TextBlock Grid.Column="3" Text="{Binding P99}" Style="{StaticResource Cell}" />
+              <TextBlock Grid.Column="4" Text="{Binding Max}" Style="{StaticResource Cell}" />
+              <TextBlock Grid.Column="5" Text="{Binding Count}" Style="{StaticResource Cell}" />
+            </Grid>
+          </Grid>
+          <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsSlowest}" Value="True">
+              <Setter TargetName="Stage" Property="Text" Value="{Binding Name, StringFormat='{}{0} (slowest)'}" />
+              <Setter TargetName="Stage" Property="FontWeight" Value="Bold" />
+              <DataTrigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Mark" Storyboard.TargetProperty="Opacity" To="1"
+                                     Duration="{StaticResource PageFade}">
+                      <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseInOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </DataTrigger.EnterActions>
+              <DataTrigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Mark" Storyboard.TargetProperty="Opacity" To="0"
+                                     Duration="{StaticResource PageFade}">
+                      <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseInOut" />
+                      </DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </DataTrigger.ExitActions>
+            </DataTrigger>
+          </DataTemplate.Triggers>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+
+    <UniformGrid Rows="1" Margin="{StaticResource GapBelowSmall}">
+      <Button Content="Start again" HorizontalAlignment="Stretch" Margin="{StaticResource GapRightHalf}"
+              Click="OnStartAgain" />
+      <Button Content="Save to a file" HorizontalAlignment="Stretch" Margin="{StaticResource GapLeftHalf}"
+              Click="OnSave" />
+    </UniformGrid>
+    <DockPanel Margin="{StaticResource GapBelowSmall}">
+      <Button DockPanel.Dock="Right" Content="Open folder" VerticalAlignment="Top"
+              FontSize="{StaticResource DelayFontSize}" Margin="{StaticResource GapLeftHalf}" Click="OnOpenFolder" />
+      <TextBlock Text="{Binding FileResult}" Style="{StaticResource Quiet}" VerticalAlignment="Center"
+                 FontSize="{StaticResource DelayFontSize}" />
+    </DockPanel>
+    <TextBlock Text="{Binding Notes}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
+  </StackPanel>
+</UserControl>

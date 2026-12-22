@@ -48,6 +48,10 @@ internal static class MessageEncoder
                 return (WireFormat.EstimateUpdate, 16);
             case Message.ButtonEvent:
                 return (WireFormat.ButtonEvent, 10);
+            case Message.Diagnostics m:
+                foreach (var stage in (ReadOnlySpan<StageCounts>)[m.Event, m.Build, m.Encrypt, m.Wait])
+                    Require(stage.Counts.Length == StageCounts.BucketCount, "A stage has 24 counts.");
+                return (WireFormat.Diagnostics, WireFormat.DiagnosticsBodyBytes);
             case Message.Ping:
                 return (WireFormat.Ping, 8);
             case Message.Pong:
@@ -103,6 +107,9 @@ internal static class MessageEncoder
                 writer.U8((byte)m.Kind);
                 writer.U8((byte)m.Phase);
                 break;
+            case Message.Diagnostics m:
+                Diagnostics(m, ref writer);
+                break;
             case Message.Ping m:
                 writer.U64(m.SentUs);
                 break;
@@ -114,6 +121,22 @@ internal static class MessageEncoder
             case Message.Bye m:
                 writer.U8(m.Reason);
                 break;
+        }
+    }
+
+    private static void Diagnostics(Message.Diagnostics m, ref BodyWriter writer)
+    {
+        writer.U16(m.WaitedFrames);
+        writer.U32(m.MaxQueuedBytes);
+        writer.U16(m.UntimedWaits);
+        writer.U16(m.BelowZero);
+        writer.U16(m.LateTimers);
+        writer.U32(m.MaxLateUs);
+        foreach (var stage in (ReadOnlySpan<StageCounts>)[m.Event, m.Build, m.Encrypt, m.Wait])
+        {
+            writer.U32(stage.MaxUs);
+            foreach (var count in stage.Counts.Span)
+                writer.U16(count);
         }
     }
 

@@ -42,6 +42,9 @@ To build before the tools, each with its own security review:
   hand: the checks in threat 30's row, and how fast `WTS_SESSION_LOCK` arrives.
 - **30:** The pen settings are saved on the window's thread, so a disk that hangs also holds up Pause and Ctrl+Alt+P
   while a connected iPad draws on. Save on another thread, where the latest choice wins.
+- **31:** From the lock's second review: a refused registration at the start says "The pen had a problem" and hides a
+  later real one; the window doesn't say why the pen is off after a cancelled sleep (up to a minute) or while ticks
+  stall; no test sends `Diagnostics` while the pen is withheld.
 
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Umbrapen.Core;
+using Umbrapen.Core.Delay;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Pairing;
@@ -13,7 +14,7 @@ namespace Umbrapen.Session.Sessions;
 /// waits for the packet being handled and nothing is injected after it.
 /// </summary>
 internal sealed class SessionServer(
-    IDeviceKeys devices, IPenInput pen, IPairingPrompt prompt, IClock clock, IDesktop desktop)
+    IDeviceKeys devices, IPenInput pen, IPairingPrompt prompt, IClock clock, IDesktop desktop, DelayStats? delay = null)
     : IDisposable
 {
     private const ushort MaxRateHz = 240;
@@ -48,6 +49,9 @@ internal sealed class SessionServer(
     private int _closedTurns;
     private bool _disposed;
 
+    // Of the packet being handled.
+    private Arrival _arrival;
+
     // Outlives the code, which the closing port drops, until there is a new one.
     private bool _pairingFailed;
 
@@ -58,14 +62,20 @@ internal sealed class SessionServer(
     public long UnreadableMessages { get; private set; }
 
     /// <summary>Handles one received packet. Never throws because of what is in it.</summary>
-    public void Receive(ReadOnlySpan<byte> datagram, IPeer from)
+    /// <param name="datagram">The packet.</param>
+    /// <param name="from">Where it came from.</param>
+    /// <param name="readUs">When the transport read it, for the delay figures. Null means now.</param>
+    public void Receive(ReadOnlySpan<byte> datagram, IPeer from, long? readUs = null)
     {
+        // Only for the delay figures: how long the lock kept the packet waiting.
+        var queuedUs = clock.NowMicros;
         lock (_turn)
         {
             if (_disposed || _paused)
                 return;
             // Read inside the lock: a packet that waited for its turn is that much older.
             var nowUs = clock.NowMicros;
+            _arrival = new Arrival(readUs ?? queuedUs, nowUs - queuedUs, 0);
             EndIfOver(nowUs);
             var used = Datagram.TryReadInit(datagram, out var init)
                 ? TryAnswer(datagram, init, from, nowUs)
@@ -507,7 +517,7 @@ internal sealed class SessionServer(
                 break;
             case Message.PenFrame frame:
                 if (active.Link.IsFresh(frame.SentUs, nowUs, out var ageUs))
-                    pen.Handle(message, nowUs, ageUs);
+                    pen.Handle(message, nowUs, ageUs, _arrival with { ClockErrorUs = active.Link.ClockErrorUs });
                 else
                     pen.Skip(frame);
                 break;
@@ -517,6 +527,10 @@ internal sealed class SessionServer(
                 break;
             case Message.Bye:
                 End(ByeReason.None);
+                break;
+            case Message.Diagnostics report:
+                // Figures only, and only where they are measured. The pen never sees it.
+                delay?.Add(report);
                 break;
             default:
                 break; // Old input, or a message that has no place in a pen session.

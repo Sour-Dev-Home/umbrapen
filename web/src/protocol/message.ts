@@ -1,4 +1,5 @@
 // The messages of spec-v0 §3 and their wire numbers. NaN means unknown (§2).
+import type { Diagnostics } from "./diagnostics";
 
 export const PROTOCOL_VERSION = 0;
 export const HEADER_BYTES = 8;
@@ -22,6 +23,7 @@ export const MessageType = {
   PenFrame: 0x10,
   EstimateUpdate: 0x11,
   ButtonEvent: 0x12,
+  Diagnostics: 0x13,
   Ping: 0x20,
   Pong: 0x21,
   Bye: 0x30,
@@ -73,6 +75,7 @@ export type Message = { seq: number } & (
   | { type: "PenFrame"; stroke: number; sentUs: bigint; real: PenSample[]; predicted: PenSample[] }
   | { type: "EstimateUpdate"; updateIndex: number; pressure: number; altitudeRad: number; azimuthRad: number }
   | { type: "ButtonEvent"; timeUs: bigint; kind: number; phase: number }
+  | ({ type: "Diagnostics" } & Diagnostics)
   | { type: "Ping"; sentUs: bigint }
   | { type: "Pong"; pingUs: bigint; receivedUs: bigint; sentUs: bigint }
   | { type: "Bye"; reason: number }

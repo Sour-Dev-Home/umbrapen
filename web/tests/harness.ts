@@ -86,6 +86,7 @@ export function setup() {
       return {
         send: (bytes) => void socket.sent.push(bytes),
         buffered: () => socket.buffered,
+        sentBytes: () => socket.sent.reduce((sum, bytes) => sum + bytes.length, 0),
         close: () => void (socket.closed = true),
       };
     },

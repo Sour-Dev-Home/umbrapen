@@ -8,14 +8,17 @@ const EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "los
 export function listenForPen(
   surface: HTMLElement,
   nowUs: () => bigint,
-  onSample: (sample: PenSample, pointerId: number, isPrimary: boolean) => void,
+  /** `eventMs` and `handlerMs` are when the event happened and when it got here, for the delay figures. */
+  onSample: (sample: PenSample, pointerId: number, isPrimary: boolean, eventMs: number, handlerMs: number) => void,
 ): void {
   const handle = (event: Event) => {
+    const handlerMs = performance.now();
     const pointer = event as PointerEvent;
     const sample = sampleFrom(pointer, surface.getBoundingClientRect(), nowUs());
     if (sample === undefined) return;
     event.preventDefault();
-    onSample(sample, pointer.pointerId, pointer.isPrimary);
+    const eventMs = Number.isFinite(pointer.timeStamp) ? pointer.timeStamp : handlerMs;
+    onSample(sample, pointer.pointerId, pointer.isPrimary, eventMs, handlerMs);
     // So that the stroke's moves and its end still arrive here when the pen leaves the surface. Last, because it can
     // throw, and the sample must go out all the same.
     if (pointer.type === "pointerdown") surface.setPointerCapture(pointer.pointerId);
