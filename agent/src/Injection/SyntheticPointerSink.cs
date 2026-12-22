@@ -35,7 +35,10 @@ public sealed class SyntheticPointerSink : IPenSink
     public bool Apply(in PenState state)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (TrySend(state))
+        // Windows delivers an eraser only when the pen hovered inverted before it touched; otherwise it arrives as the
+        // tip (docs/reference/target-apps.md). An iPad without hover never sends that.
+        var hoversFirst = _sequence.StartsErasing(state);
+        if ((!hoversFirst || TrySend(state with { Contact = PenContact.Hover })) && TrySend(state))
             return true;
 
         Failures++;

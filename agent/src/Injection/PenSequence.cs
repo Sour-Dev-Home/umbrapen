@@ -26,6 +26,11 @@ internal sealed class PenSequence(PenRegion region)
         return true;
     }
 
+    /// <summary>Whether this state puts the eraser down, rather than moving or lifting it.</summary>
+    public bool StartsErasing(in PenState state) =>
+        state.Contact == PenContact.Contact && _contact != PenContact.Contact
+        && (state.Buttons & PenButtons.Eraser) != 0;
+
     /// <summary>Records what Windows took, so that the pen is only ever raised from where it really is.</summary>
     public void Accept(in PenFrame frame)
     {
@@ -71,7 +76,7 @@ internal sealed class PenSequence(PenRegion region)
         var flags = (state.Buttons & PenButtons.Barrel) != 0 ? PenFlags.Barrel : PenFlags.None;
         if ((state.Buttons & PenButtons.Eraser) != 0)
         {
-            // [NEEDS VERIFICATION] Microsoft doesn't say when each applies.
+            // Microsoft doesn't say when each applies. Measured: docs/reference/target-apps.md.
             flags |= state.Contact == PenContact.Contact ? PenFlags.Eraser : PenFlags.Inverted;
         }
 
