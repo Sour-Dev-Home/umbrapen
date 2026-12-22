@@ -18,6 +18,7 @@ internal sealed partial class MainWindow : Window
         _model = model;
         DataContext = model;
         model.PropertyChanged += OnModelChanged;
+        model.NewDeviceConnected += StepAside;
     }
 
     /// <summary>Whether the app ends, so that closing the window really closes it.</summary>
@@ -57,6 +58,14 @@ internal sealed partial class MainWindow : Window
         _model.GoHome();
         Hide();
         Hidden?.Invoke();
+    }
+
+    // Windows then puts the program before it in front. Otherwise the first stroke only brings that program forward.
+    // Accepted: a click on "Done" in that very moment lands in the program behind.
+    private void StepAside()
+    {
+        if (IsActive)
+            WindowState = WindowState.Minimized;
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)

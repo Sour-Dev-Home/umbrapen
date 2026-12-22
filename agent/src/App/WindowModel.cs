@@ -25,7 +25,8 @@ internal sealed class WindowModel : INotifyPropertyChanged
     private PairingRequest? _question;
     private long _askedUs;
     private long _codeMadeUs;
-    private int _devicesBefore;
+    private IReadOnlyList<PairedDevice> _devicesBefore = [];
+    private PairedDevice? _newDevice;
 
     /// <param name="server">The session server.</param>
     /// <param name="store">The paired devices.</param>
@@ -47,6 +48,11 @@ internal sealed class WindowModel : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>
+    /// The iPad that was just allowed has connected, and there is nothing the user must read here. Once per pairing.
+    /// </summary>
+    public event Action? NewDeviceConnected;
 
     public PenModel Pen { get; }
 
@@ -165,8 +171,15 @@ internal sealed class WindowModel : INotifyPropertyChanged
             PenHint = null;
         Pen.Refresh();
         SaveText = Pen.Problem;
-        FollowPairing(status, devices.Count);
+        FollowPairing(status, devices);
         Delay?.Refresh();
+        // Not another iPad: while that one has the pen, the new one is turned away, and the user should see this page.
+        if (Page == WindowPage.Paired && _newDevice!.KeyId.Span.SequenceEqual(status.ConnectedKeyId))
+        {
+            Page = WindowPage.Home;
+            if (Notice is null && SaveText is null && PenOffText is null)
+                NewDeviceConnected?.Invoke();
+        }
     }
 
     /// <summary>
@@ -230,7 +243,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
         if (allow && !MayChangeAccess(PenGuard.PutItDown))
             return;
         _question = null;
-        _devicesBefore = _store.Devices.Count;
+        _devicesBefore = [.. _store.Devices];
         _server.AnswerPairing(question, allow);
         if (allow)
             Page = WindowPage.Saving;
@@ -362,7 +375,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
         ? "Connected"
         : $"Paired {device.PairedAt.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)}";
 
-    private void FollowPairing(ServerStatus status, int devices)
+    private void FollowPairing(ServerStatus status, IReadOnlyList<PairedDevice> devices)
     {
         var step = status.Pairing;
         if (Page == WindowPage.Code)
@@ -377,7 +390,8 @@ internal sealed class WindowModel : INotifyPropertyChanged
         }
         else if (Page == WindowPage.Saving && step == PairingStep.None)
         {
-            Page = devices > _devicesBefore ? WindowPage.Paired : WindowPage.Failed;
+            _newDevice = devices.FirstOrDefault(d => !_devicesBefore.Any(b => b.KeyId.Span.SequenceEqual(d.KeyId.Span)));
+            Page = _newDevice is not null ? WindowPage.Paired : WindowPage.Failed;
         }
     }
 

@@ -99,7 +99,10 @@ constants in one place, set by trying them on the iPad.
   10 s, which undo and redo share: the log has up to about 22 in 10 s, when redos followed a run of undos. It isn't
   proven, since the log has whole seconds and not what the agent did. **The limit is now 40 in 10 s** (the maintainer's
   choice). The gap of at least 100 ms stays.
-- **Not tried:** the 24 px on the iPad, and whether a resting palm makes false taps with it. The agent can't tell: it
+- With both new limits, undo and redo still drop when the taps come fast enough, and the maintainer finds that good enough
+  for now. Not looked into: which limit drops them. Candidates are the 100 ms gap here, and the page, which drops a tap
+  when the next finger lands within 100 ms.
+- **Not known yet:** whether a resting palm makes false taps at 24 px. The agent can't tell: it
   never learns how far a finger moved. False taps are to be counted before the switch is ever on by default.
 
 ## Consequences
