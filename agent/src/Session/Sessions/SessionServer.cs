@@ -362,7 +362,12 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
                 if (ack is not null)
                     active.Peer.Send(ack);
                 break;
-            case Message.PenFrame frame when active.Link.IsFresh(frame.SentUs, nowUs):
+            case Message.PenFrame frame:
+                if (active.Link.IsFresh(frame.SentUs, nowUs, out var ageUs))
+                    pen.Handle(message, nowUs, ageUs);
+                else
+                    pen.Skip(frame);
+                break;
             case Message.ButtonEvent button when active.Link.IsFresh(button.TimeUs, nowUs):
             case Message.EstimateUpdate when active.Link.KnowsClock(nowUs):
                 pen.Handle(message, nowUs);

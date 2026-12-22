@@ -49,6 +49,22 @@ public sealed class SessionServerTests : IDisposable
     }
 
     [Fact]
+    public void The_pen_is_told_how_old_a_frame_is_and_about_frames_that_were_too_old()
+    {
+        Activate(_a);
+        var frame = _a.Seal(Frame);
+        var late = _a.Seal(Frame);
+
+        _world.NowMicros += 20 * Ms;
+        _server.Receive(frame, _a);
+        _world.NowMicros += 251 * Ms;
+        _server.Receive(late, _a);
+
+        Assert.Equal([20 * Ms], _world.Ages);
+        Assert.Equal(1, _world.Skipped);
+    }
+
+    [Fact]
     public void Old_input_is_dropped()
     {
         Activate(_a);

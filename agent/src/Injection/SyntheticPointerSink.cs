@@ -32,27 +32,24 @@ public sealed class SyntheticPointerSink : IPenSink
 
     /// <inheritdoc/>
     /// <exception cref="Win32Exception">The device had to be replaced, and Windows refused to create one.</exception>
-    public void Apply(in PenState state)
+    public bool Apply(in PenState state)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (TrySend(state))
-            return;
+            return true;
 
         Failures++;
         // Windows may or may not hold a contact now, even a refused first one. Unless it accepts an Up, only removing
         // the device is certain to end it.
         if (_sequence.TryNext(default, out var lift) && lift.Flags.HasFlag(PointerFlags.Up) && TrySend(default))
-            return;
+            return false;
         _device?.Dispose();
         _device = null;
         _sequence.Reset();
+        return false;
     }
 
-    public void Lift()
-    {
-        if (!_disposed)
-            Apply(default);
-    }
+    public bool Lift() => _disposed || Apply(default);
 
     public void Dispose()
     {

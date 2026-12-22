@@ -13,7 +13,13 @@ internal interface IPenInput
     /// no time: it can be old, so it may only change samples that haven't been injected yet. Or a <c>Hello</c>, with
     /// the size of the surface.
     /// </summary>
-    void Handle(Message message, long nowUs);
+    /// <param name="message">The message.</param>
+    /// <param name="nowUs">When the server took it.</param>
+    /// <param name="ageUs">For a <c>PenFrame</c>, how long ago it was sent, by the estimate of the client's clock.</param>
+    void Handle(Message message, long nowUs, long? ageUs = null);
+
+    /// <summary>A <c>PenFrame</c> that was too old for the pen. Only for counting.</summary>
+    void Skip(Message.PenFrame frame);
 
     /// <summary>
     /// The session is over: lifts the pen first, then forgets everything about it. It is called once, so an
