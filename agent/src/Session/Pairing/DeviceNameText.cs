@@ -24,8 +24,10 @@ internal static class DeviceNameText
         return showsSomething ? text.ToString().Trim() : Unnamed;
     }
 
-    // Letters and a symbol that fonts draw as empty space: Hangul fillers and the empty Braille pattern.
-    private static bool LooksBlank(int codePoint) => codePoint is 0x115F or 0x1160 or 0x2800 or 0x3164 or 0xFFA0;
+    // Letters and symbols that fonts draw as empty space: Hangul fillers, the empty Braille pattern, blank hieroglyphs
+    // and an empty note head.
+    private static bool LooksBlank(int codePoint) =>
+        codePoint is 0x115F or 0x1160 or 0x2800 or 0x3164 or 0xFFA0 or 0x13441 or 0x13442 or 0x1D159;
 
     // Accents and the like change the character before them, and show nothing alone.
     private static bool IsMark(UnicodeCategory category) => category is

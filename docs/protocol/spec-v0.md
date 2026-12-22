@@ -108,7 +108,8 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
 4. **The watchdog lifts the pen.** In contact with no accepted frame for `contact_timeout_ms` (default 100), the
    agent injects Up. In range with no accepted frame for `range_timeout_ms` (default 250), it injects Leave. **This holds even if the network
    dies mid-stroke.** So the client must repeat its last sample while the pen is down and still. Milestone 1 tests
-   that a pen held still for 5 seconds isn't lifted.
+   that a pen held still for 5 seconds isn't lifted. When frames of
+   the same stroke arrive again after a gap, the pen touches again: only `Up` or `Cancel` ends a stroke for good.
 5. **Predicted samples are never injected as real.** They may drive a prediction step only, and are replaced by the
    next frame.
 6. **Estimated values are updated in place.** The agent keeps the last 64 samples by `update_index`. An update that
@@ -177,6 +178,10 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
   old. Someone who also delays the `Pong` can shift the mapping by up to 250 ms, so **the real bound is about 500 ms**.
   A dropped frame doesn't feed the watchdog, so late frames can't hold the pen down. Input more than 250 ms in the
   future is dropped too: the client's clock must have jumped.
+- **The client sends `Hello` first,** every 250 ms until `HelloAck` arrives, and again when its surface changes size.
+  An older `Hello` (by `seq`) doesn't change the size, and a new size raises the pen.
+  The agent ignores pen frames until then: the surface's proportions decide the scale. All of the screen region can be
+  reached, and the strips of the surface that don't fit count as its edge.
 - **Session ids** are chosen by the agent and are unique among its active sessions and half-open handshakes.
 - **The agent replies to the address of the last packet that decrypted.** Nothing unauthenticated changes that address.
 - **Ending a session waits for a packet that is being handled,** from decryption to injection, and none is handled
@@ -229,7 +234,7 @@ public interface IClock { long NowMicros { get; } }
 
 public interface IPenFilter  { PenSample Apply(in PenSample s); void Reset(); }   // One Euro, pure
 public interface IPressureCurve { float Apply(float pressure01); }               // monotonic, f(0)=0, f(1)=1
-public interface IAreaMapper { PenPoint Map(in PenSample s); }                    // 0..1 → virtual-screen px, rotation, aspect
+public sealed class AreaMapper { public (int X, int Y) Map(float x, float y); }   // 0..1 → virtual-screen px, same scale both ways
 
 public readonly record struct PenState(
     int X, int Y,                  // virtual-screen pixels, clamped to the mapped region
@@ -255,7 +260,8 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
 - **Listener:** drop packets from outside the local subnet before the server sees them; keep a bounded queue; survive
   any exception; call `Tick` at least every 100 ms, whatever the packets do. **Limit new key exchanges,** per `key_id`
   and overall: each different replayed `HandshakeInit` costs one, under the same lock as the pen. Measure the cost of a
-  flood before choosing the numbers.
+  flood before choosing the numbers. Limit sealed frames per session too: the pen takes at most 1000 samples a second
+  (burst 250) and drops the rest, but each frame is still decrypted under the server's lock.
 - **Pause:** stop handing packets to the server until the user resumes. Ending the session alone lets the device
   reconnect at once.
 - **Clock:** never goes back, and keeps counting while the PC sleeps
@@ -264,7 +270,10 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   while holding a lock.
 - **Prompt:** work on the window's own thread and never make the server wait. Pressing Allow doesn't close the pairing
   window, because that would end the pairing.
-- **Pen:** retry a lift that failed, and run the watchdog independently of the server.
+- **Pen** (built: `PenInput`, `StrokeFollower`): retry a lift that failed, and run the watchdog independently of the
+  server. Its timer, which isn't built yet, ticks at least every 10 ms and survives any exception
+  `[NEEDS VERIFICATION: that a Windows timer reaches 10 ms]`. Ticks never overlap. The timer outlives the server until
+  a lift succeeds, and stops before the sink is disposed.
 
 **Contract tests every `IPenSink` must pass** (one shared suite run against each implementation):
 1. Pressure > 0 only when `Contact` is `PenContact.Contact`.
