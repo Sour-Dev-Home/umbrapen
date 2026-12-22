@@ -46,11 +46,17 @@ To build before the tools, each with its own security review:
 - **24:** The pen could press "Add iPad" and "Allow" in Umbrapen's own window (threat 28). **Built.**
 - **28:** Nothing detected that the PC is locked, so the pen didn't stop then (threat 30). **Built.** Left to do by
   hand: the checks in threat 30's row, and how fast `WTS_SESSION_LOCK` arrives.
-- **30:** The pen settings are saved on the window's thread, so a disk that hangs also holds up Pause and Ctrl+Alt+P
-  while a connected iPad draws on. Save on another thread, where the latest choice wins.
-- **31:** From the lock's second review: a refused registration at the start says "The pen had a problem" and hides a
-  later real one; the window doesn't say why the pen is off after a cancelled sleep (up to a minute) or while ticks
-  stall; no test sends `Diagnostics` while the pen is withheld.
+- **30:** The pen settings were saved on the window's thread, so a disk that hung also held up Pause and Ctrl+Alt+P.
+  **Built:** another thread saves, one write at a time, and the latest choice wins. Closing waits 2 s at most. A save
+  that fails or takes long is said, and so is one still missing at closing. Left to do by hand: that the box at closing
+  stays after the program has ended (`raw-sources/windows-wtssendmessage.md`). Left, rare: after an unexpected error with
+  a disk that hangs, the old copy's late write can undo a choice made in a new copy (drop the waiting write and check
+  again before the file is replaced).
+- **31:** From the lock's second review. **Built:** a refused registration at the start has its own message and hides
+  no later problem; the window says why the pen is off after a cancelled sleep and while ticks stall; a test sends
+  `Diagnostics` while the pen is withheld. **Left:** a tick that hangs inside the server's lock also holds up the
+  window's status and Pause (not new), so that stall can't be shown. Ticks that come only every 1 to 2 s take the pen
+  away without a reason in the window.
 - **32:** The lines on the iPad can't be cleared, so the maintainer reloaded the page, which forgets the connection. Add a
   button that clears them. Surviving a reload means keeping a key in Safari: a security decision, not made.
 - **33:** The delay table's "dropped" also counts the two spare copies of each stroke's end (`spec-v0.md` §4, rule 3),

@@ -34,6 +34,9 @@ internal sealed class SessionServer(
     // The clock counts sleep (IClock).
     private const long LongestTickGapUs = 1_000_000;
 
+    // Many ticks' time: a PC that woke up has ticked long before.
+    private const long StallShownAfterUs = 1_000_000;
+
     private readonly Lock _turn = new();
     private readonly HalfOpenHandshakes _halfOpen = new();
     private readonly KeyExchangeLimiter _exchanges = new(clock.NowMicros);
@@ -45,6 +48,9 @@ internal sealed class SessionServer(
     // For how many more ticks the desktop must be open before the pen may draw. The user's pause is separate.
     private int _withheldTurns = desktop.IsOpen ? 0 : WithheldFromTheStart(pen);
     private long _lastTickUs = clock.NowMicros;
+
+    // When Status first found the ticks missing, and which tick was the last one then.
+    private (long LastTickUs, long SeenUs)? _gap;
 
     // How many ticks in a row found the desktop closed, counted up to SettleTurns.
     private int _closedTurns;
@@ -176,7 +182,8 @@ internal sealed class SessionServer(
                     _paused, _active?.KeyId.ToArray(), Step(clock.NowMicros),
                     // A tap's keys count too, for the 2 s rule in our own window: of the two, the later one.
                     new[] { pen.LastInputUs, taps?.LastSentUs }.Max(), _pairingFailed,
-                    _closedTurns >= SettleTurns && !desktop.IsOpen);
+                    _closedTurns >= SettleTurns && !desktop.IsOpen,
+                    _withheldTurns > SettleTurns, IsSeenStalled(clock.NowMicros));
             }
         }
     }
@@ -284,6 +291,17 @@ internal sealed class SessionServer(
     }
 
     private bool HasMissedTicks(long nowUs) => nowUs - _lastTickUs > LongestTickGapUs;
+
+    // Right after a sleep the ticks are missing too, for the moment until they come again. So a stall is only reported
+    // once it has been seen for a while.
+    private bool IsSeenStalled(long nowUs)
+    {
+        if (!HasMissedTicks(nowUs))
+            return false;
+        if (_gap?.LastTickUs != _lastTickUs)
+            _gap = (_lastTickUs, nowUs);
+        return nowUs - _gap.Value.SeenUs >= StallShownAfterUs;
+    }
 
     /// <summary>
     /// Finds a sleep that no message told of, and ticks that stalled. Either ends the long wait of a sleep: the usual one

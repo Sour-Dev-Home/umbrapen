@@ -272,6 +272,22 @@ public sealed class PenInputTests : IDisposable
         Assert.Equal(0, _delay.Summarise().Event.Count);
     }
 
+    [Fact]
+    public void A_report_sent_while_the_pen_is_withheld_counts_for_nothing()
+    {
+        SayHello();
+        _server.SessionChanged();
+
+        _client.Send(_server, Report);
+        Assert.Equal(0, _delay.Summarise().Event.Count);
+
+        // The control: the same report counts once the desktop has been open for a second.
+        for (var turn = 0; turn < 10; turn++)
+            _server.Tick();
+        _client.Send(_server, Report);
+        Assert.Equal(1, _delay.Summarise().Event.Count);
+    }
+
     private static Message.Diagnostics Report(uint seq)
     {
         var counts = new ushort[StageCounts.BucketCount];

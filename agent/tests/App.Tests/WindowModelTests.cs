@@ -179,6 +179,123 @@ public sealed class WindowModelTests : IDisposable
     }
 
     [Fact]
+    public void A_pen_still_waiting_for_a_sleep_that_did_not_happen_is_said()
+    {
+        _server.Suspending();
+        Refresh();
+        Assert.Equal(
+            "The pen is off: the PC was about to sleep. It comes back within about a minute.", _window.PenOffText);
+
+        // Never told of waking up.
+        for (var turn = 0; turn < 600; turn++)
+            _server.Tick();
+        Refresh();
+        Assert.Null(_window.PenOffText);
+    }
+
+    [Fact]
+    public void The_usual_second_after_waking_is_not_said()
+    {
+        _server.Suspending();
+        _server.Resumed();
+        Refresh();
+
+        Assert.Null(_window.PenOffText);
+    }
+
+    [Fact]
+    public void A_pen_held_off_because_the_ticks_stall_is_said()
+    {
+        _server.Tick();
+        _world.NowMicros += 1_000 * World.Ms;
+        Refresh();
+        Assert.Null(_window.PenOffText);
+
+        // Not at the first look: the ticks may be about to come again.
+        _world.NowMicros += 1;
+        Refresh();
+        Assert.Null(_window.PenOffText);
+        _world.NowMicros += 1_000 * World.Ms;
+        Refresh();
+        Assert.Equal("The pen is off: Umbrapen has fallen behind. If this stays, restart it.", _window.PenOffText);
+
+        _server.Tick();
+        Refresh();
+        Assert.Null(_window.PenOffText);
+    }
+
+    [Fact]
+    public void A_look_between_waking_and_the_first_tick_does_not_say_fallen_behind()
+    {
+        _server.Tick();
+        _server.Suspending();
+        _world.NowMicros += 3_600_000 * World.Ms;
+
+        Refresh();
+        Assert.DoesNotContain("fallen behind", _window.PenOffText ?? "");
+
+        _server.Tick();
+        _world.NowMicros += 1_000 * World.Ms;
+        _server.Tick();
+        Refresh();
+        Assert.DoesNotContain("fallen behind", _window.PenOffText ?? "");
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, null)]
+    [InlineData(false, true, true, true, "looks locked")]
+    [InlineData(false, false, true, true, "fallen behind")]
+    [InlineData(false, false, false, true, "about to sleep")]
+    public void Of_the_reasons_why_the_pen_is_off_the_first_that_applies_is_said(
+        bool paused, bool closed, bool stalled, bool sleeping, string? said)
+    {
+        var text = WindowModel.WhyOff(new ServerStatus(
+            paused, null, PairingStep.None, IsDesktopClosed: closed, IsAwaitingSleep: sleeping, IsStalled: stalled));
+
+        if (said is null)
+            Assert.Null(text);
+        else
+            Assert.Contains(said, text);
+    }
+
+    [Fact]
+    public void A_save_that_failed_is_said_outside_the_pen_page_until_one_succeeds()
+    {
+        var blocked = Path.Combine(_folder, "settings.json.new");
+        Directory.CreateDirectory(blocked);
+        _window.OpenPen();
+        _window.Pen.ChooseFeel(PenFeel.Firm);
+        _window.GoHome();
+        Refresh();
+
+        Assert.Equal(
+            "The last change to the pen settings couldn't be saved, so it only lasts until Umbrapen closes.",
+            _window.SaveText);
+        Assert.True(_window.Tells(nameof(WindowModel.SaveText)));
+
+        Directory.Delete(blocked);
+        _window.Pen.ChooseFeel(PenFeel.Soft);
+        Refresh();
+
+        Assert.Null(_window.SaveText);
+        Assert.False(_window.Tells(nameof(WindowModel.SaveText)));
+    }
+
+    [Fact]
+    public void A_refused_registration_reaches_the_window_on_its_own_thread()
+    {
+        var notices = AgentWiring.Notices(_posted.Enqueue, () => _window);
+
+        notices("Windows refused.");
+
+        Assert.Null(_window.Notice);
+        Refresh();
+        Assert.Equal("Windows refused.", _window.Notice);
+        Assert.True(_window.Tells(nameof(WindowModel.Notice)));
+        Assert.False(_window.Tells(nameof(WindowModel.Status)));
+    }
+
+    [Fact]
     public void Pausing_stops_the_pen_and_the_pairing()
     {
         Asked();
@@ -1028,7 +1145,7 @@ public sealed class WindowModelTests : IDisposable
     {
         var pen = new PenModel(
             Path.Combine(_folder, "upright.json"), new PenRegion(0, 0, 1080, 1920), _ => { },
-            new PenGuard(_world, () => null));
+            new PenGuard(_world, () => null), runSave: save => save());
         pen.ChooseSize(0.25);
         var page = new PenPage { DataContext = pen };
         page.Measure(new Size(368, 700));
@@ -1063,6 +1180,11 @@ public sealed class WindowModelTests : IDisposable
 
         var problem = Assert.Single(renderer.All<TextBlock>(), t => t.Text == _window.Pen.Problem);
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(problem));
+
+        _window.GoHome();
+        _window.Refresh();
+        Assert.Contains(_window.Pen.Problem, new PageRenderer(_window).Render("home-save-problem"));
+        _window.OpenPen();
         Directory.Delete(blocked);
     }
 
@@ -1082,7 +1204,7 @@ public sealed class WindowModelTests : IDisposable
             _applied.Add(settings);
             _pausedAtApply.Add(_server.Status.IsPaused);
             _pairingAtApply.Add(_server.Status.Pairing);
-        }, new PenGuard(_world, () => _server.Status.LastPenInputUs));
+        }, new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save());
 
     /// <summary>A few tenths of a second go by in the window.</summary>
     private void Refresh()

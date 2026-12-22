@@ -70,6 +70,19 @@
         </TextBlock.Style>
       </TextBlock>
 
+      <TextBlock DockPanel.Dock="Top" Text="{Binding SaveText}" Margin="{StaticResource GapBelow}"
+                 AutomationProperties.LiveSetting="Polite">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding SaveText}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+
       <Border DockPanel.Dock="Top" Margin="{StaticResource GapBelow}">
         <Border.Style>
           <Style TargetType="Border" BasedOn="{StaticResource Card}">

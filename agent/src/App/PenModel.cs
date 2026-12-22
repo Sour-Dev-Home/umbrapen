@@ -20,6 +20,13 @@ internal sealed class PenModel : INotifyPropertyChanged
     private const double MaxPictureWidth = 288;
     private const double MaxPictureHeight = 162;
 
+    // Shown on the pen page and on the first page, so they name what wasn't saved.
+    private const string NotSaved =
+        "The last change to the pen settings couldn't be saved, so it only lasts until Umbrapen closes.";
+
+    private const string StillSaving =
+        "Still saving the last change to the pen settings. If Umbrapen closes now, it may be lost.";
+
     // What one press of an arrow key moves: a hundredth of the screen, about 20 pixels on a full HD monitor.
     private const double KeyStep = 0.01;
 
@@ -28,6 +35,7 @@ internal sealed class PenModel : INotifyPropertyChanged
 
     private readonly string _path;
     private readonly Action<PenSettings> _apply;
+    private readonly SettingsSaver _saver;
 
     // What the pen was told last.
     private PenSettings _applied;
@@ -41,9 +49,15 @@ internal sealed class PenModel : INotifyPropertyChanged
     /// <param name="monitor">The monitor the pen draws on, for the picture's proportions.</param>
     /// <param name="apply">Gives settings to the pen. Called at once with the saved ones.</param>
     /// <param name="guard">Tells whether a click may be the iPad's pen. The window uses the same one.</param>
-    public PenModel(string path, PenRegion monitor, Action<PenSettings> apply, PenGuard guard)
+    /// <param name="write">Writes the settings file; false when it couldn't. Null means the real one.</param>
+    /// <param name="runSave">Runs the writing. Null means on a thread of its own.</param>
+    public PenModel(
+        string path, PenRegion monitor, Action<PenSettings> apply, PenGuard guard,
+        Func<string, PenSettings, bool>? write = null, Action<Action>? runSave = null)
     {
         (_path, _apply, Guard) = (path, apply, guard);
+        var writeFile = write ?? SettingsFile.TryWrite;
+        _saver = new SettingsSaver(settings => TrySave(settings, writeFile), () => guard.NowUs, runSave);
         (PictureWidth, PictureHeight) = monitor.Width * MaxPictureHeight >= monitor.Height * MaxPictureWidth
             ? (MaxPictureWidth, monitor.Height * MaxPictureWidth / monitor.Width)
             : (monitor.Width * MaxPictureHeight / monitor.Height, MaxPictureHeight);
@@ -60,11 +74,12 @@ internal sealed class PenModel : INotifyPropertyChanged
     /// <summary>Why the last change was refused, or nothing.</summary>
     public string? PenHint { get; private set; }
 
-    /// <summary>Drops the hint once the pen was still long enough.</summary>
+    /// <summary>Drops the hint once the pen was still long enough, and says how the last save went.</summary>
     public void Refresh()
     {
         if (PenHint is not null && !Guard.IsPenInUse())
             Hint(null);
+        ShowSaveResult();
     }
 
     /// <summary>Whether there was a settings file that couldn't be used.</summary>
@@ -134,7 +149,7 @@ internal sealed class PenModel : INotifyPropertyChanged
     /// <summary>Whether the frame or a corner of it is being dragged.</summary>
     public bool IsDragging { get; private set; }
 
-    /// <summary>Why the last choice won't last, or nothing.</summary>
+    /// <summary>Why the last choice won't or might not last, or nothing.</summary>
     public string? Problem { get; private set; }
 
     public void ChooseFeel(PenFeel feel)
@@ -233,14 +248,20 @@ internal sealed class PenModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Gives what is shown to the pen and saves it, if it is new or the last save failed. A frame that is being
-    /// dragged is left out.
+    /// Waits this long at most for the last choice to reach the settings file, before the program closes. False when it
+    /// isn't in the file then: the write takes longer, or it failed.
+    /// </summary>
+    public bool FinishSaving(TimeSpan limit) => _saver.Wait(limit);
+
+    /// <summary>
+    /// Gives what is shown to the pen at once and has it saved, if it is new or the last save failed. A frame that is
+    /// being dragged is left out.
     /// </summary>
     public void Commit()
     {
         var chosen = new PenSettings(Feel, IsDragging ? _applied.Area : Area, IsTapsOn);
         var isNew = chosen != _applied;
-        if (!isNew && Problem is null)
+        if (!isNew && !_saver.HasFailed)
             return;
         var fromUs = Guard.NowUs;
         if (isNew)
@@ -249,9 +270,9 @@ internal sealed class PenModel : INotifyPropertyChanged
             _apply(chosen);
         }
 
-        Problem = TrySave(chosen) ? null : "This couldn't be saved, so it only lasts until Umbrapen closes.";
         Guard.WasBusy(fromUs);
-        Changed(nameof(Problem));
+        _saver.Save(chosen);
+        ShowSaveResult();
     }
 
     private static int Percent(double fraction) => (int)Math.Round(fraction * 100);
@@ -287,13 +308,23 @@ internal sealed class PenModel : INotifyPropertyChanged
     private void ShowFeel() =>
         Changed(nameof(Feel), nameof(FeelText), nameof(IsSoft), nameof(IsNormal), nameof(IsFirm));
 
-    // A file that couldn't be read is copied aside first, and stays as it is while that doesn't work.
-    private bool TrySave(PenSettings settings)
+    // Runs on the saver's thread, one call at a time. A file that couldn't be read is copied aside first, and stays as
+    // it is while that doesn't work.
+    private bool TrySave(PenSettings settings, Func<string, PenSettings, bool> write)
     {
         if (_keepsOldFile && !SettingsFile.TryKeep(_path))
             return false;
         _keepsOldFile = false;
-        return SettingsFile.TryWrite(_path, settings);
+        return write(_path, settings);
+    }
+
+    private void ShowSaveResult()
+    {
+        var problem = _saver.HasFailed ? NotSaved : _saver.IsSlow ? StillSaving : null;
+        if (problem == Problem)
+            return;
+        Problem = problem;
+        Changed(nameof(Problem));
     }
 
     private void Switch(PenFeel feel, bool isOn)
