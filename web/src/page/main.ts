@@ -1,19 +1,17 @@
-// Wiring only: the canvas, the readout, the connection and the timer around the pure parts.
+// Wiring only: the canvas, the bar, the connection and the timer around the pure parts.
 import { FrameBuilder } from "../frame/frameBuilder";
 import { listenForBar, listenForPen, listenForTouches, onPageInterrupted } from "../input/listen";
 import { TapRecognizer } from "../input/taps";
-import { PenPhase, type PenSample } from "../protocol/message";
+import { PenPhase } from "../protocol/message";
 import { PageDelay } from "../session/pageDelay";
 import { inside, loadPlace, position, savePlace, snap, type PlaceStore, type Point } from "./barPlace";
 import { BarRules, endsEraser } from "./barRules";
 import { Ink, strokeWidth, type Segment } from "./ink";
 import { startNetwork } from "./network";
-import { degrees, SampleRate } from "./readout";
 import "./styles.css";
 
 /** Well under the 8 ms between the copies of a terminal sample. */
 const TICK_MS = 4;
-const READOUT_MS = 100;
 /** How often the PC is told the delay figures (spec-v0 §3, "Diagnostics"). */
 const REPORT_MS = 1_000;
 
@@ -25,14 +23,6 @@ function element<T extends Element>(selector: string): T {
 
 const canvas = element<HTMLCanvasElement>("#surface");
 const context = canvas.getContext("2d")!;
-const readout = {
-  pressure: element("#pressure"),
-  altitude: element("#altitude"),
-  azimuth: element("#azimuth"),
-  rate: element("#rate"),
-  frames: element("#frames"),
-  bytes: element("#bytes"),
-};
 
 // PointerEvent.timeStamp and performance.now() have the same zero [NEEDS VERIFICATION: in Safari].
 const nowUs = () => BigInt(Math.round(performance.now() * 1000));
@@ -61,8 +51,6 @@ const network = startNetwork(window, element<HTMLElement>("#status"), {
   },
 });
 
-let frames = 0;
-let bytes = 0;
 const delay = new PageDelay();
 /** While a pen event is being handled: when it happened and when its handler began. Otherwise NaN. */
 let eventMs = NaN;
@@ -70,8 +58,6 @@ let handlerMs = NaN;
 let reportedMs = 0;
 
 const builder = new FrameBuilder((frame, endsStroke) => {
-  frames += 1;
-  bytes += frame.length;
   const builtMs = performance.now();
   const before = network.buffered();
   // Only frames that a pen event made are timed, not the repeats and copies of the timer.
@@ -93,16 +79,15 @@ function measure(nowMs: number): void {
 }
 
 const ink = new Ink();
-const rate = new SampleRate();
-let latest: PenSample | undefined;
 
 function draw(segment: Segment): void {
   const style = getComputedStyle(canvas);
   const token = (name: string) => parseFloat(style.getPropertyValue(name));
   const { width, height } = canvas.getBoundingClientRect();
-  // The eraser leaves a wide trace close to the paper's colour, over the lines: they are only this page's picture.
+  // The canvas is transparent over the paper, so what the eraser takes out of it shows the paper.
   const erases = builder.strokeErases;
-  context.strokeStyle = style.getPropertyValue(erases ? "--eraser-trace" : "--ink");
+  context.globalCompositeOperation = erases ? "destination-out" : "source-over";
+  context.strokeStyle = style.getPropertyValue("--ink");
   context.lineCap = "round";
   context.lineWidth = erases
     ? token("--eraser-width")
@@ -122,15 +107,6 @@ function resize(): void {
   context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
   // At once: the PC maps what comes next with the size it knows.
   network.tick();
-}
-
-function show(): void {
-  readout.pressure.textContent = (latest?.pressure ?? 0).toFixed(2);
-  readout.altitude.textContent = degrees(latest?.altitudeRad ?? NaN);
-  readout.azimuth.textContent = degrees(latest?.azimuthRad ?? NaN);
-  readout.rate.textContent = String(rate.perSecond(performance.now()));
-  readout.frames.textContent = String(frames);
-  readout.bytes.textContent = String(bytes);
 }
 
 const taps = new TapRecognizer();
@@ -240,8 +216,6 @@ listenForPen(canvas, nowUs, (sample, pointerId, isPrimary, eventAtMs, handlerAtM
   const isTaken = builder.add([sample], nowUs(), pointerId, isPrimary);
   eventMs = NaN;
   if (!isTaken) return;
-  rate.add(performance.now());
-  latest = sample;
   const segment = ink.segment(sample, builder.strokeNumber);
   if (segment !== undefined) draw(segment);
   document.body.classList.toggle("drawing", sample.phase === PenPhase.Down || sample.phase === PenPhase.Move);
@@ -274,4 +248,3 @@ setInterval(() => {
   if (tap !== undefined) network.sendTap(tap.kind, tap.timeUs);
   measure(performance.now());
 }, TICK_MS);
-setInterval(show, READOUT_MS);

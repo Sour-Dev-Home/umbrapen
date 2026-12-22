@@ -7,7 +7,7 @@ import { DEVICE_ID, QR_ID, QR_SECRET } from "./harness";
 
 type PenFrame = Extract<Message, { type: "PenFrame" }>;
 
-/** The frames the page's builder sends: the page itself only counts them. */
+/** Every message the page encodes, which the page itself doesn't keep. */
 const sent = vi.hoisted(() => [] as Uint8Array[]);
 vi.mock("../src/protocol/encode", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/protocol/encode")>();
@@ -46,15 +46,16 @@ async function loadPage(hash = "", storage?: unknown) {
   }
   const line = { textContent: "", dataset: {} as Record<string, string> };
   const lines: { from: number; to: number }[] = [];
-  /** The colour of each piece drawn. */
-  const colours: string[] = [];
+  /** How each piece was put on the canvas: drawn over what is there, or taken out of it. */
+  const strokes: string[] = [];
   let cleared = 0;
   let from = 0;
   const context = {
     strokeStyle: "",
+    globalCompositeOperation: "source-over",
     setTransform: () => {},
     beginPath: () => {},
-    stroke: () => void colours.push(context.strokeStyle),
+    stroke: () => void strokes.push(context.globalCompositeOperation),
     clearRect: () => void cleared++,
     moveTo: (x: number) => (from = x),
     lineTo: (x: number) => lines.push({ from, to: x }),
@@ -110,9 +111,8 @@ async function loadPage(hash = "", storage?: unknown) {
   vi.stubGlobal("document", page);
   vi.stubGlobal("window", view);
   vi.stubGlobal("devicePixelRatio", 1);
-  // A colour is its own name, so that a test can tell them apart; every length is 1.
-  const token = (name: string) => (name === "--ink" || name === "--eraser-trace" ? name : "1");
-  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: token }));
+  // Every length is 1.
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "1" }));
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
   await import("../src/page/main");
 
@@ -192,7 +192,7 @@ async function loadPage(hash = "", storage?: unknown) {
     erasing,
     parts,
     areaSize,
-    colours,
+    strokes,
     cleared: () => cleared,
   };
 }
@@ -449,21 +449,21 @@ describe("the page", () => {
 describe("the bar on the page", () => {
   const flags = (frames: PenFrame[]) => frames.map((f) => f.real[0]!.flags);
 
-  it("turns the eraser on and off, and draws its strokes differently", async () => {
-    const { pen, press, erasing, frames, colours, pass } = await loadPage();
+  it("turns the eraser on and off, and takes lines away while it is on", async () => {
+    const { pen, press, erasing, frames, strokes, pass } = await loadPage();
     press("#bar-eraser");
     expect(erasing()).toBe(true);
     pen("pointerdown", 10);
     pen("pointerup", 10);
     pass(100);
     expect(new Set(flags(frames()))).toEqual(new Set([16]));
-    expect(colours).toEqual(["--eraser-trace"]);
+    expect(strokes).toEqual(["destination-out"]);
     pass(500);
     press("#bar-eraser");
     expect(erasing()).toBe(false);
     pen("pointerdown", 20);
     expect(flags(frames()).at(-1)).toBe(0);
-    expect(colours.at(-1)).toBe("--ink");
+    expect(strokes.at(-1)).toBe("source-over");
   });
 
   it("ignores a finger while the Pencil touches and shortly after, not the Pencil", async () => {

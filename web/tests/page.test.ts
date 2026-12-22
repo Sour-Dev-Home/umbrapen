@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { onPageInterrupted } from "../src/input/listen";
 import { Ink, strokeWidth } from "../src/page/ink";
-import { degrees, SampleRate } from "../src/page/readout";
 import { PenPhase, type PenSample } from "../src/protocol/message";
 
 const sample = (phase: PenPhase, x: number, pressure = 0.5): PenSample => ({
@@ -42,21 +41,6 @@ describe("Ink", () => {
     ink.segment(sample(Down, 0.1), 1);
     expect(ink.segment(sample(end, 0.2, 0), 1)).toBeUndefined();
     expect(ink.segment(sample(Move, 0.3), 1)).toMatchObject({ fromX: 0.3, toX: 0.3 });
-  });
-});
-
-describe("readout", () => {
-  it("counts the samples of the last second", () => {
-    const rate = new SampleRate();
-    for (let at = 0; at < 2000; at += 100) rate.add(at);
-    expect(rate.perSecond(1900)).toBe(10);
-    expect(rate.perSecond(2400)).toBe(5);
-    expect(rate.perSecond(9000)).toBe(0);
-  });
-
-  it("shows an angle in degrees, or a dash when unknown", () => {
-    expect(degrees(Math.PI / 2)).toBe("90°");
-    expect(degrees(NaN)).toBe("–");
   });
 });
 
