@@ -83,7 +83,9 @@ error, in Debug builds either. The page's address and content are never read.
 - **Built: on the iPad, the eraser takes the lines away.** It first left a wide trace close to the paper's colour. In
   the maintainer's test on 2026-12-22 that looked like another kind of line. Its width there is the page's own: the
   page can't know how wide the PC's program erases.
-- **Found in the same test: Krita 5.3.5 didn't erase.** The cause isn't known yet.
+- **Found in the same test: Krita 5.3.5 didn't erase.** Windows drops the eraser of a pen that touches without having
+  hovered inverted, and this iPad has no hover. **Built:** `SyntheticPointerSink` sends one such hover right before an
+  eraser touches ([`target-apps.md`](../reference/target-apps.md)). Not tried in Krita since.
 - The state is in each sample, so nothing can stay on in the PC. The iPad turns the eraser off after a pause or a
   reload, and keeps it when the connection comes back by itself. It also turns it off when the session ends so that only
   the user can connect again.

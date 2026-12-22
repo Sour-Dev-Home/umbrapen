@@ -8,11 +8,16 @@ public sealed class SyntheticPointerSinkTests : IDisposable
 
     private static readonly PenState Contact = new(50, 60, 512, 0, 0, PenContact.Contact, PenButtons.None);
 
+    private static readonly PenState Eraser = Contact with { Buttons = PenButtons.Eraser };
+
+    private const PointerFlags Touching = PointerFlags.InRange | PointerFlags.InContact;
+
     private readonly List<FakeDevice> _devices = [];
     private readonly SyntheticPointerSink _sink;
 
-    // How many of the coming inputs are refused.
+    // How many of the coming inputs are refused, and how many are taken before that.
     private int _refusals;
+    private int _acceptances;
 
     public SyntheticPointerSinkTests() => _sink = new SyntheticPointerSink(new PenRegion(0, 0, 100, 100), Open);
 
@@ -131,6 +136,59 @@ public sealed class SyntheticPointerSinkTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => _sink.Apply(Contact));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_eraser_hovers_inverted_before_it_touches(bool isInRange)
+    {
+        // Also after a stroke of its own, whose end leaves the pen in range.
+        if (isInRange)
+        {
+            _sink.Apply(Eraser);
+            _sink.Apply(Eraser with { Contact = PenContact.Hover });
+        }
+
+        var device = Assert.Single(_devices);
+        device.Accepted.Clear();
+
+        Assert.True(_sink.Apply(Eraser));
+        Assert.True(_sink.Apply(Eraser with { X = 70 }));
+
+        Assert.Equal(
+            [
+                new PenFrame(PointerFlags.InRange | PointerFlags.Update, 50, 60, 0, 0, 0, PenFlags.Inverted),
+                new PenFrame(Touching | PointerFlags.Down, 50, 60, 512, 0, 0, PenFlags.Eraser),
+                new PenFrame(Touching | PointerFlags.Update, 70, 60, 512, 0, 0, PenFlags.Eraser),
+            ],
+            device.Accepted);
+    }
+
+    [Fact]
+    public void The_tip_touches_without_hovering_first()
+    {
+        _sink.Apply(Contact);
+
+        Assert.Equal(Touching | PointerFlags.Down, Assert.Single(Assert.Single(_devices).Accepted).Flags);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void An_eraser_that_Windows_refuses_never_touches_and_its_device_is_replaced(int acceptedFirst)
+    {
+        _acceptances = acceptedFirst;
+        _refusals = 1;
+
+        Assert.False(_sink.Apply(Eraser));
+
+        var device = Assert.Single(_devices);
+        Assert.True(device.Disposed);
+        Assert.Equal(1, _sink.Failures);
+        Assert.DoesNotContain(device.Accepted, f => f.Flags.HasFlag(PointerFlags.InContact));
+        Assert.True(_sink.Apply(Eraser));
+        Assert.Equal(2, _devices[1].Accepted.Count);
+    }
+
     private FakeDevice Open()
     {
         var device = new FakeDevice(this);
@@ -147,7 +205,11 @@ public sealed class SyntheticPointerSinkTests : IDisposable
         public int Inject(in PenFrame frame)
         {
             Assert.False(Disposed);
-            if (test._refusals > 0)
+            if (test._acceptances > 0)
+            {
+                test._acceptances--;
+            }
+            else if (test._refusals > 0)
             {
                 test._refusals--;
                 return InvalidParameter;

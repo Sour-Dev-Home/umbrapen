@@ -32,6 +32,19 @@ as it was sent. `PenTest self` sent 384 samples and received 384: "363 touching;
 -56 to 56 degrees". Each touching sample had the position (to 1 pixel), pressure and tilt that were sent. Buttons and
 the eraser weren't tested.
 
+**The eraser, 2026-12-22** (same PC, a throwaway version of `PenTest`): Windows delivers an injected pen as an eraser
+only when it hovered with INVERTED (2) before it touched. The flags that `GetPointerPenInfo` gave a plain window:
+
+| Sent while hovering | Sent in contact | Arrived in contact |
+|---|---|---|
+| never hovered | 4, 6 or 2 | 0: the tip |
+| 0 | 4 | 0: the tip |
+| 4 or 6 | the same | 0: the tip |
+| 2 | 4, 6, 2 or 0 | 6: ERASER and INVERTED |
+
+One hover right before the touch, with no pause, was enough (3 of 3). Injecting gave no error in any case. Before the
+fix, Krita's tablet tester showed only "Pen tip" for the iPad's eraser, which never hovers.
+
 **Krita 5.3.5 in Ink mode, 2026-12-21** (same PC, judged by eye by the maintainer): `PenTest draw krita` drew a line
 that went thin, thick, thin with the pressure, and an even one while the tilt changed. The third line, at an even 20%
 pressure, wasn't visible with that brush, but was with Basic-1, which drew all three equally thick. So light touches
