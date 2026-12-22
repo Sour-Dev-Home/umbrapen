@@ -87,30 +87,30 @@ public sealed class PenModelTests : IDisposable
     }
 
     [Fact]
-    public void The_iPads_buttons_are_off_until_switched_on_apart_from_taps_and_reset_switches_them_off()
+    public void The_iPads_buttons_are_on_until_switched_off_apart_from_taps_and_reset_switches_them_on()
     {
         var pen = Model();
-        Assert.False(pen.IsToolsOn);
-        pen.IsTapsOn = false;
+        Assert.True(pen.IsToolsOn);
         var changed = Changes(pen);
 
-        pen.IsToolsOn = true;
+        pen.IsToolsOn = false;
 
-        Assert.True(_applied[^1].ToolsFromIPad);
-        Assert.False(_applied[^1].TapsUndo);
-        Assert.True(SettingsFile.Read(_path, out _).ToolsFromIPad);
+        Assert.False(_applied[^1].ToolsFromIPad);
+        Assert.True(_applied[^1].TapsUndo);
+        Assert.False(SettingsFile.Read(_path, out _).ToolsFromIPad);
         Assert.Contains(nameof(PenModel.IsToolsOn), changed);
-        Assert.True(Model().IsToolsOn);
+        Assert.False(Model().IsToolsOn);
 
         pen.Reset();
 
-        Assert.False(pen.IsToolsOn);
-        Assert.False(_applied[^1].ToolsFromIPad);
+        Assert.True(pen.IsToolsOn);
+        Assert.True(_applied[^1].ToolsFromIPad);
     }
 
     [Fact]
     public void The_pen_cannot_switch_the_iPads_buttons_on()
     {
+        Assert.True(SettingsFile.TryWrite(_path, PenSettings.Default with { ToolsFromIPad = false }));
         var pen = Model();
         var changed = Changes(pen);
         _lastPenInputUs = _clock.NowMicros;

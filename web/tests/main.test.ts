@@ -603,6 +603,91 @@ describe("the bar on the page", () => {
     expect(session.received().filter((r) => r.ok && r.message.type === "ToolEvent")).toEqual([]);
   });
 
+  const buttons = ["#bar-grip", "#bar-eraser", "#bar-undo", "#bar-redo", "#bar-clear", "#bar-fold"] as const;
+
+  it.each(buttons)("lights %s while it is pressed", async (part) => {
+    const { point, parts } = await loadPage();
+    point(part, "pointerdown", "touch");
+    expect(parts[part].dataset["press"]).toBe("down");
+    point(part, "pointerup", "touch");
+    expect(parts[part].dataset["press"]).not.toBe("down");
+  });
+
+  it.each(["#bar-eraser", "#bar-undo", "#bar-redo", "#bar-clear", "#bar-fold"] as const)(
+    "leaves %s glowing after a press that counted",
+    async (part) => {
+      const { press, parts } = await loadPage();
+      press(part, "pen");
+      expect(parts[part].dataset["press"]).toBe("done");
+      // Gone when the glow is over, so that a click without a pointer glows again.
+      parts[part].dispatchEvent(new Event("animationend"));
+      expect(parts[part].dataset["press"]).toBeUndefined();
+      parts[part].dispatchEvent(Object.assign(new Event("click"), { detail: 0 }));
+      expect(parts[part].dataset["press"]).toBe("done");
+    },
+  );
+
+  it("doesn't light for a finger that is ignored because of the Pencil", async () => {
+    const { point, pen, pass, parts } = await loadPage();
+    const lit = () => parts["#bar-undo"].dataset["press"];
+    pen("pointerdown", 10);
+    point("#bar-undo", "pointerdown", "touch");
+    expect(lit()).toBeUndefined();
+    pen("pointerup", 10);
+    point("#bar-undo", "pointerdown", "touch");
+    expect(lit()).toBeUndefined();
+    // The control: the same finger once the palm's time is over.
+    pass(600);
+    point("#bar-undo", "pointerdown", "touch");
+    expect(lit()).toBe("down");
+  });
+
+  it("goes out while the finger is off the button, and lights again when it is back", async () => {
+    const { point, parts } = await loadPage();
+    const lit = () => parts["#bar-undo"].dataset["press"];
+    point("#bar-undo", "pointerdown", "touch");
+    point("#bar-undo", "pointermove", "touch", 300);
+    expect(lit()).toBeUndefined();
+    point("#bar-undo", "pointermove", "touch");
+    expect(lit()).toBe("down");
+    point("#bar-undo", "pointerup", "touch", 300);
+    expect(lit()).toBeUndefined();
+  });
+
+  it.each(["pointercancel", "lostpointercapture"])("goes out, with no glow, at %s", async (type) => {
+    const { point, parts } = await loadPage();
+    point("#bar-undo", "pointerdown", "touch");
+    expect(parts["#bar-undo"].dataset["press"]).toBe("down");
+    point("#bar-undo", type, "touch");
+    expect(parts["#bar-undo"].dataset["press"]).toBeUndefined();
+  });
+
+  it("goes out when the Pencil takes over, and the Pencil's own press stays lit", async () => {
+    const { point, pen, parts } = await loadPage();
+    point("#bar-undo", "pointerdown", "touch");
+    point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
+    point("#bar-redo", "pointerdown", "pen", 10, 10, 2);
+    point("#bar", "pointerdown", "pen", 10, 10, 2);
+    const lit = () => [parts["#bar-undo"], parts["#bar-grip"], parts["#bar-redo"]].map((b) => b.dataset["press"]);
+    expect(lit()).toEqual([undefined, undefined, "down"]);
+    point("#bar-redo", "pointerup", "pen", 10, 10, 2);
+    point("#bar-undo", "pointerup", "touch");
+    expect(lit()).toEqual([undefined, undefined, "done"]);
+    pen("pointerdown", 10);
+  });
+
+  it("puts every light out when the page is interrupted", async () => {
+    const { point, parts, view } = await loadPage();
+    point("#bar-undo", "pointerdown", "touch");
+    point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
+    expect([parts["#bar-undo"].dataset["press"], parts["#bar-grip"].dataset["press"]]).toEqual(["down", "down"]);
+    view.dispatchEvent(new Event("blur"));
+    expect([parts["#bar-undo"].dataset["press"], parts["#bar-grip"].dataset["press"]]).toEqual([undefined, undefined]);
+    // The press is over: a late lift does nothing.
+    point("#bar-undo", "pointerup", "touch");
+    expect(parts["#bar-undo"].dataset["press"]).toBeUndefined();
+  });
+
   it("doesn't let a key that is held on a button press it again", async () => {
     const { parts } = await loadPage();
     const held = (repeat: boolean) => {

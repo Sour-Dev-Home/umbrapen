@@ -124,8 +124,9 @@ public static class SettingsFile
             var area = new DrawingArea(left, top, width, height);
             if (feels.Count != 1 || !area.IsValid)
                 return false;
-            // A file from before a switch has none: it is off then.
-            settings = new PenSettings(feels[0], area, read.TapsUndo ?? false, read.ToolsFromIPad ?? false);
+            // A file from before a switch has none. The taps are off then. The buttons are on: there was no version with
+            // them that didn't save their switch, so nobody has chosen.
+            settings = new PenSettings(feels[0], area, read.TapsUndo ?? false, read.ToolsFromIPad ?? true);
             return true;
         }
         catch (JsonException)

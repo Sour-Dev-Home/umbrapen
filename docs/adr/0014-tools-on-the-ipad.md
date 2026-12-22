@@ -111,10 +111,17 @@ rule on owed releases included, with these differences:
 
 **Built: undo and redo** (`spec-v0.md` §3 and §4). `TapKeys.cs` holds the rules for taps and buttons, so the limits
 and the order are one. The button sends when it is lifted, and a key held on it doesn't click again. "Tools from the
-iPad" is in "Pen settings", off by default. A press while it is off counts towards the 40, as a tap does, but not in the
+iPad" is in "Pen settings". A press while it is off counts towards the 40, as a tap does, but not in the
 development build's count of taps. The program id isn't on the wire yet: `spec-v0.md` §3 says how it will be added.
-Tried with recording stand-ins only; the hand test is in [`agent/README.md`](../../agent/README.md), "Checking the
-buttons on the iPad".
+
+**The switch is on until the user turns it off** (decided by the maintainer, 2026-12-22). The first build had it off, and
+the buttons then did nothing when the maintainer first tried them. A saved choice stays, a settings file without the
+field means on, and one that can't be used means off. **A button lights up while it is pressed,** and Undo and Redo for
+a moment longer: before, a press showed nothing. The light shows that the iPad took the press, not that the PC acted:
+the iPad isn't told whether the switch is off.
+
+The maintainer tried both buttons in Krita on 2026-12-22 and found that they work well. The rest of the hand test is
+open: [`agent/README.md`](../../agent/README.md), "Checking the buttons on the iPad".
 
 **Brush size** (second step) is one press and release. **No key is chosen yet:** each is added to this record by name
 first, with its source, the date it was tried and its effect on German and French keyboards. Krita comes first.
@@ -156,6 +163,7 @@ does in each program. A straight line without a key, drawn by the agent at the l
 
 ## Consequences
 
-- A stolen iPad gains nothing in the first step, and brush size in the second.
+- A stolen iPad that is still paired can undo and redo in the program in front, as with finger taps, since both switches
+  are on by default. It gains brush size in the second step.
 - The protocol gets new messages, each with test vectors. Each step is its own pull request and security review.
 - The first test that sends real keys needs the maintainer's OK, as in ADR 0013.

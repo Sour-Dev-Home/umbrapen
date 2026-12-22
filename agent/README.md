@@ -9,7 +9,7 @@ build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an
 **Pen settings** (in the window): the feel (Soft, Normal or Firm: how hard the Pencil has to be pressed) and the
 drawing area (the part of the main monitor that the iPad covers). A change counts from the next stroke, without
 reconnecting. Two switches, "Undo and redo by finger taps" and "Tools from the iPad" (the Undo and Redo buttons on its
-bar), count at once. The first is on until you turn it off, the second off until you turn it on. All are
+bar), count at once. Both are on until you turn them off. All are
 saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
 seconds.
@@ -133,8 +133,9 @@ on the window's first page, under the paired devices. Open an empty Notepad.
 **Checking the buttons on the iPad** (threat 21, by hand, with the setup above; these send real keys too). Switch the
 taps off for all of it, so that only the buttons can act.
 
-1. **Switched off.** Type `one two` in Notepad and press **Undo** on the iPad's bar: the text stays.
-2. **Switch on "Tools from the iPad"** (with the mouse). **Undo** undoes, **Redo** brings it back, with a finger and with
+1. **Switched off.** Switch "Tools from the iPad" off (with the mouse). Type `one two` in Notepad and press **Undo** on
+   the iPad's bar: the button lights up, and the text stays.
+2. **Switch it on again** (with the mouse). **Undo** undoes, **Redo** brings it back, with a finger and with
    the Pencil. Type `z` afterwards: a small `z` and nothing else.
 3. **One press, one undo.** Hold a finger on **Undo**: nothing happens until it lifts, and then only one undo.
 4. **A held key blocks it.** Hold Shift on the PC's keyboard and press **Undo** on the iPad: nothing happens, also not
