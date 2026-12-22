@@ -88,6 +88,17 @@ Two or three fingers that touch and lift within a short time, hardly move, and n
 while the Pencil touches, or shortly before or after, because a palm rests on the glass then. The exact limits are
 constants in one place, set by trying them on the iPad.
 
+**First try with real keys, 2026-12-22** (iPad Air 3, Safari, Krita, with a throwaway page that logged each touch):
+
+- The maintainer found the taps unreliable, and saw many called "moved too far", at a limit of 12 px.
+- In a second, logged round of 43 touches with two or three fingers, 42 counted and one was lost: it had moved 15 px. The
+  taps that counted took 58 to 132 ms and moved 0 to 10 px. **So the limit for movement is now 24 px,** which
+  includes a margin that no measurement backs yet, and the 250 ms stay.
+- In an earlier round, all 32 taps that reached the agent were accepted, 105 to 120 ms old.
+- Krita sometimes seems to miss a redo when taps follow each other quickly. The cause isn't known.
+- **Not tried:** the 24 px on the iPad, and whether a resting palm makes false taps with it. The agent can't tell: it
+  never learns how far a finger moved. False taps are to be counted before the switch is ever on by default.
+
 ## Consequences
 
 - **Taps add two key combinations, no more, to what a stolen or misused iPad can do.** It could already click, drag and

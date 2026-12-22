@@ -2,11 +2,11 @@
 // contact, all times in µs on the page's clock.
 import { ButtonKind, PenPhase } from "../protocol/message";
 
-// Every limit below is a first guess, to be tuned on the iPad.
+// Most limits below are first guesses, to be tuned on the iPad. Measured so far: ADR 0013, "When the iPad counts a tap".
 /** From the first finger down to the last one up. */
 const TAP_MAX_US = 250_000n;
-/** How far a finger may get from where it landed. */
-const TAP_MAX_MOVE_PX = 12;
+/** How far a finger may get from where it landed. A real tap was lost at 12, having moved 15; the rest is margin. */
+const TAP_MAX_MOVE_PX = 24;
 /** A tap may not start sooner than this after the Pencil's contact ended. */
 const AFTER_PEN_US = 300_000n;
 /**

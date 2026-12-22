@@ -98,9 +98,9 @@ describe("a tap", () => {
   });
 
   it.each([
-    ["move", 12, [two(1100)]],
-    ["move", 13, []],
-    ["up", 13, []],
+    ["move", 24, [two(1100)]],
+    ["move", 25, []],
+    ["up", 25, []],
   ] as const)("hardly moves: a %s %i px away", (event, pixels, expected) => {
     const taps = new TapRecognizer();
     taps.down(1, 10, 10, ms(1000));
