@@ -50,6 +50,9 @@ internal sealed class HalfOpenHandshakes : IDisposable
         return channel is not null;
     }
 
+    /// <summary>The key id that a waiting channel was opened with.</summary>
+    public byte[] KeyIdOf(SecureChannel channel) => _entries.Single(e => e.Channel == channel).KeyId.ToArray();
+
     /// <summary>Hands over a channel whose client has proven itself. The caller disposes it from now on.</summary>
     public void Take(SecureChannel channel) => _entries.RemoveAll(e => e.Channel == channel);
 
