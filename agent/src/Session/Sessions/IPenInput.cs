@@ -22,6 +22,18 @@ internal interface IPenInput
     void Skip(Message.PenFrame frame);
 
     /// <summary>
+    /// When the pen last did anything in Windows, or null: a touch, a move, hovering, and being raised or taken away,
+    /// because a click counts when the pen rises.
+    /// </summary>
+    long? LastInputUs { get; }
+
+    /// <summary>
+    /// Takes the pen away while the session goes on. The stroke that was under way doesn't continue. Like
+    /// <see cref="End"/>, an implementation that can't lift the pen throws and keeps trying by itself.
+    /// </summary>
+    void Interrupt();
+
+    /// <summary>
     /// The session is over: lifts the pen first, then forgets everything about it. It is called once, so an
     /// implementation that can't lift the pen keeps trying by itself.
     /// </summary>

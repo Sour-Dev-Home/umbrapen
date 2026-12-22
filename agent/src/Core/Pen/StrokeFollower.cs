@@ -20,6 +20,9 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
     private uint? _lastSeq;
     private ushort? _stroke;
     private bool _strokeEnded;
+
+    // After an interruption. It outlives the session, so reconnecting doesn't continue a stroke either.
+    private bool _awaitsDown;
     private long _lastFrameUs;
 
     // Until when the samples so far have used up the allowed rate. It outlives the session, so reconnecting gains
@@ -101,6 +104,17 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
             Raise();
     }
 
+    /// <summary>
+    /// Takes the pen away while its session goes on. Only a new Down touches again, so that no stroke continues from
+    /// halfway, not even one whose start was never seen here.
+    /// </summary>
+    public void Interrupt()
+    {
+        // First, so that it holds even when the lift fails.
+        _awaitsDown = true;
+        Leave();
+    }
+
     /// <summary>Lifts the pen, then forgets the session.</summary>
     public void End()
     {
@@ -138,8 +152,9 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
         {
             case PenPhase.Down or PenPhase.Move:
                 // A Move can come first, when the Down was lost or the network paused.
-                if (_strokeEnded)
+                if (_strokeEnded || (_awaitsDown && sample.Phase != PenPhase.Down))
                     return false;
+                _awaitsDown = false;
                 var state = At(sample, PenContact.Contact, mapper);
                 unchanged = state == _pen;
                 return Move(state);

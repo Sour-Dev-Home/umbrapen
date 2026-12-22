@@ -30,6 +30,14 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt
     /// <summary>How often the pen was lifted at the end of a session.</summary>
     public int Ends { get; private set; }
 
+    /// <summary>How often the pen was taken away without the end of its session.</summary>
+    public int Interruptions { get; private set; }
+
+    public long? LastInputUs { get; set; }
+
+    /// <summary>Runs when the question appears.</summary>
+    public Action? OnAsk { get; set; }
+
     /// <summary>The question on the screen.</summary>
     public PairingRequest? Question { get; private set; }
 
@@ -80,10 +88,19 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt
             throw new InvalidOperationException("The pen broke");
     }
 
+    public void Interrupt()
+    {
+        Assert.False(_inPen, "The pen was taken away while a message was being handled");
+        Interruptions++;
+        if (PenFails)
+            throw new InvalidOperationException("The pen broke");
+    }
+
     public void Ask(PairingRequest request)
     {
         Assert.Null(Question);
         Question = request;
+        OnAsk?.Invoke();
     }
 
     public void Close(PairingRequest request)
