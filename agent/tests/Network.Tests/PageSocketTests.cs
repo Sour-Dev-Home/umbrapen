@@ -1,5 +1,6 @@
 using System.Net.WebSockets;
 using System.Security.Cryptography;
+using Umbrapen.Core;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
 using Umbrapen.Session.Tests.Sessions;
@@ -75,6 +76,26 @@ public sealed class PageSocketTests
 
         Assert.Empty(await Listening.DrainAsync(socket));
         Assert.Equal(0, listening.Server.DroppedPackets);
+    }
+
+    [Fact]
+    public async Task The_server_is_told_when_a_frame_was_read_from_the_socket()
+    {
+        // The listener's clock is behind the server's, so that its reading can be told apart.
+        using var listening = new Listening(listenerClock: world => new Behind(world));
+        var (socket, client) = await listening.ActivateAsync();
+
+        await listening.DrawAsync(socket, client);
+
+        var arrival = Assert.Single(listening.World.Arrivals);
+        Assert.Equal(listening.World.NowMicros - Behind.ByUs, arrival.ReadUs);
+    }
+
+    private sealed class Behind(IClock ahead) : IClock
+    {
+        public const long ByUs = 1_234;
+
+        public long NowMicros => ahead.NowMicros - ByUs;
     }
 
     [Fact]

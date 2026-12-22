@@ -94,8 +94,10 @@ internal sealed class PageSocket : IPeer
             if (!part.EndOfMessage)
                 continue;
             idle.CancelAfter(_listener.Limits.IdleTimeout);
-            if (MayDeliver())
-                Deliver(buffer.AsSpan(0, length));
+            // The one reading is for the budget and, as when the packet was read, for the delay figures.
+            var readUs = _listener.Clock.NowMicros;
+            if (MayDeliver(readUs))
+                Deliver(buffer.AsSpan(0, length), readUs);
             else
                 _listener.CountDropped();
             if (_proven)
@@ -108,9 +110,8 @@ internal sealed class PageSocket : IPeer
     /// A proven connection has a budget of its own, so that nothing the others send can starve it. An unproven one is
     /// also charged to its address and to everyone, which reconnecting doesn't reset.
     /// </summary>
-    private bool MayDeliver()
+    private bool MayDeliver(long nowUs)
     {
-        var nowUs = _listener.Clock.NowMicros;
         ref var own = ref (_proven ? ref _messages : ref _unproven);
         if (!own.Has(nowUs) || (!_proven && !_listener.Remotes.TryTakeUnproven(_remote)))
             return false;
@@ -118,11 +119,11 @@ internal sealed class PageSocket : IPeer
         return true;
     }
 
-    private void Deliver(ReadOnlySpan<byte> datagram)
+    private void Deliver(ReadOnlySpan<byte> datagram, long readUs)
     {
         try
         {
-            _listener.Server.Receive(datagram, this);
+            _listener.Server.Receive(datagram, this, readUs);
         }
         catch (Exception failure)
         {

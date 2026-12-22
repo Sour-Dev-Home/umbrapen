@@ -3,6 +3,7 @@ import { FrameBuilder } from "../frame/frameBuilder";
 import { listenForPen, listenForTouches, onPageInterrupted } from "../input/listen";
 import { TapRecognizer } from "../input/taps";
 import { PenPhase, type PenSample } from "../protocol/message";
+import { PageDelay } from "../session/pageDelay";
 import { Ink, strokeWidth, type Segment } from "./ink";
 import { startNetwork } from "./network";
 import { degrees, SampleRate } from "./readout";
@@ -11,6 +12,8 @@ import "./styles.css";
 /** Well under the 8 ms between the copies of a terminal sample. */
 const TICK_MS = 4;
 const READOUT_MS = 100;
+/** How often the PC is told the delay figures (spec-v0 §3, "Diagnostics"). */
+const REPORT_MS = 1_000;
 
 function element<T extends Element>(selector: string): T {
   const found = document.querySelector<T>(selector);
@@ -39,11 +42,34 @@ const network = startNetwork(window, element<HTMLElement>("#status"), { nowUs, s
 
 let frames = 0;
 let bytes = 0;
+const delay = new PageDelay();
+/** While a pen event is being handled: when it happened and when its handler began. Otherwise NaN. */
+let eventMs = NaN;
+let handlerMs = NaN;
+let reportedMs = 0;
+
 const builder = new FrameBuilder((frame, endsStroke) => {
   frames += 1;
   bytes += frame.length;
-  network.sendFrame(frame, endsStroke);
+  const builtMs = performance.now();
+  const before = network.buffered();
+  // Only frames that a pen event made are timed, not the repeats and copies of the timer.
+  if (!network.sendFrame(frame, endsStroke) || Number.isNaN(eventMs)) return;
+  const handedMs = performance.now();
+  delay.frame(eventMs, handlerMs, builtMs, handedMs);
+  delay.queued(before, network.sentBytes(), handedMs);
 });
+
+/** Times what has left the socket, and tells the PC the figures when the next second is over. */
+function measure(nowMs: number): void {
+  delay.tick(nowMs, document.visibilityState === "hidden");
+  delay.drain(network.sentBytes(), network.buffered(), nowMs);
+  // Later, when the socket holds something back: the figures then go on adding up.
+  if (nowMs - reportedMs < REPORT_MS || network.buffered() > 0) return;
+  reportedMs = nowMs;
+  const figures = delay.take();
+  if (figures !== undefined) network.sendDiagnostics(figures);
+}
 
 const ink = new Ink();
 const rate = new SampleRate();
@@ -85,10 +111,13 @@ function show(): void {
 const taps = new TapRecognizer();
 listenForTouches(canvas, nowUs, taps);
 
-listenForPen(canvas, nowUs, (sample, pointerId, isPrimary) => {
+listenForPen(canvas, nowUs, (sample, pointerId, isPrimary, eventAtMs, handlerAtMs) => {
   // Before the builder can refuse the sample: any Pencil on the glass rules out a tap.
   taps.pen(sample.phase, sample.timeUs);
-  if (!builder.add([sample], nowUs(), pointerId, isPrimary)) return;
+  [eventMs, handlerMs] = [eventAtMs, handlerAtMs];
+  const isTaken = builder.add([sample], nowUs(), pointerId, isPrimary);
+  eventMs = NaN;
+  if (!isTaken) return;
   rate.add(performance.now());
   latest = sample;
   const segment = ink.segment(sample, builder.strokeNumber);
@@ -97,6 +126,7 @@ listenForPen(canvas, nowUs, (sample, pointerId, isPrimary) => {
 });
 
 onPageInterrupted(document, window, () => {
+  delay.interrupted();
   builder.cancel(nowUs());
   ink.reset();
   taps.interrupted(nowUs());
@@ -114,5 +144,6 @@ setInterval(() => {
   network.tick();
   const tap = taps.poll(nowUs());
   if (tap !== undefined) network.sendTap(tap.kind, tap.timeUs);
+  measure(performance.now());
 }, TICK_MS);
 setInterval(show, READOUT_MS);

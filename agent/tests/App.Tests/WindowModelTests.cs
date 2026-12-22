@@ -30,6 +30,8 @@ public sealed class WindowModelTests : IDisposable
     private readonly SessionServer _server;
     private readonly TestNetwork _network = new();
     private readonly DelayStats _delay = new();
+    private readonly StoppedTime _time = new();
+    private readonly List<string> _opened = [];
     private readonly List<PenSettings> _applied = [];
     private readonly List<bool> _pausedAtApply = [];
     private readonly List<PairingStep> _pairingAtApply = [];
@@ -43,7 +45,8 @@ public sealed class WindowModelTests : IDisposable
         _server = new SessionServer(_store, _world, prompt, _world);
         _connection = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
-        _window = new WindowModel(_server, _store, _world, _connection, Pen(), _delay);
+        var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add));
+        _window = new WindowModel(_server, _store, _world, _connection, Pen(), figures);
         prompt.Window = _window;
         Refresh();
     }
@@ -309,39 +312,101 @@ public sealed class WindowModelTests : IDisposable
     }
 
     [Fact]
-    public void The_delay_is_written_out_once_something_was_measured()
-    {
-        Assert.Null(_window.DelayText);
-
-        _delay.Record(0, 4_000, 0, 1_000, 7_000);
-        _delay.Record(4_000, 8_000, 4_000, 5_000, -2_000);
-        _delay.Skip(3);
-        _delay.SkipTooOld(5);
-        _delay.Repeat();
-        Refresh();
-
-        Assert.Equal(
-            """
-            Delay in ms (p50 / p95 / p99 / max)
-            iPad 4.0 / 4.0 / 4.0 / 4.0
-            Network -1.9 / 7.0 / 7.0 / 7.0
-            PC 1.0 / 1.0 / 1.0 / 1.0
-            Total 3.1 / 12.0 / 12.0 / 12.0
-            250 Hz, jitter 0.0 ms
-            2 samples, 1 repeats, 5 too old, 3 dropped
-            1 samples below zero
-            """.ReplaceLineEndings("\n"),
-            _window.DelayText);
-    }
-
-    [Fact]
-    public void Without_a_clock_estimate_the_line_has_no_network_figure()
+    public void The_delay_table_follows_what_was_measured()
     {
         _delay.Record(0, 4_000, 0, 1_000, null);
         Refresh();
 
-        Assert.Contains("Network none", _window.DelayText, StringComparison.Ordinal);
-        Assert.Contains("1 without clock estimate", _window.DelayText, StringComparison.Ordinal);
+        var table = Assert.IsType<DelayModel>(_window.Delay);
+        Assert.Equal("1", table.Rows[7].Count);
+        Assert.Contains("1 without clock estimate", table.Notes, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_delay_figures_are_saved_in_the_apps_own_folder_under_a_new_name()
+    {
+        _delay.Record(0, 4_000, 0, 1_000, 7_000);
+        Refresh();
+
+        _window.SaveDelay();
+
+        var file = Assert.Single(Directory.GetFiles(DelayFolder));
+        Assert.Equal("delay-20261222-153012.txt", Path.GetFileName(file));
+        Assert.Contains("Total", File.ReadAllText(file), StringComparison.Ordinal);
+        Assert.Equal("Saved delay-20261222-153012.txt in Umbrapen's folder.", _window.Delay!.FileResult);
+    }
+
+    [Fact]
+    public void A_save_never_replaces_a_file()
+    {
+        Directory.CreateDirectory(DelayFolder);
+        var earlier = Path.Combine(DelayFolder, "delay-20261222-153012.txt");
+        File.WriteAllText(earlier, "earlier");
+
+        _window.SaveDelay();
+        _window.SaveDelay();
+
+        Assert.Equal("earlier", File.ReadAllText(earlier));
+        Assert.Equal(3, Directory.GetFiles(DelayFolder).Length);
+        Assert.Contains("delay-20261222-153012-3.txt", _window.Delay!.FileResult, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_save_that_fails_says_so_without_the_path()
+    {
+        // A file where the folder should be.
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(DelayFolder, "");
+
+        _window.SaveDelay();
+
+        Assert.Equal("The delay figures couldn't be saved.", _window.Delay!.FileResult);
+    }
+
+    [Fact]
+    public void The_pen_can_neither_save_the_figures_nor_open_the_folder()
+    {
+        Connect();
+        _world.LastInputUs = _world.NowMicros;
+
+        _window.SaveDelay();
+        Assert.Equal(PenGuard.PutItDown, _window.PenHint);
+        _window.OpenDelayFolder();
+
+        Assert.False(Directory.Exists(DelayFolder));
+        Assert.Empty(_opened);
+    }
+
+    [Fact]
+    public void Open_folder_shows_only_the_figures_folder()
+    {
+        _window.OpenDelayFolder();
+
+        // With a separator at the end, so that it can't be taken for a file.
+        Assert.Equal([DelayFolder + Path.DirectorySeparatorChar], _opened);
+        Assert.True(Directory.Exists(DelayFolder));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_click_made_while_a_save_held_the_window_up_is_still_the_pens(bool saveThrows)
+    {
+        Connect();
+        _time.OnAsked = () =>
+        {
+            _world.NowMicros += 5_000 * World.Ms;
+            if (saveThrows)
+                throw new InvalidOperationException();
+        };
+        var fromUs = _world.NowMicros;
+
+        var thrown = Record.Exception(_window.SaveDelay);
+
+        Assert.Equal(saveThrows, thrown is InvalidOperationException);
+        // The pen did something while the window was busy, and the click is handled only now.
+        _world.LastInputUs = fromUs + 1_000 * World.Ms;
+        Assert.False(_window.MayRemove());
     }
 
     [Fact]
@@ -754,10 +819,31 @@ public sealed class WindowModelTests : IDisposable
         }
 
         Shows("home-empty", "Not connected", "None yet. Choose Add iPad to pair yours.", "Pause");
-        Assert.DoesNotContain(new PageRenderer(_window).Render("home-no-delay"), t => t.StartsWith("Delay", StringComparison.Ordinal));
+        using (var release = new Connection(
+            _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => { })))
+        {
+            // As a release builds it: without figures.
+            var window = new WindowModel(_server, _store, _world, release, Pen());
+            var texts = new PageRenderer(window).Render("home-no-delay");
+            Assert.DoesNotContain("Network", texts);
+            Assert.DoesNotContain("Start again", texts);
+        }
+
         _delay.Record(0, 4_000, 0, 1_000, 7_000);
         _window.Refresh();
-        Shows("home-delay", _window.DelayText ?? "Delay in ms");
+        Shows(
+            "home-delay", "Delay", "Stage", "p95", "Network (slowest)", "Total", "Start again", "Save to a file",
+            "Open folder");
+        _window.SaveDelay();
+        Shows("home-delay-saved", "Saved delay-20261222-153012.txt in Umbrapen's folder.");
+        // Keyboard and screen reader: each row can be reached and says what it shows.
+        var table = new PageRenderer(_window);
+        _ = table.Render("home-delay-rows");
+        var rows = table.All<ListBoxItem>().ToList();
+        Assert.Equal(9, rows.Count);
+        Assert.All(rows, row => Assert.True(row.Focusable));
+        Assert.StartsWith(
+            "Network, the slowest stage", AutomationProperties.GetName(rows[4]), StringComparison.Ordinal);
         _delay.Reset();
         _window.Refresh();
         _network.Network = new HomeNetwork.NotPrivate();
@@ -986,6 +1072,22 @@ public sealed class WindowModelTests : IDisposable
         while (_posted.TryDequeue(out var action))
             action();
         _window.Refresh();
+    }
+
+    private string DelayFolder => Path.Combine(_folder, "delay");
+
+    /// <summary>A clock on the wall that stands still.</summary>
+    private sealed class StoppedTime : TimeProvider
+    {
+        public Action? OnAsked { get; set; }
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            OnAsked?.Invoke();
+            return new DateTimeOffset(2026, 12, 22, 15, 30, 12, TimeSpan.Zero);
+        }
     }
 
     /// <summary>An iPad that read the code from the window.</summary>

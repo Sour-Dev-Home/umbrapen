@@ -28,6 +28,9 @@ internal sealed class PenInput : IPenInput
     private ulong _sentUs;
     private long _receivedUs;
     private long? _ageUs;
+    private long _checksUs;
+    private long _lockUs;
+    private long _clockErrorUs;
     private int _injected;
     private int _repeats;
     private bool _mayBeRepeat;
@@ -43,7 +46,7 @@ internal sealed class PenInput : IPenInput
     // through the server, under the server's lock, so a sink stuck inside a server call still makes it wait.
     public long? LastInputUs => _sink.LastUs;
 
-    public void Handle(Message message, long nowUs, long? ageUs = null)
+    public void Handle(Message message, long nowUs, long? ageUs = null, Arrival arrival = default)
     {
         lock (_turn)
         {
@@ -54,7 +57,7 @@ internal sealed class PenInput : IPenInput
                     _follower.SetSurface(hello.Seq, hello.SurfaceWidthPt, hello.SurfaceHeightPt);
                     break;
                 case Message.PenFrame frame when _delay is not null:
-                    Measure(frame, nowUs, ageUs);
+                    Measure(frame, nowUs, ageUs, arrival);
                     break;
                 case Message.PenFrame frame:
                     _follower.Apply(frame, nowUs);
@@ -110,9 +113,13 @@ internal sealed class PenInput : IPenInput
         _delay?.Reset();
     }
 
-    private void Measure(Message.PenFrame frame, long nowUs, long? ageUs)
+    private void Measure(Message.PenFrame frame, long nowUs, long? ageUs, in Arrival arrival)
     {
-        (_sentUs, _receivedUs, _ageUs, _injected, _repeats) = (frame.SentUs, nowUs, ageUs, 0, 0);
+        // The network ends where the frame was read: what came after it is the agent's own time.
+        (_sentUs, _receivedUs, _ageUs, _injected, _repeats) =
+            (frame.SentUs, arrival.ReadUs, ageUs - (nowUs - arrival.ReadUs), 0, 0);
+        _checksUs = _clock.NowMicros - arrival.ReadUs - arrival.LockUs;
+        (_lockUs, _clockErrorUs, _sink.TookUs) = (arrival.LockUs, arrival.ClockErrorUs, 0);
         // What the page sends to keep a still pen down: one Move, stamped when it is sent (frameBuilder.ts, tick).
         var real = frame.Real.Span;
         _mayBeRepeat = real.Length == 1 && real[0].Phase == PenPhase.Move && real[0].TimeUs == frame.SentUs;
@@ -123,6 +130,8 @@ internal sealed class PenInput : IPenInput
 
     private void Report(ulong sampleUs, bool unchanged)
     {
+        var tookUs = _sink.TookUs;
+        _sink.TookUs = 0;
         if (_mayBeRepeat && unchanged)
         {
             _repeats++;
@@ -132,7 +141,9 @@ internal sealed class PenInput : IPenInput
 
         _injected++;
         // Unchecked: the client chooses its clock, and only differences of these two are used, which survive wrapping.
-        _delay!.Record(unchecked((long)sampleUs), unchecked((long)_sentUs), _receivedUs, _clock.NowMicros, _ageUs);
+        _delay!.Record(
+            unchecked((long)sampleUs), unchecked((long)_sentUs), _receivedUs, _clock.NowMicros, _ageUs,
+            new PcTimes(_checksUs, _lockUs, tookUs), _clockErrorUs);
     }
 
     /// <summary>Remembers when the pen last did anything. Also when Windows refused it or it failed: it may have.</summary>
@@ -144,35 +155,43 @@ internal sealed class PenInput : IPenInput
 
         public long? LastUs => Interlocked.Read(ref _lastUs) is var us and not Never ? us : null;
 
+        /// <summary>How long the calls took since this was last set to 0. Under the pen's lock only.</summary>
+        public long TookUs { get; set; }
+
         public bool Apply(in PenState state)
         {
             // Before too, because a click can reach the window before the call returns.
-            Note();
+            var fromUs = Note();
             try
             {
                 return sink.Apply(state);
             }
             finally
             {
-                Note();
+                TookUs += Note() - fromUs;
             }
         }
 
         public bool Lift()
         {
-            Note();
+            var fromUs = Note();
             try
             {
                 return sink.Lift();
             }
             finally
             {
-                Note();
+                TookUs += Note() - fromUs;
             }
         }
 
         public void Dispose() => sink.Dispose();
 
-        private void Note() => Interlocked.Exchange(ref _lastUs, clock.NowMicros);
+        private long Note()
+        {
+            var nowUs = clock.NowMicros;
+            Interlocked.Exchange(ref _lastUs, nowUs);
+            return nowUs;
+        }
     }
 }

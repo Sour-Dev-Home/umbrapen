@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Windows.Forms;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
@@ -33,13 +35,14 @@ internal sealed class Agent : IDisposable
         var clock = new SystemClock();
         _sink = new SyntheticPointerSink(MainScreen());
 #if DEBUG
-        var delay = new DelayStats();
+        var delay = new DelayStats(
+            () => new GcPauses(GC.CollectionCount(0), (long)GC.GetTotalPauseDuration().TotalMicroseconds));
 #else
         DelayStats? delay = null;
 #endif
         var pen = new PenInput(_sink, MainScreen(), clock, delay);
         var prompt = new PostedPrompt(post);
-        _server = new SessionServer(store, pen, prompt, clock);
+        _server = new SessionServer(store, pen, prompt, clock, delay);
         // Everything goes on after an error, and the user hears about the first one.
         void OnError(Exception e)
         {
@@ -54,7 +57,7 @@ internal sealed class Agent : IDisposable
             _server, store, clock, _connection,
             new PenModel(
                 settingsPath, MainScreen(), pen.Choose, new PenGuard(clock, () => _server.Status.LastPenInputUs)),
-            delay);
+            delay is null ? null : new DelayModel(delay, DelayFolderBeside(settingsPath)));
         prompt.Window = Window;
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);
@@ -91,6 +94,10 @@ internal sealed class Agent : IDisposable
             }
         }
     }
+
+    private static DelayFiles DelayFolderBeside(string settingsPath) => new(
+        Path.Combine(Path.GetDirectoryName(settingsPath)!, "delay"), TimeProvider.System,
+        folder => Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose());
 
     // [NEEDS VERIFICATION] On a PC with a screen to the left of or above the main one: injection counts from the
     // corner of all screens together, window positions from the main screen's.

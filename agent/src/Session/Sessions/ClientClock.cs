@@ -47,6 +47,12 @@ internal sealed class ClientClock
         return true;
     }
 
+    /// <summary>
+    /// How far the mapping may be off: half the round trip of the answer it rests on, when the way there and back
+    /// differ by all of it. 0 without a mapping.
+    /// </summary>
+    public long ErrorUs => _answers.Count > 0 ? _answers[0].RoundTripUs / 2 : 0;
+
     private void Forget(long nowUs) => _answers.RemoveAll(a => nowUs - a.ArrivedUs > MemoryUs);
 
     private readonly record struct Answer(long ArrivedUs, long RoundTripUs, Int128 ClientAheadUs);

@@ -16,9 +16,7 @@ public sealed class DelayStatsTests
 
         var summary = _stats.Summarise();
 
-        Assert.Equal(new DelayPart(1, 4 * Ms, 4 * Ms, 4 * Ms, 4 * Ms, 0), summary.Device);
-        Assert.Equal(7 * Ms, summary.Transport.MaxUs);
-        Assert.Equal(1 * Ms, summary.Agent.MaxUs);
+        Assert.Equal(new DelayPart(1, 7 * Ms, 7 * Ms, 7 * Ms, 7 * Ms, 0), summary.Network);
         Assert.Equal(12 * Ms, summary.Total.MaxUs);
         Assert.Equal(1, summary.Injected);
     }
@@ -29,12 +27,12 @@ public sealed class DelayStatsTests
         for (var i = 1; i <= 100; i++)
             _stats.Record(0, i * Ms, 0, 0, 0);
 
-        var device = _stats.Summarise().Device;
+        var total = _stats.Summarise().Total;
 
-        Assert.InRange(device.P50Us, 50 * Ms, (50 * Ms) + DelayStats.ResolutionUs);
-        Assert.InRange(device.P95Us, 95 * Ms, (95 * Ms) + DelayStats.ResolutionUs);
-        Assert.InRange(device.P99Us, 99 * Ms, (99 * Ms) + DelayStats.ResolutionUs);
-        Assert.Equal(100 * Ms, device.MaxUs);
+        Assert.InRange(total.P50Us, 50 * Ms, (50 * Ms) + DelayStats.ResolutionUs);
+        Assert.InRange(total.P95Us, 95 * Ms, (95 * Ms) + DelayStats.ResolutionUs);
+        Assert.InRange(total.P99Us, 99 * Ms, (99 * Ms) + DelayStats.ResolutionUs);
+        Assert.Equal(100 * Ms, total.MaxUs);
     }
 
     [Fact]
@@ -42,9 +40,9 @@ public sealed class DelayStatsTests
     {
         _stats.Record(0, 0, 0, 0, -3 * Ms);
 
-        var transport = _stats.Summarise().Transport;
+        var network = _stats.Summarise().Network;
 
-        Assert.Equal(new DelayPart(1, -3 * Ms, -3 * Ms, -3 * Ms, -3 * Ms, 1), transport);
+        Assert.Equal(new DelayPart(1, -3 * Ms, -3 * Ms, -3 * Ms, -3 * Ms, 1), network);
     }
 
     [Fact]
@@ -55,24 +53,24 @@ public sealed class DelayStatsTests
         var summary = _stats.Summarise();
 
         Assert.Equal(1, summary.NoEstimate);
-        Assert.Equal(1, summary.Device.Count);
-        Assert.Equal(1, summary.Agent.Count);
-        Assert.Equal(default, summary.Transport);
+        Assert.Equal(1, summary.Checks.Count);
+        Assert.Equal(1, summary.Inject.Count);
+        Assert.Equal(default, summary.Network);
         Assert.Equal(default, summary.Total);
     }
 
     [Fact]
     public void Times_outside_the_range_keep_the_exact_maximum()
     {
-        _stats.Record(0, 2_000 * Ms, 0, 0, long.MinValue / 2);
-        _stats.Record(0, 3_000 * Ms, 0, 0, long.MaxValue / 2);
+        _stats.Record(0, 0, 0, 0, long.MinValue / 2, new PcTimes(0, 0, 2_000 * Ms));
+        _stats.Record(0, 0, 0, 0, long.MaxValue / 2, new PcTimes(0, 0, 3_000 * Ms));
 
         var summary = _stats.Summarise();
 
         // Above the histogram a percentile can only say "at most the maximum".
-        Assert.Equal(3_000 * Ms, summary.Device.P50Us);
-        Assert.Equal(long.MaxValue / 2, summary.Transport.MaxUs);
-        Assert.Equal(1, summary.Transport.Negative);
+        Assert.Equal(3_000 * Ms, summary.Inject.P50Us);
+        Assert.Equal(long.MaxValue / 2, summary.Network.MaxUs);
+        Assert.Equal(1, summary.Network.Negative);
     }
 
     [Fact]
@@ -114,7 +112,7 @@ public sealed class DelayStatsTests
 
         var summary = _stats.Summarise();
 
-        Assert.Equal((4L, 1L, 4L), (summary.Injected, summary.Repeats, summary.Device.Count));
+        Assert.Equal((4L, 1L, 4L), (summary.Injected, summary.Repeats, summary.Total.Count));
         Assert.Equal(250, summary.RateHz!.Value, 3);
         Assert.Equal(0, summary.JitterUs!.Value, 3);
         _stats.Reset();
@@ -165,8 +163,8 @@ public sealed class DelayStatsTests
         var summary = _stats.Summarise();
 
         Assert.True(wasRecorded);
-        Assert.Equal((1L, 1 * Ms), (summary.Device.Count, summary.Device.MaxUs));
-        Assert.Equal(2, _stats.Summarise().Device.Count);
+        Assert.Equal((1L, 1 * Ms), (summary.Total.Count, summary.Total.MaxUs));
+        Assert.Equal(2, _stats.Summarise().Total.Count);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { encode } from "../src/protocol/encode";
 import { decode } from "../src/protocol/decode";
+import { PageDelay } from "../src/session/pageDelay";
 import { ButtonKind, ButtonPhase, PenPhase } from "../src/protocol/message";
 import { DEVICE_ID, DEVICE_SECRET, QR_ID, setup, type AgentSession } from "./harness";
 import { fromHex, toHex } from "./fakeAgent";
@@ -288,6 +289,32 @@ describe("the pen session", () => {
     expect(session.of("PenFrame")).toHaveLength(1);
     t.client.sendFrame(frame(), true);
     expect(session.of("PenFrame")).toHaveLength(2);
+  });
+
+  it("says whether it handed a frame to the socket", () => {
+    const t = setup();
+    expect(t.client.sendFrame(frame(), true)).toBe(false);
+    t.connected();
+    expect(t.client.sendFrame(frame(), false)).toBe(true);
+    t.socket().buffered = 5_000;
+    expect([t.client.sendFrame(frame(), false), t.client.sendFrame(frame(), true)]).toEqual([false, true]);
+    expect(t.client.sentBytes()).toBeGreaterThan(100);
+    expect(t.client.buffered()).toBe(5_000);
+  });
+
+  it("sends the page's figures in an open pen session, and only when nothing waits in the socket", () => {
+    const t = setup();
+    const figures = new PageDelay();
+    figures.frame(0, 1, 2, 3);
+    const report = figures.take()!;
+    t.client.sendDiagnostics(report); // No session at all.
+    const session = t.connected();
+    t.socket().buffered = 1;
+    t.client.sendDiagnostics(report);
+    expect(session.of("Diagnostics")).toHaveLength(0);
+    t.socket().buffered = 0;
+    t.client.sendDiagnostics(report);
+    expect(session.of("Diagnostics")).toEqual([expect.objectContaining({ event: report.event })]);
   });
 
   it("sends a finger tap once, as one ButtonEvent that has ended", () => {

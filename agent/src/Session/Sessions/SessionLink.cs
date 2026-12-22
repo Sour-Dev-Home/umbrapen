@@ -102,5 +102,8 @@ internal sealed class SessionLink(SecureChannel channel, long nowUs) : IDisposab
     /// <summary>True when the client's clock is known. For input that carries no time of its own.</summary>
     public bool KnowsClock(long nowUs) => _clock.TryGetAge(0, nowUs, out _);
 
+    /// <summary>How far the estimate of the client's clock may be off, or 0 without one.</summary>
+    public long ClockErrorUs => _clock.ErrorUs;
+
     public void Dispose() => channel.Dispose();
 }

@@ -26,7 +26,7 @@ public sealed class PenInputTests : IDisposable
         Assert.True(_world.TryAdd(KeyId, new byte[32], "iPad"));
         _timerClock = new TimerClock(_world);
         _input = new PenInput(_pen, new PenRegion(0, 0, 1000, 1000), _timerClock, _delay);
-        _server = new SessionServer(_world, _input, _world, _world);
+        _server = new SessionServer(_world, _input, _world, _world, _delay);
         _world.Activate(_server, _client);
     }
 
@@ -156,10 +156,129 @@ public sealed class PenInputTests : IDisposable
 
         var summary = _delay.Summarise();
         Assert.Equal(1, summary.Injected);
-        Assert.Equal(4 * Ms, summary.Device.MaxUs);
-        Assert.Equal(7 * Ms, summary.Transport.MaxUs);
-        Assert.Equal(2 * Ms, summary.Agent.MaxUs);
+        Assert.Equal(7 * Ms, summary.Network.MaxUs);
+        Assert.Equal(2 * Ms, summary.Inject.MaxUs);
         Assert.Equal(13 * Ms, summary.Total.MaxUs);
+    }
+
+    [Fact]
+    public void The_time_from_the_socket_read_to_the_pen_is_not_counted_as_network()
+    {
+        SayHello();
+        var frame = Seal(PenPhase.Down, 0.5f, ageUs: 4 * Ms);
+        _world.NowMicros += 7 * Ms;
+
+        _server.Receive(frame, _client, readUs: _world.NowMicros - 300);
+
+        var summary = _delay.Summarise();
+        Assert.Equal(300, summary.Checks.MaxUs);
+        Assert.Equal(0, summary.Lock.MaxUs);
+        Assert.Equal((7 * Ms) - 300, summary.Network.MaxUs);
+        Assert.Equal(11 * Ms, summary.Total.MaxUs);
+    }
+
+    [Fact]
+    public void The_wait_for_the_servers_lock_is_its_own_stage()
+    {
+        SayHello();
+        var first = Seal(PenPhase.Down, 0.25f);
+        var second = Seal(PenPhase.Move, 0.5f);
+        Thread? waiting = null;
+        _pen.OnApply = () =>
+        {
+            _pen.OnApply = null;
+            waiting = new Thread(() => _server.Receive(second, _client)) { IsBackground = true };
+            waiting.Start();
+            Assert.True(SpinWait.SpinUntil(
+                () => (waiting.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0,
+                TimeSpan.FromSeconds(30)));
+            _world.NowMicros += 5 * Ms;
+        };
+
+        _server.Receive(first, _client);
+        Assert.True(waiting!.Join(TimeSpan.FromSeconds(30)));
+
+        var summary = _delay.Summarise();
+        Assert.Equal((2L, 5 * Ms), (summary.Lock.Count, summary.Lock.MaxUs));
+        Assert.Equal(0, summary.Checks.MaxUs);
+    }
+
+    [Fact]
+    public void The_clock_estimate_says_how_far_it_may_be_off()
+    {
+        // A new session, whose ping is answered 6 ms after it was sent.
+        using var late = new TestClient(KeyId, new byte[32]);
+        late.Shake(_server);
+        late.Send(_server, seq => new Message.Ping(seq, 1));
+        var ping = late.Messages().OfType<Message.Ping>().Single();
+        _world.NowMicros += 6 * Ms;
+        _world.Answer(_server, late, ping);
+        late.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, 100, 100));
+        late.Send(_server, seq => new Message.PenFrame(
+            seq, 1, (ulong)_world.NowMicros, new[] { Sample(PenPhase.Down, 0.5f, (ulong)_world.NowMicros) },
+            ReadOnlyMemory<PenSample>.Empty));
+
+        Assert.Equal(3 * Ms, _delay.Summarise().ClockErrorUs);
+    }
+
+    [Fact]
+    public void A_report_of_the_page_reaches_the_figures_and_not_the_pen()
+    {
+        SayHello();
+
+        _client.Send(_server, Report);
+
+        Assert.Equal(1, _delay.Summarise().Event.Count);
+        Assert.Empty(_pen.States);
+    }
+
+    [Fact]
+    public void A_report_of_the_page_does_not_keep_the_pen_down()
+    {
+        SayHello();
+        Send(PenPhase.Down, 0.5f);
+        _world.NowMicros += 90 * Ms;
+        _client.Send(_server, Report);
+        _world.NowMicros += 20 * Ms;
+
+        _input.Tick();
+
+        Assert.Equal(PenContact.Hover, _pen.States[^1].Contact);
+    }
+
+    [Fact]
+    public void A_report_is_ignored_where_nothing_is_measured()
+    {
+        var pen = new RecordingSink();
+        var input = new PenInput(pen, new PenRegion(0, 0, 1000, 1000), _timerClock);
+        using var server = new SessionServer(_world, input, _world, _world);
+        using var client = new TestClient(KeyId, new byte[32]);
+        _world.Activate(server, client);
+
+        client.Send(server, Report);
+
+        Assert.Empty(pen.States);
+        Assert.Equal((0, 0), (server.UnreadableMessages, server.DroppedPackets));
+    }
+
+    [Fact]
+    public void A_report_from_a_session_that_is_not_open_counts_for_nothing()
+    {
+        SayHello();
+        using var pairing = AskToPair();
+
+        pairing.Send(_server, Report);
+
+        Assert.Equal(0, _delay.Summarise().Event.Count);
+    }
+
+    private static Message.Diagnostics Report(uint seq)
+    {
+        var counts = new ushort[StageCounts.BucketCount];
+        counts[4] = 1;
+        var stage = new StageCounts(1_000, counts);
+        var none = new StageCounts(0, new ushort[StageCounts.BucketCount]);
+        return new Message.Diagnostics(seq, 0, 0, 0, 0, 0, 0, stage, none, none, none);
     }
 
     [Fact]
@@ -178,10 +297,9 @@ public sealed class PenInputTests : IDisposable
         });
 
         var summary = _delay.Summarise();
-        Assert.Equal((2L, 4 * Ms), (summary.Injected, summary.Agent.MaxUs));
-        Assert.InRange(summary.Agent.P50Us, 2 * Ms, 2 * Ms + DelayStats.ResolutionUs);
-        Assert.Equal(4 * Ms, summary.Device.MaxUs);
-        Assert.InRange(summary.Device.P50Us, 1 * Ms, 1 * Ms + DelayStats.ResolutionUs);
+        // Each call's own 2 ms. The second sample's wait for the first is in its total: 1 + 4 ms, under 4 + 2.
+        Assert.Equal((2L, 2 * Ms), (summary.Inject.Count, summary.Inject.MaxUs));
+        Assert.Equal(6 * Ms, summary.Total.MaxUs);
     }
 
     [Fact]

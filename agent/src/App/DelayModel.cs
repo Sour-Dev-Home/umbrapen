@@ -1,0 +1,170 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using Umbrapen.Core.Delay;
+
+namespace Umbrapen.App;
+
+/// <summary>The delay table of a development build. Used by the window's thread only.</summary>
+internal sealed class DelayModel : INotifyPropertyChanged
+{
+    // The room each column gets in the saved file, in characters.
+    private const int NameWidth = 26;
+    private const int CellWidth = 9;
+
+    private static readonly string[] Names =
+    [
+        "Pencil to page", "Page: build frame", "Page: encrypt and send", "Waiting to send", "Network", "PC: checks",
+        "PC: waiting", "Windows", "Total",
+    ];
+
+    private const int NetworkRow = 4;
+
+    private readonly DelayStats _stats;
+    private readonly DelayRow[] _rows = [.. Names.Select(_ => new DelayRow())];
+
+    private readonly DelayFiles _files;
+
+    public DelayModel(DelayStats stats, DelayFiles files)
+    {
+        (_stats, _files) = (stats, files);
+        Refresh();
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>One row for each stage, then the total.</summary>
+    public IReadOnlyList<DelayRow> Rows => _rows;
+
+    /// <summary>What the rows don't say.</summary>
+    public string Notes { get; private set; } = "";
+
+    /// <summary>What the last save or "Open folder" came to, or nothing.</summary>
+    public string? FileResult
+    {
+        get;
+        private set
+        {
+            field = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FileResult)));
+        }
+    }
+
+    /// <summary>Saves the table as it is shown. The window's path stays out of what it says.</summary>
+    public void Save()
+    {
+        try
+        {
+            var now = _files.Now;
+            var name = _files.Save(Write(DateOnly.FromDateTime(now)), now);
+            FileResult = $"Saved {name} in Umbrapen's folder.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            FileResult = "The delay figures couldn't be saved.";
+        }
+    }
+
+    public void OpenFolder()
+    {
+        try
+        {
+            _files.Show();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Win32Exception)
+        {
+            FileResult = "Umbrapen's folder couldn't be opened.";
+        }
+    }
+
+    public void Refresh()
+    {
+        var delay = _stats.Summarise();
+        // The page can't tell which frame waited, so its figures are taken off one by one: an approximation.
+        var waited = delay.Wait.MaxUs > 0;
+        var network = waited ? Less(delay.Network, delay.Wait) : delay.Network;
+        DelayPart[] parts =
+        [
+            delay.Event, delay.Build, delay.Encrypt, delay.Wait, network, delay.Checks, delay.Lock, delay.Inject,
+            delay.Total,
+        ];
+        var slowest = Slowest(parts);
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var name = i == NetworkRow && waited ? "Network, less waiting" : Names[i];
+            // The agent's own stages are too short for one decimal.
+            var format = i is > NetworkRow and < 8 ? "F2" : "F1";
+            _rows[i].Show(Cells(name, parts[i], format, i == slowest));
+        }
+
+        var notes = DelayNotes.Write(delay, waited);
+        if (notes == Notes)
+            return;
+        Notes = notes;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Notes)));
+    }
+
+    public void StartAgain()
+    {
+        _stats.Reset();
+        Refresh();
+    }
+
+    /// <summary>The table as text: times, counts, the app's version and the date, and nothing else.</summary>
+    public string Write(DateOnly date)
+    {
+        var version = typeof(DelayModel).Assembly.GetName().Version!.ToString(3);
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"Umbrapen {version}, {date:yyyy-MM-dd}\n\n");
+        Line(text, "Stage", "p50", "p95", "p99", "max", "count");
+        foreach (var row in _rows)
+        {
+            var name = row.IsSlowest ? $"{row.Name} (slowest)" : row.Name;
+            Line(text, name, row.P50, row.P95, row.P99, row.Max, row.Count);
+        }
+
+        return text.Append('\n').Append(Notes).Append('\n').ToString();
+    }
+
+    private static void Line(StringBuilder text, string name, params ReadOnlySpan<string> cells)
+    {
+        text.Append(name.PadRight(NameWidth));
+        foreach (var cell in cells)
+            text.Append(' ').Append(cell.PadLeft(CellWidth));
+        text.Append('\n');
+    }
+
+    private static DelayPart Less(in DelayPart network, in DelayPart wait) => network.Count == 0
+        ? network
+        : network with
+        {
+            P50Us = network.P50Us - wait.P50Us,
+            P95Us = network.P95Us - wait.P95Us,
+            P99Us = network.P99Us - wait.P99Us,
+            MaxUs = network.MaxUs - wait.MaxUs,
+        };
+
+    // The last one is the total, which is no stage.
+    private static int Slowest(ReadOnlySpan<DelayPart> parts)
+    {
+        var slowest = -1;
+        var p95Us = 0L;
+        for (var i = 0; i < parts.Length - 1; i++)
+        {
+            if (parts[i].P95Us > p95Us)
+                (slowest, p95Us) = (i, parts[i].P95Us);
+        }
+
+        return slowest;
+    }
+
+    private static DelayCells Cells(string name, in DelayPart part, string format, bool isSlowest)
+    {
+        string Ms(long us) => (us / 1000.0).ToString(format, CultureInfo.InvariantCulture);
+        var count = part.Count.ToString(CultureInfo.InvariantCulture);
+        return part.Count == 0
+            ? new DelayCells(name, "–", "–", "–", "–", count, false)
+            : new DelayCells(name, Ms(part.P50Us), Ms(part.P95Us), Ms(part.P99Us), Ms(part.MaxUs), count, isSlowest);
+    }
+}

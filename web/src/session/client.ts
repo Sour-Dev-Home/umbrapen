@@ -1,6 +1,7 @@
 // The client's side of spec-v0 §5 as a state machine: pair with the QR code's secret, reconnect with the device key,
 // and keep the pen session going. Pure: the socket, the clock and the randomness are passed in. Keys live in memory
 // only.
+import type { Diagnostics } from "../protocol/diagnostics";
 import { Attempt } from "./attempt";
 import type { PairingKeys } from "./envelope";
 import { Link } from "./link";
@@ -95,9 +96,24 @@ export class Client {
     }
   }
 
-  /** One PenFrame message. It goes nowhere unless the agent takes pen input now. */
-  sendFrame(frame: Uint8Array, endsStroke: boolean): void {
-    if (this.state.at === "pen") this.state.phase.sendFrame(frame, endsStroke, this.socket?.buffered() ?? 0);
+  /** One PenFrame message. It goes nowhere unless the agent takes pen input now; then it returns false. */
+  sendFrame(frame: Uint8Array, endsStroke: boolean): boolean {
+    return this.state.at === "pen" && this.state.phase.sendFrame(frame, endsStroke, this.buffered());
+  }
+
+  /** The page's own delay figures. Dropped unless the agent takes input now and nothing waits in the socket. */
+  sendDiagnostics(figures: Diagnostics): void {
+    if (this.state.at === "pen") this.state.phase.sendDiagnostics(figures, this.buffered());
+  }
+
+  /** Bytes that the socket holds back. */
+  buffered(): number {
+    return this.socket?.buffered() ?? 0;
+  }
+
+  /** Bytes given to the current socket in all. */
+  sentBytes(): number {
+    return this.socket?.sentBytes() ?? 0;
   }
 
   /** One finger tap. Dropped unless the agent takes input now: never kept for later (spec-v0 §4 rule 7). */
