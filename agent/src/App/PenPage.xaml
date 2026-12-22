@@ -152,6 +152,11 @@
               Margin="{StaticResource GapBelowSmall}" />
     <TextBlock Text="Tap the iPad with two fingers to undo, with three to redo. The keys go to the program in front."
                Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
+    <TextBlock Text="Buttons on the iPad" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
+    <CheckBox Content="Tools from the iPad" IsChecked="{Binding IsToolsOn}"
+              Margin="{StaticResource GapBelowSmall}" />
+    <TextBlock Text="The Undo and Redo buttons on the iPad's bar. The keys go to the program in front."
+               Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
 
     <Button Content="Reset pen settings" HorizontalAlignment="Stretch" Margin="{StaticResource GapBelow}"
             Click="OnReset" />

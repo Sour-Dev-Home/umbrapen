@@ -166,6 +166,11 @@ def valid() -> list[dict]:
         {"type": "ButtonEvent", "t_us": str(SENT), "kind": 3, "phase": 2})
     add("three-finger tap", message(0x12, struct.pack("<QBB", SENT, 4, 2)),
         {"type": "ButtonEvent", "t_us": str(SENT), "kind": 4, "phase": 2})
+    for title, tool in (("undo", 1), ("redo", 2)):
+        add(f"tool event, {title}", message(0x14, struct.pack("<QBB", SENT, tool, 2)),
+            {"type": "ToolEvent", "t_us": str(SENT), "tool": tool, "phase": 2})
+    add("tool event with bytes appended by a newer minor version", message(0x14, struct.pack("<QBBB", SENT, 1, 2, 7)),
+        {"type": "ToolEvent", "t_us": str(SENT), "tool": 1, "phase": 2}, reencodes=False)
     add("ping", message(0x20, struct.pack("<Q", U64_MAX)), {"type": "Ping", "t_send_us": str(U64_MAX)})
     add("pong", message(0x21, struct.pack("<QQQ", 1, 2, 3)),
         {"type": "Pong", "t_ping_us": "1", "t_recv_us": "2", "t_send_us": "3"})
@@ -353,6 +358,10 @@ def invalid() -> list[dict]:
                         (4, 3)):
         add(f"button event of kind {kind} and phase {phase}", message(0x12, struct.pack("<QBB", SENT, kind, phase)),
             "OutOfRange")
+    for tool, phase in ((0, 2), (3, 2), (255, 2), (1, 0), (1, 1), (2, 1), (1, 3)):
+        add(f"tool event of tool {tool} and phase {phase}", message(0x14, struct.pack("<QBB", SENT, tool, phase)),
+            "OutOfRange")
+    add("tool event one byte short", message(0x14, bytes(9)), "Truncated")
     return out
 
 

@@ -19,13 +19,15 @@ ADR 0011 asked for a new decision before the iPad may cause anything but pen inp
 | What the iPad may cause | **Two commands: undo and redo** | Any shortcut the user sets up | Express keys | Users ask: a new ADR |
 | Who chooses the keys | **The agent.** The iPad reports "two-finger tap" or "three-finger tap"; the agent turns them into Ctrl+Z and Ctrl+Shift+Z | The iPad sends keys | Changing them on the iPad | — |
 | Where it works | **In the program that is in front** | Only a list of drawing programs | An undo can land in another program | It happens to users |
-| Default | **On, with a switch in the Umbrapen window.** Not yet: off in the first builds, see "As built" | Off until switched on | — | Accidental undos turn out to be common |
+| Default | **On, with a switch in the Umbrapen window.** Off in the first builds, see "As built" | Off until switched on | — | Accidental undos turn out to be common |
 
 ## As built
 
-**The switch is off unless the user turns it on**, in "Pen settings", on the PC only. The table above says "On". Off is
-the coordinator's choice for the first builds, under the rule that behaviour a person must judge starts behind a switch.
-**The maintainer decides when it turns on,** after the false-tap count and the test with real keys. While it is off, a
+**The switch is on until the user turns it off**, in "Pen settings", on the PC only. The first builds had it off. The
+maintainer turned it on on 2026-12-22, after using it with real keys in Krita and resting a palm on the iPad without
+seeing a false undo; the false taps were not counted. A choice that was saved stays, also the "off" that earlier builds
+saved by themselves. When the settings file can't be read, or is from before the switch, taps are off. "Reset pen
+settings" goes back to the defaults, so it turns them on. While it is off, a
 tap that would have counted is only counted, and a development build shows the count beside the delay table. Nothing
 about taps goes to a file; only the switch is saved.
 
@@ -102,8 +104,8 @@ constants in one place, set by trying them on the iPad.
 - With both new limits, undo and redo still drop when the taps come fast enough, and the maintainer finds that good enough
   for now. Not looked into: which limit drops them. Candidates are the 100 ms gap here, and the page, which drops a tap
   when the next finger lands within 100 ms.
-- **Not known yet:** whether a resting palm makes false taps at 24 px. The agent can't tell: it
-  never learns how far a finger moved. False taps are to be counted before the switch is ever on by default.
+- **A resting palm at 24 px:** the maintainer saw no false undo on 2026-12-22. Nobody counted false taps, and the agent
+  can't tell how far a finger moved.
 
 ## Consequences
 

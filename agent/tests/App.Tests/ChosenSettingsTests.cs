@@ -15,13 +15,28 @@ public sealed class ChosenSettingsTests
         List<PenSettings> pen = [];
         var apply = ChosenSettings.For(pen.Add, taps);
         var on = PenSettings.Default with { TapsUndo = true };
+        var off = on with { TapsUndo = false };
 
         apply(on);
         Assert.True(taps.IsOn);
-        apply(PenSettings.Default);
+        apply(off);
 
         Assert.False(taps.IsOn);
-        Assert.Equal([on, PenSettings.Default], pen);
+        Assert.Equal([on, off], pen);
+    }
+
+    [Fact]
+    public void The_switch_for_the_iPads_buttons_reaches_the_keys()
+    {
+        var taps = new TapKeys(new NoKeyboard(), new World());
+        var apply = ChosenSettings.For(_ => { }, taps);
+
+        apply(PenSettings.Default with { TapsUndo = false, ToolsFromIPad = true });
+        Assert.True(taps.AreToolsOn);
+        Assert.False(taps.IsOn);
+        apply(PenSettings.Default);
+
+        Assert.False(taps.AreToolsOn);
     }
 
     private sealed class NoKeyboard : IKeyboard

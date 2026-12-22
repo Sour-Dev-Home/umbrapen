@@ -26,6 +26,7 @@ public sealed class SettingsFileTests : IDisposable
         var read = SettingsFile.Read(_path, out var wasUnreadable);
 
         Assert.Equal(PenSettings.Default, read);
+        Assert.Equal((true, false), (read.TapsUndo, read.ToolsFromIPad));
         Assert.False(wasUnreadable);
     }
 
@@ -50,7 +51,8 @@ public sealed class SettingsFileTests : IDisposable
         Assert.True(SettingsFile.TryWrite(_path, Chosen));
 
         Assert.Equal(
-            $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}},"tapsUndo":false}""", File.ReadAllText(_path));
+            $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}},"tapsUndo":false,"toolsFromIPad":false}""",
+            File.ReadAllText(_path));
         Assert.Equal([_path], Directory.GetFiles(Path.GetDirectoryName(_path)!));
     }
 
@@ -63,6 +65,20 @@ public sealed class SettingsFileTests : IDisposable
         File.WriteAllText(_path, $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}}}""");
 
         Assert.Equal(Chosen, SettingsFile.Read(_path, out var wasUnreadable));
+        Assert.False(wasUnreadable);
+    }
+
+    [Fact]
+    public void The_switch_for_the_iPads_buttons_is_saved_apart_and_is_off_in_a_file_without_it()
+    {
+        Assert.True(SettingsFile.TryWrite(_path, Chosen with { ToolsFromIPad = true }));
+        Assert.Equal(Chosen with { ToolsFromIPad = true }, SettingsFile.Read(_path, out _));
+
+        // A file of the version that had the taps' switch only.
+        File.WriteAllText(
+            _path, $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}},"tapsUndo":true}""");
+
+        Assert.Equal(Chosen with { TapsUndo = true }, SettingsFile.Read(_path, out var wasUnreadable));
         Assert.False(wasUnreadable);
     }
 
@@ -111,7 +127,9 @@ public sealed class SettingsFileTests : IDisposable
         Assert.True(SettingsFile.TryWrite(_path, Chosen));
         using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.Equal(PenSettings.Default, SettingsFile.Read(_path, out var wasUnreadable));
+            // The user may have switched the taps off, so they are off when nobody can tell.
+            Assert.Equal(
+                PenSettings.Default with { TapsUndo = false }, SettingsFile.Read(_path, out var wasUnreadable));
             Assert.True(wasUnreadable);
         }
 
@@ -133,11 +151,15 @@ public sealed class SettingsFileTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         File.WriteAllBytes(_path, content);
 
-        Assert.Equal(PenSettings.Default, SettingsFile.Read(_path, out var wasUnreadable));
+        // The user may have switched the taps off, so they are off when nobody can tell.
+        Assert.Equal(PenSettings.Default with { TapsUndo = false }, SettingsFile.Read(_path, out var wasUnreadable));
 
         Assert.True(wasUnreadable);
         Assert.False(File.Exists(_path));
         Assert.Equal(content, File.ReadAllBytes(_path + ".unreadable"));
+        // Still off at the next start, when nothing was saved meanwhile.
+        Assert.False(SettingsFile.Read(_path, out var isUnreadableAgain).TapsUndo);
+        Assert.False(isUnreadableAgain);
         // A new file takes its place, and the broken one stays.
         Assert.True(SettingsFile.TryWrite(_path, Chosen));
         Assert.Equal(Chosen, SettingsFile.Read(_path, out _));

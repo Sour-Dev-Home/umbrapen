@@ -2,7 +2,7 @@
 // and keep the pen session going. Pure: the socket, the clock and the randomness are passed in. Keys live in memory
 // only.
 import type { Diagnostics } from "../protocol/diagnostics";
-import type { Message } from "../protocol/message";
+import type { Message, ToolId } from "../protocol/message";
 import { Attempt } from "./attempt";
 import type { PairingKeys } from "./envelope";
 import { Link } from "./link";
@@ -173,6 +173,11 @@ export class Client {
   /** One finger tap. Dropped unless the agent takes input now: never kept for later (spec-v0 §4 rule 7). */
   sendTap(kind: number, timeUs: bigint): void {
     if (this.state.at === "pen") this.state.phase.sendTap(kind, timeUs, this.socket?.buffered() ?? 0);
+  }
+
+  /** One press of a button on the bar, dropped as a tap is. */
+  sendTool(tool: ToolId, timeUs: bigint): void {
+    if (this.state.at === "pen") this.state.phase.sendTool(tool, timeUs, this.socket?.buffered() ?? 0);
   }
 
   private tickHandshake(attempt: Attempt, nowUs: bigint): void {

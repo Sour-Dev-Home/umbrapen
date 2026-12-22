@@ -754,6 +754,40 @@
   }
  },
  {
+  "name": "tool event, undo",
+  "hex": "001412000100000040420f00000000000102",
+  "message": {
+   "seq": 1,
+   "type": "ToolEvent",
+   "t_us": "1000000",
+   "tool": 1,
+   "phase": 2
+  }
+ },
+ {
+  "name": "tool event, redo",
+  "hex": "001412000100000040420f00000000000202",
+  "message": {
+   "seq": 1,
+   "type": "ToolEvent",
+   "t_us": "1000000",
+   "tool": 2,
+   "phase": 2
+  }
+ },
+ {
+  "name": "tool event with bytes appended by a newer minor version",
+  "hex": "001413000100000040420f0000000000010207",
+  "message": {
+   "seq": 1,
+   "type": "ToolEvent",
+   "t_us": "1000000",
+   "tool": 1,
+   "phase": 2
+  },
+  "reencodes": false
+ },
+ {
   "name": "ping",
   "hex": "0020100001000000ffffffffffffffff",
   "message": {

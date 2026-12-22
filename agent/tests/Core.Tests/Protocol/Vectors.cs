@@ -50,6 +50,7 @@ internal static class Vectors
             ("azimuth", Number(m.AzimuthRad)),
         ],
         Message.ButtonEvent m => [("t_us", U64(m.TimeUs)), ("kind", (int)m.Kind), ("phase", (int)m.Phase)],
+        Message.ToolEvent m => [("t_us", U64(m.TimeUs)), ("tool", (int)m.Tool), ("phase", (int)m.Phase)],
         Message.Diagnostics m =>
         [
             ("waited_frames", m.WaitedFrames), ("max_queued_bytes", m.MaxQueuedBytes),

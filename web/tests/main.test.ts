@@ -81,6 +81,8 @@ async function loadPage(hash = "", storage?: unknown) {
     "#bar": bar,
     "#bar-grip": element(),
     "#bar-eraser": element(),
+    "#bar-undo": element(),
+    "#bar-redo": element(),
     "#bar-clear": element(),
     "#bar-fold": element(),
   };
@@ -567,6 +569,50 @@ describe("the bar on the page", () => {
     expect(lines).toHaveLength(2);
   });
 
+  it("sends undo and redo as tool ids, once a press, for a finger and for the Pencil", async () => {
+    const { point, press, pass, sockets } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    session.ack();
+    session.skip();
+    const tools = () => {
+      const got = session.received().flatMap((r) => (r.ok && r.message.type === "ToolEvent" ? [r.message] : []));
+      session.skip();
+      return got;
+    };
+    point("#bar-undo", "pointerdown", "touch");
+    pass(1_000);
+    // Held: nothing yet, and nothing repeats.
+    expect(tools()).toEqual([]);
+    session.send({ type: "Ping", seq: 100, sentUs: 1n });
+    const liftUs = BigInt(Math.round(performance.now() * 1000));
+    point("#bar-undo", "pointerup", "touch");
+    expect(tools()).toEqual([expect.objectContaining({ tool: 1, phase: 2, timeUs: liftUs })]);
+    press("#bar-redo", "pen");
+    expect(tools().map((e) => e.tool)).toEqual([2]);
+  });
+
+  it("sends no tool for a finger while the Pencil touches", async () => {
+    const { pen, press, sockets } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    session.ack();
+    session.skip();
+    pen("pointerdown", 10);
+    press("#bar-undo");
+    expect(session.received().filter((r) => r.ok && r.message.type === "ToolEvent")).toEqual([]);
+  });
+
+  it("doesn't let a key that is held on a button press it again", async () => {
+    const { parts } = await loadPage();
+    const held = (repeat: boolean) => {
+      const event = Object.assign(new Event("keydown", { cancelable: true }), { repeat });
+      parts["#bar-undo"].dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect([held(false), held(true)]).toEqual([false, true]);
+  });
+
   it("clears the lines on the iPad and sends nothing", async () => {
     const { press, cleared, frames } = await loadPage();
     const before = cleared();
@@ -575,10 +621,11 @@ describe("the bar on the page", () => {
     expect(frames()).toEqual([]);
   });
 
-  it("folds and unfolds, keeping the eraser", async () => {
+  it("folds and unfolds, keeping the eraser, undo and redo", async () => {
     const { press, parts } = await loadPage();
     press("#bar-fold");
-    expect([parts["#bar-clear"].hidden, parts["#bar-eraser"].hidden]).toEqual([true, false]);
+    const kept = ["#bar-eraser", "#bar-undo", "#bar-redo"] as const;
+    expect([parts["#bar-clear"].hidden, ...kept.map((part) => parts[part].hidden)]).toEqual([true, false, false, false]);
     expect(parts["#bar-fold"].attributes["aria-expanded"]).toBe("false");
     press("#bar-fold");
     expect(parts["#bar-clear"].hidden).toBe(false);

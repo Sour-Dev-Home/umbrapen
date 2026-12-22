@@ -5,9 +5,9 @@ using Umbrapen.Core.Protocol;
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>
-/// Turns finger taps into undo and redo, and remembers the keys that are still to be released (ADR 0013). The server
-/// calls it under its lock; only <see cref="IsOn"/>, <see cref="CountedWhileOff"/> and <see cref="LastSentUs"/> may be
-/// used from any thread. One for the agent, so that its limits outlive every session. What the server drops never
+/// Turns finger taps (ADR 0013) and the iPad's buttons (ADR 0014) into undo and redo, and remembers the keys that are
+/// still to be released. The server calls it under its lock; only <see cref="IsOn"/>, <see cref="AreToolsOn"/>,
+/// <see cref="CountedWhileOff"/> and <see cref="LastSentUs"/> may be used from any thread. One for the agent, so that its limits outlive every session. What the server drops never
 /// reaches it.
 /// </summary>
 /// <param name="keyboard">The PC's keyboard.</param>
@@ -42,11 +42,15 @@ internal sealed class TapKeys(IKeyboard keyboard, IClock clock)
     private long? _receivedUs;
     private uint? _lastSeq;
     private volatile bool _isOn;
+    private volatile bool _areToolsOn;
     private volatile int _countedWhileOff;
     private long _lastSentUs = Never;
 
     /// <summary>The user's switch. While it is off, a tap that would have counted is only counted.</summary>
     public bool IsOn { get => _isOn; set => _isOn = value; }
+
+    /// <summary>The user's other switch, for the buttons on the iPad.</summary>
+    public bool AreToolsOn { get => _areToolsOn; set => _areToolsOn = value; }
 
     /// <summary>How many taps would have counted while the switch was off, since the start.</summary>
     public int CountedWhileOff => _countedWhileOff;
@@ -66,29 +70,45 @@ internal sealed class TapKeys(IKeyboard keyboard, IClock clock)
     /// <param name="nowUs">When the server took it.</param>
     public void Tap(Message.ButtonEvent tap, bool isInTime, IPenInput pen, long nowUs)
     {
-        // From the newest tap received, counted or not.
+        var keys = tap.Kind == ButtonKind.TwoFingerTap ? Undo : Redo;
+        if (!Counts(tap.Seq, isInTime, pen, nowUs))
+            return;
+        if (IsOn)
+            Send(keys);
+        else
+            _countedWhileOff++;
+    }
+
+    /// <summary>A button on the iPad that the server lets through, under the same rules as a tap (ADR 0014).</summary>
+    public void Tool(Message.ToolEvent tool, bool isInTime, IPenInput pen, long nowUs)
+    {
+        var keys = tool.Tool == ToolId.Undo ? Undo : Redo;
+        if (Counts(tool.Seq, isInTime, pen, nowUs) && AreToolsOn)
+            Send(keys);
+    }
+
+    /// <summary>
+    /// Whether a press may be acted on, if its switch is on. One order and one pair of limits for taps and buttons.
+    /// </summary>
+    private bool Counts(uint seq, bool isInTime, IPenInput pen, long nowUs)
+    {
+        // From the newest press received, counted or not.
         var isTooSoon = _receivedUs is { } received && nowUs - received < MinGapUs;
         _receivedUs = nowUs;
-        if (_lastSeq is { } last && !SequenceNumber.IsNewer(tap.Seq, last))
-            return;
-        _lastSeq = tap.Seq;
+        if (_lastSeq is { } last && !SequenceNumber.IsNewer(seq, last))
+            return false;
+        _lastSeq = seq;
         while (_counted.TryPeek(out var us) && nowUs - us >= WindowUs)
             _counted.Dequeue();
         // The keyboard last, so that as little as possible lies between the check and the keys.
         if (!isInTime || isTooSoon || _counted.Count >= MaxInWindow || _owed.Length > 0 || pen.IsStrokeOpen
             || keyboard.IsModifierHeld())
         {
-            return;
+            return false;
         }
 
         _counted.Enqueue(nowUs);
-        if (!IsOn)
-        {
-            _countedWhileOff++;
-            return;
-        }
-
-        Send(tap.Kind == ButtonKind.TwoFingerTap ? Undo : Redo);
+        return true;
     }
 
     /// <summary>The pen session ended. The limits and what is owed stay.</summary>

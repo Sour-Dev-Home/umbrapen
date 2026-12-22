@@ -13,6 +13,7 @@ import {
   SAMPLE_BYTES,
   ButtonKind,
   ButtonPhase,
+  ToolId,
   ClientKind,
   type DecodeError,
   type DecodeResult,
@@ -83,6 +84,8 @@ function fixedBody(type: number, seq: number, r: Reader): Message | undefined {
       };
     case MessageType.ButtonEvent:
       return { type: "ButtonEvent", seq, timeUs: r.u64(), kind: r.u8(), phase: r.u8() };
+    case MessageType.ToolEvent:
+      return { type: "ToolEvent", seq, timeUs: r.u64(), tool: r.u8(), phase: r.u8() };
     case MessageType.Diagnostics:
       return { type: "Diagnostics", seq, ...readDiagnostics(r) };
     case MessageType.Ping:
@@ -126,6 +129,9 @@ function check(m: Message): DecodeError | undefined {
         holds(Object.values<number>(ButtonKind).includes(m.kind)) ??
         holds(m.phase === ButtonPhase.Ended || (m.phase === ButtonPhase.Began && m.kind === ButtonKind.Squeeze))
       );
+    case "ToolEvent":
+      // Undo and redo are pressed once: neither is held, so they have no beginning.
+      return holds(Object.values<number>(ToolId).includes(m.tool)) ?? holds(m.phase === ButtonPhase.Ended);
     case "Diagnostics":
       return holds(isInRange(m));
     case "MirrorOffer":

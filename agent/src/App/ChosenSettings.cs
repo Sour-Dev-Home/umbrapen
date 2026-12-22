@@ -10,5 +10,6 @@ internal static class ChosenSettings
     {
         pen(chosen);
         taps.IsOn = chosen.TapsUndo;
+        taps.AreToolsOn = chosen.ToolsFromIPad;
     };
 }

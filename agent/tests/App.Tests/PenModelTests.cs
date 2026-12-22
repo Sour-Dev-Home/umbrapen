@@ -67,28 +67,66 @@ public sealed class PenModelTests : IDisposable
     }
 
     [Fact]
-    public void Finger_taps_are_off_until_switched_on_and_reset_switches_them_off()
+    public void Finger_taps_are_on_until_switched_off_and_reset_switches_them_on()
     {
         var pen = Model();
-        Assert.False(pen.IsTapsOn);
+        Assert.True(pen.IsTapsOn);
         var changed = Changes(pen);
 
-        pen.IsTapsOn = true;
+        pen.IsTapsOn = false;
 
-        Assert.True(_applied[^1].TapsUndo);
-        Assert.True(SettingsFile.Read(_path, out _).TapsUndo);
+        Assert.False(_applied[^1].TapsUndo);
+        Assert.False(SettingsFile.Read(_path, out _).TapsUndo);
         Assert.Contains(nameof(PenModel.IsTapsOn), changed);
-        Assert.True(Model().IsTapsOn);
+        Assert.False(Model().IsTapsOn);
 
         pen.Reset();
 
-        Assert.False(pen.IsTapsOn);
+        Assert.True(pen.IsTapsOn);
+        Assert.True(_applied[^1].TapsUndo);
+    }
+
+    [Fact]
+    public void The_iPads_buttons_are_off_until_switched_on_apart_from_taps_and_reset_switches_them_off()
+    {
+        var pen = Model();
+        Assert.False(pen.IsToolsOn);
+        pen.IsTapsOn = false;
+        var changed = Changes(pen);
+
+        pen.IsToolsOn = true;
+
+        Assert.True(_applied[^1].ToolsFromIPad);
         Assert.False(_applied[^1].TapsUndo);
+        Assert.True(SettingsFile.Read(_path, out _).ToolsFromIPad);
+        Assert.Contains(nameof(PenModel.IsToolsOn), changed);
+        Assert.True(Model().IsToolsOn);
+
+        pen.Reset();
+
+        Assert.False(pen.IsToolsOn);
+        Assert.False(_applied[^1].ToolsFromIPad);
+    }
+
+    [Fact]
+    public void The_pen_cannot_switch_the_iPads_buttons_on()
+    {
+        var pen = Model();
+        var changed = Changes(pen);
+        _lastPenInputUs = _clock.NowMicros;
+
+        pen.IsToolsOn = true;
+
+        Assert.False(pen.IsToolsOn);
+        Assert.False(_applied[^1].ToolsFromIPad);
+        Assert.NotNull(pen.PenHint);
+        Assert.Contains(nameof(PenModel.IsToolsOn), changed);
     }
 
     [Fact]
     public void The_pen_cannot_switch_finger_taps_on()
     {
+        Assert.True(SettingsFile.TryWrite(_path, PenSettings.Default with { TapsUndo = false }));
         var pen = Model();
         var changed = Changes(pen);
         _lastPenInputUs = _clock.NowMicros;
@@ -231,7 +269,8 @@ public sealed class PenModelTests : IDisposable
         var pen = Model();
 
         Assert.True(pen.WasUnreadable);
-        Assert.Equal([PenSettings.Default], _applied);
+        Assert.False(pen.IsTapsOn);
+        Assert.Equal([PenSettings.Unknown], _applied);
     }
 
     [Theory]
@@ -295,7 +334,8 @@ public sealed class PenModelTests : IDisposable
 
         // A feel chosen with the keyboard meanwhile does count.
         pen.ChooseFeel(PenFeel.Firm);
-        Assert.Equal([new PenSettings(PenFeel.Firm, DrawingArea.Centred(0.5))], _applied);
+        Assert.Equal(
+            [PenSettings.Default with { Feel = PenFeel.Firm, Area = DrawingArea.Centred(0.5) }], _applied);
 
         pen.EndDrag(keep: true);
         Assert.Equal(pen.Area, _applied[^1].Area);
@@ -585,7 +625,7 @@ public sealed class PenModelTests : IDisposable
         Assert.Equal(
             [
                 PenSettings.Default with { Feel = PenFeel.Firm },
-                new PenSettings(PenFeel.Soft, DrawingArea.Centred(0.5)),
+                PenSettings.Default with { Feel = PenFeel.Soft, Area = DrawingArea.Centred(0.5) },
             ],
             disk.Written);
         Assert.Equal(1, disk.MostAtOnce);

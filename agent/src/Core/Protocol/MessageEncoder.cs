@@ -51,6 +51,8 @@ internal static class MessageEncoder
                 return (WireFormat.EstimateUpdate, 16);
             case Message.ButtonEvent:
                 return (WireFormat.ButtonEvent, 10);
+            case Message.ToolEvent:
+                return (WireFormat.ToolEvent, 10);
             case Message.Diagnostics m:
                 foreach (var stage in (ReadOnlySpan<StageCounts>)[m.Event, m.Build, m.Encrypt, m.Wait])
                     Require(stage.Counts.Length == StageCounts.BucketCount, "A stage has 24 counts.");
@@ -115,6 +117,11 @@ internal static class MessageEncoder
             case Message.ButtonEvent m:
                 writer.U64(m.TimeUs);
                 writer.U8((byte)m.Kind);
+                writer.U8((byte)m.Phase);
+                break;
+            case Message.ToolEvent m:
+                writer.U64(m.TimeUs);
+                writer.U8((byte)m.Tool);
                 writer.U8((byte)m.Phase);
                 break;
             case Message.Diagnostics m:

@@ -222,7 +222,7 @@ public sealed class TapKeysTests : IDisposable
     [InlineData("missed ticks")]
     [InlineData("pairing")]
     [InlineData("paused")]
-    public void A_tap_that_the_server_drops_is_never_sent(string why)
+    public void A_tap_or_button_that_the_server_drops_is_never_sent(string why)
     {
         switch (why)
         {
@@ -252,9 +252,11 @@ public sealed class TapKeysTests : IDisposable
 
         _taps.IsOn = false;
         Tap();
-        _taps.IsOn = true;
+        (_taps.IsOn, _taps.AreToolsOn) = (true, true);
         Later(100);
         Tap();
+        Later(100);
+        Tool();
 
         // Not even counted, and not kept for after it.
         Assert.Equal(0, _taps.CountedWhileOff);
@@ -438,6 +440,161 @@ public sealed class TapKeysTests : IDisposable
         void TapHere() => client.Send(server, _ => new Message.ButtonEvent(
             _seq++, (ulong)_world.NowMicros, ButtonKind.TwoFingerTap, ButtonPhase.Ended));
     }
+
+    [Theory]
+    [InlineData(ToolId.Undo, Undo)]
+    [InlineData(ToolId.Redo, Redo)]
+    public void A_button_on_the_iPad_sends_its_keys_once(ToolId tool, string keys)
+    {
+        _taps.AreToolsOn = true;
+
+        Tool(tool);
+        _server.Tick();
+
+        Assert.Equal([keys], _keys.Calls);
+        Assert.Equal(_world.NowMicros, _server.Status.LastPenInputUs);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Taps_and_buttons_each_have_their_own_switch(bool taps, bool tools)
+    {
+        Assert.False(new TapKeys(_keys, _world).AreToolsOn);
+        (_taps.IsOn, _taps.AreToolsOn) = (taps, tools);
+
+        Tap(ButtonKind.TwoFingerTap);
+        Later(100);
+        Tool(ToolId.Redo);
+
+        Assert.Equal([taps ? Undo : Redo], _keys.Calls);
+        // Only taps are counted for the development build's table.
+        Assert.Equal(taps ? 0 : 1, _taps.CountedWhileOff);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Taps_and_buttons_share_the_100_ms_gap(bool tapFirst)
+    {
+        _taps.AreToolsOn = true;
+        Action tap = () => Tap(), tool = () => Tool();
+
+        (tapFirst ? tap : tool)();
+        Later(99);
+        (tapFirst ? tool : tap)();
+
+        Assert.Single(_keys.Calls);
+        Later(100);
+        (tapFirst ? tool : tap)();
+        Assert.Equal(2, _keys.Calls.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Taps_and_buttons_share_the_40_in_10_s(bool toolsOn)
+    {
+        // A press that is only counted, because the buttons are switched off, counts too.
+        _taps.AreToolsOn = toolsOn;
+        for (var i = 0; i < 40; i++)
+        {
+            if (i % 2 == 0)
+                Tap();
+            else
+                Tool();
+            Later(100);
+            _server.Tick();
+        }
+
+        _taps.AreToolsOn = true;
+        Tap();
+        Later(100);
+        Tool();
+
+        Assert.Equal(toolsOn ? 40 : 20, _keys.Calls.Count);
+    }
+
+    [Theory]
+    [InlineData(true, 9u, 1)]
+    [InlineData(true, 11u, 2)]
+    [InlineData(false, 9u, 1)]
+    [InlineData(false, 11u, 2)]
+    public void Only_what_is_newer_than_the_last_tap_or_button_counts(bool tapFirst, uint second, int calls)
+    {
+        _taps.AreToolsOn = true;
+
+        if (tapFirst)
+            Tap(seq: 10);
+        else
+            Tool(seq: 10);
+        Later(100);
+        if (tapFirst)
+            Tool(seq: second);
+        else
+            Tap(seq: second);
+
+        Assert.Equal(calls, _keys.Calls.Count);
+    }
+
+    [Theory]
+    [InlineData("stroke")]
+    [InlineData("modifier")]
+    [InlineData("late")]
+    [InlineData("late lock message")]
+    [InlineData("locked")]
+    [InlineData("paused")]
+    public void A_button_is_dropped_as_a_tap_is_and_never_kept(string why)
+    {
+        _taps.AreToolsOn = true;
+        var ageMs = 0;
+        switch (why)
+        {
+            case "stroke":
+                _world.IsStrokeOpen = true;
+                break;
+            case "modifier":
+                _keys.IsHeld = true;
+                break;
+            case "late":
+                ageMs = 251;
+                break;
+            case "late lock message":
+                _world.IsOpen = false;
+                break;
+            case "locked":
+                _world.IsOpen = false;
+                _server.Tick();
+                break;
+            default:
+                _server.Pause();
+                break;
+        }
+
+        Tool(ageMs: ageMs);
+        (_world.IsStrokeOpen, _keys.IsHeld) = (false, false);
+        _server.Tick();
+
+        Assert.Empty(_keys.Calls);
+    }
+
+    [Fact]
+    public void A_release_that_a_button_owes_is_tried_again_and_blocks_the_next_tap()
+    {
+        _taps.AreToolsOn = true;
+        _keys.Takes.Enqueue(2);
+        _keys.Takes.Enqueue(0);
+        Tool();
+        Later(100);
+        Tap();
+        _server.Tick();
+        _server.Tick();
+
+        Assert.Equal([Undo, "-5A -11", "-5A -11"], _keys.Calls);
+    }
+
+    private void Tool(ToolId tool = ToolId.Undo, uint? seq = null, int ageMs = 0) => Send(_ => new Message.ToolEvent(
+        seq ?? _seq++, (ulong)(_world.NowMicros - (ageMs * World.Ms)), tool, ButtonPhase.Ended));
 
     private TestClient Connect(byte[]? keyId = null)
     {

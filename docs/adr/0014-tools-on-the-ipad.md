@@ -1,7 +1,8 @@
 # 0014. Tools on the iPad: setups, eraser, undo, redo, brush size, and moving the view
 
 - Status: **Accepted** (2026-12-22, by the maintainer): the decisions in the first table. The rules below them are the
-  implementation's, from the security review of the same day. Nothing here is built, except where it says so ("Eraser")
+  implementation's, from the security review of the same day. Nothing here is built, except where it says so ("Eraser",
+  "Undo, redo and brush size")
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches" and "Screen mapping", and
   [0013](0013-undo-and-redo-by-finger-taps.md), "Two commands: undo and redo"
@@ -78,8 +79,8 @@ error, in Debug builds either. The page's address and content are never read.
 - **Built: a stroke keeps the tool it began with.** `StrokeFollower` keeps the flag of the first contact sample it
   accepted in a stroke, and the page's `FrameBuilder` latches it when a stroke starts. The barrel flag stays per sample.
 - **Built: the button,** on a bar on the Safari page with a grip, "Clear lines" (the iPad's own picture only) and
-  folding. Undo and redo aren't built and aren't shown. Folded, the bar keeps the grip, Eraser and the button that
-  unfolds it. The bar's place is all that the page stores. "Settings", with the transparency and the hand, isn't built.
+  folding. In order: grip, Eraser, Undo, Redo, Clear lines, and the button that folds. Folded, all but Clear lines stay.
+  The bar's place is all that the page stores. "Settings", with the transparency and the hand, isn't built.
 - **Built: on the iPad, the eraser takes the lines away.** It first left a wide trace close to the paper's colour. In
   the maintainer's test on 2026-12-22 that looked like another kind of line. Its width there is the page's own: the
   page can't know how wide the PC's program erases.
@@ -107,6 +108,13 @@ rule on owed releases included, with these differences:
 - A second switch on the PC, "Tools from the iPad", covers the buttons. The existing one covers only taps.
 - **The two rate limits are shared** by taps and buttons, whatever the tool.
 - "Newer than the last tap" becomes "newer than the last tap or tool". A button that is held doesn't repeat.
+
+**Built: undo and redo** (`spec-v0.md` §3 and §4). `TapKeys.cs` holds the rules for taps and buttons, so the limits
+and the order are one. The button sends when it is lifted, and a key held on it doesn't click again. "Tools from the
+iPad" is in "Pen settings", off by default. A press while it is off counts towards the 40, as a tap does, but not in the
+development build's count of taps. The program id isn't on the wire yet: `spec-v0.md` §3 says how it will be added.
+Tried with recording stand-ins only; the hand test is in [`agent/README.md`](../../agent/README.md), "Checking the
+buttons on the iPad".
 
 **Brush size** (second step) is one press and release. **No key is chosen yet:** each is added to this record by name
 first, with its source, the date it was tried and its effect on German and French keyboards. Krita comes first.

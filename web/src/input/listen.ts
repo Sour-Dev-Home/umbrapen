@@ -74,7 +74,8 @@ export interface BarDrag {
 export interface BarElements {
   bar: HTMLElement;
   grip: HTMLElement;
-  buttons: readonly (readonly [HTMLElement, () => void])[];
+  /** Each with what one press of it does, given when the pointer lifted. */
+  buttons: readonly (readonly [HTMLElement, (timeUs: bigint) => void])[];
 }
 
 /**
@@ -146,12 +147,16 @@ export function listenForBar(
       const { left, top, width, height } = button.getBoundingClientRect();
       const x = event.clientX - left;
       const y = event.clientY - top;
-      if (allows(event) && x >= 0 && x <= width && y >= 0 && y <= height) press();
+      if (allows(event) && x >= 0 && x <= width && y >= 0 && y <= height) press(timeUsOf(event.timeStamp, nowUs));
+    });
+    // A key that is held would click again and again.
+    button.addEventListener("keydown", (event) => {
+      if (event.repeat) event.preventDefault();
     });
     // A keyboard or a screen reader clicks without a pointer, with `detail` 0 [NEEDS VERIFICATION: that VoiceOver and
     // a keyboard do so on iPadOS]. A pointer's own click was handled above.
     button.addEventListener("click", (event) => {
-      if (event.detail === 0) press();
+      if (event.detail === 0) press(timeUsOf(event.timeStamp, nowUs));
     });
   }
 

@@ -539,6 +539,10 @@ internal sealed partial class SessionServer(
                 if (desktop.IsOpen)
                     taps?.Tap(tap, active.Link.IsFresh(tap.TimeUs, nowUs), pen, nowUs);
                 break;
+            case Message.ToolEvent tool:
+                if (desktop.IsOpen)
+                    taps?.Tool(tool, active.Link.IsFresh(tool.TimeUs, nowUs), pen, nowUs);
+                break;
             case Message.Hello:
                 pen.Handle(message, nowUs);
                 var ack = active.Link.Send(seq =>

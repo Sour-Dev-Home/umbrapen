@@ -41,6 +41,7 @@ internal sealed class PenModel : INotifyPropertyChanged
     private PenSettings _applied;
 
     private bool _isTapsOn;
+    private bool _isToolsOn;
 
     // The file couldn't be read, and may still be there to lose.
     private bool _keepsOldFile;
@@ -63,7 +64,8 @@ internal sealed class PenModel : INotifyPropertyChanged
             : (monitor.Width * MaxPictureHeight / monitor.Height, MaxPictureHeight);
         _applied = SettingsFile.Read(path, out var wasUnreadable);
         WasUnreadable = _keepsOldFile = wasUnreadable;
-        (Feel, Area, _isTapsOn) = (_applied.Feel, _applied.Area, _applied.TapsUndo);
+        (Feel, Area) = (_applied.Feel, _applied.Area);
+        (_isTapsOn, _isToolsOn) = (_applied.TapsUndo, _applied.ToolsFromIPad);
         apply(_applied);
     }
 
@@ -123,6 +125,27 @@ internal sealed class PenModel : INotifyPropertyChanged
         }
     }
 
+    /// <summary>Whether the iPad's buttons act (ADR 0014).</summary>
+    public bool IsToolsOn
+    {
+        get => _isToolsOn;
+        set
+        {
+            if (value == _isToolsOn)
+                return;
+            if (MayChange())
+            {
+                SetTools(value);
+                Commit();
+            }
+            else
+            {
+                // The box that was pressed ticked itself, so it is read again.
+                Changed(nameof(IsToolsOn));
+            }
+        }
+    }
+
     /// <summary>The area in the picture, which a drag may not have applied yet.</summary>
     public DrawingArea Area { get; private set; }
 
@@ -178,6 +201,7 @@ internal sealed class PenModel : INotifyPropertyChanged
         EndDrag(keep: false);
         Show(PenSettings.Default.Area);
         SetTaps(PenSettings.Default.TapsUndo);
+        SetTools(PenSettings.Default.ToolsFromIPad);
         SetFeel(PenSettings.Default.Feel);
     }
 
@@ -259,7 +283,7 @@ internal sealed class PenModel : INotifyPropertyChanged
     /// </summary>
     public void Commit()
     {
-        var chosen = new PenSettings(Feel, IsDragging ? _applied.Area : Area, IsTapsOn);
+        var chosen = new PenSettings(Feel, IsDragging ? _applied.Area : Area, IsTapsOn, IsToolsOn);
         var isNew = chosen != _applied;
         if (!isNew && !_saver.HasFailed)
             return;
@@ -303,6 +327,12 @@ internal sealed class PenModel : INotifyPropertyChanged
     {
         _isTapsOn = isOn;
         Changed(nameof(IsTapsOn));
+    }
+
+    private void SetTools(bool isOn)
+    {
+        _isToolsOn = isOn;
+        Changed(nameof(IsToolsOn));
     }
 
     private void ShowFeel() =>
