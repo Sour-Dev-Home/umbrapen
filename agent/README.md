@@ -32,6 +32,7 @@ right after a check can still get one tap, so close anything important first. It
 leftmost and topmost one.
 
 `dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.
+`timer minimised` does the same while a window of its own is minimised, as Umbrapen's is while you draw.
 
 **Trying the picture connection** (ADR 0016, step 2, by hand, with a paired iPad). A development build can send
 made-up, moving pictures to the page: a page of fake writing with a grey square that moves for 20 s and stands still
