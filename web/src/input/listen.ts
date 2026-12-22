@@ -1,5 +1,6 @@
-// The only DOM code for input: it hands each pen event to the pure mapping in capture.ts, and each finger's to taps.ts.
-import type { PenSample } from "../protocol/message";
+// The only DOM code for input: it hands each pen event to the pure mapping in capture.ts, each finger's to taps.ts, and
+// the bar's presses and drags to page/main.ts.
+import { PenPhase, type PenSample } from "../protocol/message";
 import { sampleFrom } from "./capture";
 import type { TapRecognizer } from "./taps";
 
@@ -32,11 +33,17 @@ export function listenForPen(
  * styles.css and in main.ts. Whether Safari's three-finger gestures can be stopped is [NEEDS VERIFICATION: on the
  * iPad].
  */
-export function listenForTouches(surface: HTMLElement, nowUs: () => bigint, taps: TapRecognizer): void {
+export function listenForTouches(
+  surface: HTMLElement,
+  nowUs: () => bigint,
+  taps: TapRecognizer,
+  /** True for a finger that went down somewhere else, so that it is no part of a tap. */
+  isElsewhere: (pointerId: number) => boolean,
+): void {
   const handle = (event: Event) => {
     const { type, pointerType, pointerId, clientX, clientY, timeStamp } = event as PointerEvent;
-    if (pointerType !== "touch") return;
-    const timeUs = Number.isFinite(timeStamp) ? BigInt(Math.max(0, Math.round(timeStamp * 1000))) : nowUs();
+    if (pointerType !== "touch" || (type !== "pointerdown" && isElsewhere(pointerId))) return;
+    const timeUs = timeUsOf(timeStamp, nowUs);
     if (type === "pointerdown") taps.down(pointerId, clientX, clientY, timeUs);
     else if (type === "pointermove") taps.move(pointerId, clientX, clientY, timeUs);
     else if (type === "pointerup") taps.up(pointerId, clientX, clientY, timeUs);
@@ -44,6 +51,140 @@ export function listenForTouches(surface: HTMLElement, nowUs: () => bigint, taps
   };
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
     surface.addEventListener(type, handle);
+}
+
+const timeUsOf = (timeStamp: number, nowUs: () => bigint): bigint =>
+  Number.isFinite(timeStamp) ? BigInt(Math.max(0, Math.round(timeStamp * 1000))) : nowUs();
+
+/** Who may press the bar, and which pointers are its own: BarRules, in page/barRules.ts. */
+export interface BarPointers {
+  allows(pointerType: string, timeUs: bigint): boolean;
+  took(pointerId: number): void;
+  released(pointerId: number): void;
+}
+
+/** What a drag of the grip does. `dx` and `dy` are from where it began. */
+export interface BarDrag {
+  start(): void;
+  move(dx: number, dy: number): void;
+  /** `isDropped` is false when the drag was broken off. */
+  end(isDropped: boolean): void;
+}
+
+export interface BarElements {
+  bar: HTMLElement;
+  grip: HTMLElement;
+  buttons: readonly (readonly [HTMLElement, () => void])[];
+}
+
+/**
+ * The bar's presses and drags, and `onPen` for the Pencil's contact with the bar. Returns what to call when the Pencil
+ * touches anywhere, and when the page's events may have stopped arriving.
+ */
+export function listenForBar(
+  page: Document,
+  { bar, grip, buttons }: BarElements,
+  pointers: BarPointers,
+  nowUs: () => bigint,
+  drag: BarDrag,
+  onPen: (phase: PenPhase, timeUs: bigint) => void,
+): { penTouches(): void; interrupted(): void } {
+  const allows = (event: PointerEvent) => pointers.allows(event.pointerType, timeUsOf(event.timeStamp, nowUs));
+  // So that the pointer's later events stay on the bar. It can throw for a pointer that is already gone.
+  const capture = (element: Element, pointerId: number) => {
+    try {
+      element.setPointerCapture?.(pointerId);
+    } catch {
+      // `pointers` still knows that it began here.
+    }
+  };
+  /** The Pencil's pointers that went down on the bar and haven't lifted. */
+  const pens = new Set<number>();
+  bar.addEventListener("pointerdown", (event) => {
+    pointers.took(event.pointerId);
+    capture((event.target as Element | null) ?? bar, event.pointerId);
+    if (event.pointerType !== "pen") return;
+    pens.add(event.pointerId);
+    onPen(PenPhase.Down, timeUsOf(event.timeStamp, nowUs));
+  });
+  // On the page, so that it comes after the surface's own handlers, wherever the pointer lifts.
+  for (const type of ["pointerup", "pointercancel"])
+    page.addEventListener(type, (event) => {
+      const { pointerId, timeStamp } = event as PointerEvent;
+      pointers.released(pointerId);
+      if (pens.delete(pointerId))
+        onPen(type === "pointerup" ? PenPhase.Up : PenPhase.Cancel, timeUsOf(timeStamp, nowUs));
+    });
+
+  /** Each forgets a finger's press that is under way, on one button. */
+  const dropFingerPresses: (() => void)[] = [];
+  for (const [button, press] of buttons) {
+    let pressed: { pointerId: number; isFinger: boolean } | undefined;
+    dropFingerPresses.push(() => {
+      if (pressed?.isFinger) pressed = undefined;
+    });
+    button.addEventListener("pointerdown", (event) => {
+      // A palm that lands beside the Pencil doesn't undo the Pencil's press.
+      if (allows(event)) pressed = { pointerId: event.pointerId, isFinger: event.pointerType === "touch" };
+    });
+    button.addEventListener("pointercancel", (event) => {
+      if (event.pointerId === pressed?.pointerId) pressed = undefined;
+    });
+    button.addEventListener("pointerup", (event) => {
+      if (event.pointerId !== pressed?.pointerId) return;
+      pressed = undefined;
+      const { left, top, width, height } = button.getBoundingClientRect();
+      const x = event.clientX - left;
+      const y = event.clientY - top;
+      if (allows(event) && x >= 0 && x <= width && y >= 0 && y <= height) press();
+    });
+    // A keyboard or a screen reader clicks without a pointer, with `detail` 0 [NEEDS VERIFICATION: that VoiceOver and
+    // a keyboard do so on iPadOS]. A pointer's own click was handled above.
+    button.addEventListener("click", (event) => {
+      if (event.detail === 0) press();
+    });
+  }
+
+  let held: { pointerId: number; isFinger: boolean; x: number; y: number } | undefined;
+  const end = (isDropped: boolean) => {
+    if (held === undefined) return;
+    held = undefined;
+    drag.end(isDropped);
+  };
+  const move = (event: PointerEvent) => {
+    if (event.pointerId !== held?.pointerId) return;
+    if (!allows(event)) return end(false);
+    drag.move(event.clientX - held.x, event.clientY - held.y);
+  };
+  grip.addEventListener("pointerdown", (event) => {
+    const isFinger = event.pointerType === "touch";
+    // The Pencil takes the grip from a resting finger.
+    if (held?.isFinger && !isFinger) end(false);
+    if (held !== undefined || !allows(event)) return;
+    held = { pointerId: event.pointerId, isFinger, x: event.clientX, y: event.clientY };
+    capture(grip, event.pointerId);
+    drag.start();
+  });
+  grip.addEventListener("pointermove", move);
+  grip.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== held?.pointerId) return;
+    move(event);
+    end(true);
+  });
+  grip.addEventListener("pointercancel", (event) => {
+    if (event.pointerId === held?.pointerId) end(false);
+  });
+  return {
+    /** A finger that is down now is a resting hand: it presses and drags nothing any more. */
+    penTouches() {
+      for (const drop of dropFingerPresses) drop();
+      if (held?.isFinger) end(false);
+    },
+    interrupted() {
+      pens.clear();
+      end(false);
+    },
+  };
 }
 
 /**

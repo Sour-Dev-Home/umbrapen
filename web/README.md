@@ -14,6 +14,23 @@ bash scripts/check.sh web
 To look at the page on this computer, in this folder: `pnpm install --frozen-lockfile`, then `pnpm dev`. It listens on
 localhost only, so an iPad can't open it yet. A mouse or a finger draws nothing: only a pen does.
 
+## The bar
+
+A small bar holds a grip, **Eraser**, **Clear lines** and a button that folds it. Eraser makes the PC's pen an eraser
+from the next stroke on. Clear lines clears only the picture on the iPad. The page stores the bar's place in
+`localStorage`, and nothing else.
+
+**Checking it** (by hand, on the iPad, paired; the tests use a fake browser):
+
+1. In Krita, draw, turn Eraser on and rub over the line: it goes. Turn it off and draw again. Change between strokes
+   several times: each stroke uses the tool the button shows.
+2. The same in Excalidraw.
+3. Drag the bar by its grip to each of the four edges. Fold and unfold it at each.
+4. Turn the iPad to portrait and back with the bar at each edge: it stays wholly on screen.
+5. While drawing, rest your palm on the bar and tap on it with a finger: nothing changes. Press Eraser with the Pencil:
+   it changes. A stroke from the drawing surface goes on under the bar, and one that starts on the bar draws nothing.
+6. With Eraser on, pause on the PC and resume: Eraser is off. Turn it on, drop the Wi-Fi for a few seconds: it stays on.
+
 ## Known gaps
 
 This page is a development tool that the native app replaces (ADR 0011), so these stay open. Neither should affect an

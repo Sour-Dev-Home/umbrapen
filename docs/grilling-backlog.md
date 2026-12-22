@@ -58,6 +58,9 @@ To build before the tools, each with its own security review:
   reads too high; how much of it is real isn't known.
 - **34:** Without a pointer to see, the pen left Krita by accident. A smaller area helps; check after the tool bar whether
   that is enough until mirroring exists.
+- **35:** From the tool bar's second review: after the page loses focus, a Pencil still resting on the bar is forgotten,
+  so a finger tap can count (feed the bar's pen Moves too); and a bar contact whose end is lost without a blur blocks
+  fingers and taps until the next Pencil contact (end it on `lostpointercapture` too).
 
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).

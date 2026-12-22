@@ -25,6 +25,7 @@ export interface StatusLine {
 export interface PageSources {
   nowUs: () => bigint;
   surface: () => Surface;
+  onStatus?: (status: PageStatus) => void;
 }
 
 export interface Network {
@@ -40,6 +41,7 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
   const show = (status: PageStatus) => {
     line.textContent = statusText(status);
     line.dataset["status"] = status;
+    page.onStatus?.(status);
   };
   let client: Client | undefined;
 

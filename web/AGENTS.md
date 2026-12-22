@@ -8,7 +8,8 @@ A development tool, never released, to be replaced by the native app (ADR 0001).
   `input/listen.ts`, `page/main.ts` and `page/network.ts` are the only code that touches the browser, and stay thin.
 - **The only network traffic is one WebSocket** to the page's own host, on `/pen`. No external resource. The dev server
   stays on localhost: never `--host`.
-- **Keys stay in memory:** no storage, cookies, logs or globals. Randomness is `crypto.getRandomValues` or nothing.
+- **Keys stay in memory:** no storage, cookies, logs or globals. Only the bar's place is stored, never a key.
+  Randomness is `crypto.getRandomValues` or nothing.
 - **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §2 to §5; the code rules are in
   [`code-design.md`](../docs/agents/code-design.md). The codec runs every vector in `docs/protocol/vectors/`, and the
   handshake both files in `docs/protocol/vectors/noise/`.

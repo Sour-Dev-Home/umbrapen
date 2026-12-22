@@ -25,6 +25,9 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     private ushort? _stroke;
     private bool _strokeEnded;
 
+    // The tip or the eraser, as the first contact sample of the stroke under way had it.
+    private PenButtons? _tool;
+
     // After an interruption. It outlives the session, so reconnecting doesn't continue a stroke either.
     private bool _awaitsDown;
     private long _lastFrameUs;
@@ -86,6 +89,7 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
             Raise();
             _stroke = frame.Stroke;
             _strokeEnded = false;
+            _tool = null;
             Adopt();
         }
 
@@ -170,6 +174,9 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
                     return false;
                 _awaitsDown = false;
                 var state = At(sample, PenContact.Contact, mapper, _inUse.Feel);
+                // A stroke keeps the tool it began with (ADR 0014). The barrel stays as each sample says.
+                _tool ??= state.Buttons & PenButtons.Eraser;
+                state = state with { Buttons = (state.Buttons & ~PenButtons.Eraser) | _tool.Value };
                 unchanged = state == _pen;
                 return Move(state);
             case PenPhase.Up or PenPhase.Cancel:
@@ -241,6 +248,10 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     /// <summary>A refusal changes nothing here: the sink ends a contact it can't move by itself.</summary>
     private bool Move(in PenState state)
     {
+        // The pen leaves before the other tool appears: whether programs need that is unverified (ADR 0014). A lift
+        // that throws is owed, so the other tool never touches before it.
+        if (_pen.Contact != PenContact.OutOfRange && ((state.Buttons ^ _pen.Buttons) & PenButtons.Eraser) != 0)
+            Leave();
         var taken = sink.Apply(state);
         _pen = state;
         return taken;

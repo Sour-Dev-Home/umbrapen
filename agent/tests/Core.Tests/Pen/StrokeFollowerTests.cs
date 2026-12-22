@@ -469,6 +469,86 @@ public sealed class StrokeFollowerTests : IDisposable
         Assert.Equal(350, _pen.Log.Count);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_stroke_keeps_the_tool_of_its_first_contact_sample(bool eraser)
+    {
+        var first = eraser ? SampleTraits.Eraser : SampleTraits.None;
+        var later = eraser ? SampleTraits.None : SampleTraits.Eraser;
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1) with { Traits = first });
+        Frame(1, Sample(PenPhase.Move, 0.2f, 1) with { Traits = later });
+        // Raised by the watchdog, then the same stroke goes on: still the same tool.
+        _follower.Tick(Now + (100 * Ms));
+        Frame(1, Sample(PenPhase.Move, 0.3f, 1) with { Traits = later });
+
+        var tool = eraser ? PenButtons.Eraser : PenButtons.None;
+        Assert.All(_pen.States, state => Assert.Equal(tool, state.Buttons));
+        Assert.DoesNotContain("away", _pen.Log);
+    }
+
+    [Fact]
+    public void A_stroke_that_starts_with_a_Move_keeps_that_tool_and_the_barrel_stays_per_sample()
+    {
+        Frame(1, Sample(PenPhase.Move, 0.1f, 1) with { Traits = SampleTraits.Eraser });
+        Frame(1, Sample(PenPhase.Move, 0.2f, 1) with { Traits = SampleTraits.Barrel });
+        Frame(1, Sample(PenPhase.Move, 0.3f, 1));
+
+        Assert.Equal(
+            [PenButtons.Eraser, PenButtons.Eraser | PenButtons.Barrel, PenButtons.Eraser],
+            _pen.States.Select(state => state.Buttons));
+    }
+
+    [Theory]
+    [InlineData(SampleTraits.None, SampleTraits.Eraser)]
+    [InlineData(SampleTraits.Eraser, SampleTraits.None)]
+    public void The_pen_leaves_range_before_another_tool_appears(SampleTraits first, SampleTraits next)
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1) with { Traits = first });
+        Frame(1, Sample(PenPhase.Up, 0.1f, 0) with { Traits = first });
+        Frame(2, Sample(PenPhase.Down, 0.2f, 1) with { Traits = next });
+
+        Assert.Equal(["touch 100 1024", "hover 100", "away", "touch 200 1024"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_hover_after_a_stroke_shows_its_own_tool_and_the_pen_leaves_first()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        Frame(1, Sample(PenPhase.Up, 0.1f, 0));
+        Frame(1, Sample(PenPhase.Hover, 0.2f, 0) with { Traits = SampleTraits.Eraser });
+
+        Assert.Equal(["touch 100 1024", "hover 100", "away", "hover 200"], _pen.Log);
+        Assert.Equal(PenButtons.Eraser, _pen.Last.Buttons);
+    }
+
+    [Fact]
+    public void The_same_tool_again_stays_in_range()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1) with { Traits = SampleTraits.Eraser });
+        Frame(1, Sample(PenPhase.Up, 0.1f, 0));
+        Frame(2, Sample(PenPhase.Down, 0.2f, 1) with { Traits = SampleTraits.Eraser });
+
+        Assert.Equal(["touch 100 1024", "hover 100", "touch 200 1024"], _pen.Log);
+    }
+
+    [Fact]
+    public void Another_tool_never_touches_while_the_lift_is_owed()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        Frame(1, Sample(PenPhase.Up, 0.1f, 0));
+        var eraser = Sample(PenPhase.Down, 0.2f, 1) with { Traits = SampleTraits.Eraser };
+        _pen.FailsToLeave = true;
+        Assert.Throws<InvalidOperationException>(() => Frame(2, eraser));
+        Assert.Throws<InvalidOperationException>(() => Frame(2, eraser));
+        Assert.Equal(["touch 100 1024", "hover 100"], _pen.Log);
+        _pen.FailsToLeave = false;
+
+        Frame(2, eraser);
+
+        Assert.Equal(["touch 100 1024", "hover 100", "away", "touch 200 1024"], _pen.Log);
+    }
+
     private static PenSample Sample(PenPhase phase, float x, float pressure) =>
         new(0, x, 0.5f, pressure, float.NaN, float.NaN, float.NaN, phase, SampleTraits.None, 0);
 
@@ -485,7 +565,11 @@ public sealed class StrokeFollowerTests : IDisposable
 
         public PenState Last { get; private set; }
 
+        public List<PenState> States { get; } = [];
+
         public bool Fails { get; set; }
+
+        public bool FailsToLeave { get; set; }
 
         public bool FailsToHover { get; set; }
 
@@ -498,7 +582,10 @@ public sealed class StrokeFollowerTests : IDisposable
                 throw new InvalidOperationException("The pen broke");
             if (state.Contact == PenContact.OutOfRange && Last.Contact == PenContact.OutOfRange)
                 return true;
+            if (FailsToLeave && state.Contact == PenContact.OutOfRange)
+                throw new InvalidOperationException("The pen broke");
             Last = state;
+            States.Add(state);
             Log.Add(state.Contact switch
             {
                 PenContact.Contact => $"touch {state.X} {state.Pressure}",

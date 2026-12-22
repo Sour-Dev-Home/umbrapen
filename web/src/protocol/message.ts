@@ -8,6 +8,8 @@ export const KEY_BYTES = 32;
 export const MAX_NAME_BYTES = 64;
 /** The most samples in one pen frame, so that a sealed frame fits in one datagram. */
 export const MAX_SAMPLES = 32;
+/** A sample's `flags`, bit 4 (spec-v0 §2). */
+export const ERASER_FLAG = 1 << 4;
 export const PEN_FRAME_FIXED_BYTES = 12;
 export const SAMPLE_BYTES = 34;
 /** The f32 values nearest to the angle limits, which are themselves allowed (§3). */

@@ -1,7 +1,7 @@
 # 0014. Tools on the iPad: setups, eraser, undo, redo, brush size, and moving the view
 
 - Status: **Accepted** (2026-12-22, by the maintainer): the decisions in the first table. The rules below them are the
-  implementation's, from the security review of the same day. Nothing here is built, except where it says so
+  implementation's, from the security review of the same day. Nothing here is built, except where it says so ("Eraser")
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches" and "Screen mapping", and
   [0013](0013-undo-and-redo-by-finger-taps.md), "Two commands: undo and redo"
@@ -38,6 +38,8 @@
   surface goes on under the bar.
 - Buttons ignore fingers while the Pencil touches and shortly after, because a palm rests there. The Pencil can press
   them too.
+- A Pencil on the bar counts as the Pencil touching: fingers and finger taps are ignored as they are for one on the
+  surface. A finger that is already down on a button or the grip when the Pencil touches does nothing more.
 - "Settings" on the iPad holds only the bar's place, its transparency and the hand. The page may store these; it still
   never stores a key.
 
@@ -70,12 +72,18 @@ error, in Debug builds either. The page's address and content are never read.
   `PenButtons.Eraser`, and `PenSequence.cs` into Windows' ERASER flag in contact and INVERTED while hovering. Chromium
   reads ERASER (`chromium-win-pen-event-processor.md`).
 - `[NEEDS VERIFICATION]`: that Krita and Excalidraw erase with it (`target-apps.md`: "Buttons and the eraser weren't
-  tested"), and whether a program needs the pen to leave its range between tip and eraser. If so, the agent lifts the
-  pen when the flag changes.
-- **To be built: a stroke keeps the tool it began with.** Today `StrokeFollower` takes the flag from each sample. The
-  agent must keep the flag of the first contact sample it accepted in a stroke, and the iPad must do the same.
+  tested"), and whether a program needs the pen to leave its range between tip and eraser.
+- **Built: the pen leaves its range before the other tool appears,** because that is unverified and this is the safe
+  choice. While such a lift is owed, the other tool doesn't touch.
+- **Built: a stroke keeps the tool it began with.** `StrokeFollower` keeps the flag of the first contact sample it
+  accepted in a stroke, and the page's `FrameBuilder` latches it when a stroke starts. The barrel flag stays per sample.
+- **Built: the button,** on a bar on the Safari page with a grip, "Clear lines" (the iPad's own picture only) and
+  folding. Undo and redo aren't built and aren't shown. Folded, the bar keeps the grip, Eraser and the button that
+  unfolds it. The bar's place is all that the page stores. "Settings", with the transparency and the hand, isn't built.
 - The state is in each sample, so nothing can stay on in the PC. The iPad turns the eraser off after a pause or a
-  reload, and keeps it when the connection comes back by itself.
+  reload, and keeps it when the connection comes back by itself. It also turns it off when the session ends so that only
+  the user can connect again.
+- Not tried on an iPad. The hand test is in [`web/README.md`](../../web/README.md).
 
 ## Undo, redo and brush size
 

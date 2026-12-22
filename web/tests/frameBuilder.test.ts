@@ -56,8 +56,43 @@ function harness(startUs = 1_000_000n) {
   const cancel = () => builder.cancel(nowUs);
   const phases = () => frames.map((f) => f.real.map((s) => s.phase));
   const failNextSend = () => void (failing = true);
-  return { frames, add, addFrom, addPrimary, wait, tick, run, cancel, phases, failNextSend, now: () => nowUs };
+  return { builder, frames, add, addFrom, addPrimary, wait, tick, run, cancel, phases, failNextSend, now: () => nowUs };
 }
+
+describe("FrameBuilder and the eraser", () => {
+  const flags = (frames: PenFrame[]) => frames.flatMap((f) => f.real.map((s) => s.flags));
+
+  it("keeps the tool a stroke began with, in its repeats and ends too", () => {
+    const { builder, frames, add, run } = harness();
+    builder.eraser = true;
+    add(sample(Down));
+    builder.eraser = false;
+    add(sample(Move));
+    run(100);
+    add(sample(Up));
+    run(100);
+    expect(frames.length).toBeGreaterThan(5);
+    expect(new Set(flags(frames))).toEqual(new Set([16]));
+    expect(builder.strokeErases).toBe(true);
+  });
+
+  it("takes the change up with the next stroke, and shows a hover what is chosen", () => {
+    const { builder, frames, add } = harness();
+    add(sample(Down));
+    builder.eraser = true;
+    add(sample(Move));
+    add(sample(Cancel));
+    add(sample(Hover));
+    add(sample(Down));
+    expect(frames.map((f) => [f.real[0]!.phase, f.real[0]!.flags])).toEqual([
+      [Down, 0],
+      [Move, 0],
+      [Cancel, 0],
+      [Hover, 16],
+      [Down, 16],
+    ]);
+  });
+});
 
 describe("FrameBuilder", () => {
   it("tells the sink which frames end a stroke, copies included", () => {
