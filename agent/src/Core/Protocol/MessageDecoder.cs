@@ -42,6 +42,8 @@ internal static class MessageDecoder
             return PenFrame(seq, ref reader);
         if (type == WireFormat.DeviceName)
             return DeviceName(seq, ref reader);
+        if (type == WireFormat.Diagnostics)
+            return Diagnostics(seq, ref reader);
 
         Message? message = type switch
         {
@@ -98,6 +100,34 @@ internal static class MessageDecoder
             return (null, DecodeError.InvalidText);
         return (new Message.DeviceName(seq, Encoding.UTF8.GetString(text)), DecodeError.None);
     }
+
+    private static (Message? Message, DecodeError Error) Diagnostics(uint seq, ref BodyReader reader)
+    {
+        // Before the fields, so that a short message reserves nothing.
+        if (reader.Remaining < WireFormat.DiagnosticsBodyBytes)
+            return (null, DecodeError.Truncated);
+        var message = new Message.Diagnostics(
+            seq, reader.U16(), reader.U32(), reader.U16(), reader.U16(), reader.U16(), reader.U32(),
+            Stage(ref reader), Stage(ref reader), Stage(ref reader), Stage(ref reader));
+        var valid = message.WaitedFrames <= StageCounts.MaxCount && message.UntimedWaits <= StageCounts.MaxCount
+            && message.BelowZero <= StageCounts.MaxCount && message.LateTimers <= StageCounts.MaxCount
+            && message.MaxQueuedBytes <= Message.Diagnostics.MaxQueuedBytesLimit
+            && message.MaxLateUs <= StageCounts.MaxTimeUs && IsInRange(message.Event) && IsInRange(message.Build)
+            && IsInRange(message.Encrypt) && IsInRange(message.Wait);
+        return (message, Require(valid));
+    }
+
+    private static StageCounts Stage(ref BodyReader reader)
+    {
+        var maxUs = reader.U32();
+        var counts = new ushort[StageCounts.BucketCount];
+        for (var i = 0; i < counts.Length; i++)
+            counts[i] = reader.U16();
+        return new StageCounts(maxUs, counts);
+    }
+
+    private static bool IsInRange(in StageCounts stage) =>
+        stage.MaxUs <= StageCounts.MaxTimeUs && !stage.Counts.Span.ContainsAnyExceptInRange((ushort)0, StageCounts.MaxCount);
 
     private static (Message? Message, DecodeError Error) PenFrame(uint seq, ref BodyReader reader)
     {

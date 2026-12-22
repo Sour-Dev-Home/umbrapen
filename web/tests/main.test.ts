@@ -183,6 +183,30 @@ describe("the page with a code", () => {
     expect(sentFrames().length).toBeGreaterThanOrEqual(4);
   });
 
+  it("tells the PC about once a second how long it took, and nothing about the pen", async () => {
+    const { pen, sockets, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    session.ack();
+    session.skip();
+    const reports = () => {
+      const got = session.received().flatMap((r) => (r.ok && r.message.type === "Diagnostics" ? [r.message] : []));
+      session.skip();
+      return got;
+    };
+    pen("pointerdown", 20);
+    pen("pointerup", 20);
+    pass(1_000);
+    const first = reports();
+    expect(first).toHaveLength(1);
+    const count = (counts: number[]) => counts.reduce((sum, n) => sum + n, 0);
+    // The two events' frames; the copies that the timer sends later aren't timed.
+    const { event, build, encrypt, wait } = first[0]!;
+    expect([event, build, encrypt, wait].map((stage) => count(stage.counts))).toEqual([2, 2, 2, 2]);
+    pass(1_000);
+    expect(reports()).toHaveLength(0);
+  });
+
   it("tells the PC its new size before anything drawn on it", async () => {
     const { resizeTo, sockets } = await loadPage(code);
     const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import invalidFile from "../../docs/protocol/vectors/invalid.json";
 import validFile from "../../docs/protocol/vectors/valid.json";
 import { decode } from "../src/protocol/decode";
+import type { StageCounts } from "../src/protocol/diagnostics";
 import { encode } from "../src/protocol/encode";
 import {
   HEADER_BYTES,
@@ -86,6 +87,22 @@ function toVector(m: Message): unknown {
       };
     case "ButtonEvent":
       return { ...head, t_us: String(m.timeUs), kind: m.kind, phase: m.phase };
+    case "Diagnostics": {
+      const stage = (s: StageCounts) => ({ max_us: s.maxUs, counts: s.counts });
+      return {
+        ...head,
+        waited_frames: m.waitedFrames,
+        max_queued_bytes: m.maxQueuedBytes,
+        untimed_waits: m.untimedWaits,
+        below_zero: m.belowZero,
+        late_timers: m.lateTimers,
+        max_late_us: m.maxLateUs,
+        event: stage(m.event),
+        build: stage(m.build),
+        encrypt: stage(m.encrypt),
+        wait: stage(m.wait),
+      };
+    }
     case "Ping":
       return { ...head, t_send_us: String(m.sentUs) };
     case "Pong":

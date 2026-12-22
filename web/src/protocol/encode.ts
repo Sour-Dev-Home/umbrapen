@@ -13,6 +13,7 @@ import {
   type Message,
   type PenSample,
 } from "./message";
+import { DIAGNOSTICS_BYTES, writeDiagnostics } from "./diagnostics";
 import { Writer } from "./writer";
 
 export function encode(message: Message): Uint8Array {
@@ -53,6 +54,8 @@ function bodyBytes(m: Message): number {
       return 16;
     case "ButtonEvent":
       return 10;
+    case "Diagnostics":
+      return DIAGNOSTICS_BYTES;
     case "Ping":
       return 8;
     case "Pong":
@@ -109,6 +112,9 @@ function writeBody(m: Message, w: Writer): void {
       w.u64(m.timeUs);
       w.u8(m.kind);
       w.u8(m.phase);
+      break;
+    case "Diagnostics":
+      writeDiagnostics(m, w);
       break;
     case "Ping":
       w.u64(m.sentUs);

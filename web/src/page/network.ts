@@ -1,4 +1,5 @@
 // Joins the browser to the client session: the address bar, the randomness, the socket and the status line.
+import type { Diagnostics } from "../protocol/diagnostics";
 import { Client } from "../session/client";
 import { takePairingLink, type AddressBar, type PairingLink } from "../session/pairingLink";
 import type { Surface } from "../session/penPhase";
@@ -28,8 +29,11 @@ export interface PageSources {
 
 export interface Network {
   tick(): void;
-  sendFrame(frame: Uint8Array, endsStroke: boolean): void;
+  sendFrame(frame: Uint8Array, endsStroke: boolean): boolean;
   sendTap(kind: number, timeUs: bigint): void;
+  sendDiagnostics(figures: Diagnostics): void;
+  buffered(): number;
+  sentBytes(): number;
 }
 
 export function startNetwork(view: View, line: StatusLine, page: PageSources): Network {
@@ -68,7 +72,10 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
 
   return {
     tick: () => client?.tick(),
-    sendFrame: (frame, endsStroke) => client?.sendFrame(frame, endsStroke),
+    sendFrame: (frame, endsStroke) => client?.sendFrame(frame, endsStroke) ?? false,
     sendTap: (kind, timeUs) => client?.sendTap(kind, timeUs),
+    sendDiagnostics: (figures) => client?.sendDiagnostics(figures),
+    buffered: () => client?.buffered() ?? 0,
+    sentBytes: () => client?.sentBytes() ?? 0,
   };
 }

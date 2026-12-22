@@ -54,6 +54,16 @@ describe("the transport", () => {
     expect(socket.buffered()).toBe(99);
   });
 
+  it("counts the bytes it was given to send, which a closed socket doesn't take", () => {
+    const { socket, web } = open();
+    socket.send(Uint8Array.of(1));
+    expect(socket.sentBytes()).toBe(0);
+    web.readyState = 1;
+    socket.send(Uint8Array.of(2, 3));
+    socket.send(Uint8Array.of(4));
+    expect(socket.sentBytes()).toBe(3);
+  });
+
   it("passes on binary messages and ignores text", () => {
     const { events, web } = open();
     web.onopen!();

@@ -19,6 +19,7 @@ import {
   type Message,
   type PenSample,
 } from "./message";
+import { isInRange, readDiagnostics } from "./diagnostics";
 import { Reader } from "./reader";
 
 const MAX_U64 = 2n ** 64n - 1n;
@@ -82,6 +83,8 @@ function fixedBody(type: number, seq: number, r: Reader): Message | undefined {
       };
     case MessageType.ButtonEvent:
       return { type: "ButtonEvent", seq, timeUs: r.u64(), kind: r.u8(), phase: r.u8() };
+    case MessageType.Diagnostics:
+      return { type: "Diagnostics", seq, ...readDiagnostics(r) };
     case MessageType.Ping:
       return { type: "Ping", seq, sentUs: r.u64() };
     case MessageType.Pong:
@@ -115,6 +118,8 @@ function check(m: Message): DecodeError | undefined {
         holds(Object.values<number>(ButtonKind).includes(m.kind)) ??
         holds(m.phase === ButtonPhase.Ended || (m.phase === ButtonPhase.Began && m.kind === ButtonKind.Squeeze))
       );
+    case "Diagnostics":
+      return holds(isInRange(m));
     default:
       return undefined;
   }

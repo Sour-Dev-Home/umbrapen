@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Umbrapen.Core;
-using Umbrapen.Core.Delay;
 using Umbrapen.Platform;
 using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
@@ -23,7 +22,6 @@ internal sealed class WindowModel : INotifyPropertyChanged
     private readonly DeviceStore _store;
     private readonly IClock _clock;
     private readonly Connection _connection;
-    private readonly DelayStats? _delay;
     private PairingRequest? _question;
     private long _askedUs;
     private long _codeMadeUs;
@@ -34,12 +32,13 @@ internal sealed class WindowModel : INotifyPropertyChanged
     /// <param name="clock">The server's clock, for the countdown.</param>
     /// <param name="connection">Opens the port that the QR code leads to.</param>
     /// <param name="pen">The pen page.</param>
-    /// <param name="delay">The pen's delay figures. Null in a release, which measures nothing.</param>
+    /// <param name="delay">The delay table. Null in a release, which measures nothing.</param>
     public WindowModel(
         SessionServer server, DeviceStore store, IClock clock, Connection connection, PenModel pen,
-        DelayStats? delay = null)
+        DelayModel? delay = null)
     {
-        (_server, _store, _clock, _connection, Pen, _delay) = (server, store, clock, connection, pen, delay);
+        (_server, _store, _clock, _connection, Pen) = (server, store, clock, connection, pen);
+        Delay = delay;
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
         if (pen.WasUnreadable)
@@ -104,8 +103,30 @@ internal sealed class WindowModel : INotifyPropertyChanged
 
     public IReadOnlyList<DeviceRow> Devices { get; private set => Set(ref field, value); } = [];
 
-    /// <summary>The delay figures, or nothing when there are none.</summary>
-    public string? DelayText { get; private set => Set(ref field, value); }
+    /// <summary>The delay table. Null in a release, which measures nothing.</summary>
+    public DelayModel? Delay { get; }
+
+    /// <summary>Saves the delay table in the app's own folder, unless the click may be the pen's.</summary>
+    public void SaveDelay() => UnlessPen(table => table.Save());
+
+    /// <summary>Shows that folder, unless the click may be the pen's: in Explorer, files can be changed.</summary>
+    public void OpenDelayFolder() => UnlessPen(table => table.OpenFolder());
+
+    private void UnlessPen(Action<DelayModel> click)
+    {
+        // Before the check, so that no input falls between the two.
+        var fromUs = _clock.NowMicros;
+        if (Delay is null || !MayChangeAccess(PenGuard.PutItDown))
+            return;
+        try
+        {
+            click(Delay);
+        }
+        finally
+        {
+            Pen.Guard.WasBusy(fromUs);
+        }
+    }
 
     /// <summary>Catches up with the server and the clock. Called a few times a second.</summary>
     public void Refresh()
@@ -129,8 +150,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
             PenHint = null;
         Pen.Refresh();
         FollowPairing(status, devices.Count);
-        if (_delay is not null)
-            DelayText = DelayLine.Write(_delay.Summarise());
+        Delay?.Refresh();
     }
 
     /// <summary>

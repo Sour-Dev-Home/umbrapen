@@ -16,7 +16,8 @@ internal interface IPenInput
     /// <param name="message">The message.</param>
     /// <param name="nowUs">When the server took it.</param>
     /// <param name="ageUs">For a <c>PenFrame</c>, how long ago it was sent, by the estimate of the client's clock.</param>
-    void Handle(Message message, long nowUs, long? ageUs = null);
+    /// <param name="arrival">For a <c>PenFrame</c>, how it came in. Only for the delay figures.</param>
+    void Handle(Message message, long nowUs, long? ageUs = null, Arrival arrival = default);
 
     /// <summary>A <c>PenFrame</c> that was too old for the pen. Only for counting.</summary>
     void Skip(Message.PenFrame frame);

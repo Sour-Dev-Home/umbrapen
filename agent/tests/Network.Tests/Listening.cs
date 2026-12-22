@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
+using Umbrapen.Core;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
 using Umbrapen.Session.Tests.Sessions;
@@ -18,7 +19,7 @@ internal sealed class Listening : IDisposable
 
     public Listening(
         ListenerLimits? limits = null, LocalSubnet? subnet = null, IPAddress? address = null,
-        Action<Exception>? onError = null)
+        Action<Exception>? onError = null, Func<World, IClock>? listenerClock = null)
     {
         address ??= IPAddress.Loopback;
         if (!IPAddress.IsLoopback(address))
@@ -36,7 +37,8 @@ internal sealed class Listening : IDisposable
         Assert.True(World.TryAdd(Id, Key, "iPad"));
         Server = new SessionServer(World, World, World, World);
         subnet ??= new LocalSubnet([(address, address.AddressFamily == AddressFamily.InterNetwork ? 16 : 128)]);
-        Listener = PageListener.Start(address, 0, subnet, PageFolder, Server, World, limits, onError);
+        Listener = PageListener.Start(
+            address, 0, subnet, PageFolder, Server, listenerClock?.Invoke(World) ?? World, limits, onError);
         Address = address;
     }
 

@@ -30,6 +30,17 @@ public abstract record Message(uint Seq)
 
     public sealed record ButtonEvent(uint Seq, ulong TimeUs, ButtonKind Kind, ButtonPhase Phase) : Message(Seq);
 
+    /// <summary>
+    /// What the page measured about its own delay since its last report: counts and durations only (spec-v0 §3,
+    /// "Diagnostics"). It never moves the pen.
+    /// </summary>
+    public sealed record Diagnostics(
+        uint Seq, ushort WaitedFrames, uint MaxQueuedBytes, ushort UntimedWaits, ushort BelowZero, ushort LateTimers,
+        uint MaxLateUs, StageCounts Event, StageCounts Build, StageCounts Encrypt, StageCounts Wait) : Message(Seq)
+    {
+        public const uint MaxQueuedBytesLimit = 16_777_216;
+    }
+
     public sealed record Ping(uint Seq, ulong SentUs) : Message(Seq);
 
     public sealed record Pong(uint Seq, ulong PingUs, ulong ReceivedUs, ulong SentUs) : Message(Seq);
