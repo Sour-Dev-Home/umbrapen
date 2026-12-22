@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+// @ts-expect-error The project has no Node types.
+import { readFileSync } from "node:fs";
 import { startNetwork, type View } from "../src/page/network";
 import { statusText } from "../src/page/status";
 import { decode } from "../src/protocol/decode";
@@ -126,6 +128,7 @@ describe("the page's connection", () => {
     "gave-up",
     "removed",
     "ended",
+    "unreachable",
     "no-code",
     "bad-link",
     "no-random",
@@ -134,7 +137,56 @@ describe("the page's connection", () => {
   });
 
   it("asks for Deny when the code was used, and says when it is waiting", () => {
-    expect(statusText("code-used")).toContain("choose Deny on your PC");
-    expect(statusText("waiting")).toBe("Waiting for approval on your PC");
+    expect(statusText("code-used")).toContain("Choose Deny on your PC");
+    expect(statusText("waiting")).toBe("Waiting for approval on your PC. Choose Allow there.");
+  });
+
+  it.each(["unreachable", "gave-up"] as const)("says that the PC waits only 2 minutes, for %s", (status) => {
+    expect(statusText(status)).toContain("2 minutes");
+    expect(statusText(status)).toMatch(/Add iPad.*scan the new code/);
+  });
+
+  it("says what to do when the PC was resumed long ago", () => {
+    expect(statusText("paused")).toMatch(/If it is already resumed.*choose Add iPad.*scan the new code/);
+  });
+
+  it("names something that can be done when another device has the pen", () => {
+    expect(statusText("busy")).toContain("Close Umbrapen's page on it, or remove it on your PC");
+  });
+
+  it("says to close the old page before a new code, when it is out of date", () => {
+    expect(statusText("update")).toMatch(/Close this tab first.*scan the new code/);
+  });
+
+  it("gives unreachable the dot of the other busy states", () => {
+    const css = readFileSync(new URL("../src/page/styles.css", import.meta.url), "utf-8") as string;
+    const busy = /#status:is\(([^)]*)\)::before \{\s*background: var\(--busy\)/.exec(css);
+    expect(busy?.[1]).toContain('[data-status="unreachable"]');
+  });
+
+  it.each(["no-code", "bad-link", "code-used", "refused", "update", "gave-up", "removed", "ended"] as const)(
+    "says how to connect again for %s",
+    (status) => {
+      expect(statusText(status)).toContain("Add iPad");
+      expect(statusText(status)).toContain("scan the new code");
+    },
+  );
+
+  it("says after a reload that the connection is forgotten", () => {
+    expect(statusText("no-code")).toMatch(/^Not connected.*Reloading this page forgets the connection/);
+  });
+
+  it.each(["unreachable", "gave-up"] as const)("names the likely causes for %s", (status) => {
+    for (const cause of ["Umbrapen is running", "awake", "same Wi-Fi"]) expect(statusText(status)).toContain(cause);
+  });
+
+  it("tries again at once when the network is back", () => {
+    const view = fakeView(code);
+    start(view);
+    const socket = FakeWebSocket.all[0]!;
+    socket.onopen!();
+    view.dispatchEvent(new Event("online"));
+    expect(FakeWebSocket.all).toHaveLength(2);
+    expect(socket.closed).toBe(true);
   });
 });

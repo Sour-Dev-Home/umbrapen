@@ -50,6 +50,7 @@ export class FrameBuilder {
   /** The pointer whose stroke is open, and when a real event of it last came. */
   private contactPointerId = 0;
   private contactEventUs = 0n;
+  private abandonedPointerId: number | undefined;
   /** Where the pen last was, on the surface. */
   private position = { x: 0, y: 0 };
   /** Samples of the current stroke that haven't been sent yet. */
@@ -73,8 +74,12 @@ export class FrameBuilder {
     return this.erases;
   }
 
-  /** False when the samples are ignored: another pointer's stroke is open. */
+  /** False when the samples are ignored: another pointer's stroke is open, or this one's stroke was abandoned. */
   add(samples: readonly PenSample[], nowUs: bigint, pointerId: number, isPrimary: boolean): boolean {
+    if (pointerId === this.abandonedPointerId) {
+      if (samples[0]?.phase === PenPhase.Move) return false;
+      this.abandonedPointerId = undefined;
+    }
     if (this.contact !== undefined && pointerId !== this.contactPointerId) {
       // A primary pointer's Down while a stroke is open means that stroke's end got lost. That `isPrimary` is true
       // for each new Pencil contact in Safari is [NEEDS VERIFICATION].
@@ -107,6 +112,18 @@ export class FrameBuilder {
   cancel(nowUs: bigint): void {
     this.endContact(nowUs, nowUs);
     this.flush(nowUs);
+  }
+
+  /**
+   * For a new session of the PC: nothing of the stroke so far goes to it, and nothing is sent here. The latest pointer's
+   * Moves are ignored until it lifts, hovers or goes down again, also when the stroke was cancelled already.
+   */
+  abandon(): void {
+    this.abandonedPointerId = this.contactPointerId;
+    this.contact = undefined;
+    this.inRange = false;
+    this.batch = [];
+    this.copies = [];
   }
 
   /** An event counts as well as a send: samples of one `add` wait in the batch before they are sent. */

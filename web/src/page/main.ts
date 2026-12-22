@@ -51,6 +51,13 @@ const network = startNetwork(window, element<HTMLElement>("#status"), {
     const isBack = status === "connected" && wasPaused;
     if (status === "paused" || status === "connected") wasPaused = status === "paused";
     if (isBack || endsEraser(status)) setEraser(false);
+    // A new session: a stroke begun before it doesn't go on in it.
+    if (status === "connected") {
+      builder.abandon();
+      taps.drop();
+      ink.reset();
+      document.body.classList.remove("drawing");
+    }
   },
 });
 
@@ -246,6 +253,10 @@ onPageInterrupted(document, window, () => {
   taps.interrupted(nowUs());
   rules.interrupted(nowUs());
   barControls.interrupted();
+});
+// After the above, so that an open stroke has ended. The PC is tried at once, not at the next wait's end.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") network.wake();
 });
 
 // Stops scrolling, zooming, selection and callouts that CSS alone may not [NEEDS VERIFICATION: on iPadOS].

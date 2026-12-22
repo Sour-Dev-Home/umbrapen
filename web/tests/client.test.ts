@@ -567,3 +567,138 @@ describe("the pen session", () => {
     expect(t.socket().closed).toBe(true);
   });
 });
+
+describe("connecting again when the page is woken", () => {
+  it("tries at once, and the try costs none of the waits", () => {
+    const t = setup();
+    t.connected();
+    t.socket().events.closed();
+    const before = t.sockets.length;
+    for (let i = 1; i <= 20; i++) {
+      t.client.wake();
+      expect(t.sockets).toHaveLength(before + i);
+      t.socket().events.open();
+      expect(t.keyIdOf(t.socket().sent[0]!)).toBe(DEVICE_ID);
+      t.pass(5_010); // Unanswered: back to waiting.
+    }
+    expect(t.status()).toBe("lost");
+  });
+
+  it("starts a try that is under way over, at no cost either", () => {
+    const t = setup();
+    t.connected();
+    t.socket().events.closed();
+    t.pass(500);
+    const before = t.sockets.length;
+    for (let i = 1; i <= 20; i++) {
+      t.sleep(1_000);
+      t.client.wake();
+    }
+    expect(t.sockets).toHaveLength(before + 20);
+    expect(t.status()).toBe("lost");
+  });
+
+  it("leaves a session that slept past its limit and tries at once", () => {
+    const t = setup();
+    t.connected();
+    t.sleep(60_000);
+    const before = t.sockets.length;
+    t.client.wake();
+    expect(t.sockets).toHaveLength(before + 1);
+    expect(t.status()).toBe("lost");
+    t.socket().events.open();
+    t.answer().ack();
+    expect(t.status()).toBe("connected");
+  });
+
+  it("starts a pairing handshake over, rather than ending it for the time it slept", () => {
+    const t = setup();
+    t.start();
+    t.sleep(20_000);
+    t.client.wake();
+    expect(t.sockets).toHaveLength(2);
+    t.socket().events.open();
+    expect(t.keyIdOf(t.socket().sent[0]!)).toBe(QR_ID);
+    expect(t.status()).toBe("connecting");
+  });
+
+  it("ignores a wake that comes within a second of the last", () => {
+    const t = setup();
+    t.connected();
+    t.socket().events.closed();
+    const before = t.sockets.length;
+    t.client.wake();
+    t.sleep(990);
+    t.client.wake();
+    expect(t.sockets).toHaveLength(before + 1);
+    t.sleep(10);
+    t.client.wake();
+    expect(t.sockets).toHaveLength(before + 2);
+  });
+
+  it("makes up for an ignored wake when the second is over, once, unless the try has reached the PC", () => {
+    for (const reached of [false, true]) {
+      const t = setup();
+      t.connected();
+      t.socket().events.closed();
+      const before = t.sockets.length;
+      t.client.wake(); // Visible again, the Wi-Fi still down.
+      t.sleep(600);
+      t.client.wake(); // Online.
+      if (reached) t.socket().events.open();
+      t.pass(300);
+      expect(t.sockets).toHaveLength(before + 1);
+      t.pass(1_500);
+      expect(t.sockets).toHaveLength(before + (reached ? 1 : 2));
+    }
+  });
+
+  it("opens one socket when leaving a dead session already tries again", () => {
+    const t = setup();
+    t.start();
+    t.answer(); // Pairing, and nothing heard from the agent yet.
+    t.sleep(60_000);
+    const before = t.sockets.length;
+    t.client.wake();
+    expect(t.sockets).toHaveLength(before + 1);
+  });
+
+  it("doesn't start over a try that was told the code is used, so that the warning stays", () => {
+    const t = setup();
+    t.start();
+    t.socket().events.message(refused(QR_ID, 2));
+    t.sleep(20_000);
+    t.client.wake();
+    expect(t.sockets).toHaveLength(1);
+    t.pass(10);
+    expect(t.status()).toBe("code-used");
+  });
+
+  it("does nothing to a session that is alive, or after an end", () => {
+    const t = setup();
+    t.client.wake();
+    t.connected();
+    const before = t.sockets.length;
+    t.client.wake();
+    expect(t.sockets).toHaveLength(before);
+    t.client.stop();
+    t.client.wake();
+    expect(t.sockets).toHaveLength(before);
+  });
+
+  it("says the PC can't be reached after four tries, until it is back", () => {
+    const t = setup();
+    t.connected();
+    t.socket().events.closed();
+    // The waits of 0.5, 1, 2 and 4 s, and 5 s for each try.
+    t.pass(20_000);
+    expect(t.status()).toBe("lost");
+    t.pass(10_000);
+    expect(t.status()).toBe("unreachable");
+    const before = t.sockets.length;
+    while (t.sockets.length === before) t.pass(10);
+    t.socket().events.open();
+    t.answer().ack();
+    expect(t.status()).toBe("connected");
+  });
+});

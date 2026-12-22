@@ -14,7 +14,7 @@ export interface View {
   history: Pick<History, "replaceState">;
   crypto?: Partial<Pick<Crypto, "getRandomValues">>;
   WebSocket: typeof WebSocket;
-  addEventListener(type: "hashchange", listener: () => void): void;
+  addEventListener(type: "hashchange" | "online", listener: () => void): void;
 }
 
 export interface StatusLine {
@@ -30,6 +30,8 @@ export interface PageSources {
 
 export interface Network {
   tick(): void;
+  /** The page is visible again. */
+  wake(): void;
   sendFrame(frame: Uint8Array, endsStroke: boolean): boolean;
   sendTap(kind: number, timeUs: bigint): void;
   sendDiagnostics(figures: Diagnostics): void;
@@ -72,8 +74,11 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
     if (link.kind !== "none") open(link);
   });
 
+  view.addEventListener("online", () => client?.wake());
+
   return {
     tick: () => client?.tick(),
+    wake: () => client?.wake(),
     sendFrame: (frame, endsStroke) => client?.sendFrame(frame, endsStroke) ?? false,
     sendTap: (kind, timeUs) => client?.sendTap(kind, timeUs),
     sendDiagnostics: (figures) => client?.sendDiagnostics(figures),

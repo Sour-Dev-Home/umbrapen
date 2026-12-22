@@ -153,9 +153,17 @@ async function loadPage(hash = "", storage?: unknown) {
   };
   const pass = (ms: number) => vi.advanceTimersByTime(ms);
   /** A pointer event at an element. The fake elements don't bubble, so the bar and the page are told in turn. */
-  const point = (part: keyof typeof parts, type: string, pointerType: string, x = 10, y = 10, pointerId = 9) => {
+  const point = (
+    part: keyof typeof parts,
+    type: string,
+    pointerType: string,
+    x = 10,
+    y = 10,
+    pointerId = 9,
+    buttons = 1,
+  ) => {
     for (const target of [parts[part], ...(part === "#bar" ? [] : [bar]), page]) {
-      const event = Object.assign(new Event(type), { pointerType, pointerId, clientX: x, clientY: y });
+      const event = Object.assign(new Event(type), { pointerType, pointerId, clientX: x, clientY: y, buttons });
       Object.defineProperty(event, "timeStamp", { value: performance.now() });
       target.dispatchEvent(event);
     }
@@ -708,5 +716,137 @@ describe("the bar on the page", () => {
     socket.onmessage!({ data: agent.channel.seal(bye)!.slice().buffer });
     expect(line.dataset["status"]).toBe("paused");
     expect(erasing()).toBe(false);
+  });
+});
+
+describe("the page connecting again", () => {
+  it("tries at once when it is visible again, not when it is hidden", async () => {
+    const { sockets, page, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    pair(sockets, encode).ack();
+    sockets.at(-1)!.onclose!();
+    pass(100);
+    const before = sockets.length;
+    page.visibilityState = "hidden";
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(sockets).toHaveLength(before);
+    page.visibilityState = "visible";
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(sockets).toHaveLength(before + 1);
+  });
+
+  it("forgets the open line and the drawing state when a session starts", async () => {
+    const { sockets, page } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const { Ink } = await import("../src/page/ink");
+    // Nothing shows the reset: whatever is drawn next belongs to a new stroke, which joins nothing anyway.
+    const reset = vi.spyOn(Ink.prototype, "reset");
+    const removed: string[] = [];
+    page.body.classList.remove = (name?: string) => void removed.push(name!);
+    pair(sockets, encode).ack();
+    expect(reset).toHaveBeenCalled();
+    expect(removed).toContain("drawing");
+  });
+
+  it.each([
+    ["lifted before it", false],
+    ["still down at it", true],
+  ])("sends no finger tap from before the session, its fingers %s", async (_name, isStillDown) => {
+    const { finger, twoFingerTap, sockets, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    if (isStillDown) {
+      finger("pointerdown", 7);
+      finger("pointerdown", 8);
+    } else twoFingerTap();
+    session.ack();
+    if (isStillDown) {
+      finger("pointerup", 7);
+      finger("pointerup", 8);
+    }
+    pass(150);
+    // Each packet can be opened once only.
+    const newTaps = () => {
+      const got = session.received().filter((r) => r.ok && r.message.type === "ButtonEvent");
+      session.skip();
+      return got;
+    };
+    expect(newTaps()).toHaveLength(0);
+    // The next tap counts as ever.
+    twoFingerTap();
+    pass(150);
+    expect(newTaps()).toHaveLength(1);
+  });
+
+  it("carries no stroke into the new session", async () => {
+    const { pen, sockets, line, lines, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    pair(sockets, encode).ack();
+    pen("pointerdown", 10);
+    sockets.at(-1)!.onclose!();
+    pen("pointermove", 20);
+    pass(600);
+    const socket = sockets.at(-1)!;
+    socket.onopen!();
+    const agent = respond(socket.sent[0]!, new Uint8Array(32).fill(0x22), { sessionId: 3 });
+    socket.onmessage!({ data: agent.reply.slice().buffer });
+    const ack = { type: "HelloAck", seq: 0, version: 0, maxRateHz: 240, contactTimeoutMs: 100, rangeTimeoutMs: 250 };
+    socket.onmessage!({ data: agent.channel.seal(encode(ack as Message))!.slice().buffer });
+    expect(line.dataset["status"]).toBe("connected");
+    let read = socket.sent.length;
+    const newFrames = () => {
+      const got = socket.sent.slice(read).map((d) => decode(agent.channel.open(d)!));
+      read = socket.sent.length;
+      return got.filter((r) => r.ok && r.message.type === "PenFrame") as { message: PenFrame }[];
+    };
+    const drawn = lines.length;
+    pen("pointermove", 30);
+    pass(200);
+    pen("pointermove", 40);
+    pen("pointerup", 40);
+    pass(100);
+    expect(newFrames()).toEqual([]);
+    expect(lines).toHaveLength(drawn);
+    // The next contact is a stroke like any other.
+    pen("pointerdown", 70);
+    expect(newFrames().map((f) => f.message.real[0]!.phase)).toEqual([Down]);
+    expect(lines.at(-1)).toEqual({ from: 70, to: 70 });
+  });
+});
+
+describe("the bar when events are lost", () => {
+  it("still knows a Pencil that rests on it after a blur, and not one that only hovers", async () => {
+    const { point, press, erasing, view, pass } = await loadPage();
+    // Its own number: a finger's lift with the same one would end the contact.
+    point("#bar", "pointerdown", "pen", 10, 10, 5);
+    view.dispatchEvent(new Event("blur"));
+    point("#bar", "pointermove", "pen", 10, 10, 5, 0);
+    pass(600);
+    press("#bar-eraser");
+    expect(erasing()).toBe(true);
+    pass(600);
+    point("#bar", "pointermove", "pen", 10, 10, 5, 1);
+    pass(600);
+    press("#bar-eraser");
+    expect(erasing()).toBe(true);
+  });
+
+  it("takes a resting Pencil as touching again after its capture was lost", async () => {
+    const { point, press, erasing, pass } = await loadPage();
+    point("#bar", "pointerdown", "pen", 10, 10, 5);
+    point("#bar", "lostpointercapture", "pen", 10, 10, 5);
+    point("#bar", "pointermove", "pen", 10, 10, 5, 1);
+    pass(600);
+    press("#bar-eraser");
+    expect(erasing()).toBe(false);
+  });
+
+  it("ends a Pencil's contact whose end is lost when its capture goes", async () => {
+    const { point, press, erasing, pass } = await loadPage();
+    point("#bar", "pointerdown", "pen");
+    point("#bar", "lostpointercapture", "pen");
+    pass(600);
+    press("#bar-eraser");
+    expect(erasing()).toBe(true);
   });
 });

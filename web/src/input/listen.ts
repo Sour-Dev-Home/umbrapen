@@ -98,7 +98,7 @@ export function listenForBar(
       // `pointers` still knows that it began here.
     }
   };
-  /** The Pencil's pointers that went down on the bar and haven't lifted. */
+  /** The Pencil's pointers that went down on the bar and, as far as the page was told, haven't lifted. */
   const pens = new Set<number>();
   bar.addEventListener("pointerdown", (event) => {
     pointers.took(event.pointerId);
@@ -115,6 +115,16 @@ export function listenForBar(
       if (pens.delete(pointerId))
         onPen(type === "pointerup" ? PenPhase.Up : PenPhase.Cancel, timeUsOf(timeStamp, nowUs));
     });
+  // A Pencil still resting there after its contact ended without a lift: the page lost focus, or capture was lost.
+  bar.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "pen" || (event.buttons & 1) === 0) return;
+    pens.add(event.pointerId);
+    onPen(PenPhase.Move, timeUsOf(event.timeStamp, nowUs));
+  });
+  // After the page's own handlers for a lift, so this is left for a contact whose end got lost.
+  bar.addEventListener("lostpointercapture", (event) => {
+    if (pens.delete(event.pointerId)) onPen(PenPhase.Cancel, timeUsOf(event.timeStamp, nowUs));
+  });
 
   /** Each forgets a finger's press that is under way, on one button. */
   const dropFingerPresses: (() => void)[] = [];
@@ -181,7 +191,6 @@ export function listenForBar(
       if (held?.isFinger) end(false);
     },
     interrupted() {
-      pens.clear();
       end(false);
     },
   };

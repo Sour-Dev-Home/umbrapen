@@ -19,6 +19,7 @@ export type Status =
   | "busy"
   | "paused"
   | "lost"
+  | "unreachable"
   | "gave-up"
   | "removed"
   | "ended";
@@ -28,9 +29,13 @@ export type Status =
  * paused or busy: that can take long, and giving up would cost the user a new pairing.
  */
 const RETRY_DELAYS_US = [500n, 1_000n, 2_000n, 4_000n, 8_000n, 16_000n, 30_000n, 30_000n].map((ms) => ms * 1000n);
+/** After this many tries without success, the status names what may be wrong. */
+const TRIES_BEFORE_UNREACHABLE = 4;
 const PATIENT_DELAY_US = 30_000_000n;
 /** The longest wait while the PC is paused, because the user looks at the iPad when they resume. */
 const PAUSED_DELAY_US = 2_000_000n;
+/** A wake this soon after one that made a try is ignored. */
+const WAKE_GAP_US = 1_000_000n;
 const EPHEMERAL_BYTES = 32;
 const ByeReason = { Busy: 2, PairingDenied: 3, Paused: 4, DeviceRemoved: 5 } as const;
 
@@ -64,6 +69,9 @@ export class Client {
   private trouble: Status = "lost";
   private codeRetried = false;
   private status: Status | undefined;
+  private wokenUs: bigint | undefined;
+  /** A wake came too soon after the last. It is made up for once the gap is over: the Wi-Fi may only be back now. */
+  private wakesAgain = false;
 
   constructor(private readonly deps: ClientDeps) {}
 
@@ -77,14 +85,48 @@ export class Client {
   /** Forgets every key and closes the socket. */
   stop(): void {
     this.state = { at: "off" };
+    this.wakesAgain = false;
     this.drop();
     this.forgetCode();
     this.forgetDevice();
   }
 
+  /**
+   * The page is visible again, or the network is back: a try that waits or is under way is made now. It costs none of
+   * the waits, so switching between apps can't use them up.
+   */
+  wake(): void {
+    const nowUs = this.deps.nowUs();
+    // Both can come at once, and a try that has only begun must not be thrown away.
+    this.wakesAgain = this.wokenUs !== undefined && nowUs - this.wokenUs < WAKE_GAP_US;
+    if (this.wakesAgain) return;
+    const session = this.state.at === "pairing" || this.state.at === "pen" ? this.state : undefined;
+    if (session?.phase.link.isOver(nowUs)) {
+      this.lost();
+      // Leaving it may have tried again already.
+      if (this.state.at === "handshake") return void (this.wokenUs = nowUs);
+    }
+    const state = this.state;
+    if (state.at === "handshake") {
+      const { pairing, hint } = state.attempt;
+      // A new try would lose the warning to choose Deny.
+      if (hint === "code-used") return;
+      this.shake(pairing ? this.code! : this.device!, pairing);
+    } else if (state.at === "backoff") {
+      this.retries--;
+      this.shake(this.device!, false);
+    } else return;
+    this.wokenUs = nowUs;
+  }
+
   /** Sends what is due and applies the limits. Called every few milliseconds. */
   tick(): void {
     const nowUs = this.deps.nowUs();
+    if (this.wakesAgain && nowUs - this.wokenUs! >= WAKE_GAP_US) {
+      this.wakesAgain = false;
+      // A try that has reached the PC goes on.
+      if (!(this.state.at === "handshake" && this.reached)) this.wake();
+    }
     const state = this.state;
     if (state.at === "backoff") {
       if (nowUs >= state.untilUs) this.shake(this.device!, false);
@@ -254,7 +296,7 @@ export class Client {
     this.trouble = trouble;
     this.state = { at: "backoff", untilUs: this.deps.nowUs() + delay };
     this.drop();
-    this.show(trouble);
+    this.show(trouble === "lost" && this.retries > TRIES_BEFORE_UNREACHABLE ? "unreachable" : trouble);
   }
 
   private finish(status: Status): void {

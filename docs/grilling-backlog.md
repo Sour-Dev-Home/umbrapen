@@ -54,13 +54,19 @@ To build before the tools, each with its own security review:
 - **32:** The lines on the iPad can't be cleared, so the maintainer reloaded the page, which forgets the connection. Add a
   button that clears them. Surviving a reload means keeping a key in Safari: a security decision, not made.
 - **33:** The delay table's "dropped" also counts the two spare copies of each stroke's end (`spec-v0.md` §4, rule 3),
-  so it says nothing about lost drawing. Count those apart. "Waiting to send" is only looked at by a 4 ms timer, so it
+  so it says nothing about lost drawing. Count those apart (still open: the PC makes this count, in `DelayNotes.cs`; the
+  page has none). "Waiting to send" is only looked at by a 4 ms timer, so it
   reads too high; how much of it is real isn't known.
 - **34:** Without a pointer to see, the pen left Krita by accident. A smaller area helps; check after the tool bar whether
   that is enough until mirroring exists.
 - **35:** From the tool bar's second review: after the page loses focus, a Pencil still resting on the bar is forgotten,
   so a finger tap can count (feed the bar's pen Moves too); and a bar contact whose end is lost without a blur blocks
-  fingers and taps until the next Pencil contact (end it on `lostpointercapture` too).
+  fingers and taps until the next Pencil contact (end it on `lostpointercapture` too). **Built.** Not tried on the iPad:
+  whether Safari sends those moves and that event. Left, only if Safari loses capture: a Pencil that then slides from the
+  bar onto the canvas doesn't count as touching there, and one whose lift is lost too blocks fingers until its next contact.
+- **36 (open, for the maintainer):** Should the PC wait longer than 2 minutes for an iPad that sleeps (ADR 0012)? A
+  longer wait brings a sleeping iPad back without a new code, but the PC's port then stays open on the network longer
+  while nothing uses it.
 
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).

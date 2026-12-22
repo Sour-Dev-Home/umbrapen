@@ -424,4 +424,22 @@ describe("FrameBuilder", () => {
     expect(phases()).toEqual([[Hover], [Down], [Move]]);
     expect(frames[1]!.stroke).toBe(1);
   });
+
+  it.each([
+    ["open", false],
+    ["already cancelled", true],
+  ])("abandons a stroke that is %s: nothing more of it, until the pen lifts", (_name, cancelled) => {
+    const { builder, frames, add, run } = harness();
+    add(sample(Down));
+    if (cancelled) builder.cancel(1_000_000n);
+    const sent = frames.length;
+    builder.abandon();
+    expect(add(sample(Move))).toBe(false);
+    run(200);
+    add(sample(Up));
+    run(50);
+    expect(frames).toHaveLength(sent);
+    add(sample(Move));
+    expect(frames.at(-1)!.real[0]!.phase).toBe(Down);
+  });
 });
