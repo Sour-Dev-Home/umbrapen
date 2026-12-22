@@ -93,8 +93,11 @@ internal sealed class SessionLink(SecureChannel channel, long nowUs) : IDisposab
     /// mapping of the clock. An honest mapping is off by 250 ms at most, so a time further ahead means that the
     /// client's clock jumped.
     /// </summary>
-    public bool IsFresh(ulong clientUs, long nowUs) =>
-        _clock.TryGetAge(clientUs, nowUs, out var ageUs) && ageUs is >= -MaxInputAgeUs and <= MaxInputAgeUs;
+    public bool IsFresh(ulong clientUs, long nowUs) => IsFresh(clientUs, nowUs, out _);
+
+    /// <summary>The same, and gives the age it judged by.</summary>
+    public bool IsFresh(ulong clientUs, long nowUs, out long ageUs) =>
+        _clock.TryGetAge(clientUs, nowUs, out ageUs) && ageUs is >= -MaxInputAgeUs and <= MaxInputAgeUs;
 
     /// <summary>True when the client's clock is known. For input that carries no time of its own.</summary>
     public bool KnowsClock(long nowUs) => _clock.TryGetAge(0, nowUs, out _);

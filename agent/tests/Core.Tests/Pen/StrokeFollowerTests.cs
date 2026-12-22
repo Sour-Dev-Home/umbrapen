@@ -32,6 +32,54 @@ public sealed class StrokeFollowerTests : IDisposable
     }
 
     [Fact]
+    public void Each_sample_that_reached_the_pen_is_reported_after_the_pen_took_it()
+    {
+        // The sample's time, and how much the pen had taken by then.
+        List<(ulong, int)> reported = [];
+        void Report(ulong timeUs, bool unchanged) => reported.Add((timeUs, _pen.Log.Count));
+        Message.PenFrame Timed(uint seq, PenPhase phase, ulong timeUs) =>
+            Make(seq, 1, Sample(phase, 0.1f, 0.5f) with { TimeUs = timeUs });
+
+        _follower.Apply(Timed(10, PenPhase.Down, 1), Now, Report);
+        // Older than the one before, then the end, its repeat, and a move after the end.
+        _follower.Apply(Timed(9, PenPhase.Move, 2), Now, Report);
+        _follower.Apply(Timed(11, PenPhase.Up, 3), Now, Report);
+        _follower.Apply(Timed(12, PenPhase.Up, 4), Now, Report);
+        _follower.Apply(Timed(13, PenPhase.Move, 5), Now, Report);
+        _follower.Apply(Timed(14, PenPhase.Leave, 6), Now, Report);
+        _follower.Apply(Timed(15, PenPhase.Leave, 7), Now, Report);
+
+        Assert.Equal([(1UL, 1), (3UL, 2), (6UL, 3)], reported);
+    }
+
+    [Fact]
+    public void A_refused_sample_is_not_reported_and_the_pen_is_followed_as_before()
+    {
+        List<ulong> reported = [];
+        _pen.Refuses = true;
+
+        foreach (var (seq, phase) in new[] { (10u, PenPhase.Down), (11u, PenPhase.Up), (12u, PenPhase.Leave) })
+            _follower.Apply(Make(seq, 1, Sample(phase, 0.1f, 1)), Now, (timeUs, _) => reported.Add(timeUs));
+
+        Assert.Empty(reported);
+        // The raise and the lift happen whatever the sink said about the contact.
+        Assert.Equal(["touch 100 1024", "hover 100", "away"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_state_the_pen_already_has_is_reported_as_unchanged()
+    {
+        List<bool> reported = [];
+        void Report(ulong timeUs, bool unchanged) => reported.Add(unchanged);
+
+        _follower.Apply(Make(10, 1, Sample(PenPhase.Down, 0.1f, 1)), Now, Report);
+        _follower.Apply(Make(11, 1, Sample(PenPhase.Move, 0.1f, 1)), Now, Report);
+        _follower.Apply(Make(12, 1, Sample(PenPhase.Move, 0.2f, 1)), Now, Report);
+
+        Assert.Equal([false, true, false], reported);
+    }
+
+    [Fact]
     public void Tilt_and_buttons_are_passed_on()
     {
         Frame(1, Sample(PenPhase.Down, 0.1f, 0.5f) with
@@ -366,12 +414,15 @@ public sealed class StrokeFollowerTests : IDisposable
 
         public bool FailsToHover { get; set; }
 
-        public void Apply(in PenState state)
+        /// <summary>Takes the calls and says no, as Windows does.</summary>
+        public bool Refuses { get; set; }
+
+        public bool Apply(in PenState state)
         {
             if (Fails || (FailsToHover && state.Contact == PenContact.Hover))
                 throw new InvalidOperationException("The pen broke");
             if (state.Contact == PenContact.OutOfRange && Last.Contact == PenContact.OutOfRange)
-                return;
+                return true;
             Last = state;
             Log.Add(state.Contact switch
             {
@@ -379,9 +430,10 @@ public sealed class StrokeFollowerTests : IDisposable
                 PenContact.Hover => $"hover {state.X}",
                 _ => "away",
             });
+            return !Refuses;
         }
 
-        public void Lift() => Apply(default);
+        public bool Lift() => Apply(default);
 
         public void Dispose() => Lift();
     }

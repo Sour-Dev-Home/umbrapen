@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.IO;
+using Umbrapen.Core.Delay;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Platform;
 using Umbrapen.Session.Sessions;
@@ -17,6 +18,7 @@ public sealed class WindowModelTests : IDisposable
     private readonly DeviceStore _store;
     private readonly SessionServer _server;
     private readonly TestNetwork _network = new();
+    private readonly DelayStats _delay = new();
     private readonly Connection _connection;
     private readonly WindowModel _window;
 
@@ -27,7 +29,7 @@ public sealed class WindowModelTests : IDisposable
         _server = new SessionServer(_store, _world, prompt, _world);
         _connection = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
-        _window = new WindowModel(_server, _store, _world, _connection);
+        _window = new WindowModel(_server, _store, _world, _connection, _delay);
         prompt.Window = _window;
         Refresh();
     }
@@ -293,6 +295,42 @@ public sealed class WindowModelTests : IDisposable
     }
 
     [Fact]
+    public void The_delay_is_written_out_once_something_was_measured()
+    {
+        Assert.Null(_window.DelayText);
+
+        _delay.Record(0, 4_000, 0, 1_000, 7_000);
+        _delay.Record(4_000, 8_000, 4_000, 5_000, -2_000);
+        _delay.Skip(3);
+        _delay.SkipTooOld(5);
+        _delay.Repeat();
+        Refresh();
+
+        Assert.Equal(
+            """
+            Delay in ms (p50 / p95 / p99 / max)
+            iPad 4.0 / 4.0 / 4.0 / 4.0
+            Network -1.9 / 7.0 / 7.0 / 7.0
+            PC 1.0 / 1.0 / 1.0 / 1.0
+            Total 3.1 / 12.0 / 12.0 / 12.0
+            250 Hz, jitter 0.0 ms
+            2 samples, 1 repeats, 5 too old, 3 dropped
+            1 samples below zero
+            """.ReplaceLineEndings("\n"),
+            _window.DelayText);
+    }
+
+    [Fact]
+    public void Without_a_clock_estimate_the_line_has_no_network_figure()
+    {
+        _delay.Record(0, 4_000, 0, 1_000, null);
+        Refresh();
+
+        Assert.Contains("Network none", _window.DelayText, StringComparison.Ordinal);
+        Assert.Contains("1 without clock estimate", _window.DelayText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_click_that_was_meant_for_the_page_before_allows_nobody()
     {
         var client = Asked();
@@ -427,6 +465,12 @@ public sealed class WindowModelTests : IDisposable
         }
 
         Shows("home-empty", "Not connected", "None yet. Choose Add iPad to pair yours.", "Pause");
+        Assert.DoesNotContain(new PageRenderer(_window).Render("home-no-delay"), t => t.StartsWith("Delay", StringComparison.Ordinal));
+        _delay.Record(0, 4_000, 0, 1_000, 7_000);
+        _window.Refresh();
+        Shows("home-delay", _window.DelayText ?? "Delay in ms");
+        _delay.Reset();
+        _window.Refresh();
         _network.Network = new HomeNetwork.NotPrivate();
         _window.AddDevice();
         Shows("home-public", _window.Notice!, "Open network settings");

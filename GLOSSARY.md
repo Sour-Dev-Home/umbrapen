@@ -1,0 +1,30 @@
+# Glossary
+
+Terms and units used in code and documents.
+
+## Delay
+
+Measured by development builds of the agent only, per pen sample that Windows took. Held in memory, per session, and
+shown in the main window. In microseconds in code, in milliseconds on screen.
+
+Read the figures with these limits:
+
+- **Only samples that arrived in time are measured.** A frame older than 250 ms is dropped (spec-v0 §5), so the
+  percentiles cover samples that arrived within 250 ms, and transport can't read higher than that. How many were later
+  is the "too old" count.
+- **Percentiles round up to 0.1 ms,** so a time of 0 can read 0.1. The maximum is exact.
+- **The iPad figure can be shortened.** The page replaces a sample time more than 1 s from now with now, and moves a
+  time that is earlier than the one before it forward to that one (`web/src/frame/frameBuilder.ts`).
+
+| Term | Meaning |
+|---|---|
+| **iPad processing** (`Device`, shown as "iPad") | Touch to send, on the client's clock: minus the sample's `dt_us`. That Safari's event time is the time of the touch is [NEEDS VERIFICATION] |
+| **Transport** (shown as "Network") | Send to receive: the frame's age when the server takes it, by the clock offset from `Ping` and `Pong`. The offset takes both ways of a ping to be equally long, so the figure can be wrong by half their difference, and can be below zero. It includes the wait for the server's turn |
+| **Agent pipeline** (shown as "PC") | Receive to the return of the injection call. Not the time until Windows or a program draws it [NEEDS VERIFICATION: no source for that here] |
+| **Total** | The three together |
+| **Sample rate** (Hz) | Samples given to Windows a second, leaving out pauses of 100 ms or more between two samples |
+| **Inject jitter** | Standard deviation of (time between two injections minus time between the two touches), pauses left out. Samples that arrive in one frame are injected back to back, so bundling them counts as jitter |
+| **Repeats** | Frames the page sends to keep a still pen down: one real sample, a `Move` stamped when sent, that leaves the pen as it was. They are injected, and left out of every part, the rate and the jitter |
+| **Too old** | Samples of frames outside the age limit, or from before the client's clock was known |
+| **Dropped** | Other real samples that arrived and did not move the pen: out of order, sent again, too fast, before the surface was known, or refused by Windows. Frames dropped while paused, or before a session, are not counted |
+| **Below zero** | Injected samples with a part or the total below zero: clocks that disagree, or a positive `dt_us` |

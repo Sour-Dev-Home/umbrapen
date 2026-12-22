@@ -1,4 +1,5 @@
 using System.Windows.Forms;
+using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Injection;
 using Umbrapen.Platform;
@@ -30,7 +31,12 @@ internal sealed class Agent : IDisposable
         _store = store;
         var clock = new SystemClock();
         _sink = new SyntheticPointerSink(MainScreen());
-        var pen = new PenInput(_sink, MainScreen(), clock);
+#if DEBUG
+        var delay = new DelayStats();
+#else
+        DelayStats? delay = null;
+#endif
+        var pen = new PenInput(_sink, MainScreen(), clock, delay);
         var prompt = new PostedPrompt(post);
         _server = new SessionServer(store, pen, prompt, clock);
         // Everything goes on after an error, and the user hears about the first one.
@@ -43,7 +49,7 @@ internal sealed class Agent : IDisposable
         _connection = new Connection(
             _server, store, clock, ConnectionParts.Real(_server, clock, OnError),
             problem => post(() => Window!.Explain(problem)));
-        Window = new WindowModel(_server, store, clock, _connection);
+        Window = new WindowModel(_server, store, clock, _connection, delay);
         prompt.Window = Window;
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);

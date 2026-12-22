@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Umbrapen.Core;
+using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
@@ -14,6 +15,7 @@ public sealed class PenInputTests : IDisposable
 
     private readonly World _world = new();
     private readonly RecordingSink _pen = new();
+    private readonly DelayStats _delay = new();
     private readonly TimerClock _timerClock;
     private readonly PenInput _input;
     private readonly SessionServer _server;
@@ -23,7 +25,7 @@ public sealed class PenInputTests : IDisposable
     {
         Assert.True(_world.TryAdd(KeyId, new byte[32], "iPad"));
         _timerClock = new TimerClock(_world);
-        _input = new PenInput(_pen, new PenRegion(0, 0, 1000, 1000), _timerClock);
+        _input = new PenInput(_pen, new PenRegion(0, 0, 1000, 1000), _timerClock, _delay);
         _server = new SessionServer(_world, _input, _world, _world);
         _world.Activate(_server, _client);
     }
@@ -116,16 +118,145 @@ public sealed class PenInputTests : IDisposable
         Assert.Contains(_pen.States, s => s.Contact == PenContact.OutOfRange);
     }
 
+    [Fact]
+    public void The_delay_is_measured_from_the_touch_to_the_return_of_the_injection_call()
+    {
+        SayHello();
+        // Sent 4 ms after the touch, 7 ms on the way, and Windows takes 2 ms to take it.
+        var frame = Seal(PenPhase.Down, 0.5f, ageUs: 4 * Ms);
+        _world.NowMicros += 7 * Ms;
+        _pen.OnApply = () => _world.NowMicros += 2 * Ms;
+
+        _server.Receive(frame, _client);
+
+        var summary = _delay.Summarise();
+        Assert.Equal(1, summary.Injected);
+        Assert.Equal(4 * Ms, summary.Device.MaxUs);
+        Assert.Equal(7 * Ms, summary.Transport.MaxUs);
+        Assert.Equal(2 * Ms, summary.Agent.MaxUs);
+        Assert.Equal(13 * Ms, summary.Total.MaxUs);
+    }
+
+    [Fact]
+    public void A_later_sample_of_a_frame_waits_for_the_injection_of_the_one_before()
+    {
+        SayHello();
+        _pen.OnApply = () => _world.NowMicros += 2 * Ms;
+
+        _client.Send(_server, seq =>
+        {
+            var now = (ulong)_world.NowMicros;
+            var first = Sample(PenPhase.Down, 0.25f, now - (4 * Ms));
+            return new Message.PenFrame(
+                seq, 1, now, new[] { first, Sample(PenPhase.Move, 0.5f, now - (1 * Ms)) },
+                ReadOnlyMemory<PenSample>.Empty);
+        });
+
+        var summary = _delay.Summarise();
+        Assert.Equal((2L, 4 * Ms), (summary.Injected, summary.Agent.MaxUs));
+        Assert.InRange(summary.Agent.P50Us, 2 * Ms, 2 * Ms + DelayStats.ResolutionUs);
+        Assert.Equal(4 * Ms, summary.Device.MaxUs);
+        Assert.InRange(summary.Device.P50Us, 1 * Ms, 1 * Ms + DelayStats.ResolutionUs);
+    }
+
+    [Fact]
+    public void A_sample_that_Windows_refuses_is_not_counted_as_injected()
+    {
+        SayHello();
+        _pen.Refuses = true;
+
+        Send(PenPhase.Down, 0.5f);
+
+        var summary = _delay.Summarise();
+        Assert.Equal((0L, 1L), (summary.Injected, summary.NotInjected));
+    }
+
+    [Fact]
+    public void A_keepalive_of_a_still_pen_is_injected_and_counted_as_a_repeat()
+    {
+        SayHello();
+        Send(PenPhase.Down, 0.5f);
+        Send(PenPhase.Move, 0.5f);
+        var states = _pen.States.Count;
+        var summary = _delay.Summarise();
+
+        Assert.Equal((2, 1L, 1L, 0L), (states, summary.Injected, summary.Repeats, summary.NotInjected));
+    }
+
+    [Theory]
+    // A still pen whose event is older than its frame, a pen that moved, and two samples at once.
+    [InlineData(0.5f, 1_000, 1)]
+    [InlineData(0.6f, 0, 1)]
+    [InlineData(0.5f, 0, 2)]
+    public void Anything_else_is_not_a_repeat(float x, long ageUs, int samples)
+    {
+        SayHello();
+        Send(PenPhase.Down, 0.5f);
+
+        _server.Receive(Seal(PenPhase.Move, x, samples, ageUs), _client);
+
+        Assert.Equal((0L, 1L + samples), (_delay.Summarise().Repeats, _delay.Summarise().Injected));
+    }
+
+    [Fact]
+    public void Measuring_a_frame_allocates_nothing()
+    {
+        _input.Handle(new Message.Hello(1, 0, 0, ClientKind.Web, 0, 100, 100), _world.NowMicros);
+        _pen.IsSilent = true;
+        var now = _world.NowMicros;
+        Message[] frames = [.. Enumerable.Range(0, 101).Select(i => new Message.PenFrame(
+            (uint)i + 2, 1, (ulong)now, new[] { Sample(PenPhase.Move, i % 2 * 0.5f, (ulong)now) },
+            ReadOnlyMemory<PenSample>.Empty))];
+        _input.Handle(frames[0], now, 0);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 1; i < frames.Length; i++)
+            _input.Handle(frames[i], now + (i * 10 * Ms), 0);
+
+        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.Equal(101, _delay.Summarise().Injected);
+    }
+
+    [Fact]
+    public void Samples_that_do_not_reach_the_pen_are_not_counted_as_injected()
+    {
+        // No surface yet.
+        _server.Receive(Seal(PenPhase.Down, 0.5f, samples: 2), _client);
+        SayHello();
+        var late = Seal(PenPhase.Down, 0.5f, samples: 3);
+        _world.NowMicros += 251 * Ms;
+        _server.Receive(late, _client);
+
+        var summary = _delay.Summarise();
+        Assert.Equal((0L, 2L, 3L), (summary.Injected, summary.NotInjected, summary.TooOld));
+    }
+
+    [Fact]
+    public void A_new_session_starts_the_figures_again()
+    {
+        SayHello();
+        Send(PenPhase.Down, 0.5f);
+
+        _server.Disconnect(ByeReason.Finished);
+        // Kept after the session, so that they can still be read.
+        Assert.Equal(1, _delay.Summarise().Injected);
+        _input.Handle(new Message.Hello(1, 0, 0, ClientKind.Web, 0, 100, 100), _world.NowMicros);
+
+        Assert.Equal(0, _delay.Summarise().Injected);
+    }
+
     private void SayHello(float width = 100, float height = 100) =>
         _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, width, height));
 
     private void Send(PenPhase phase, float x) => _server.Receive(Seal(phase, x), _client);
 
-    private byte[] Seal(PenPhase phase, float x, int samples = 1) => _client.Seal(seq =>
+    private static PenSample Sample(PenPhase phase, float x, ulong timeUs) =>
+        new(timeUs, x, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, phase, default, 0);
+
+    private byte[] Seal(PenPhase phase, float x, int samples = 1, long ageUs = 0) => _client.Seal(seq =>
     {
         var now = (ulong)_world.NowMicros;
-        var sample = new PenSample(now, x, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, phase, default, 0);
-        var real = Enumerable.Repeat(sample, samples).ToArray();
+        var real = Enumerable.Repeat(Sample(phase, x, now - (ulong)ageUs), samples).ToArray();
         return new Message.PenFrame(seq, 1, now, real, ReadOnlyMemory<PenSample>.Empty);
     });
 
@@ -144,15 +275,28 @@ public sealed class PenInputTests : IDisposable
 
         public bool Overlapped { get; private set; }
 
-        public void Apply(in PenState state)
+        /// <summary>Runs while the pen takes a state.</summary>
+        public Action? OnApply { get; set; }
+
+        /// <summary>Takes states and says no, as Windows does.</summary>
+        public bool Refuses { get; set; }
+
+        /// <summary>Writes nothing down, so that it allocates nothing.</summary>
+        public bool IsSilent { get; set; }
+
+        public bool Apply(in PenState state)
         {
+            if (IsSilent)
+                return true;
             Overlapped |= Interlocked.Increment(ref _inside) != 1;
             Thread.SpinWait(200);
             States.Add(state);
+            OnApply?.Invoke();
             Interlocked.Decrement(ref _inside);
+            return !Refuses;
         }
 
-        public void Lift() => Apply(default);
+        public bool Lift() => Apply(default);
 
         public void Dispose()
         {
