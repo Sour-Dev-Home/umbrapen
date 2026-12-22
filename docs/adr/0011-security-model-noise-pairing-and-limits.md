@@ -23,7 +23,7 @@ this model is built. Library facts are in `docs/raw-sources/noise-and-crypto-lib
 | Key storage | Agent: per-user protected storage. iPad: Keychain, on this device only `[NEEDS VERIFICATION: the accessibility class]`. **Safari page: memory only**, so it pairs again on each load | Browser storage: readable by an altered page | Convenience in a development tool | — |
 | Devices | Several may be paired; **one session controls the pen at a time** | Concurrent pens | — | A real need |
 | Where it listens | **Only networks Windows marks private, only while switched on, and only packets from the local subnet** (a private network can still have a public IPv6 address). The firewall rule has the same limits and goes away on uninstall `[NEEDS VERIFICATION: the network-category API, and firewall rules from an MSIX package]` | All interfaces | It won't work on a network marked public until the user changes that | — |
-| What it can do | **Pen input only.** No keyboard (changed by [0013](0013-undo-and-redo-by-finger-taps.md): undo and redo, nothing else), never elevated. A tray icon shows a connection; a global hotkey pauses it | Shortcuts sent from the iPad | No express keys | Users ask: a new ADR |
+| What it can do | **Pen input only.** No keyboard (changed by [0013](0013-undo-and-redo-by-finger-taps.md): undo and redo, nothing else; and by [0015](0015-remote-control.md) for a period agreed to on the PC), never elevated. A tray icon shows a connection; a global hotkey pauses it | Shortcuts sent from the iPad | No express keys | Users ask: a new ADR |
 | Platform | **Windows 11 only** in v1 | Windows 10 | People still on it | Demand after release |
 
 **Tray and settings window: WPF**, with the Windows Forms `NotifyIcon` (`docs/raw-sources/ms-wpf-winui-tray.md`).
