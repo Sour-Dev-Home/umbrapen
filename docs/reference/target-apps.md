@@ -56,6 +56,19 @@ that went thin, thick, thin with the pressure, and an even one while the tilt ch
 pressure, wasn't visible with that brush, but was with Basic-1, which drew all three equally thick. So light touches
 arrive, and the brush decides how much they show. Whether Krita reads the tilt wasn't tested.
 
+**A new pen's first touch in Krita 5.3.5, 2026-12-22** (same PC, a throwaway version of `PenTest`): 21 straight strokes
+of about 0.3 s, each by a pen device of its own, in Basic-5 Size Opacity.
+
+| The new device | What Krita drew |
+|---|---|
+| waited 1.5 s, then touched without hovering | a dot at the start, 7 of 7 |
+| waited 1.5 s, hovered once, then touched | the whole line, 7 of 7 |
+| touched at once, without hovering | nothing of the part on the page, 7 of 7 (they began beside the page) |
+
+In use, that lost the first stroke after Umbrapen started, though not every time: the maintainer saw it work in two
+earlier tests the same day, and nobody knows why. So a new device now hovers once before its first touch. Later strokes
+of the same device draw without that, as the maintainer's daily use shows; `PenTest` didn't measure it. Whether Windows or Krita drops the rest wasn't looked into.
+
 **Not verified yet:** that the other apps above treat an injected pen exactly like a real one. The next check is a test
 page in Edge (pointerType, pressure, tilt).
 

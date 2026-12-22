@@ -38,11 +38,11 @@ public sealed class SyntheticPointerSink : IPenSink
     public bool Apply(in PenState state)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var isOtherTool = ChangeTool(state);
-        // Windows delivers an eraser only when the pen hovered inverted before it touched; otherwise it arrives as the
-        // tip (docs/reference/target-apps.md). An iPad without hover never sends that. After a change of tool, the
-        // tip hovers too, so that a program hears of it before the stroke begins. Whether any needs that isn't measured.
-        var hoversFirst = _sequence.StartsErasing(state) || (isOtherTool && state.Contact == PenContact.Contact);
+        var isNewPen = TakeTool(state);
+        // An iPad without hover never sends one, and two things need it (docs/reference/target-apps.md). Windows
+        // delivers an eraser only when the pen hovered inverted before it touched; otherwise it arrives as the tip.
+        // And Krita keeps only the first point of the stroke when a pen it hasn't seen before touches.
+        var hoversFirst = _sequence.StartsErasing(state) || (isNewPen && state.Contact == PenContact.Contact);
         if ((!hoversFirst || TrySend(state with { Contact = PenContact.Hover })) && TrySend(state))
             return true;
 
@@ -65,24 +65,28 @@ public sealed class SyntheticPointerSink : IPenSink
     }
 
     /// <summary>
-    /// Gives the other tool a pen of its own, and says whether it did. For a while after an eraser stroke, Windows
-    /// delivers the same device's tip as an eraser, whatever it is sent (docs/reference/target-apps.md).
+    /// Gives the other tool a pen of its own, and says whether this state is the first of its pen. For a while after an
+    /// eraser stroke, Windows delivers the same device's tip as an eraser, whatever it is sent
+    /// (docs/reference/target-apps.md).
     /// </summary>
-    private bool ChangeTool(in PenState state)
+    private bool TakeTool(in PenState state)
     {
         if (state.Contact == PenContact.OutOfRange)
             return false;
         var isErasing = (state.Buttons & PenButtons.Eraser) != 0;
-        var isOther = _isErasing is { } before && before != isErasing;
-        if (isOther)
+        if (_isErasing == isErasing)
+            return false;
+        if (_isErasing is not null)
         {
             // If Windows refuses the lift, removing the device ends the contact.
             TrySend(default);
             RemoveDevice();
         }
 
+        // Before the tool is noted: if Windows gives no device, the next one is new too.
+        _device ??= _open();
         _isErasing = isErasing;
-        return isOther;
+        return true;
     }
 
     private void RemoveDevice()
