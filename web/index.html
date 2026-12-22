@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Umbrapen prototype</title>
+  </head>
+  <body>
+    <canvas id="surface" aria-label="Drawing surface"></canvas>
+    <dl id="readout">
+      <dt>Pressure</dt>
+      <dd id="pressure">0.00</dd>
+      <dt>Altitude</dt>
+      <dd id="altitude">–</dd>
+      <dt>Azimuth</dt>
+      <dd id="azimuth">–</dd>
+      <dt>Samples/s</dt>
+      <dd id="rate">0</dd>
+      <dt>Frames</dt>
+      <dd id="frames">0</dd>
+      <dt>Bytes</dt>
+      <dd id="bytes">0</dd>
+    </dl>
+    <script type="module" src="/src/page/main.ts"></script>
+  </body>
+</html>
