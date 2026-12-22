@@ -1,0 +1,374 @@
+using Umbrapen.Core.Pen;
+using Umbrapen.Core.Protocol;
+
+namespace Umbrapen.Core.Tests.Pen;
+
+public sealed class StrokeFollowerTests : IDisposable
+{
+    private const long Ms = 1_000;
+    private const long Now = 50_000 * Ms;
+
+    private readonly RecordingSink _pen = new();
+    private readonly StrokeFollower _follower;
+    private uint _seq = 100;
+
+    public StrokeFollowerTests()
+    {
+        _follower = new StrokeFollower(_pen, new PenRegion(0, 0, 1000, 1000));
+        _follower.SetSurface(1, 100, 100);
+    }
+
+    public void Dispose() => _pen.Dispose();
+
+    [Fact]
+    public void A_stroke_touches_moves_and_rises()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 0.25f), Sample(PenPhase.Move, 0.2f, 0.5f));
+        Frame(1, Sample(PenPhase.Move, 0.3f, 1f));
+        Frame(1, Sample(PenPhase.Up, 0.3f, 0));
+        Frame(1, Sample(PenPhase.Leave, 0.3f, 0));
+
+        Assert.Equal(["touch 100 256", "touch 200 512", "touch 300 1024", "hover 300", "away"], _pen.Log);
+    }
+
+    [Fact]
+    public void Tilt_and_buttons_are_passed_on()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 0.5f) with
+        {
+            AltitudeRad = MathF.PI / 4,
+            AzimuthRad = 0,
+            Traits = SampleTraits.Barrel | SampleTraits.Eraser,
+        });
+
+        Assert.Equal((45, 0, PenButtons.Barrel | PenButtons.Eraser), (_pen.Last.TiltXDeg, _pen.Last.TiltYDeg, _pen.Last.Buttons));
+    }
+
+    [Fact]
+    public void Nothing_moves_before_the_surface_is_known()
+    {
+        var stream = new StrokeFollower(_pen, new PenRegion(0, 0, 1000, 1000));
+
+        stream.Apply(Make(1, 1, Sample(PenPhase.Down, 0.1f, 1)), Now);
+
+        Assert.Empty(_pen.Log);
+    }
+
+    [Fact]
+    public void A_late_or_repeated_frame_is_dropped()
+    {
+        _follower.Apply(Make(10, 1, Sample(PenPhase.Down, 0.1f, 1)), Now);
+        _follower.Apply(Make(12, 1, Sample(PenPhase.Move, 0.3f, 1)), Now);
+        _follower.Apply(Make(11, 1, Sample(PenPhase.Move, 0.2f, 1)), Now);
+        _follower.Apply(Make(12, 1, Sample(PenPhase.Move, 0.9f, 1)), Now);
+
+        Assert.Equal(["touch 100 1024", "touch 300 1024"], _pen.Log);
+    }
+
+    [Fact]
+    public void The_first_frame_may_have_any_number_and_numbers_wrap()
+    {
+        _follower.Apply(Make(uint.MaxValue, 1, Sample(PenPhase.Down, 0.1f, 1)), Now);
+        _follower.Apply(Make(0, 1, Sample(PenPhase.Move, 0.2f, 1)), Now);
+
+        Assert.Equal(2, _pen.Log.Count);
+    }
+
+    [Fact]
+    public void Repeated_ends_count_once_and_nothing_revives_an_ended_stroke()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        for (var i = 0; i < 3; i++)
+            Frame(1, Sample(PenPhase.Up, 0.1f, 0));
+        Frame(1, Sample(PenPhase.Move, 0.5f, 1));
+
+        Assert.Equal(["touch 100 1024", "hover 100"], _pen.Log);
+    }
+
+    [Fact]
+    public void Cancel_raises_the_pen_like_Up()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        Frame(1, Sample(PenPhase.Cancel, 0.1f, 0));
+
+        Assert.Equal(["touch 100 1024", "hover 100"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_stroke_whose_Down_was_lost_starts_at_its_first_Move()
+    {
+        Frame(1, Sample(PenPhase.Move, 0.2f, 1));
+
+        Assert.Equal(["touch 200 1024"], _pen.Log);
+    }
+
+    [Theory]
+    [InlineData((ushort)2)]
+    [InlineData((ushort)0)] // The counter wraps, so a smaller number is just as new.
+    public void A_new_stroke_raises_a_pen_that_is_still_down(ushort next)
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        Frame(next, Sample(PenPhase.Down, 0.75f, 1));
+
+        Assert.Equal(["touch 100 1024", "hover 100", "touch 750 1024"], _pen.Log);
+    }
+
+    [Fact]
+    public void The_pen_can_hover_and_leave_more_than_once()
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            Frame(0, Sample(PenPhase.Hover, 0.1f, 0));
+            Frame(0, Sample(PenPhase.Leave, 0.1f, 0));
+            Frame(0, Sample(PenPhase.Leave, 0.1f, 0));
+        }
+
+        Assert.Equal(["hover 100", "away", "hover 100", "away"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_hover_ends_a_stroke_whose_Up_was_lost()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        Frame(1, Sample(PenPhase.Hover, 0.4f, 0));
+
+        Assert.Equal(["touch 100 1024", "hover 400"], _pen.Log);
+    }
+
+    [Fact]
+    public void Predicted_samples_never_move_the_pen()
+    {
+        var predicted = new[] { Sample(PenPhase.Move, 0.9f, 1) };
+        var frame = new Message.PenFrame(1, 1, 0, new[] { Sample(PenPhase.Down, 0.1f, 1) }, predicted);
+
+        _follower.Apply(frame, Now);
+
+        Assert.Equal(["touch 100 1024"], _pen.Log);
+    }
+
+    [Fact]
+    public void Without_frames_the_pen_rises_after_100_ms_and_leaves_after_250_ms()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+
+        _follower.Tick(Now + (100 * Ms) - 1);
+        Assert.Equal(["touch 100 1024"], _pen.Log);
+        _follower.Tick(Now + (100 * Ms));
+        _follower.Tick(Now + (250 * Ms) - 1);
+        Assert.Equal(["touch 100 1024", "hover 100"], _pen.Log);
+        _follower.Tick(Now + (250 * Ms));
+        _follower.Tick(Now + (400 * Ms));
+        Assert.Equal(["touch 100 1024", "hover 100", "away"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_pen_held_still_for_5_s_is_not_raised()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        for (var at = 25 * Ms; at <= 5_000 * Ms; at += 25 * Ms)
+        {
+            _follower.Tick(Now + at);
+            _follower.Apply(Make(_seq++, 1, Sample(PenPhase.Move, 0.1f, 1)), Now + at);
+        }
+
+        Assert.DoesNotContain(_pen.Log, entry => !entry.StartsWith("touch", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Late_frames_do_not_keep_the_pen_down()
+    {
+        _follower.Apply(Make(50, 1, Sample(PenPhase.Down, 0.1f, 1)), Now);
+
+        _follower.Apply(Make(49, 1, Sample(PenPhase.Move, 0.1f, 1)), Now + (90 * Ms));
+        _follower.Tick(Now + (100 * Ms));
+
+        Assert.Equal("hover 100", _pen.Log[^1]);
+    }
+
+    [Fact]
+    public void After_a_gap_in_the_network_the_same_stroke_goes_on()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        _follower.Tick(Now + (150 * Ms));
+
+        _follower.Apply(Make(_seq++, 1, Sample(PenPhase.Move, 0.4f, 1)), Now + (160 * Ms));
+
+        Assert.Equal(["touch 100 1024", "hover 100", "touch 400 1024"], _pen.Log);
+    }
+
+    [Fact]
+    public void End_lifts_the_pen_and_the_next_session_starts_afresh()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+
+        _follower.End();
+        Assert.Equal(["touch 100 1024", "away"], _pen.Log);
+        _follower.Apply(Make(5, 1, Sample(PenPhase.Down, 0.2f, 1)), Now);
+        Assert.Equal(2, _pen.Log.Count);
+        _follower.SetSurface(1, 100, 100);
+        _follower.Apply(Make(5, 1, Sample(PenPhase.Down, 0.2f, 1)), Now);
+
+        Assert.Equal("touch 200 1024", _pen.Log[^1]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_lift_that_fails_is_tried_again(bool atTheEnd)
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        _pen.Fails = true;
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            if (atTheEnd)
+                _follower.End();
+            else
+                _follower.Tick(Now + (100 * Ms));
+        });
+        _pen.Fails = false;
+
+        _follower.Tick(Now + (101 * Ms));
+
+        Assert.Equal(atTheEnd ? "away" : "hover 100", _pen.Log[^1]);
+    }
+
+    [Fact]
+    public void A_failed_Up_is_made_good_while_frames_keep_coming()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        _pen.Fails = true;
+        Assert.Throws<InvalidOperationException>(() => Frame(1, Sample(PenPhase.Up, 0.1f, 0)));
+        _pen.Fails = false;
+
+        Frame(1, Sample(PenPhase.Move, 0.2f, 1));
+
+        Assert.Equal(["touch 100 1024", "hover 100"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_failed_lift_at_the_end_does_not_join_two_sessions()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        _pen.Fails = true;
+        Assert.Throws<InvalidOperationException>(_follower.End);
+        _pen.Fails = false;
+
+        _follower.SetSurface(1, 100, 100);
+        Frame(1, Sample(PenPhase.Down, 0.5f, 1));
+
+        Assert.Equal(["touch 100 1024", "away", "touch 500 1024"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_failed_lift_is_tried_again_when_the_clock_has_just_started()
+    {
+        _follower.Apply(Make(1, 1, Sample(PenPhase.Down, 0.1f, 1)), 0);
+        _pen.Fails = true;
+        Assert.Throws<InvalidOperationException>(_follower.End);
+        _pen.Fails = false;
+
+        _follower.Tick(1 * Ms);
+
+        Assert.Equal("away", _pen.Log[^1]);
+    }
+
+    [Theory]
+    [InlineData(PenPhase.Up)]
+    [InlineData(PenPhase.Cancel)]
+    public void After_a_stroke_the_next_one_draws(PenPhase end)
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        Frame(1, Sample(end, 0.1f, 0));
+        Frame(2, Sample(PenPhase.Down, 0.5f, 1));
+
+        Assert.Equal("touch 500 1024", _pen.Log[^1]);
+    }
+
+    [Fact]
+    public void A_new_session_may_use_the_number_of_an_ended_stroke()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        Frame(1, Sample(PenPhase.Up, 0.1f, 0));
+        _follower.End();
+        _follower.SetSurface(1, 100, 100);
+
+        Frame(1, Sample(PenPhase.Down, 0.5f, 1));
+
+        Assert.Equal("touch 500 1024", _pen.Log[^1]);
+    }
+
+    [Fact]
+    public void An_older_surface_size_is_ignored()
+    {
+        _follower.SetSurface(3, 100, 100);
+        _follower.SetSurface(2, 200, 100);
+
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+
+        Assert.Equal(["touch 100 1024"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_new_surface_size_raises_the_pen_so_that_it_draws_no_jump()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.5f, 1));
+
+        _follower.SetSurface(2, 100, 100);
+        Assert.Equal(["touch 500 1024"], _pen.Log);
+        _follower.SetSurface(3, 200, 100);
+
+        Assert.Equal(["touch 500 1024", "hover 500"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_flood_of_samples_is_cut_to_1000_a_second()
+    {
+        var full = Enumerable.Repeat(Sample(PenPhase.Move, 0.1f, 1), 25).ToArray();
+        for (var i = 0; i < 100; i++)
+            Frame(1, full);
+        Assert.Equal(250, _pen.Log.Count); // What a network pause of 250 ms may hold back.
+
+        for (var i = 0; i < 100; i++)
+            _follower.Apply(Make(_seq++, 1, full), Now + (100 * Ms));
+
+        Assert.Equal(350, _pen.Log.Count);
+    }
+
+    private static PenSample Sample(PenPhase phase, float x, float pressure) =>
+        new(0, x, 0.5f, pressure, float.NaN, float.NaN, float.NaN, phase, SampleTraits.None, 0);
+
+    private static Message.PenFrame Make(uint seq, ushort stroke, params PenSample[] samples) =>
+        new(seq, stroke, 0, samples, ReadOnlyMemory<PenSample>.Empty);
+
+    private void Frame(ushort stroke, params PenSample[] samples) =>
+        _follower.Apply(Make(_seq++, stroke, samples), Now);
+
+    /// <summary>Writes down what the pen did. A lift of a pen that is away does nothing, as in Windows.</summary>
+    private sealed class RecordingSink : IPenSink
+    {
+        public List<string> Log { get; } = [];
+
+        public PenState Last { get; private set; }
+
+        public bool Fails { get; set; }
+
+        public void Apply(in PenState state)
+        {
+            if (Fails)
+                throw new InvalidOperationException("The pen broke");
+            if (state.Contact == PenContact.OutOfRange && Last.Contact == PenContact.OutOfRange)
+                return;
+            Last = state;
+            Log.Add(state.Contact switch
+            {
+                PenContact.Contact => $"touch {state.X} {state.Pressure}",
+                PenContact.Hover => $"hover {state.X}",
+                _ => "away",
+            });
+        }
+
+        public void Lift() => Apply(default);
+
+        public void Dispose() => Lift();
+    }
+}

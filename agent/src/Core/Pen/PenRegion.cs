@@ -1,4 +1,4 @@
-namespace Umbrapen.Injection;
+namespace Umbrapen.Core.Pen;
 
 /// <summary>The part of the virtual screen the pen may touch, in pixels. Right and bottom are outside it.</summary>
 public readonly record struct PenRegion
@@ -18,6 +18,7 @@ public readonly record struct PenRegion
 
     public int Height { get; }
 
-    internal (int X, int Y) Limit(int x, int y) =>
+    /// <summary>The nearest pixel inside the region.</summary>
+    public (int X, int Y) Limit(int x, int y) =>
         (Math.Clamp(x, Left, Left + Width - 1), Math.Clamp(y, Top, Top + Height - 1));
 }

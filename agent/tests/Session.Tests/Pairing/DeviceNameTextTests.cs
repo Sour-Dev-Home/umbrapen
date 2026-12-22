@@ -14,6 +14,7 @@ public class DeviceNameTextTests
     [InlineData("a\uE000b", "ab")] // Private use: any picture at all.
     [InlineData("\u202E\u0007 ", DeviceNameText.Unnamed)]
     [InlineData("\u3164\u2800\u115F\u1160\uFFA0", DeviceNameText.Unnamed)] // Letters and symbols that look blank.
+    [InlineData("\U0001D159\U00013441\U00013442", DeviceNameText.Unnamed)] // An empty note head, and blank hieroglyphs.
     [InlineData("\u034F\u0301\uFE0F", DeviceNameText.Unnamed)] // Marks with nothing to sit on.
     public void Only_visible_text_remains(string name, string shown) =>
         Assert.Equal(shown, DeviceNameText.Clean(name));

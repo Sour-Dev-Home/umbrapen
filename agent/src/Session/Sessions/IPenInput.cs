@@ -10,7 +10,8 @@ internal interface IPenInput
 {
     /// <summary>
     /// A <c>PenFrame</c> or <c>ButtonEvent</c> that passed the age limit, or an <c>EstimateUpdate</c>, which carries
-    /// no time: it can be old, so it may only change samples that haven't been injected yet.
+    /// no time: it can be old, so it may only change samples that haven't been injected yet. Or a <c>Hello</c>, with
+    /// the size of the surface.
     /// </summary>
     void Handle(Message message, long nowUs);
 

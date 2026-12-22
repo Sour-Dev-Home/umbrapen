@@ -296,6 +296,7 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         switch (message)
         {
             case Message.Hello:
+                pen.Handle(message, nowUs);
                 var ack = active.Link.Send(seq =>
                     new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs));
                 if (ack is not null)
