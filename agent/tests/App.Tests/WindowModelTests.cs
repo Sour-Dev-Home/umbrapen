@@ -143,6 +143,41 @@ public sealed class WindowModelTests : IDisposable
     }
 
     [Fact]
+    public void The_window_stays_when_the_pen_is_off()
+    {
+        var times = 0;
+        _window.NewDeviceConnected += () => times++;
+        var key = Paired();
+        _world.IsOpen = false;
+        for (var turn = 0; turn < 10; turn++)
+            _server.Tick();
+
+        ConnectWith(key);
+        Refresh();
+
+        Assert.NotNull(_window.PenOffText);
+        Assert.Equal((WindowPage.Home, 0), (_window.Page, times));
+    }
+
+    [Fact]
+    public void After_a_second_pairing_only_the_second_iPad_counts()
+    {
+        var times = 0;
+        _window.NewDeviceConnected += () => times++;
+        var first = Paired();
+        var second = Paired();
+
+        ConnectWith(first);
+        Refresh();
+        Assert.Equal((WindowPage.Paired, 0), (_window.Page, times));
+
+        _server.Disconnect(ByeReason.None);
+        ConnectWith(second);
+        Refresh();
+        Assert.Equal((WindowPage.Home, 1), (_window.Page, times));
+    }
+
+    [Fact]
     public void Deny_saves_nothing_and_goes_home()
     {
         var client = Asked();

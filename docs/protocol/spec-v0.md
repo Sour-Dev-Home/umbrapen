@@ -485,11 +485,13 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   window, because that would end the pairing. From before the question until the pairing is over the server keeps the
   pen away and drops the pen session's input, while that session stays connected; then only a new Down draws again.
   When the newly allowed device connects, the window minimises itself if it is in front and has nothing to say, so that
-  the first stroke reaches the drawing program instead of only bringing it forward.
+  the first stroke reaches the drawing program instead of only bringing it forward (tried by the maintainer in Krita,
+  2026-12-22).
 - **Pen** (built: `PenInput`, `StrokeFollower`): retry a lift that failed, and run the watchdog independently of the
   server. Its timer (built: `RepeatingTimer`) ticks every 10 ms, never twice at once, and survives any exception. On
   the development PC, `PenTest timer` measured a median of 10.1 ms and at most 10.8 ms over 20 s; .NET's own timer
-  gave 15.5 and 16.6 ms. `[NEEDS VERIFICATION: the same under load, and with the app minimised]`. The timer must
+  gave 15.5 and 16.6 ms. With its window minimised, `PenTest timer minimised` measured the same as without a window:
+  median 10.1 ms, at most 11.0 ms (2026-12-22). `[NEEDS VERIFICATION: the same under load]`. The timer must
   outlive the server until a lift succeeds, and stop before the sink is disposed.
 
 **Contract tests every `IPenSink` must pass** (one shared suite run against each implementation):
