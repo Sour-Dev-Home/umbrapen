@@ -6,7 +6,18 @@
     <title>Umbrapen prototype</title>
   </head>
   <body>
+    <canvas id="mirror" width="0" height="0" aria-hidden="true"></canvas>
     <canvas id="surface" aria-label="Drawing surface"></canvas>
+    <dl id="mirror-readout" hidden>
+      <dt>Pictures</dt>
+      <dd id="mirror-pictures">0</dd>
+      <dt>Open ms</dt>
+      <dd id="mirror-open">–</dd>
+      <dt>Decode ms</dt>
+      <dd id="mirror-decode">–</dd>
+      <dt>Draw ms</dt>
+      <dd id="mirror-draw">–</dd>
+    </dl>
     <p id="status" role="status"></p>
     <div id="bar-area">
       <div id="bar" role="toolbar" aria-label="Tools" data-edge="right">

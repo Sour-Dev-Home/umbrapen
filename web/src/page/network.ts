@@ -1,9 +1,9 @@
 // Joins the browser to the client session: the address bar, the randomness, the socket and the status line.
 import type { Diagnostics } from "../protocol/diagnostics";
-import { Client } from "../session/client";
+import { Client, type MirrorKeys } from "../session/client";
 import { takePairingLink, type AddressBar, type PairingLink } from "../session/pairingLink";
 import type { Surface } from "../session/penPhase";
-import { penUrl, webSocketConnect } from "../session/transport";
+import { mirrorUrl, penUrl, webSocketConnect } from "../session/transport";
 import { statusText, type PageStatus } from "./status";
 
 const DEVICE_NAME = "Safari page";
@@ -26,6 +26,9 @@ export interface PageSources {
   nowUs: () => bigint;
   surface: () => Surface;
   onStatus?: (status: PageStatus) => void;
+  /** An offer of a picture connection, and where to open it. The keys are cleared when this returns. */
+  onMirrorOffer?: (offer: MirrorKeys, url: string) => void;
+  onMirrorEnd?: () => void;
 }
 
 export interface Network {
@@ -62,6 +65,8 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
       surface: page.surface,
       deviceName: DEVICE_NAME,
       onStatus: show,
+      onMirrorOffer: (offer) => page.onMirrorOffer?.(offer, mirrorUrl(view.location)),
+      onMirrorEnd: () => page.onMirrorEnd?.(),
     });
     client.start(link.keys);
   };

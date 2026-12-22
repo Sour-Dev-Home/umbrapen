@@ -1,6 +1,5 @@
 // The packets of one picture connection (spec-v0 §5, "Mirroring"), apart from `Channel`: its own keys, its own
-// sizes, and no replay window, because every counter must be exactly the next one. Nothing in the page makes one yet
-// (ADR 0016, step 2).
+// sizes, and no replay window, because every counter must be exactly the next one.
 import { KEY_BYTES } from "../protocol/message";
 import { Kind } from "./envelope";
 import { openWith, RESERVED_COUNTER, sealWith, TAG_BYTES } from "./noise";
@@ -23,6 +22,7 @@ export class PictureChannel {
   #nextReceive: bigint;
   #opened = false;
   #broken = false;
+  #wiped = false;
 
   private constructor(
     mirroring: number,
@@ -55,8 +55,16 @@ export class PictureChannel {
     return new PictureChannel(mirroring, agentKey, clientKey, MAX_FROM_AGENT_BYTES, MAX_FROM_CLIENT_BYTES, firstCounter);
   }
 
-  /** Undefined when every counter is used up: the mirroring must end. */
+  /** Clears this channel's copies of the keys. From then on it seals and opens nothing. */
+  wipe(): void {
+    this.#wiped = true;
+    this.#sendKey.fill(0);
+    this.#receiveKey.fill(0);
+  }
+
+  /** Undefined when every counter is used up, or after `wipe`: the mirroring must end. */
   seal(plaintext: Uint8Array): Uint8Array | undefined {
+    if (this.#wiped) return undefined;
     const length = plaintext.length + OVERHEAD_BYTES;
     if (plaintext.length === 0 || length > this.#maxSend) throw new RangeError("The bytes can't be sent.");
     if (this.#nextSend >= RESERVED_COUNTER) return undefined;
@@ -76,7 +84,7 @@ export class PictureChannel {
    * stranger's connection can't spend the offer.
    */
   open(packet: Uint8Array): Uint8Array | undefined {
-    if (this.#broken) return undefined;
+    if (this.#broken || this.#wiped) return undefined;
     const plaintext = this.#openNext(packet);
     if (plaintext === undefined) {
       this.#broken = this.#opened;

@@ -24,6 +24,9 @@ internal sealed class PairingCode(long createdUs) : IDisposable
     public PairingCodeState StateOf(ReadOnlySpan<byte> keyId, long nowUs) =>
         nowUs - createdUs <= LifetimeUs && keyId.SequenceEqual(_keyId) ? _state : PairingCodeState.None;
 
+    /// <summary>The last moment at which the code still works, or null once it is used or gone.</summary>
+    public long? ValidUntilUs => _state == PairingCodeState.Valid ? createdUs + LifetimeUs : null;
+
     /// <summary>Uses the code up and erases the secret. False when it was already used, or has expired.</summary>
     public bool TrySpend(long nowUs)
     {

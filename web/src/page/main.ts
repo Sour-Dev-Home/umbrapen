@@ -7,6 +7,7 @@ import { PageDelay } from "../session/pageDelay";
 import { inside, loadPlace, position, savePlace, snap, type PlaceStore, type Point } from "./barPlace";
 import { BarRules, endsEraser } from "./barRules";
 import { Ink, strokeWidth, type Segment } from "./ink";
+import { createMirrorView, type MirrorWorker } from "./mirrorView";
 import { startNetwork } from "./network";
 import "./styles.css";
 
@@ -14,6 +15,8 @@ import "./styles.css";
 const TICK_MS = 4;
 /** How often the PC is told the delay figures (spec-v0 §3, "Diagnostics"). */
 const REPORT_MS = 1_000;
+/** How often the mirroring's figures are shown anew. */
+const READOUT_MS = 100;
 
 function element<T extends Element>(selector: string): T {
   const found = document.querySelector<T>(selector);
@@ -23,9 +26,29 @@ function element<T extends Element>(selector: string): T {
 
 const canvas = element<HTMLCanvasElement>("#surface");
 const context = canvas.getContext("2d")!;
+const mirrorReadout = {
+  list: element<HTMLElement>("#mirror-readout"),
+  pictures: element("#mirror-pictures"),
+  open: element("#mirror-open"),
+  decode: element("#mirror-decode"),
+  draw: element("#mirror-draw"),
+};
 
 // PointerEvent.timeStamp and performance.now() have the same zero [NEEDS VERIFICATION: in Safari].
 const nowUs = () => BigInt(Math.round(performance.now() * 1000));
+
+// Under the ink: the pictures of a mirroring, which only a development build of the agent offers (ADR 0016).
+const mirror = createMirrorView(
+  element<HTMLCanvasElement>("#mirror"),
+  // The cast: the view reads only a message's data, which a test can give without a whole MessageEvent.
+  () => new Worker(new URL("./mirrorWorker.ts", import.meta.url), { type: "module" }) as unknown as MirrorWorker,
+  () => performance.now(),
+  () => document.visibilityState === "hidden",
+);
+// A hidden page shows nothing, and ends it: it never starts again by itself.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") mirror.stop();
+});
 
 /** The drawing surface in CSS pixels, as the PC is told it. */
 let size = { width: 0, height: 0 };
@@ -35,6 +58,8 @@ let wasPaused = false;
 const network = startNetwork(window, element<HTMLElement>("#status"), {
   nowUs,
   surface: () => size,
+  onMirrorOffer: (offer, url) => mirror.start(offer, url),
+  onMirrorEnd: () => mirror.stop(),
   // Only statuses of a connection turn it off, and those come after `builder` below exists.
   onStatus: (status) => {
     // The eraser may have been pressed during a pause, and the client doesn't repeat "paused".
@@ -107,6 +132,17 @@ function resize(): void {
   context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
   // At once: the PC maps what comes next with the size it knows.
   network.tick();
+}
+
+/** The mirroring's own figures, only while pictures come. */
+function show(): void {
+  const figures = mirror.figures();
+  mirrorReadout.list.hidden = figures === undefined;
+  if (figures === undefined) return;
+  mirrorReadout.pictures.textContent = String(figures.pictures);
+  mirrorReadout.open.textContent = figures.openMs.toFixed(1);
+  mirrorReadout.decode.textContent = figures.decodeMs.toFixed(1);
+  mirrorReadout.draw.textContent = figures.drawMs.toFixed(1);
 }
 
 const taps = new TapRecognizer();
@@ -248,3 +284,4 @@ setInterval(() => {
   if (tap !== undefined) network.sendTap(tap.kind, tap.timeUs);
   measure(performance.now());
 }, TICK_MS);
+setInterval(show, READOUT_MS);

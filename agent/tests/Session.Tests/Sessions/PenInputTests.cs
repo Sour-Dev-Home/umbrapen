@@ -431,6 +431,26 @@ public sealed class PenInputTests : IDisposable
     }
 
     [Fact]
+    public void A_pen_that_hangs_in_Windows_counts_as_input_all_along()
+    {
+        SayHello();
+        long? seenUs = null;
+        _pen.OnApply = () =>
+        {
+            // A click can still come out of it, however long ago the call began.
+            _world.NowMicros += 3_000 * Ms;
+            seenUs = _server.Status.LastPenInputUs;
+        };
+
+        Send(PenPhase.Down, 0.5f);
+        _pen.OnApply = null;
+
+        Assert.Equal(_world.NowMicros, seenUs);
+        _world.NowMicros += 5 * Ms;
+        Assert.Equal(_world.NowMicros - (5 * Ms), _server.Status.LastPenInputUs);
+    }
+
+    [Fact]
     public void A_hovering_pen_and_a_failing_one_count_as_input()
     {
         SayHello();

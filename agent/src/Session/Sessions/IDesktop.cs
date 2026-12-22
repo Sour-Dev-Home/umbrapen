@@ -1,8 +1,8 @@
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>
-/// The desktop that the pen draws on. The server asks while holding its lock, at every tick and for its status, so an
-/// implementation answers at once, never throws, and never calls the server.
+/// The desktop that the pen draws on. The server asks at every tick, while holding its lock, and for its status, from
+/// any thread. So an implementation answers at once and to several threads, never throws, and never calls the server.
 /// </summary>
 internal interface IDesktop
 {

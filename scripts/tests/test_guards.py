@@ -17,6 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "guards"))
 import check_files  # noqa: E402
 import check_private  # noqa: E402
+import check_release  # noqa: E402
 
 # Invented values only: never real personal data in tests.
 FAKE_NAME = "zebulon quixfeather"
@@ -38,6 +39,45 @@ def make_worktree(tmp: pathlib.Path) -> pathlib.Path:
     wt = tmp / "wt"
     subprocess.run(git + ["-C", str(repo), "worktree", "add", "-q", str(wt)], check=True, env=env)
     return wt
+
+
+class ReleaseCase(unittest.TestCase):
+    """The release guard on made-up build folders."""
+
+    def setUp(self) -> None:
+        tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        self.debug, self.release = tmp / "Debug" / "net", tmp / "Release" / "net"
+        for folder in (self.debug, self.release):
+            folder.mkdir(parents=True)
+            (folder / "Umbrapen.dll").write_bytes(b"nothing of note")
+        (self.debug / "Umbrapen.Network.dll").write_bytes(b"".join(check_release.MARKS.values()))
+
+    def test_a_release_without_mirroring_passes(self):
+        self.assertEqual(check_release.check(self.debug, self.release), [])
+
+    def test_each_mark_in_the_release_is_named(self):
+        for name, mark in check_release.MARKS.items():
+            with self.subTest(name):
+                (self.release / "Umbrapen.Network.dll").write_bytes(b"before" + mark + b"after")
+                # A mark that ends like another, as a .NET name may be stored, names both.
+                self.assertIn(f"the release holds {name}", check_release.check(self.debug, self.release))
+
+    def test_each_mirroring_type_in_the_release_is_found(self):
+        for name in (b"MayMakePicture", b"IPictureSource", b"MirrorTimings", b"MirrorStage", b"MirrorOption",
+                     b"MirrorSocket", b"MadeUpPictures"):
+            with self.subTest(name):
+                (self.release / "Umbrapen.Network.dll").write_bytes(b"\0" + name + b"\0")
+                self.assertNotEqual(check_release.check(self.debug, self.release), [])
+
+    def test_a_search_that_misses_the_debug_build_fails(self):
+        (self.debug / "Umbrapen.Network.dll").unlink()
+        self.assertEqual(len(check_release.check(self.debug, self.release)), len(check_release.MARKS))
+
+    def test_a_missing_build_fails(self):
+        (self.release / "Umbrapen.dll").unlink()
+        self.assertEqual(check_release.check(self.debug, self.release),
+                         ["Release build: no Umbrapen.dll. Build the app first"])
 
 
 class GuardCase(unittest.TestCase):

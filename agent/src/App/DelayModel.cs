@@ -27,14 +27,21 @@ internal sealed class DelayModel : INotifyPropertyChanged
     private readonly DelayFiles _files;
     private readonly Func<int>? _tapsWhileOff;
 
+    private readonly Func<string>? _mirrorTimes;
+
     /// <param name="stats">The delay figures.</param>
     /// <param name="files">Where the table is saved.</param>
     /// <param name="tapsWhileOff">How many finger taps were only counted so far.</param>
-    public DelayModel(DelayStats stats, DelayFiles files, Func<int>? tapsWhileOff = null)
+    /// <param name="mirrorTimes">The times of mirroring's stages, or empty.</param>
+    public DelayModel(
+        DelayStats stats, DelayFiles files, Func<int>? tapsWhileOff = null, Func<string>? mirrorTimes = null)
     {
-        (_stats, _files, _tapsWhileOff) = (stats, files, tapsWhileOff);
+        (_stats, _files, _tapsWhileOff, _mirrorTimes) = (stats, files, tapsWhileOff, mirrorTimes);
         Refresh();
     }
+
+    /// <summary>Mirroring's times in a development build. Only shown: they are in no saved file (ADR 0016).</summary>
+    public string MirrorText { get; private set; } = "";
 
     /// <summary>The count of those taps. Only shown: it is in no saved file.</summary>
     public string TapsText { get; private set; } = "";
@@ -95,6 +102,13 @@ internal sealed class DelayModel : INotifyPropertyChanged
         {
             TapsText = taps;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TapsText)));
+        }
+
+        var mirror = _mirrorTimes?.Invoke() ?? "";
+        if (mirror != MirrorText)
+        {
+            MirrorText = mirror;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MirrorText)));
         }
 
         var delay = _stats.Summarise();

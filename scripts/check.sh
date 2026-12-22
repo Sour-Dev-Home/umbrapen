@@ -90,6 +90,11 @@ agent_steps() {
     return
   fi
   step "agent: tests" agent_dotnet test --solution Umbrapen.slnx --no-build
+  # A release is built and searched: mirroring is for development builds only so far (ADR 0016).
+  step "agent: release build" agent_dotnet build src/App/Umbrapen.App.csproj -c Release --no-restore -m:4 -nodeReuse:false
+  if [ "$last_failed" -eq 0 ]; then
+    step "agent: no mirroring in the release" "$py" scripts/guards/check_release.py
+  fi
 }
 
 web_pnpm() { (cd web && pnpm "$@"); }

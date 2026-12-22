@@ -48,6 +48,18 @@ internal sealed class Agent : IDisposable
         var prompt = new PostedPrompt(post);
         var taps = new TapKeys(new SyntheticKeyboard(), clock);
         _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay, taps);
+        Func<string>? mirrorTimes = null;
+#if DEBUG
+        if (MirrorOption.IsAsked(Environment.GetCommandLineArgs()))
+        {
+            var timings = new MirrorTimings();
+            mirrorTimes = timings.Text;
+            // 1 ms turns: a picture is due every 16.7 ms.
+            _server.EnableMirroring(
+                () => new MadeUpPictures(), timings,
+                AgentWiring.MirrorFailures(AgentWiring.Notices(post, () => Window!)), () => new WaitableTimer(1));
+        }
+#endif
         // Everything goes on after an error, and the user hears about the first one.
         void OnError(Exception e)
         {
@@ -66,7 +78,7 @@ internal sealed class Agent : IDisposable
                 new PenGuard(clock, () => _server.Status.LastPenInputUs)),
             delay is null
                 ? null
-                : new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff));
+                : new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, mirrorTimes));
         prompt.Window = Window;
         // A notice of its own, so that it doesn't use up the one report of a later error.
         _desktopWatch = new DesktopWatch(_server, OnError, AgentWiring.Notices(post, () => Window!));

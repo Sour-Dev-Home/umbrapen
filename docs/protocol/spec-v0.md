@@ -290,9 +290,24 @@ between sessions.
 
 ### Mirroring
 
-The wire format of [ADR 0016](../adr/0016-live-mirroring.md), step 1. **Nothing sends or takes it yet:** there is no
-`/mirror`, no capture and no agreement. A `MirrorOffer` or `PictureShown` that arrives in a session is dropped, like a
-message that can't be read. The agreement, the limits in time and every end of a mirroring are in the ADR.
+The wire format of [ADR 0016](../adr/0016-live-mirroring.md). **Built so far (step 2): development builds only, behind
+the agent's start option `--mirror-test`, with made-up pictures.** There is no capture, no question and no sign on the
+PC, and no time limit; a release has no `/mirror`. In step 2 the start option stands in for the agreement of the ADR.
+A `PictureShown` that arrives in a pen session, and a `MirrorOffer`
+that reaches the agent, are dropped, like a message that can't be read. The agreement, the limits in time and every end
+of a mirroring are in the ADR.
+
+**What is built of the connection** (`Mirroring`, `MirrorSocket`, the page's worker):
+- The agent offers **once per start of the program,** to the open pen session after its `Hello`, and only while the pen
+  may draw and no code or question is open. Nothing makes it offer again.
+- `/mirror` on the listener's own port, with the checks of `/pen`, answers 404 unless an offer waits for its
+  connection. A connection's first packet is charged to the budgets of the unproven; one that isn't accepted, or none
+  within the proof time (§6), closes it. An offer that nobody takes ends after 10 s.
+- **At most 2 packets are on their way,** keep-alives included; pictures at most 60 a second; a keep-alive after 1 s
+  without a packet. `shown` must be 0 and then exactly one higher each time, never above what was sent; anything else
+  ends the mirroring. So do 3 s with a packet unanswered.
+- It ends with the pen session, however that ends, with a pause, a removed device, a new pairing code, a withheld pen
+  and a closed listener, and when its own connection closes. The keys are then cleared.
 
 **The offer.** For each start the agent picks a new mirroring number and two new random keys, one per direction, and
 sends them in `MirrorOffer`, only inside the open pen session. The keys are never logged or stored, and no error or
@@ -315,7 +330,7 @@ a second would start the counters at 0 again with the same key.
 - **Refusing:** an altered, repeated, skipped or reordered packet, one of another mirroring, kind or size, closes the
   connection, and after a first packet was taken no later one is taken. Before that, a refused packet changes nothing
   and closes only the connection it came on, so a stranger can't spend the offer.
-- **Binding (the agent enforces this from step 2):** the first accepted packet binds the picture channel to the
+- **Binding (the agent enforces this):** the first accepted packet binds the picture channel to the
   connection it came on. Every later connection is closed without any of its bytes reaching the channel.
 - **A dropped connection:** a client whose connection drops before its first packet is answered needs a **new offer**,
   with new keys. It never sends counter 0 twice with different content, which would reuse a nonce. An offer is only ever
@@ -326,7 +341,7 @@ a second would start the counters at 0 again with the same key.
 
 **Inside the client's packets** is one §3 message, a `PictureShown`. `shown` is how many of the agent's packets the
 client has dealt with. Its first, 0, opens the connection; then it sends one for each packet of the agent, picture or
-keep-alive, each one higher. (The agent's checks of these numbers come with step 2.)
+keep-alive, each one higher.
 
 **Inside the agent's packets** is not a §3 message, whose `length` is too small for a picture, but one of:
 
@@ -347,7 +362,8 @@ keep-alive, each one higher. (The agent's checks of these numbers come with step
   then accepted as above; a keep-alive with more bytes is `LengthMismatch`; a picture of 23 bytes or fewer `Truncated`;
   a `header_length` under 23 or over the packet's length `LengthMismatch`; one that leaves no byte of JPEG `Truncated`;
   then `width` and `height` (`OutOfRange`), NaN in the area (`NotANumber`) and the area (`OutOfRange`). The JPEG isn't
-  looked at here: whoever decodes it must not trust its own size to match.
+  looked at here: whoever decodes it must not trust its own size to match. The page reads the size in the JPEG's frame
+  header first, and closes the connection when there is none or it differs from `width` and `height`.
 
 ## 6. Agent-side seams (C#)
 

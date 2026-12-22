@@ -3,7 +3,7 @@ import { decode } from "../src/protocol/decode";
 import { encode } from "../src/protocol/encode";
 import type { Message } from "../src/protocol/message";
 import type { Channel } from "../src/session/channel";
-import { Client, type Status } from "../src/session/client";
+import { Client, type MirrorKeys, type Status } from "../src/session/client";
 import type { SocketEvents } from "../src/session/transport";
 import { fromHex, respond, toHex } from "./fakeAgent";
 
@@ -79,7 +79,11 @@ export function setup() {
   const statuses: Status[] = [];
   const surface = { width: 1000, height: 700 };
   let draws = 0;
+  let offered: (offer: MirrorKeys) => void = () => {};
+  let mirrorEnds = 0;
   const client = new Client({
+    onMirrorOffer: (offer) => offered(offer),
+    onMirrorEnd: () => void mirrorEnds++,
     connect: (events) => {
       const socket: FakeSocket = { events, sent: [], buffered: 0, closed: false };
       sockets.push(socket);
@@ -135,5 +139,10 @@ export function setup() {
     session.ack();
     return session;
   };
-  return { client, sockets, socket, statuses, status, surface, pass, sleep, start, answer, paired, connected, keyIdOf };
+  const onOffer = (listener: (offer: MirrorKeys) => void) => void (offered = listener);
+  return {
+    client, sockets, socket, statuses, status, surface, pass, sleep, start, answer, paired, connected, keyIdOf,
+    onOffer,
+    mirrorEnds: () => mirrorEnds,
+  };
 }

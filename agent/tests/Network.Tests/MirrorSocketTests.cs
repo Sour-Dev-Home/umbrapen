@@ -1,0 +1,478 @@
+#if DEBUG
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.WebSockets;
+using Umbrapen.Core.Delay;
+using Umbrapen.Core.Protocol;
+using Umbrapen.Session.Envelope;
+using Umbrapen.Session.Sessions;
+using Umbrapen.Session.Tests.Sessions;
+
+namespace Umbrapen.Network.Tests;
+
+/// <summary>The picture connection at <c>/mirror</c>, over loopback, with made-up pictures and a simulated clock.</summary>
+public sealed class MirrorSocketTests
+{
+    private const long Ms = World.Ms;
+
+    // Long enough for the sender to have made whatever it was going to make; no test waits on it to pass.
+    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(200);
+
+    [Fact]
+    public async Task With_the_option_off_there_is_no_mirror_path()
+    {
+        using var listening = new Listening();
+
+        var (_, head) = await listening.UpgradeAsync(path: "/mirror");
+
+        Assert.StartsWith("HTTP/1.1 404", head);
+    }
+
+    [Fact]
+    public async Task With_no_offer_open_the_upgrade_is_refused()
+    {
+        using var listening = new Listening();
+        listening.Server.EnableMirroring(() => new FakePictures());
+
+        var (_, head) = await listening.UpgradeAsync(path: "/mirror");
+
+        Assert.StartsWith("HTTP/1.1 404", head);
+    }
+
+    [Fact]
+    public async Task Another_origin_is_refused()
+    {
+        using var mirror = await Mirror.StartAsync();
+
+        var (_, head) = await mirror.Listening.UpgradeAsync(origin: "http://other.example", path: "/mirror");
+
+        Assert.StartsWith("HTTP/1.1 403", head);
+    }
+
+    [Fact]
+    public async Task Pictures_arrive_and_their_stages_are_timed()
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+
+        var first = await mirror.ReceiveAsync();
+
+        Assert.True(PictureCodec.TryDecode(first, out var picture, out var jpeg, out _));
+        Assert.Equal(new PictureHeader(0, 64, 48, 0, 0, 1, 1), picture);
+        Assert.Equal(FakePictures.Jpeg, jpeg.ToArray());
+        await mirror.AnswerAsync();
+        mirror.Later(20);
+        await mirror.ReceiveAsync();
+        // The answer and the second picture cross: the agent may still be handling it.
+        await Listening.Eventually(() => mirror.Timings.Text().Contains("Answered", StringComparison.Ordinal));
+        var text = mirror.Timings.Text();
+        foreach (var stage in new[] { "Make", "Compress", "Seal", "Send" })
+            Assert.Contains(stage, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_reader_that_does_not_answer_gets_two_and_the_pen_still_draws()
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        mirror.Later(20);
+        await mirror.ReceiveAsync();
+
+        for (var i = 0; i < 5; i++)
+        {
+            mirror.Later(400);
+            await mirror.DrawAsync();
+            await Task.Delay(Settle, Listening.Patience());
+        }
+
+        Assert.Equal(2, mirror.Pictures.Made);
+        await mirror.AnswerAsync();
+        await mirror.ReceiveAsync();
+        Assert.Equal(3, mirror.Pictures.Made);
+    }
+
+    [Fact]
+    public async Task A_still_picture_stays_on()
+    {
+        using var mirror = await Mirror.StartAsync();
+        mirror.Pictures.IsStill = true;
+        await mirror.OpenAsync();
+
+        for (var i = 0; i < 15; i++)
+        {
+            await mirror.BeatAsync(1_000);
+            var packet = await mirror.ReceiveAsync();
+            Assert.Equal([2], packet);
+            await mirror.AnswerAsync();
+        }
+
+        Assert.False(mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
+    public async Task Three_seconds_without_an_answer_close_the_connection()
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+
+        await mirror.BeatAsync(1_500);
+        await mirror.BeatAsync(1_501);
+        mirror.Listening.Server.Tick();
+
+        await mirror.ClosedAsync();
+        Assert.True(mirror.Mirroring.IsEnded);
+        await Listening.Eventually(() => mirror.Mirroring.IsWiped && mirror.Pictures.IsDisposed);
+    }
+
+    [Fact]
+    public async Task Pause_closes_the_picture_connection()
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        // Pictures are being made. Before the first packet has arrived, a pause leaves none to dispose.
+        await mirror.ReceiveAsync();
+
+        mirror.Listening.Server.Pause();
+
+        await mirror.ClosedAsync();
+        await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+    }
+
+    [Fact]
+    public async Task Closing_the_listener_closes_the_picture_connection()
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        // Bound: a connection that isn't yet ends nothing.
+        await mirror.ReceiveAsync();
+        var closed = mirror.ClosedAsync();
+
+        mirror.Listening.Listener.Dispose();
+
+        await closed;
+        await Listening.Eventually(() => mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
+    public async Task A_lost_picture_connection_ends_the_mirroring_and_leaves_the_pen()
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+
+        mirror.Socket.Abort();
+
+        await Listening.Eventually(() => mirror.Mirroring.IsEnded && mirror.Pictures.IsDisposed);
+        await mirror.DrawAsync();
+        var (_, head) = await mirror.Listening.UpgradeAsync(path: "/mirror");
+        Assert.StartsWith("HTTP/1.1 404", head);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_replayed_or_altered_packet_closes_the_connection(bool replayed)
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        var answer = mirror.Answer();
+        if (replayed)
+            await Listening.SendAsync(mirror.Socket, answer);
+        else
+            answer[^1] ^= 1;
+
+        await Listening.SendAsync(mirror.Socket, answer);
+
+        await mirror.ClosedAsync();
+        Assert.True(mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
+    public async Task A_second_connection_never_reaches_the_channel()
+    {
+        using var mirror = await Mirror.StartAsync();
+        // Open before the first packet binds: the upgrade alone takes nothing.
+        var second = await mirror.Listening.OpenAsync(path: "/mirror");
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+
+        // Even the right next packet of the channel closes only the connection that isn't bound.
+        var answer = mirror.Answer();
+        await Listening.SendAsync(second, answer);
+
+        Assert.Empty(await Listening.DrainAsync(second));
+        Assert.False(mirror.Mirroring.IsEnded);
+        await Listening.SendAsync(mirror.Socket, answer);
+        mirror.Later(20);
+        await mirror.ReceiveAsync();
+        var (_, head) = await mirror.Listening.UpgradeAsync(path: "/mirror");
+        Assert.StartsWith("HTTP/1.1 404", head);
+    }
+
+    [Fact]
+    public async Task A_stranger_is_closed_at_its_first_packet_and_leaves_the_offer()
+    {
+        using var mirror = await Mirror.StartAsync();
+        var stranger = await mirror.Listening.OpenAsync(path: "/mirror");
+
+        await Listening.SendAsync(stranger, new byte[40]);
+
+        Assert.Empty(await Listening.DrainAsync(stranger));
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+    }
+
+    [Fact]
+    public async Task A_silent_connection_is_closed()
+    {
+        using var mirror = await Mirror.StartAsync(
+            new ListenerLimits { ProofTimeout = TimeSpan.FromMilliseconds(300) });
+        var silent = await mirror.Listening.OpenAsync(path: "/mirror");
+
+        Assert.Empty(await Listening.DrainAsync(silent));
+
+        Assert.True(mirror.Mirroring.CanBind);
+    }
+
+    [Fact]
+    public async Task First_packets_over_the_unproven_budget_are_not_opened()
+    {
+        using var mirror = await Mirror.StartAsync(
+            // The pen session's two packets before it is proven, and nothing more.
+            new ListenerLimits { UnprovenBurstPerAddress = 2, UnprovenPerSecondPerAddress = 0 });
+
+        await mirror.OpenSocketAsync();
+        await Listening.SendAsync(mirror.Socket, mirror.Answer());
+
+        await mirror.ClosedAsync();
+        Assert.True(mirror.Mirroring.CanBind);
+    }
+
+    [Fact]
+    public async Task A_picture_that_cannot_be_made_is_told_apart_from_a_problem_with_the_pen()
+    {
+        var pen = new ConcurrentQueue<Exception>();
+        var mirroring = new ConcurrentQueue<Exception>();
+        using var mirror = await Mirror.StartAsync(onError: pen.Enqueue, failed: mirroring.Enqueue);
+        mirror.Pictures.Fails = true;
+
+        await mirror.OpenAsync();
+        await mirror.ClosedAsync();
+
+        await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        Assert.IsType<InvalidOperationException>(Assert.Single(mirroring));
+        Assert.Empty(pen);
+    }
+
+    [Fact]
+    public async Task A_slow_picture_does_not_put_off_the_next_one()
+    {
+        using var mirror = await Mirror.StartAsync();
+        var world = mirror.Listening.World;
+        mirror.Pictures.WhileMaking = () => world.NowMicros += 10 * Ms;
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+
+        // 17 ms after the first was begun, 7 ms after it was sealed: 60 a second counts from the beginning.
+        world.NowMicros += 7 * Ms;
+
+        await mirror.ReceiveAsync();
+        Assert.Equal(2, mirror.Pictures.Made);
+    }
+
+    [Fact]
+    public async Task The_given_timer_paces_the_pictures_and_goes_with_the_connection()
+    {
+        using var turns = new AutoResetEvent(false);
+        using var mirror = await Mirror.StartAsync(turns: () => turns);
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+
+        mirror.Listening.Server.Pause();
+
+        await Listening.Eventually(() => turns.SafeWaitHandle.IsClosed);
+    }
+
+    /// <summary>Pictures without a screen or a drawing: eight bytes that stand for a JPEG.</summary>
+    private sealed class FakePictures : IPictureSource
+    {
+        public static readonly byte[] Jpeg = [0xFF, 0xD8, 1, 2, 3, 4, 0xFF, 0xD9];
+
+        private volatile bool _isStill;
+        private volatile bool _isDisposed;
+        private int _made;
+
+        public bool IsStill
+        {
+            get => _isStill;
+            set => _isStill = value;
+        }
+
+        public bool IsDisposed => _isDisposed;
+
+        public int Made => Volatile.Read(ref _made);
+
+        public bool Fails { get; set; }
+
+        public Action? WhileMaking { get; set; }
+
+        public bool Draw(long nowUs) => !IsStill;
+
+        public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg)
+        {
+            if (Fails)
+                throw new InvalidOperationException("No encoder.");
+            WhileMaking?.Invoke();
+            Interlocked.Increment(ref _made);
+            picture = new PictureHeader(0, 64, 48, 0, 0, 1, 1);
+            jpeg = Jpeg;
+            return true;
+        }
+
+        public void Dispose() => _isDisposed = true;
+    }
+
+    /// <summary>A pen session that was offered a mirroring, and the iPad's end of the picture connection.</summary>
+    private sealed class Mirror : IDisposable
+    {
+        private readonly PictureChannel _channel;
+        private readonly ClientWebSocket _pen;
+        private readonly TestClient _client;
+        private readonly byte[] _buffer = new byte[PictureChannel.MaxFromAgentBytes];
+        private ulong _received;
+        private uint _seq;
+
+        private Mirror(
+            Listening listening, ClientWebSocket pen, TestClient client, Message.MirrorOffer offer,
+            FakePictures pictures, MirrorTimings timings)
+        {
+            (Listening, _pen, _client, Pictures, Timings) = (listening, pen, client, pictures, timings);
+            _channel = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
+            Mirroring = listening.Server.CurrentMirroring!;
+        }
+
+        public Listening Listening { get; }
+
+        public FakePictures Pictures { get; }
+
+        public MirrorTimings Timings { get; }
+
+        public Mirroring Mirroring { get; }
+
+        public ClientWebSocket Socket { get; private set; } = null!;
+
+        public static async Task<Mirror> StartAsync(
+            ListenerLimits? limits = null, Action<Exception>? onError = null, Action<Exception>? failed = null,
+            Func<WaitHandle>? turns = null)
+        {
+            var listening = new Listening(limits, onError: onError);
+            var pictures = new FakePictures();
+            var timings = new MirrorTimings();
+            listening.Server.EnableMirroring(() => pictures, timings, failed, turns);
+            // Past the first second, during which the pen is withheld and nothing is offered.
+            for (var i = 0; i < 20; i++)
+                listening.Server.Tick();
+            var (pen, client) = await listening.ActivateAsync();
+            await Listening.SendAsync(pen, client.Seal(seq => new Message.Hello(
+                seq, 0, 0, ClientKind.Web, default, 1024, 768)));
+            Message.MirrorOffer? offer = null;
+            while (offer is null)
+            {
+                client.Send((await Listening.ReceiveAsync(pen))!);
+                offer = client.Messages().OfType<Message.MirrorOffer>().SingleOrDefault();
+            }
+
+            return new Mirror(listening, pen, client, offer, pictures, timings);
+        }
+
+        public async Task OpenSocketAsync() => Socket = await Listening.OpenAsync(path: "/mirror");
+
+        public async Task OpenAsync()
+        {
+            await OpenSocketAsync();
+            await AnswerAsync();
+        }
+
+        /// <summary>The next <c>PictureShown</c>: 0 to open, then one more for each received packet.</summary>
+        public byte[] Answer()
+        {
+            Span<byte> message = stackalloc byte[Codec.MaxMessageBytes];
+            var shown = _seq++;
+            Assert.True(shown <= _received, "An answer to a packet that didn't come");
+            var length = Codec.Encode(new Message.PictureShown(shown, shown), message);
+            var packet = new byte[Datagram.MaxBytes];
+            Assert.True(_channel.TrySeal(message[..length], packet, out var sealedLength));
+            return packet[..sealedLength];
+        }
+
+        public Task AnswerAsync() => Listening.SendAsync(Socket, Answer());
+
+        public async Task<byte[]> ReceiveAsync()
+        {
+            var length = 0;
+            while (true)
+            {
+                var part = await Socket.ReceiveAsync(_buffer.AsMemory(length), Listening.Patience());
+                Assert.Equal(WebSocketMessageType.Binary, part.MessageType);
+                length += part.Count;
+                if (part.EndOfMessage)
+                    break;
+            }
+
+            var inside = new byte[PictureCodec.MaxBytes];
+            Assert.True(_channel.TryOpen(_buffer.AsSpan(0, length), inside, out var insideLength));
+            _received++;
+            return inside[..insideLength];
+        }
+
+        /// <summary>Reads until the connection is gone.</summary>
+        public async Task ClosedAsync()
+        {
+            try
+            {
+                while ((await Socket.ReceiveAsync(_buffer.AsMemory(), Listening.Patience())).MessageType
+                    != WebSocketMessageType.Close)
+                {
+                }
+            }
+            catch (WebSocketException)
+            {
+                // Aborted: closed all the same.
+            }
+        }
+
+        /// <summary>Time passes, with the ticks of the app: a second without one would count as a sleep.</summary>
+        public void Later(long ms)
+        {
+            for (var left = ms; left > 0; left -= 100)
+            {
+                Listening.World.NowMicros += Math.Min(left, 100) * Ms;
+                Listening.Server.Tick();
+            }
+        }
+
+        /// <summary>Time passes, and the pen's session stays alive.</summary>
+        public async Task BeatAsync(long ms)
+        {
+            Later(ms);
+            var now = (ulong)Listening.World.NowMicros;
+            var before = Listening.Server.DroppedPackets;
+            await Listening.SendAsync(_pen, _client.Seal(seq => new Message.Pong(seq, now, now, now)));
+            // A frame after it shows that the server has handled both.
+            await DrawAsync();
+            Assert.Equal(before, Listening.Server.DroppedPackets);
+        }
+
+        public Task DrawAsync() => Listening.DrawAsync(_pen, _client);
+
+        public void Dispose()
+        {
+            _channel.Dispose();
+            Listening.Dispose();
+        }
+    }
+}
+#endif

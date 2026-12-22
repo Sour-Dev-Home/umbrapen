@@ -1,0 +1,194 @@
+#if DEBUG
+using System.Net;
+using System.Net.WebSockets;
+using Umbrapen.Core.Delay;
+using Umbrapen.Core.Protocol;
+using Umbrapen.Session.Envelope;
+using Umbrapen.Session.Sessions;
+
+namespace Umbrapen.Network;
+
+/// <summary>
+/// One connection at <c>/mirror</c> (spec-v0 §5, "Mirroring"), in development builds only. It gets nothing until a
+/// packet of its own opens with the mirroring's key; a first one that doesn't closes it. Then a thread of its own makes,
+/// seals and sends the pictures, one after the other, so a slow reader holds up only that thread. Nothing here takes the
+/// server's lock or a lock of the pen's.
+/// </summary>
+internal sealed class MirrorSocket(
+    PageListener listener, IPAddress remote, Mirroring mirroring, Func<IPictureSource> pictures, MirrorTimings? timings)
+{
+    // How long the sender waits when there is nothing to do; an answer wakes it sooner.
+    private const int IdleWaitMs = 4;
+
+    /// <summary>Told when a failure stopped the pictures, so that it isn't reported as one of the pen's.</summary>
+    public Action<Exception>? Failed { get; init; }
+
+    /// <summary>Paces the waiting instead of <see cref="IdleWaitMs"/>, which Windows rounds up to its own tick.</summary>
+    public Func<WaitHandle>? Turns { get; init; }
+
+    /// <summary>Returns when the connection is over. It doesn't throw.</summary>
+    public async Task RunAsync(WebSocket socket, CancellationToken requestAborted)
+    {
+        using var proof = new CancellationTokenSource(listener.Limits.ProofTimeout);
+        using var abort = CancellationTokenSource.CreateLinkedTokenSource(
+            proof.Token, mirroring.Ended, listener.Stopping, requestAborted);
+        // Also ends a send that waits for a reader that doesn't read.
+        using var cut = abort.Token.Register(socket.Abort);
+        Task? sending = null;
+        try
+        {
+            // One byte more than the largest packet, to see that a message is too long.
+            var buffer = new byte[PictureChannel.MaxFromClientBytes + 1];
+            int length;
+            while ((length = await ReadAsync(socket, buffer, abort.Token).ConfigureAwait(false)) > 0)
+            {
+                // A first packet is opened only within the budget of those who haven't proven anything.
+                if ((sending is null && !listener.Remotes.TryTakeUnproven(remote))
+                    || !mirroring.TryReceive(buffer.AsSpan(0, length), this))
+                {
+                    break;
+                }
+
+                if (sending is null)
+                {
+                    proof.CancelAfter(Timeout.InfiniteTimeSpan);
+                    sending = StartSending(socket, abort.Token);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Whatever went wrong belongs to this connection alone.
+        }
+
+        // A lost connection ends the mirroring (ADR 0016). A connection that never bound ends nothing.
+        if (sending is not null)
+            mirroring.End();
+        socket.Abort();
+        if (sending is not null)
+            await sending.ConfigureAwait(false);
+    }
+
+    /// <summary>The length of the next binary message, or 0 when there is none to take.</summary>
+    private static async Task<int> ReadAsync(WebSocket socket, byte[] buffer, CancellationToken abort)
+    {
+        var length = 0;
+        while (true)
+        {
+            var part = await socket.ReceiveAsync(buffer.AsMemory(length), abort).ConfigureAwait(false);
+            length += part.Count;
+            if (part.MessageType != WebSocketMessageType.Binary || length >= buffer.Length)
+                return 0;
+            if (part.EndOfMessage)
+                return length;
+        }
+    }
+
+    private Task StartSending(WebSocket socket, CancellationToken abort)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                Send(socket, abort);
+            }
+            catch (Exception failure)
+            {
+                // The thread's one handler. A connection that was cut is no news; a picture that can't be made is.
+                if (!abort.IsCancellationRequested && failure is not WebSocketException)
+                    (Failed ?? listener.Report)(failure);
+            }
+            finally
+            {
+                mirroring.End();
+                done.SetResult();
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "mirroring",
+            // The pen comes first.
+            Priority = ThreadPriority.BelowNormal,
+        };
+        thread.Start();
+        return done.Task;
+    }
+
+    private void Send(WebSocket socket, CancellationToken abort)
+    {
+        // Two buffers for the whole connection, cleared at its end.
+        var inside = new byte[PictureCodec.MaxBytes];
+        var packet = new byte[PictureChannel.MaxFromAgentBytes];
+        IPictureSource? source = null;
+        WaitHandle? turns = null;
+        try
+        {
+            source = pictures();
+            turns = Turns?.Invoke();
+            WaitHandle[] waits = turns is null ? [mirroring.Wake] : [mirroring.Wake, turns];
+            while (!mirroring.IsEnded && !abort.IsCancellationRequested)
+            {
+                var nowUs = listener.Clock.NowMicros;
+                if (mirroring.IsOver(nowUs))
+                    return;
+                var length = mirroring.MayMakePicture(nowUs) ? Make(source, nowUs, inside) : 0;
+                var isPicture = length > 0;
+                if (!isPicture && mirroring.KeepAliveDue(nowUs))
+                    length = PictureCodec.EncodeKeepAlive(inside);
+                // With the time before it was made: 60 a second counts from there, however long the making took.
+                if (length == 0
+                    || !SealAndSend(socket, inside.AsSpan(0, length), packet, isPicture ? nowUs : null, abort))
+                {
+                    WaitHandle.WaitAny(waits, IdleWaitMs);
+                }
+            }
+        }
+        finally
+        {
+            Array.Clear(inside);
+            Array.Clear(packet);
+            turns?.Dispose();
+            source?.Dispose();
+        }
+    }
+
+    /// <summary>The bytes of a new picture in <paramref name="inside"/>, or 0 when there is none.</summary>
+    private int Make(IPictureSource source, long nowUs, byte[] inside)
+    {
+        var fromUs = listener.Clock.NowMicros;
+        if (!source.Draw(nowUs))
+            return 0;
+        var drawnUs = listener.Clock.NowMicros;
+        // One that doesn't fit in a packet is left out.
+        if (!source.TryCompress(out var picture, out var jpeg)
+            || jpeg.Length > PictureCodec.MaxBytes - PictureCodec.HeaderBytes)
+        {
+            return 0;
+        }
+
+        var length = PictureCodec.Encode(picture, jpeg.Span, inside);
+        timings?.Add(MirrorStage.Make, drawnUs - fromUs);
+        timings?.Add(MirrorStage.Compress, listener.Clock.NowMicros - drawnUs);
+        return length;
+    }
+
+    private bool SealAndSend(
+        WebSocket socket, ReadOnlySpan<byte> inside, byte[] packet, long? pictureFromUs, CancellationToken abort)
+    {
+        var fromUs = listener.Clock.NowMicros;
+        if (!mirroring.TrySeal(inside, packet, pictureFromUs, out var length))
+            return false;
+        var sealedUs = listener.Clock.NowMicros;
+        socket.SendAsync(packet.AsMemory(0, length), WebSocketMessageType.Binary, true, abort)
+            .AsTask().GetAwaiter().GetResult();
+        if (pictureFromUs is not null)
+        {
+            timings?.Add(MirrorStage.Seal, sealedUs - fromUs);
+            timings?.Add(MirrorStage.Send, listener.Clock.NowMicros - sealedUs);
+        }
+
+        return true;
+    }
+}
+#endif

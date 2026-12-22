@@ -25,7 +25,14 @@ internal sealed class TestClient : IPeer, IDisposable
     /// <summary>The first handshake packet; a resend is the same bytes.</summary>
     public byte[] Init => _init;
 
-    public void Send(byte[] datagram) => Received.Add(datagram);
+    /// <summary>Runs when the server hands over a packet.</summary>
+    public Action? OnSend { get; set; }
+
+    public void Send(byte[] datagram)
+    {
+        OnSend?.Invoke();
+        Received.Add(datagram);
+    }
 
     /// <summary>Does the handshake. The session isn't active until the first message.</summary>
     public void Shake(SessionServer server)

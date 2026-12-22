@@ -6,8 +6,9 @@ namespace Umbrapen.Session.Sessions;
 
 /// <summary>
 /// Turns finger taps into undo and redo, and remembers the keys that are still to be released (ADR 0013). The server
-/// calls it under its lock; only <see cref="IsOn"/> and <see cref="CountedWhileOff"/> may be used from any thread. One
-/// for the agent, so that its limits outlive every session. What the server drops never reaches it.
+/// calls it under its lock; only <see cref="IsOn"/>, <see cref="CountedWhileOff"/> and <see cref="LastSentUs"/> may be
+/// used from any thread. One for the agent, so that its limits outlive every session. What the server drops never
+/// reaches it.
 /// </summary>
 /// <param name="keyboard">The PC's keyboard.</param>
 /// <param name="clock">The server's clock.</param>
@@ -16,6 +17,10 @@ internal sealed class TapKeys(IKeyboard keyboard, IClock clock)
     private const long MinGapUs = 100_000;
     private const long WindowUs = 10_000_000;
     private const int MaxInWindow = 20;
+
+    // Instead of a time in _lastSentUs.
+    private const long Never = long.MinValue;
+    private const long Now = long.MaxValue;
 
     // Virtual-key codes (raw-sources/ms-keyboard-state-and-keys.md). "Z" by its code, never by its place, which is Y on
     // a German keyboard and W on a French one.
@@ -38,6 +43,7 @@ internal sealed class TapKeys(IKeyboard keyboard, IClock clock)
     private uint? _lastSeq;
     private volatile bool _isOn;
     private volatile int _countedWhileOff;
+    private long _lastSentUs = Never;
 
     /// <summary>The user's switch. While it is off, a tap that would have counted is only counted.</summary>
     public bool IsOn { get => _isOn; set => _isOn = value; }
@@ -45,8 +51,13 @@ internal sealed class TapKeys(IKeyboard keyboard, IClock clock)
     /// <summary>How many taps would have counted while the switch was off, since the start.</summary>
     public int CountedWhileOff => _countedWhileOff;
 
-    /// <summary>When the keys of a tap were last sent, or null.</summary>
-    public long? LastSentUs { get; private set; }
+    /// <summary>When the keys of a tap were last sent, or null. While they are being sent, that is now.</summary>
+    public long? LastSentUs => Interlocked.Read(ref _lastSentUs) switch
+    {
+        Never => null,
+        Now => clock.NowMicros,
+        var us => us,
+    };
 
     /// <summary>A finger tap that the server lets through. A tap that isn't acted on now is gone.</summary>
     /// <param name="tap">A two-finger or three-finger tap.</param>
@@ -92,12 +103,20 @@ internal sealed class TapKeys(IKeyboard keyboard, IClock clock)
 
     private void Send(KeyStroke[] keys)
     {
-        // Before too, because a key can reach the window before the call returns.
-        LastSentUs = clock.NowMicros;
-        // [NEEDS VERIFICATION] That the strokes Windows took, when not all, are the first ones: its page says only that
-        // they are inserted serially.
-        var taken = keyboard.Send(keys);
-        LastSentUs = clock.NowMicros;
+        // A key can reach the window before the call returns, however long it takes.
+        Interlocked.Exchange(ref _lastSentUs, Now);
+        int taken;
+        try
+        {
+            // [NEEDS VERIFICATION] That the strokes Windows took, when not all, are the first ones: its page says only
+            // that they are inserted serially.
+            taken = keyboard.Send(keys);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _lastSentUs, clock.NowMicros);
+        }
+
         _owed = [.. keys.Where((key, i) =>
             key.IsUp && i >= taken && Array.IndexOf(keys, key with { IsUp = false }) < taken)];
     }

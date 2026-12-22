@@ -13,7 +13,7 @@ namespace Umbrapen.Session.Sessions;
 /// timer calls <see cref="Tick"/>. One lock covers a packet from decryption to injection, so that ending a session
 /// waits for the packet being handled and nothing is injected after it.
 /// </summary>
-internal sealed class SessionServer(
+internal sealed partial class SessionServer(
     IDeviceKeys devices, IPenInput pen, IPairingPrompt prompt, IClock clock, IDesktop desktop, DelayStats? delay = null,
     TapKeys? taps = null)
     : IDisposable
@@ -49,9 +49,6 @@ internal sealed class SessionServer(
     private int _withheldTurns = desktop.IsOpen ? 0 : WithheldFromTheStart(pen);
     private long _lastTickUs = clock.NowMicros;
 
-    // When Status first found the ticks missing, and which tick was the last one then.
-    private (long LastTickUs, long SeenUs)? _gap;
-
     // How many ticks in a row found the desktop closed, counted up to SettleTurns.
     private int _closedTurns;
     private bool _disposed;
@@ -76,7 +73,7 @@ internal sealed class SessionServer(
     {
         // Only for the delay figures: how long the lock kept the packet waiting.
         var queuedUs = clock.NowMicros;
-        lock (_turn)
+        using (TakeTurn())
         {
             if (_disposed || _paused)
                 return;
@@ -97,7 +94,7 @@ internal sealed class SessionServer(
     /// </summary>
     public void Tick()
     {
-        lock (_turn)
+        using (TakeTurn())
         {
             try
             {
@@ -110,6 +107,7 @@ internal sealed class SessionServer(
                 {
                     var nowUs = clock.NowMicros;
                     EndIfOver(nowUs);
+                    LookAtMirroring(nowUs);
                     SendDue(nowUs);
                     // An expired code goes, so that its secret doesn't stay in memory. A device that used it may still
                     // wait.
@@ -129,11 +127,13 @@ internal sealed class SessionServer(
     /// <exception cref="InvalidOperationException">The server is paused, so no device could use the code.</exception>
     public QrSecret ShowPairingCode()
     {
-        lock (_turn)
+        using (TakeTurn())
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_paused)
                 throw new InvalidOperationException("Resume before pairing.");
+            // Before the code exists: it must never be on a mirrored screen (ADR 0016).
+            EndMirroring();
             DropCode();
             _pairingFailed = false;
             _code = new PairingCode(clock.NowMicros);
@@ -144,14 +144,14 @@ internal sealed class SessionServer(
     /// <summary>The pairing window was closed: its code stops working, and a pairing that is under way ends.</summary>
     public void HidePairingCode()
     {
-        lock (_turn)
+        using (TakeTurn())
             DropCode();
     }
 
     /// <summary>The user's answer. It does nothing when the request is no longer the open one.</summary>
     public void AnswerPairing(PairingRequest request, bool allow)
     {
-        lock (_turn)
+        using (TakeTurn())
         {
             var nowUs = clock.NowMicros;
             EndIfOver(nowUs);
@@ -170,32 +170,16 @@ internal sealed class SessionServer(
         }
     }
 
-    /// <summary>What the server is doing now.</summary>
-    public ServerStatus Status
-    {
-        get
-        {
-            lock (_turn)
-            {
-                // Asked again, so that nothing is said between an unlock and the tick that sees it.
-                return new ServerStatus(
-                    _paused, _active?.KeyId.ToArray(), Step(clock.NowMicros),
-                    // A tap's keys count too, for the 2 s rule in our own window: of the two, the later one.
-                    new[] { pen.LastInputUs, taps?.LastSentUs }.Max(), _pairingFailed,
-                    _closedTurns >= SettleTurns && !desktop.IsOpen,
-                    _withheldTurns > SettleTurns, IsSeenStalled(clock.NowMicros));
-            }
-        }
-    }
-
     /// <summary>
     /// Lifts the pen, ends every session and the pairing code, and ignores all packets until <see cref="Resume"/>.
     /// When it throws, because lifting the pen failed, the server is paused all the same.
     /// </summary>
     public void Pause()
     {
-        lock (_turn)
+        StopPicturesNow();
+        using (TakeTurn())
         {
+            PicturesStopHasTheLock();
             _paused = true;
             try
             {
@@ -210,7 +194,7 @@ internal sealed class SessionServer(
 
     public void Resume()
     {
-        lock (_turn)
+        using (TakeTurn())
             _paused = false;
     }
 
@@ -220,22 +204,34 @@ internal sealed class SessionServer(
     /// </summary>
     public void SessionChanged()
     {
-        lock (_turn)
+        StopPicturesNow();
+        using (TakeTurn())
+        {
+            PicturesStopHasTheLock();
             Withhold(Math.Max(_withheldTurns, SettleTurns));
+        }
     }
 
     /// <summary>The PC is about to sleep. The desktop still looks open until it does, so the wait is longer.</summary>
     public void Suspending()
     {
-        lock (_turn)
+        StopPicturesNow();
+        using (TakeTurn())
+        {
+            PicturesStopHasTheLock();
             Withhold(SuspendTurns);
+        }
     }
 
     /// <summary>The PC woke up, whether or not somebody is there: the usual wait begins.</summary>
     public void Resumed()
     {
-        lock (_turn)
+        StopPicturesNow();
+        using (TakeTurn())
+        {
+            PicturesStopHasTheLock();
             Withhold(SettleTurns);
+        }
     }
 
     /// <summary>
@@ -244,16 +240,27 @@ internal sealed class SessionServer(
     /// </summary>
     public void Disconnect(ByeReason reason)
     {
-        lock (_turn)
+        StopPicturesNow();
+        using (TakeTurn())
+        {
+            PicturesStopHasTheLock();
             End(reason);
+        }
     }
+
+    /// <summary>
+    /// A device is about to be removed: ends what it is shown, at once. Call it before its key is deleted, which can
+    /// wait for the disk, and <see cref="Remove"/> after that.
+    /// </summary>
+    public void Removing(ReadOnlySpan<byte> keyId) => StopPicturesOf(keyId);
 
     /// <summary>
     /// Ends whatever a removed device has open. The caller deletes its key first, so that it can't come back.
     /// </summary>
     public void Remove(ReadOnlySpan<byte> keyId)
     {
-        lock (_turn)
+        StopPicturesOf(keyId);
+        using (TakeTurn())
         {
             _halfOpen.Discard(keyId);
             if (_active is { } active && keyId.SequenceEqual(active.KeyId))
@@ -263,8 +270,10 @@ internal sealed class SessionServer(
 
     public void Dispose()
     {
-        lock (_turn)
+        StopPicturesNow();
+        using (TakeTurn())
         {
+            PicturesStopHasTheLock();
             _disposed = true;
             try
             {
@@ -291,17 +300,6 @@ internal sealed class SessionServer(
     }
 
     private bool HasMissedTicks(long nowUs) => nowUs - _lastTickUs > LongestTickGapUs;
-
-    // Right after a sleep the ticks are missing too, for the moment until they come again. So a stall is only reported
-    // once it has been seen for a while.
-    private bool IsSeenStalled(long nowUs)
-    {
-        if (!HasMissedTicks(nowUs))
-            return false;
-        if (_gap?.LastTickUs != _lastTickUs)
-            _gap = (_lastTickUs, nowUs);
-        return nowUs - _gap.Value.SeenUs >= StallShownAfterUs;
-    }
 
     /// <summary>
     /// Finds a sleep that no message told of, and ticks that stalled. Either ends the long wait of a sleep: the usual one
@@ -341,22 +339,17 @@ internal sealed class SessionServer(
     {
         // First, so that it holds even when the lift fails. The pen then tries again by itself.
         _withheldTurns = turns;
+        MarkMirroringEnded();
         try
         {
             pen.Interrupt();
         }
         finally
         {
+            EndMirroring();
             DropCode();
         }
     }
-
-    private PairingStep Step(long nowUs) => _pairing switch
-    {
-        { Allowed: null } => PairingStep.Question,
-        not null => PairingStep.Saving,
-        null => _code?.StateOf(_code.KeyId, nowUs) == PairingCodeState.Valid ? PairingStep.Code : PairingStep.None,
-    };
 
     private bool TryAnswer(ReadOnlySpan<byte> datagram, in InitPacket init, IPeer from, long nowUs)
     {
@@ -552,6 +545,7 @@ internal sealed class SessionServer(
                     new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs));
                 if (ack is not null)
                     active.Peer.Send(ack);
+                OfferMirroring(active, nowUs);
                 break;
             case Message.PenFrame frame:
                 if (active.Link.IsFresh(frame.SentUs, nowUs, out var ageUs))
@@ -627,15 +621,34 @@ internal sealed class SessionServer(
             return;
         _active = null;
         taps?.EndSession();
+        // Mark, lift, cut: in this order, and the last also when the lift throws (ADR 0016, "Ending").
+        MarkMirroringEnded();
         try
         {
             pen.End();
         }
         finally
         {
+            EndMirroring();
             Finish(active.Link, active.Peer, reason);
         }
     }
+
+    // Mirroring exists in development builds only (SessionServer.Mirroring.cs). In a release these calls are gone.
+    partial void OfferMirroring(Active active, long nowUs);
+
+    partial void MarkMirroringEnded();
+
+    // Around the wait for the lock, which a hung injection may hold: the mark comes first (ADR 0016, "Ending").
+    partial void StopPicturesNow();
+
+    partial void PicturesStopHasTheLock();
+
+    partial void StopPicturesOf(ReadOnlySpan<byte> keyId);
+
+    partial void EndMirroring();
+
+    partial void LookAtMirroring(long nowUs);
 
     private void Finish(SessionLink link, IPeer peer, ByeReason reason)
     {

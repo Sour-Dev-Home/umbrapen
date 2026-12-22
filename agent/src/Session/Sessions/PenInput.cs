@@ -42,8 +42,8 @@ internal sealed class PenInput : IPenInput
         _follower = new StrokeFollower(_sink, region);
     }
 
-    // Without the pen's lock, so that a watchdog stuck in the sink doesn't hold up a reader. The window reads this
-    // through the server, under the server's lock, so a sink stuck inside a server call still makes it wait.
+    // Without the pen's lock, so that a sink that is stuck doesn't hold up the window, which reads this through the
+    // server's status.
     public long? LastInputUs => _sink.LastUs;
 
     public bool IsStrokeOpen
@@ -160,47 +160,60 @@ internal sealed class PenInput : IPenInput
     {
         private const long Never = long.MinValue;
 
+        // During a call: a click can reach the window before it returns, however long it takes.
+        private const long Now = long.MaxValue;
+
         private long _lastUs = Never;
 
-        public long? LastUs => Interlocked.Read(ref _lastUs) is var us and not Never ? us : null;
+        public long? LastUs => Interlocked.Read(ref _lastUs) switch
+        {
+            Never => null,
+            Now => clock.NowMicros,
+            var us => us,
+        };
 
         /// <summary>How long the calls took since this was last set to 0. Under the pen's lock only.</summary>
         public long TookUs { get; set; }
 
         public bool Apply(in PenState state)
         {
-            // Before too, because a click can reach the window before the call returns.
-            var fromUs = Note();
+            var fromUs = Begin();
             try
             {
                 return sink.Apply(state);
             }
             finally
             {
-                TookUs += Note() - fromUs;
+                Finish(fromUs);
             }
         }
 
         public bool Lift()
         {
-            var fromUs = Note();
+            var fromUs = Begin();
             try
             {
                 return sink.Lift();
             }
             finally
             {
-                TookUs += Note() - fromUs;
+                Finish(fromUs);
             }
         }
 
         public void Dispose() => sink.Dispose();
 
-        private long Note()
+        private long Begin()
+        {
+            Interlocked.Exchange(ref _lastUs, Now);
+            return clock.NowMicros;
+        }
+
+        private void Finish(long fromUs)
         {
             var nowUs = clock.NowMicros;
             Interlocked.Exchange(ref _lastUs, nowUs);
-            return nowUs;
+            TookUs += nowUs - fromUs;
         }
     }
 }

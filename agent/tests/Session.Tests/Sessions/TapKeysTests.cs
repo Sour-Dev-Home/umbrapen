@@ -381,6 +381,23 @@ public sealed class TapKeysTests : IDisposable
     }
 
     [Fact]
+    public void A_tap_that_hangs_in_Windows_counts_as_pen_input_all_along()
+    {
+        long? seenUs = null;
+        _keys.OnSend = () =>
+        {
+            _world.NowMicros += 3_000 * World.Ms;
+            seenUs = _server.Status.LastPenInputUs;
+        };
+
+        Tap();
+
+        Assert.Equal(_world.NowMicros, seenUs);
+        Later(5);
+        Assert.Equal(_world.NowMicros - (5 * World.Ms), _server.Status.LastPenInputUs);
+    }
+
+    [Fact]
     public void An_interrupted_stroke_still_counts_as_open_for_taps()
     {
         var pen = new PenInput(new Sink(), new PenRegion(0, 0, 1000, 1000), _world);
@@ -469,6 +486,9 @@ public sealed class TapKeysTests : IDisposable
 
         public bool IsHeld { get; set; }
 
+        /// <summary>Runs while Windows takes the strokes.</summary>
+        public Action? OnSend { get; set; }
+
         public bool IsModifierHeld() => IsHeld;
 
         public int Send(ReadOnlySpan<KeyStroke> strokes)
@@ -477,6 +497,7 @@ public sealed class TapKeysTests : IDisposable
             foreach (var stroke in strokes)
                 written.Add($"{(stroke.IsUp ? '-' : '+')}{stroke.VirtualKey:X2}");
             Calls.Add(string.Join(' ', written));
+            OnSend?.Invoke();
             return Takes.TryDequeue(out var taken) ? taken : strokes.Length;
         }
     }

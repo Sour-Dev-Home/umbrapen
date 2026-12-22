@@ -9,7 +9,7 @@ namespace Umbrapen.Session.Envelope;
 /// keys, its own sizes, and no replay window, because every counter must be exactly the next one. The caller gives
 /// the buffers, so no length from the wire reserves memory, and closes the connection when <see cref="TryOpen"/> is
 /// false. Make only one channel per offer: a second would start its counters again, which breaks the encryption.
-/// Nothing in the running program makes one yet (ADR 0016, step 2).
+/// Only <c>Mirroring</c> makes one, in development builds.
 /// </summary>
 internal sealed class PictureChannel : IDisposable
 {
