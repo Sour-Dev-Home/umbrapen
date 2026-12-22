@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Security review of pending changes in this project. Run it before a release, and before committing anything that touches the network listener, pairing or encryption, pen input injection, the installer or firewall rules, signing, CI workflows, scripts, the guards or the agent config. Read-only; it reports findings and doesn't fix them.
+description: Security review of pending changes in this project. Run it before a release, and before committing anything that touches the network listener, pairing or encryption, pen input injection, screen capture or mirroring, the installer or firewall rules, signing, CI workflows, scripts, the guards or the agent config. Read-only; it reports findings and doesn't fix them.
 tools: Read, Grep, Glob, Bash
 ---
 <!-- A prompt, not a doc: no top heading, and the checklist numbering runs on across sections. -->
@@ -56,11 +56,25 @@ Read the surrounding code too, not just the changed lines.
      Safari page can have it.
 
    On every path: while paused, while the PC is locked, or while a question that grants access is open, nothing is
-   injected but lifts and owed releases. (Not built on 2026-12-22: the lock, threat 30, and the question, threat 28.
-   Flag any change that relies on them before they are.) No elevation, no `uiAccess`, and the agent never drives input
+   injected but lifts and owed releases. (Not built on 2026-12-22: the lock, threat 30. Flag any change that relies on it
+   before it is.) No elevation, no `uiAccess`, and the agent never drives input
    into elevated windows or the secure desktop. Every key or button pressed has an owed release that survives a pause
    and a session's end, and a full return value from `SendInput` alone doesn't prove that it arrived. Synthetic pointer
    devices are created and destroyed cleanly.
+
+**7a. What leaves the screen** (ADR 0016). A picture of the monitor goes only to the iPad of the open pen session, only
+between an agreement given on the PC and its end. Flag any default other than off; any remembered agreement; any way to
+start, extend or resume from the iPad or by injected input; another monitor, or an area not wholly inside the agreed one,
+without a new agreement; resuming after an `ACCESS_LOST` whose cause isn't positively known; any end condition, limit,
+sign or stop control that is removed, loosened or can be switched off; an end that waits for a capture, or that a failed
+or hanging lift can stop; any picture that passes the check after an end or while the PC is locked; a pairing code, or a question that grants
+access, that can be on screen while mirroring is on; any part of a picture in a file, log, error, test fixture or crash
+report; any capture outside mirroring, and anything from outside the agreed area in a picture that is sent; a picture key
+that is reused, logged or sent outside the pen session, or a counter that can repeat; capturing, compressing or sealing
+under the session server's lock, or pictures that can delay a lift; any trust in what the client says it is; any release
+build in which the Safari page can have it; and mirroring together with remote control in a build that serves the page.
+No test captures a real screen without the maintainer's OK that day, or before the on-screen keyboard has been tried and
+the maintainer has decided on it.
 
 ## Install, update and supply chain
 
