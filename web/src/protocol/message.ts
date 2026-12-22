@@ -26,6 +26,7 @@ export const MessageType = {
   EstimateUpdate: 0x11,
   ButtonEvent: 0x12,
   Diagnostics: 0x13,
+  ToolEvent: 0x14,
   Ping: 0x20,
   Pong: 0x21,
   Bye: 0x30,
@@ -39,6 +40,9 @@ export type PenPhase = (typeof PenPhase)[keyof typeof PenPhase];
 export const ClientKind = { Web: 1, Native: 2 } as const;
 export const ButtonKind = { DoubleTap: 1, Squeeze: 2, TwoFingerTap: 3, ThreeFingerTap: 4 } as const;
 export const ButtonPhase = { Began: 1, Ended: 2 } as const;
+/** A button on the page's bar (spec-v0 §3, `ToolEvent`): a tool's id, never a key. */
+export const ToolId = { Undo: 1, Redo: 2 } as const;
+export type ToolId = (typeof ToolId)[keyof typeof ToolId];
 
 export interface PenSample {
   /** The sender's monotonic clock, in microseconds. */
@@ -80,6 +84,7 @@ export type Message = { seq: number } & (
   | { type: "PenFrame"; stroke: number; sentUs: bigint; real: PenSample[]; predicted: PenSample[]; view?: number }
   | { type: "EstimateUpdate"; updateIndex: number; pressure: number; altitudeRad: number; azimuthRad: number }
   | { type: "ButtonEvent"; timeUs: bigint; kind: number; phase: number }
+  | { type: "ToolEvent"; timeUs: bigint; tool: number; phase: number }
   | ({ type: "Diagnostics" } & Diagnostics)
   | { type: "Ping"; sentUs: bigint }
   | { type: "Pong"; pingUs: bigint; receivedUs: bigint; sentUs: bigint }

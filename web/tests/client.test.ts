@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { encode } from "../src/protocol/encode";
 import { decode } from "../src/protocol/decode";
 import { PageDelay } from "../src/session/pageDelay";
-import { ButtonKind, ButtonPhase, PenPhase } from "../src/protocol/message";
+import { ButtonKind, ButtonPhase, PenPhase, ToolId } from "../src/protocol/message";
 import { DEVICE_ID, DEVICE_SECRET, QR_ID, setup, type AgentSession } from "./harness";
 import { fromHex, toHex } from "./fakeAgent";
 
@@ -353,6 +353,20 @@ describe("the pen session", () => {
     expect([...pairing.of("ButtonEvent"), ...session.of("ButtonEvent"), ...again.of("ButtonEvent")]).toEqual([]);
     t.client.sendTap(ButtonKind.ThreeFingerTap, 6n); // The control: the new session takes taps.
     expect(again.of("ButtonEvent").map((e) => e.timeUs)).toEqual([6n]);
+  });
+
+  it("sends a button of the bar once, as one ToolEvent, and only in an open pen session", () => {
+    const t = setup();
+    t.client.sendTool(ToolId.Undo, 1n); // No session at all.
+    const session = t.connected();
+    t.socket().buffered = 100_000;
+    t.client.sendTool(ToolId.Undo, 2n); // A backed-up socket would queue it.
+    t.socket().buffered = 0;
+    t.client.sendTool(ToolId.Redo, 3n);
+    t.pass(1_000);
+    expect(session.of("ToolEvent")).toEqual([
+      expect.objectContaining({ tool: 2, phase: ButtonPhase.Ended, timeUs: 3n }),
+    ]);
   });
 
   it("answers pings in any order, once each, and ignores forged packets", () => {

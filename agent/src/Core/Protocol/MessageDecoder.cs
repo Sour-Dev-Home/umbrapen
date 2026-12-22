@@ -57,6 +57,8 @@ internal static class MessageDecoder
                 seq, reader.U32(), reader.F32(), reader.F32(), reader.F32()),
             WireFormat.ButtonEvent => new Message.ButtonEvent(
                 seq, reader.U64(), (ButtonKind)reader.U8(), (ButtonPhase)reader.U8()),
+            WireFormat.ToolEvent => new Message.ToolEvent(
+                seq, reader.U64(), (ToolId)reader.U8(), (ButtonPhase)reader.U8()),
             WireFormat.Ping => new Message.Ping(seq, reader.U64()),
             WireFormat.Pong => new Message.Pong(seq, reader.U64(), reader.U64(), reader.U64()),
             WireFormat.Bye => new Message.Bye(seq, reader.U8()),
@@ -89,6 +91,10 @@ internal static class MessageDecoder
             Require(m.Kind is ButtonKind.DoubleTap or ButtonKind.Squeeze or ButtonKind.TwoFingerTap
                 or ButtonKind.ThreeFingerTap),
             Require(m.Phase == ButtonPhase.Ended || (m.Phase == ButtonPhase.Began && m.Kind == ButtonKind.Squeeze))),
+        // Undo and redo are pressed once: neither is held, so they have no beginning.
+        Message.ToolEvent m => First(
+            Require(m.Tool is ToolId.Undo or ToolId.Redo),
+            Require(m.Phase == ButtonPhase.Ended)),
         // With one key for both directions, the two sides would use the same nonces.
         Message.MirrorOffer m => Require(!m.AgentKey.Span.SequenceEqual(m.ClientKey.Span)),
         _ => DecodeError.None,

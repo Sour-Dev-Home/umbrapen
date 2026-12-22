@@ -17,7 +17,8 @@ public static class SettingsFile
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     /// <summary>
-    /// The settings in the file, or the defaults when there is none or it can't be used. A file that was read but not
+    /// The settings in the file, the defaults when there is none, or <see cref="PenSettings.Unknown"/> when it can't be
+    /// used, or couldn't at an earlier start with nothing saved since. A file that was read but not
     /// understood, too large or out of range is kept as <c>.unreadable</c> beside the new one. Never throws for what is
     /// in the file.
     /// </summary>
@@ -35,20 +36,21 @@ public static class SettingsFile
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
-            return PenSettings.Default;
+            // A file set aside at an earlier start, and nothing saved since: the choice is still unknown.
+            return File.Exists(path + ".unreadable") ? PenSettings.Unknown : PenSettings.Default;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             // Left where it is: nothing says that the file is at fault.
             wasUnreadable = true;
-            return PenSettings.Default;
+            return PenSettings.Unknown;
         }
 
         if (length <= MaxBytes && TryParse(content.AsSpan(0, length), out var settings))
             return settings;
         wasUnreadable = true;
         SetAside(path);
-        return PenSettings.Default;
+        return PenSettings.Unknown;
     }
 
     /// <summary>
@@ -81,7 +83,7 @@ public static class SettingsFile
         var area = settings.Area;
         var content = new Content(
             Schema, Name(settings.Feel), new AreaContent(area.Left, area.Top, area.Width, area.Height),
-            settings.TapsUndo);
+            settings.TapsUndo, settings.ToolsFromIPad);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
@@ -104,7 +106,7 @@ public static class SettingsFile
 
     private static bool TryParse(ReadOnlySpan<byte> content, out PenSettings settings)
     {
-        settings = PenSettings.Default;
+        settings = PenSettings.Unknown;
         try
         {
             var read = JsonSerializer.Deserialize<Content>(content, Json);
@@ -122,8 +124,8 @@ public static class SettingsFile
             var area = new DrawingArea(left, top, width, height);
             if (feels.Count != 1 || !area.IsValid)
                 return false;
-            // A file from before the switch has none: it is off then.
-            settings = new PenSettings(feels[0], area, read.TapsUndo ?? false);
+            // A file from before a switch has none: it is off then.
+            settings = new PenSettings(feels[0], area, read.TapsUndo ?? false, read.ToolsFromIPad ?? false);
             return true;
         }
         catch (JsonException)
@@ -147,7 +149,8 @@ public static class SettingsFile
     }
 
     // The file can lack any of these, or hold null.
-    private sealed record Content(int? Schema, string? PenFeel, AreaContent? DrawingArea, bool? TapsUndo);
+    private sealed record Content(int? Schema, string? PenFeel, AreaContent? DrawingArea, bool? TapsUndo,
+        bool? ToolsFromIPad);
 
     private sealed record AreaContent(double? Left, double? Top, double? Width, double? Height);
 }

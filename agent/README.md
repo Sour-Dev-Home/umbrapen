@@ -8,7 +8,8 @@ build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an
 
 **Pen settings** (in the window): the feel (Soft, Normal or Firm: how hard the Pencil has to be pressed) and the
 drawing area (the part of the main monitor that the iPad covers). A change counts from the next stroke, without
-reconnecting. A third one, "Undo and redo by finger taps", is off unless you turn it on, and counts at once. All are
+reconnecting. Two switches, "Undo and redo by finger taps" and "Tools from the iPad" (the Undo and Redo buttons on its
+bar), count at once. The first is on until you turn it off, the second off until you turn it on. All are
 saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
 seconds.
@@ -110,7 +111,7 @@ note what happened.
 development build in this folder (`dotnet run --project src/App`) and connect the iPad. Keep the delay table open: it is
 on the window's first page, under the paired devices. Open an empty Notepad.
 
-1. **Switched off.** Type `one two` in Notepad and leave it in front. In "Pen settings", leave "Undo and redo by finger
+1. **Switched off.** Type `one two` in Notepad and leave it in front. In "Pen settings", switch "Undo and redo by finger
    taps" off. Tap the iPad with two fingers: the text stays. The count under the delay table goes up by one.
 2. **Switch it on** (with the mouse). Click into Notepad. Tap with two fingers: the last typing is undone. Tap with three:
    it comes back. Notepad decides how much one undo takes.
@@ -128,3 +129,15 @@ on the window's first page, under the paired devices. Open an empty Notepad.
    is expected to do nothing, and the text stays. Afterwards, type in a normal window: no key is stuck.
 9. **False taps.** Switch the taps off and draw as usual for a while, then read the count.
 10. **Clean up.** Remove the keyboard layouts you added in step 7.
+
+**Checking the buttons on the iPad** (threat 21, by hand, with the setup above; these send real keys too). Switch the
+taps off for all of it, so that only the buttons can act.
+
+1. **Switched off.** Type `one two` in Notepad and press **Undo** on the iPad's bar: the text stays.
+2. **Switch on "Tools from the iPad"** (with the mouse). **Undo** undoes, **Redo** brings it back, with a finger and with
+   the Pencil. Type `z` afterwards: a small `z` and nothing else.
+3. **One press, one undo.** Hold a finger on **Undo**: nothing happens until it lifts, and then only one undo.
+4. **A held key blocks it.** Hold Shift on the PC's keyboard and press **Undo** on the iPad: nothing happens, also not
+   later.
+5. **Palm.** While drawing, touch **Undo** with a finger of the other hand: nothing happens.
+6. **Folded.** Fold the bar: Eraser, Undo and Redo stay, at each of the four edges.

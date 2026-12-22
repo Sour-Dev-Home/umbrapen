@@ -61,6 +61,7 @@ Little-endian. Every message starts with an 8-byte header:
 | 0x11 | `EstimateUpdate` | client → agent | `update_index u32, pressure f32, altitude f32, azimuth f32` (NaN = unchanged) |
 | 0x12 | `ButtonEvent` | client → agent | `t_us u64, kind u8 (1 double-tap, 2 squeeze, 3 two-finger tap, 4 three-finger tap), phase u8` |
 | 0x13 | `Diagnostics` | client → agent | The client's own delay figures, 224 bytes (below). Counts and durations only |
+| 0x14 | `ToolEvent` | client → agent | `t_us u64, tool u8 (1 undo, 2 redo), phase u8`: a press of a button on the iPad |
 | 0x20 | `Ping` | either | `t_send_us u64` |
 | 0x21 | `Pong` | either | `t_ping_us u64, t_recv_us u64, t_send_us u64` (clock offset and RTT, NTP-style) |
 | 0x30 | `Bye` | either | `reason u8` |
@@ -76,6 +77,12 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 - **A `ButtonEvent` names a gesture, never a key or a command.** The agent decides what a gesture does
   ([ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md)). In a finger tap, `t_us` is when the last finger lifted.
   Finger taps have no `caps` bit, because the agent does nothing with the knowledge.
+- **A `ToolEvent` names a tool, never a key** ([ADR 0014](../adr/0014-tools-on-the-ipad.md)). An unknown `tool` or
+  `phase` is `OutOfRange`. `phase` is that of `ButtonEvent`: 1 began, 2 ended. Undo and redo are never held, so for them
+  only 2 is valid, sent once when the button is lifted, and `t_us` is that moment. Like a tap, it has no `caps` bit.
+- **The program id of ADR 0014 isn't in v0,** because undo and redo don't depend on a program. It will be appended as
+  `program u8` after `phase` (rule 6 below lets this version ignore it), 0 or absent meaning none. A tool that depends on
+  it must get a new `tool` id, so that an agent that doesn't read `program` refuses the whole message.
 - **A sample's place in the frame decides whether it is predicted,** not its `flags` bit 0, which a receiver ignores.
 - `Bye.reason`: 1 finished, 2 busy, 3 pairing denied, 4 paused, 5 device removed. A receiver treats any other value as 1.
 - **A `PenFrame` holds 1 to 32 samples, at least one of them real.** That keeps a sealed frame under 1,200 bytes, so
@@ -140,13 +147,16 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
    arrives after its sample was injected adjusts only what hasn't been injected yet.
 7. **A finger tap is sent once, never repeated.** A lost tap costs the user another tap; a repeated one would undo
    twice. The agent acts on it only if its `seq` is newer than that of the last tap (wrap-aware), and only by
-   [ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md): the user switched it on (off by default); no stroke is open
+   [ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md): its switch on the PC is on (as it is by default); no stroke is open
    (from a `Down` or `Move` the agent follows, interrupted strokes and those before the surface is known too, until `Up`,
    `Cancel`, `Hover`, `Leave` or 250 ms without a frame, and while the pen is in contact or a raise is owed); 100 ms have passed since the newest tap
    received, counted or not, and fewer than 40 counted in 10 s; no modifier key is held; no key release is owed. A tap
    dropped by §5 (age, pause, pairing, lock) is never kept for later, and one dropped while pairing, paused or locked
    doesn't count for the rate limit. The keys are the agent's own: Ctrl+Z and
    Ctrl+Shift+Z.
+8. **A `ToolEvent` follows rule 7,** with its own switch on the PC (off by default) in place of the taps' switch. The
+   two rate limits are shared by taps and tools, and the `seq` must be newer than that of the last tap or tool
+   ([ADR 0014](../adr/0014-tools-on-the-ipad.md)).
 
 ## 5. Session and security envelope
 
@@ -207,8 +217,8 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
   someone who holds packets back can't keep it open. A packet that arrives after a limit never revives the session.
 - **Age limit:** the agent maps the client's clock to its own from `Ping`/`Pong`. It uses only a `Pong` that arrives
   within 500 ms of its `Ping`, and of those from the last 10 s, the one with the shortest round trip. With none, it has
-  no mapping and accepts no input. It drops a `PenFrame` (by `sent_us`) or `ButtonEvent` (by `t_us`) more than 250 ms
-  old. Someone who also delays the `Pong` can shift the mapping by up to 250 ms, so **the real bound is about 500 ms**.
+  no mapping and accepts no input. It drops a `PenFrame` (by `sent_us`), `ButtonEvent` or `ToolEvent` (by `t_us`) more than
+  250 ms old. Someone who also delays the `Pong` can shift the mapping by up to 250 ms, so **the real bound is about 500 ms**.
   A dropped frame doesn't feed the watchdog, so late frames can't hold the pen down. Input more than 250 ms in the
   future is dropped too: the client's clock must have jumped.
 - **The client sends `Hello` first,** every 250 ms until `HelloAck` arrives, and again when its surface changes size.
@@ -220,7 +230,7 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 - **Ending a session waits for a packet that is being handled,** from decryption to injection, and none is handled
   after it. Otherwise a packet opened just before the end could press the pen again after `Lift()`.
 - **Every end of a session** (replaced, idle, revoked, paused, `Bye`, or the listener closing) calls `Lift()` first,
-  then clears the `seq`, de-duplication, filter and clock state. Keys pressed for a finger tap are released too, by the
+  then clears the `seq`, de-duplication, filter and clock state. Keys pressed for a finger tap or a tool are released too, by the
   rules of ADR 0013: a release that Windows didn't take is tried at every tick, and once more at exit.
 
 **Pairing:**
@@ -527,10 +537,13 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
   surface. The one exception is a named Windows event that a second start uses to make the running copy show its
   window; it carries no data.
 - **Settings JSON** (versioned schema, `schema: 1`): target monitor or region, rotation, aspect lock, pressure curve
-  points, filter parameters, timeouts, the pause hotkey, and whether finger taps undo and redo (ADR 0013).
+  points, filter parameters, timeouts, the pause hotkey, whether finger taps undo and redo (ADR 0013), and whether
+  the iPad's buttons may (ADR 0014).
   Built so far (`SettingsFile`, in the local application data folder), and only these:
-  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1},"tapsUndo":false}`
-  (`tapsUndo`: whether finger taps undo and redo; off when the file lacks it, and it counts at once), the area in
+  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1},"tapsUndo":true,"toolsFromIPad":false}`
+  (`tapsUndo`: whether finger taps undo and redo; `toolsFromIPad`: whether the buttons on the iPad do. Each is off when
+  the file lacks it, and counts at once; shown are the defaults, but after a file that couldn't be used, `tapsUndo` is
+  off until something is saved, also at later starts, since the user may have switched it off), the area in
   fractions of the monitor, at least 0.25 wide and high and inside it. The file is replaced as a whole. A missing one
   means the defaults. One that is broken, over 4,096 bytes or out of range also means the defaults, and is kept beside
   the new one as `.unreadable`. One that couldn't be opened means the defaults too, and is copied there before the

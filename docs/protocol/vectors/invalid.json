@@ -548,5 +548,45 @@
   "name": "button event of kind 4 and phase 3",
   "hex": "001212000100000040420f00000000000403",
   "error": "OutOfRange"
+ },
+ {
+  "name": "tool event of tool 0 and phase 2",
+  "hex": "001412000100000040420f00000000000002",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "tool event of tool 3 and phase 2",
+  "hex": "001412000100000040420f00000000000302",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "tool event of tool 255 and phase 2",
+  "hex": "001412000100000040420f0000000000ff02",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "tool event of tool 1 and phase 0",
+  "hex": "001412000100000040420f00000000000100",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "tool event of tool 1 and phase 1",
+  "hex": "001412000100000040420f00000000000101",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "tool event of tool 2 and phase 1",
+  "hex": "001412000100000040420f00000000000201",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "tool event of tool 1 and phase 3",
+  "hex": "001412000100000040420f00000000000103",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "tool event one byte short",
+  "hex": "0014110001000000000000000000000000",
+  "error": "Truncated"
  }
 ]

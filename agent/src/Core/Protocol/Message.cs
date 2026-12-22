@@ -33,6 +33,9 @@ public abstract record Message(uint Seq)
 
     public sealed record ButtonEvent(uint Seq, ulong TimeUs, ButtonKind Kind, ButtonPhase Phase) : Message(Seq);
 
+    /// <summary>A press of a button on the iPad's bar (spec-v0 §3).</summary>
+    public sealed record ToolEvent(uint Seq, ulong TimeUs, ToolId Tool, ButtonPhase Phase) : Message(Seq);
+
     /// <summary>
     /// What the page measured about its own delay since its last report: counts and durations only (spec-v0 §3,
     /// "Diagnostics"). It never moves the pen.

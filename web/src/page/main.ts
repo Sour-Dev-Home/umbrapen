@@ -2,7 +2,7 @@
 import { FrameBuilder } from "../frame/frameBuilder";
 import { listenForBar, listenForPen, listenForTouches, onPageInterrupted } from "../input/listen";
 import { TapRecognizer } from "../input/taps";
-import { PenPhase } from "../protocol/message";
+import { PenPhase, ToolId } from "../protocol/message";
 import { PageDelay } from "../session/pageDelay";
 import { inside, loadPlace, position, savePlace, snap, type PlaceStore, type Point } from "./barPlace";
 import { BarRules, endsEraser } from "./barRules";
@@ -207,6 +207,8 @@ const barControls = listenForBar(
     grip: element<HTMLElement>("#bar-grip"),
     buttons: [
       [eraserButton, () => setEraser(!builder.eraser)],
+      [element<HTMLElement>("#bar-undo"), (timeUs) => network.sendTool(ToolId.Undo, timeUs)],
+      [element<HTMLElement>("#bar-redo"), (timeUs) => network.sendTool(ToolId.Redo, timeUs)],
       [clearButton, () => context.clearRect(0, 0, size.width, size.height)],
       [foldButton, fold],
     ],

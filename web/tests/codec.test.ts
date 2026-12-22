@@ -88,6 +88,8 @@ function toVector(m: Message): unknown {
       };
     case "ButtonEvent":
       return { ...head, t_us: String(m.timeUs), kind: m.kind, phase: m.phase };
+    case "ToolEvent":
+      return { ...head, t_us: String(m.timeUs), tool: m.tool, phase: m.phase };
     case "Diagnostics": {
       const stage = (s: StageCounts) => ({ max_us: s.maxUs, counts: s.counts });
       return {

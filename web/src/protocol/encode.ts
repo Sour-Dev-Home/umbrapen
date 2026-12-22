@@ -53,6 +53,7 @@ function bodyBytes(m: Message): number {
     case "EstimateUpdate":
       return 16;
     case "ButtonEvent":
+    case "ToolEvent":
       return 10;
     case "Diagnostics":
       return DIAGNOSTICS_BYTES;
@@ -117,6 +118,11 @@ function writeBody(m: Message, w: Writer): void {
     case "ButtonEvent":
       w.u64(m.timeUs);
       w.u8(m.kind);
+      w.u8(m.phase);
+      break;
+    case "ToolEvent":
+      w.u64(m.timeUs);
+      w.u8(m.tool);
       w.u8(m.phase);
       break;
     case "Diagnostics":

@@ -21,6 +21,7 @@ internal static class WireFormat
     public const byte ButtonEvent = 0x12;
     public const byte Diagnostics = 0x13;
     public const int DiagnosticsBodyBytes = 16 + (4 * (4 + (StageCounts.BucketCount * 2)));
+    public const byte ToolEvent = 0x14;
     public const byte Ping = 0x20;
     public const byte Pong = 0x21;
     public const byte Bye = 0x30;
