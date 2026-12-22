@@ -1,0 +1,79 @@
+using System.ComponentModel;
+using Umbrapen.Core.Pen;
+
+namespace Umbrapen.Injection;
+
+/// <summary>Sends pen states to Windows as a pen. Not thread-safe: one caller at a time.</summary>
+public sealed class SyntheticPointerSink : IPenSink
+{
+    private readonly PenSequence _sequence;
+    private readonly Func<IPenDevice> _open;
+    private IPenDevice? _device;
+    private bool _disposed;
+
+    /// <exception cref="Win32Exception">Windows refused to create the pen device.</exception>
+    public SyntheticPointerSink(PenRegion region)
+        : this(region, () => new SyntheticPenDevice())
+    {
+    }
+
+    internal SyntheticPointerSink(PenRegion region, Func<IPenDevice> open)
+    {
+        _sequence = new PenSequence(region);
+        _open = open;
+        _device = open();
+    }
+
+    /// <summary>How many states Windows refused.</summary>
+    public int Failures { get; private set; }
+
+    /// <summary>The Windows error code of the last refusal, or 0.</summary>
+    public int LastError { get; private set; }
+
+    /// <inheritdoc/>
+    /// <exception cref="Win32Exception">The device had to be replaced, and Windows refused to create one.</exception>
+    public void Apply(in PenState state)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (TrySend(state))
+            return;
+
+        Failures++;
+        // Windows may or may not hold a contact now, even a refused first one. Unless it accepts an Up, only removing
+        // the device is certain to end it.
+        if (_sequence.TryNext(default, out var lift) && lift.Flags.HasFlag(PointerFlags.Up) && TrySend(default))
+            return;
+        _device?.Dispose();
+        _device = null;
+        _sequence.Reset();
+    }
+
+    public void Lift()
+    {
+        if (!_disposed)
+            Apply(default);
+    }
+
+    public void Dispose()
+    {
+        Lift();
+        _disposed = true;
+        _device?.Dispose();
+    }
+
+    private bool TrySend(in PenState state)
+    {
+        if (!_sequence.TryNext(state, out var frame))
+            return true;
+        _device ??= _open();
+        var error = _device.Inject(frame);
+        if (error != 0)
+        {
+            LastError = error;
+            return false;
+        }
+
+        _sequence.Accept(frame);
+        return true;
+    }
+}

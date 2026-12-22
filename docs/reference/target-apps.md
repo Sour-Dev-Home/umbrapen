@@ -27,8 +27,12 @@ forum posts or search snippets. Secondary rows must be re-checked on a real buil
 - **Firefox:** an open bug reports pen pressure stuck at 0 or 0.5 on Windows (`firefox-pen-pointer-bug.md`).
 - **Recommendation for users: Chrome or Edge.**
 
-**Not verified anywhere:** that an injected synthetic pen is received exactly like a real one. Milestone 2's first
-spike proves it with a test page in Edge (pointerType, pressure, tilt) and Krita in Ink mode.
+**Verified on 2026-12-21** (Windows 11 build 26300, one monitor, normal user): a plain window receives an injected pen
+as it was sent. `PenTest self` sent 384 samples and received 384: "363 touching; pressure 1 to 1024 (61 levels), tilt
+-56 to 56 degrees". Each touching sample had the position (to 1 pixel), pressure and tilt that were sent. Buttons and
+the eraser weren't tested.
+
+**Not verified yet:** that the apps above treat an injected pen exactly like a real one. The next check is a test page in Edge (pointerType, pressure, tilt) and Krita in Ink mode.
 
 **What users must do:**
 - In apps with a Wintab/Ink choice (Krita, Clip Studio, Photoshop, Blender, Affinity), choose **Windows Ink /

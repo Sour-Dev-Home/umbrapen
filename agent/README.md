@@ -1,10 +1,22 @@
 # Umbrapen Windows agent
 
 Receives pen samples from the iPad and gives them to Windows as a real pen. So far it can read and write the
-protocol's messages; nothing listens on the network.
+protocol's messages and move a simulated pen; nothing listens on the network.
 
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 
 ```bash
 bash scripts/check.sh agent
 ```
+
+**Trying the pen** (`tools/PenTest`, for developers). It takes over the pointer for a few seconds, so CI doesn't run
+it. In this folder:
+
+```bash
+dotnet run --project tools/PenTest -- self         # draws in its own window and checks what arrives
+dotnet run --project tools/PenTest -- draw krita   # draws in Krita, once it is in front
+```
+
+Before each step it checks that the chosen window is uncovered and, for `draw`, in front, and stops if not. A window that pops up
+right after a check can still get one tap, so close anything important first. It needs the main monitor to be the
+leftmost and topmost one.

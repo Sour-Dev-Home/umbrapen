@@ -217,8 +217,7 @@ public interface IAreaMapper { PenPoint Map(in PenSample s); }                  
 public readonly record struct PenState(
     int X, int Y,                  // virtual-screen pixels, clamped to the mapped region
     uint Pressure,                 // 0..1024 (POINTER_PEN_INFO)
-    int TiltX, int TiltY,          // -90..+90 degrees, + = right / toward the user
-    uint Rotation,                 // 0..359
+    int TiltXDeg, int TiltYDeg,    // -90..+90 degrees, + = right / toward the user
     PenContact Contact,            // OutOfRange | Hover | Contact
     PenButtons Buttons);           // None | Barrel | Eraser
 
@@ -229,10 +228,11 @@ public interface IPenSink : IDisposable          // SyntheticPointerSink, MouseS
 }
 ```
 
-Windows units come from `docs/raw-sources/windows-synthetic-pointer-api.md`: pressure 0..1024, tilt -90..+90, rotation
-0..359, one contact per pen device, pixels relative to the virtual screen. The `altitude`/`azimuth` → `TiltX`/`TiltY`
-conversion has one implementation, in the core, tested against the W3C Pointer Events conversion
-`[NEEDS VERIFICATION: cite the spec section before implementing]`.
+Windows units come from `docs/raw-sources/windows-synthetic-pointer-api.md`: pressure 0..1024, tilt -90..+90, one
+contact per pen device, pixels relative to the virtual screen. Windows also takes a rotation, but no message carries
+one. The `altitude`/`azimuth` → `TiltXDeg`/`TiltYDeg` conversion has one implementation, in the core, tested against
+W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-conversion.md`).
+`[NEEDS VERIFICATION: positions on a second monitor left of or above the main one]`
 
 **Contract tests every `IPenSink` must pass** (one shared suite run against each implementation):
 1. Pressure > 0 only when `Contact` is `PenContact.Contact`.
