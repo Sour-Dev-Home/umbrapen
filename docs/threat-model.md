@@ -1,7 +1,8 @@
 # Threat model
 
 Updated 2026-12-21, before any product code. Every control below is **planned, not built**, until its row names a
-passing test. Pen output exists since milestone 1, step 3, but nothing on the network can reach it. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
+passing test. Pen output exists since milestone 1, step 3, but nothing on the network can reach it. The Noise handshake is built (`NoiseHandshakeTests`: a published vector,
+altered bytes, wrong secrets), and so is the encrypted envelope; sessions and pairing around them aren't. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
 this file in the same pull request, or says why nothing changes.
 
 Decisions: [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md),
@@ -34,7 +35,7 @@ Network to session layer; session layer to codec; codec to injection; settings f
 | # | Threat | Control | Test |
 |---|---|---|---|
 | 1 | An unpaired device sends pen input | Nothing reaches the codec before a completed handshake | Unauthenticated packets never reach a recording sink |
-| 2 | Captured packets are replayed | Counter nonces and a 64-message replay window that moves only after decryption succeeds | At the session layer, before `seq` can hide a fault: a duplicate and a too-old counter are rejected, and a forged huge counter changes nothing |
+| 2 | Captured packets are replayed | Counter nonces and a 64-message replay window that moves only after decryption succeeds | At the session layer, before `seq` can hide a fault: a duplicate and a too-old counter are rejected, and a forged huge counter changes nothing. **Passing:** `SecureChannelTests`, `ReplayWindowTests` |
 | 3 | A captured handshake is replayed | A session becomes active only after its first valid encrypted message, and until then never displaces the active one | A replayed first message leaves the current session drawing |
 | 4 | The QR code is photographed | Single use, enforced atomically; 2-minute expiry; the Allow prompt; replaced by a device key | A used or expired secret fails; of two simultaneous handshakes with one code, only one pairs and the other is told the code was used; no key is sent before Allow |
 | 5 | A malformed packet crashes the agent or corrupts memory | Bounds checks, a decoder that never throws, fuzzing | Fuzz corpus and invalid vectors |

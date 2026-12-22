@@ -135,9 +135,12 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 | 0x03 | `Sealed` | either | `session_id u32, counter u64, ciphertext‖tag`; the inner plaintext is a §3 message |
 | 0x04 | `Refused` | agent → client | `key_id 16 bytes, reason u8` (1 update required, 2 code already used). Not encrypted; sent only for a `key_id` the agent knows |
 
+- **Sizes:** `HandshakeInit` is exactly 66 bytes, `HandshakeReply` 69 and `Refused` 18. A `Sealed` packet is 37 to
+  1,200 bytes, since the message inside has at least its 8-byte header.
 - **Prologue:** the ASCII bytes `umbrapen-v0`, then `suite`, then `key_id`, so changing either breaks the handshake.
 - **Sealing:** the Noise nonce is `counter`, starting at 0 per direction. The associated data is every byte before the
-  ciphertext. A counter is never reused; the session ends before it could wrap.
+  ciphertext. A counter is never reused; the session ends before it could wrap. Noise reserves the
+  counter 2^64 - 1, so it is never sent or accepted.
 - **No fallback:** the client offers its highest suite. If the agent refuses or stays silent, the client tells the user;
   it never retries with a lower one by itself.
   The agent sends `Refused` only to say why; it isn't authenticated, so the client may show it as a hint and does
@@ -148,6 +151,7 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 
 **Handshakes under attack:**
 - The agent verifies the first message's tag before it keeps any state for it.
+- The client tries each `HandshakeReply` on a copy of its handshake state, so a forged reply doesn't end the handshake.
 - The client resends the identical `HandshakeInit` every 250 ms for up to 5 s. The agent answers a repeat with the same
   reply and keeps one half-open handshake for it.
 - Half-open handshakes last 5 s and are capped at 8 per `key_id`; the oldest goes first. So replays of one device's
@@ -168,6 +172,10 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
   no mapping and accepts no input. It drops a `PenFrame` (by `sent_us`) or `ButtonEvent` (by `t_us`) more than 250 ms
   old. Someone who also delays the `Pong` can shift the mapping by up to 250 ms, so **the real bound is about 500 ms**.
   A dropped frame doesn't feed the watchdog, so late frames can't hold the pen down.
+- **Session ids** are chosen by the agent and are unique among its active sessions and half-open handshakes.
+- **The agent replies to the address of the last packet that decrypted.** Nothing unauthenticated changes that address.
+- **Ending a session waits for a packet that is being handled,** from decryption to injection, and none is handled
+  after it. Otherwise a packet opened just before the end could press the pen again after `Lift()`.
 - **Every end of a session** (replaced, idle, revoked, paused, `Bye`, or the listener closing) calls `Lift()` first,
   then clears the `seq`, de-duplication, filter and clock state.
 
@@ -279,3 +287,8 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
 - `"reencodes": false` marks a valid input that an encoder would write differently (extra bytes, another NaN).
 - The files are written by `docs/protocol/vectors/make_vectors.py`, which packs bytes from this document and shares no
   code with any codec. Change the script, never the files.
+- `noise/cacophony-nnpsk0.json` is a published vector for suite 1 (`CREDITS.md`). Its prologue and payloads aren't
+  ours. Every implementation of the handshake must match it on both sides.
+- `noise/session.json` is a whole session of §5: the prologue, both handshake packets, sealed messages in both
+  directions, and packets the agent must reject. `noise/make_session_vectors.py` writes it with its own cryptography,
+  proven first on the published vector.

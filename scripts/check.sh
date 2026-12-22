@@ -174,6 +174,7 @@ if [ "$stage" != agent ] && [ "$stage" != web ]; then
   step "check tests" "$py" scripts/tests/test_check.py
   step "source headers" guard check_sources.py docs/raw-sources
   step "protocol vectors" "$py" docs/protocol/vectors/make_vectors.py --check
+  step "session vectors" "$py" docs/protocol/vectors/noise/make_session_vectors.py --check
 fi
 if [ "$stage" != public ] && [ "$stage" != web ]; then agent_steps; fi
 if [ "$stage" != public ] && [ "$stage" != agent ]; then web_steps; fi
