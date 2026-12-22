@@ -23,6 +23,31 @@ public class ShowSignalTests
     }
 
     [Fact]
+    public void The_name_is_free_as_soon_as_the_signal_is_closed()
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            using (var signal = ShowSignal.TryCreate(_name, () => { }))
+            {
+                Assert.NotNull(signal);
+                Assert.True(ShowSignal.TryAsk(_name));
+            }
+
+            Assert.False(ShowSignal.TryAsk(_name));
+        }
+    }
+
+    [Fact]
+    public void Closing_it_again_does_nothing()
+    {
+        var signal = ShowSignal.TryCreate(_name, () => { });
+        Assert.NotNull(signal);
+
+        signal.Dispose();
+        signal.Dispose();
+    }
+
+    [Fact]
     public void An_event_that_another_program_made_first_is_not_used()
     {
         // Set by hand and never reset, it would ask without end.
