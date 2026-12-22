@@ -215,11 +215,13 @@ removes the old one. Revoking discards the device's half-open handshakes too.
 
 **The Safari page** (development only, ADR 0011) takes the QR secret from the URL fragment, which isn't sent to the
 server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the address bar. It keeps its keys in memory only. `crypto.subtle` is unavailable there
-(`web-pointer-webrtc-crypto.md`), so it uses the noble libraries. Built, and tested against a fake agent only
-(`web/tests/noise.test.ts`, `client.test.ts`):
+(`web-pointer-webrtc-crypto.md`), so it uses the noble libraries. Built, and tested against a fake agent
+(`web/tests/noise.test.ts`, `client.test.ts`) and once by hand with a real iPad (2026-12-22):
 - It opens one WebSocket, to its own host on the path `/pen`. Each binary message is one datagram.
 - A lost connection is tried again with the device key, after 0.5 s and then ever longer waits, 8 times in all. After
-  `Bye` (busy or paused) it doesn't give up and tries every 30 s. After every other `Bye` it stops and forgets its keys.
+  `Bye` (busy or paused) it doesn't give up: when busy it goes on every 30 s, and when paused it never waits longer than
+  2 s between tries, so that it is back soon after the user resumes. After every other `Bye` it stops and forgets its
+  keys.
 - While more than 1,200 bytes wait in the socket it drops pen movement, because late movement is worth nothing. The
   end of a stroke is always sent.
 - `HelloAck` doesn't say which `Hello` it answers. That is enough on a WebSocket, which keeps the order; a client on UDP
@@ -311,7 +313,9 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   there is one private network and Windows Firewall has no other inbound rule for the program than one as narrow as the
   script's (`Firewall`). The network is read again after the port opened and at each check. The port closes when the
   pen is paused, when the network is another one, and when no pairing is open and no device was connected or newly
-  paired in the last 2 minutes. Not noticed: a move to another private network that gives the PC the same address, and
+  paired in the last 2 minutes. Resuming opens it again for up to 2 minutes, on the same address and after the same
+  checks, when an iPad was connected at the pause and is still paired. A resume within the same second leaves the port
+  open, because closing it would tell the iPad to forget its key. Not noticed: a move to another private network that gives the PC the same address, and
   firewall rules for all programs. The listener's own subnet check holds in both cases.
 - **Pause** (built: `SessionServer.Pause`): lifts the pen, ends every session and the pairing code, and ignores all
   packets until the user resumes.

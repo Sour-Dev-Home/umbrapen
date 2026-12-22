@@ -188,17 +188,21 @@ public sealed class WindowModelTests : IDisposable
     }
 
     [Fact]
-    public void A_pause_that_is_over_at_once_still_closes_the_port()
+    public void Pausing_closes_the_port_and_resuming_opens_it_for_the_same_iPad()
     {
         _window.AddDevice();
         Connect();
         _connection.Tick();
 
         _window.SetPaused(true);
+        _connection.Tick();
+        Assert.False(_connection.IsOpen);
+
         _window.SetPaused(false);
         _connection.Tick();
-
-        Assert.False(_connection.IsOpen);
+        Refresh();
+        Assert.True(_connection.IsOpen);
+        Assert.Equal("Waiting for your iPad", _window.Status);
     }
 
     [Fact]

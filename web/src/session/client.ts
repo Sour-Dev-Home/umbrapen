@@ -28,6 +28,8 @@ export type Status =
  */
 const RETRY_DELAYS_US = [500n, 1_000n, 2_000n, 4_000n, 8_000n, 16_000n, 30_000n, 30_000n].map((ms) => ms * 1000n);
 const PATIENT_DELAY_US = 30_000_000n;
+/** The longest wait while the PC is paused, because the user looks at the iPad when they resume. */
+const PAUSED_DELAY_US = 2_000_000n;
 const EPHEMERAL_BYTES = 32;
 const ByeReason = { Busy: 2, PairingDenied: 3, Paused: 4, DeviceRemoved: 5 } as const;
 
@@ -190,7 +192,8 @@ export class Client {
   /** The connection is gone, without a Bye. */
   private lost(): void {
     const state = this.state;
-    if (state.at !== "pairing") return this.retry("lost");
+    // Still "paused" or "busy" when the session never worked: then the PC hasn't taken it back.
+    if (state.at !== "pairing") return this.retry(this.trouble);
     if (state.phase.device !== undefined) {
       this.keep(state.phase);
       return this.retry("lost");
@@ -224,8 +227,9 @@ export class Client {
 
   private retry(trouble: Status): void {
     const patient = trouble === "paused" || trouble === "busy";
-    const delay = RETRY_DELAYS_US[this.retries++] ?? (patient ? PATIENT_DELAY_US : undefined);
+    let delay = RETRY_DELAYS_US[this.retries++] ?? (patient ? PATIENT_DELAY_US : undefined);
     if (delay === undefined) return this.finish("gave-up");
+    if (trouble === "paused" && delay > PAUSED_DELAY_US) delay = PAUSED_DELAY_US;
     this.trouble = trouble;
     this.state = { at: "backoff", untilUs: this.deps.nowUs() + delay };
     this.drop();

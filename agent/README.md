@@ -3,8 +3,8 @@
 Receives pen samples from the iPad and gives them to Windows as a real pen. So far it can read and write the
 protocol's messages, move a simulated pen, encrypt a session's packets, pair a device, store its
 key and decide which one has the pen. Its window and tray icon (`src/App`) work. "Add iPad"
-opens TCP port 47810 on a private network (ADR 0012). It needs the rule of `scripts/firewall-allow.ps1` and a debug
-build made after the Safari page (`pnpm build` in `web/`). No real iPad has connected yet. The app's tests draw every page of the window into `pages/` beside the test program.
+opens TCP port 47810 on a private network, and so does resuming after a pause that sent an iPad away (ADR 0012). It needs the rule of `scripts/firewall-allow.ps1` and a debug
+build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program.
 
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 

@@ -56,6 +56,25 @@ public sealed class PageCloseTests
     }
 
     [Fact]
+    public async Task The_same_port_opens_again_right_after_closing()
+    {
+        // A loopback address of its own, so that no parallel test can take the port once it is free again.
+        using var listening = new Listening(address: IPAddress.Parse("127.0.0.8"));
+        var (socket, client) = await listening.ActivateAsync();
+        await listening.DrawAsync(socket, client);
+        var port = listening.Listener.Port;
+        await Task.Run(listening.Listener.Dispose, Listening.Patience());
+
+        using var again = PageListener.Start(
+            listening.Address, port, new LocalSubnet([(listening.Address, 16)]), listening.PageFolder, listening.Server,
+            listening.World);
+
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(listening.Address, port, Listening.Patience());
+        Assert.True(tcp.Connected);
+    }
+
+    [Fact]
     public async Task Closing_during_a_flood_does_not_deadlock()
     {
         using var listening = new Listening(Patient);

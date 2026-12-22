@@ -400,6 +400,38 @@ describe("the pen session", () => {
     expect(t.sockets.length).toBeGreaterThan(count);
   });
 
+  it("comes back within 2.5 s of the PC answering again, however long the pause was", () => {
+    const t = setup();
+    t.connected().bye(4);
+    t.pass(600_000);
+    // The worst moment: a try has just ended.
+    let count = t.sockets.length;
+    while (t.sockets.length === count) t.pass(10);
+    t.pass(5_000);
+    count = t.sockets.length;
+    t.pass(2_500);
+    expect(t.sockets.length).toBeGreaterThan(count);
+    t.socket().events.open();
+    t.answer().ack();
+    expect(t.status()).toBe("connected");
+  });
+
+  it("keeps its key when the connection drops just as it comes back from a long pause", () => {
+    const t = setup();
+    t.connected().bye(4);
+    t.pass(600_000);
+    const count = t.sockets.length;
+    while (t.sockets.length === count) t.pass(10);
+    t.socket().events.open();
+    t.answer();
+    t.socket().events.closed();
+    expect(t.status()).toBe("paused");
+    t.pass(2_500);
+    t.socket().events.open();
+    t.answer().ack();
+    expect(t.status()).toBe("connected");
+  });
+
   it("starts every handshake with a new ephemeral key", () => {
     // The agent answers a repeated packet with its old reply, and the same keys would count from 0 again.
     const t = setup();
