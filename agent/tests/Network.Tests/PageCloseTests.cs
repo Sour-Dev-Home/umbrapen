@@ -71,8 +71,15 @@ public sealed class PageCloseTests
         await endPoint.Held.WaitAsync(Listening.Patience());
 
         var closing = Task.Run(listener.Dispose, Listening.Patience());
-        await RefusedAsync(address, listener.Port);
-        endPoint.Release();
+        try
+        {
+            await RefusedAsync(address, listener.Port);
+        }
+        finally
+        {
+            endPoint.Release();
+        }
+
         await closing.WaitAsync(Listening.Patience());
 
         await Listening.ReadToEndAsync(client);
@@ -226,7 +233,8 @@ public sealed class PageCloseTests
             {
                 _hold = false;
                 _held.SetResult();
-                _release.Wait(Listening.Patience());
+                // A time, not a token: an exception on this thread would end the test process.
+                _release.Wait(TimeSpan.FromSeconds(30));
             }
 
             return base.Serialize();

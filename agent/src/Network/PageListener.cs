@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
 using Microsoft.AspNetCore.WebSockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -104,7 +105,9 @@ internal sealed class PageListener : IDisposable
             listen.Use(next => connection => AdmitAsync(connection, next, subnet, remotes));
         });
 
-        var kestrel = new KestrelServer(Options.Create(options), new PageTransport(), NullLoggerFactory.Instance);
+        var transport = new SocketTransportFactory(
+            Options.Create(new SocketTransportOptions()), NullLoggerFactory.Instance);
+        var kestrel = new KestrelServer(Options.Create(options), transport, NullLoggerFactory.Instance);
         var listener = new PageListener(server, clock, limits, remotes, kestrel, onError);
         try
         {
@@ -142,8 +145,8 @@ internal sealed class PageListener : IDisposable
     }
 
     /// <summary>
-    /// Ends the pen session, which lifts the pen, says goodbye and closes every connection, within about 2 s even
-    /// when a client doesn't answer.
+    /// Ends the pen session, which lifts the pen, says goodbye and closes every connection. A client that doesn't
+    /// answer holds this up for about 2 s at most.
     /// </summary>
     public void Dispose()
     {
@@ -167,6 +170,10 @@ internal sealed class PageListener : IDisposable
             using var giveUp = new CancellationTokenSource(StopWait);
             Task.Run(() => _kestrel.StopAsync(giveUp.Token)).GetAwaiter().GetResult();
             Release();
+            // .NET forgets, without closing it, a connection that Windows accepted just as the port closed
+            // (dotnet/runtime issue 138140, seen in v10.0.16). Its finalizer closes it, shortly after this. Remove this
+            // once .NET is fixed.
+            GC.Collect();
             // Again: a packet that was on its way could have made a session active after the first time.
             Server.Disconnect(ByeReason.Finished);
         }

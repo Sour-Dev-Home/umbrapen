@@ -3,6 +3,7 @@ using System.IO;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Platform;
+using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
 using Umbrapen.Session.Tests.Sessions;
 
@@ -418,6 +419,187 @@ public sealed class WindowModelTests : IDisposable
         Assert.NotEqual(0, changes);
     }
 
+    [Fact]
+    public void Add_iPad_waits_until_the_pen_was_still_for_2_s()
+    {
+        _world.LastInputUs = _world.NowMicros;
+        _world.NowMicros += (2_000 * World.Ms) - 1;
+
+        _window.AddDevice();
+        Assert.Equal((WindowPage.Home, null), (_window.Page, _window.CodeText));
+        Assert.Equal("The pen was just used. Put it down, wait two seconds, then try again.", _window.PenHint);
+        Assert.False(_connection.IsOpen);
+
+        _world.NowMicros += 1;
+        _window.AddDevice();
+        Assert.Equal((WindowPage.Code, null), (_window.Page, _window.PenHint));
+    }
+
+    [Fact]
+    public void A_new_code_waits_for_the_pen_and_going_back_does_not()
+    {
+        _window.AddDevice();
+        _world.NowMicros += 121_000 * World.Ms;
+        Refresh();
+        _world.LastInputUs = _world.NowMicros;
+
+        _window.AddDevice();
+        Assert.Equal(WindowPage.Expired, _window.Page);
+        Assert.NotNull(_window.PenHint);
+
+        _window.GoHome();
+        Assert.Equal((WindowPage.Home, null), (_window.Page, _window.PenHint));
+    }
+
+    [Fact]
+    public void Allow_waits_for_the_pen()
+    {
+        var client = Asked();
+        _world.LastInputUs = _world.NowMicros;
+
+        _window.Answer(allow: true);
+        Refresh();
+        Assert.Equal(WindowPage.Question, _window.Page);
+        Assert.NotNull(_window.PenHint);
+        Assert.Empty(client.Messages().OfType<Message.PairingKey>());
+
+        _world.NowMicros += 2_000 * World.Ms;
+        _window.Answer(allow: true);
+        Assert.Equal((WindowPage.Saving, null), (_window.Page, _window.PenHint));
+    }
+
+    [Fact]
+    public void Deny_does_not_wait_for_the_pen()
+    {
+        _ = Asked();
+        _world.LastInputUs = _world.NowMicros;
+        _window.Answer(allow: true);
+
+        _window.Answer(allow: false);
+
+        Assert.Equal((WindowPage.Home, null), (_window.Page, _window.PenHint));
+        Assert.Equal(PairingStep.None, _server.Status.Pairing);
+    }
+
+    [Fact]
+    public void Remove_waits_for_the_pen_before_and_after_its_confirmation()
+    {
+        Connect();
+        Refresh();
+        Assert.True(_window.MayRemove());
+        _world.LastInputUs = _world.NowMicros;
+
+        Assert.False(_window.MayRemove());
+        Assert.NotNull(_window.PenHint);
+        _window.Remove(_window.Devices[0]);
+        Assert.Single(_store.Devices);
+        Assert.True(_window.IsConnected);
+
+        _world.NowMicros += 2_000 * World.Ms;
+        Assert.True(_window.MayRemove());
+        Assert.Null(_window.PenHint);
+        _window.Remove(_window.Devices[0]);
+        Assert.Empty(_store.Devices);
+    }
+
+    [Fact]
+    public void A_pen_that_keeps_moving_cannot_stop_a_removal_after_a_pause()
+    {
+        Connect();
+        Refresh();
+        var device = _window.Devices[0];
+        for (var i = 0; i < 5; i++)
+        {
+            _world.NowMicros += 1_000 * World.Ms;
+            _world.LastInputUs = _world.NowMicros;
+            Assert.False(_window.MayRemove());
+        }
+
+        Assert.Equal("The pen was just used. Press Pause, wait two seconds, then try again.", _window.PenHint);
+        // The pen moved while the confirmation was open, and the answer was yes.
+        _window.Remove(device);
+        Assert.Equal(
+            "iPad was NOT removed, because the pen was just used. Press Pause, wait two seconds, then try again.",
+            _window.Notice);
+        Assert.Single(_store.Devices);
+
+        _window.SetPaused(true);
+        _world.NowMicros += 2_000 * World.Ms;
+        Assert.True(_window.MayRemove());
+        _window.Remove(device);
+        Assert.Equal((true, null), (_window.IsPaused, _window.Notice));
+        Assert.Empty(_store.Devices);
+    }
+
+    [Fact]
+    public void The_hint_goes_by_itself_once_the_pen_was_still_for_2_s()
+    {
+        _world.LastInputUs = _world.NowMicros;
+        _window.AddDevice();
+
+        _world.NowMicros += (2_000 * World.Ms) - 1;
+        Refresh();
+        Assert.NotNull(_window.PenHint);
+
+        _world.NowMicros += 1;
+        Refresh();
+        Assert.Null(_window.PenHint);
+    }
+
+    [Fact]
+    public void A_pen_that_cannot_be_lifted_shows_that_pairing_failed_not_that_the_code_expired()
+    {
+        _window.AddDevice();
+        var client = Scan();
+        _world.PenFails = true;
+
+        Assert.Throws<InvalidOperationException>(() =>
+            client.Send(_server, seq => new Message.DeviceName(seq, "My iPad")));
+        _world.PenFails = false;
+        Refresh();
+        Assert.Equal(WindowPage.Failed, _window.Page);
+
+        // The next code expires as usual.
+        _window.AddDevice();
+        _world.NowMicros += 121_000 * World.Ms;
+        Refresh();
+        Assert.Equal(WindowPage.Expired, _window.Page);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_click_that_waited_while_the_window_was_busy_counts_as_made_back_then(bool penUsed)
+    {
+        _network.OnListen = () =>
+        {
+            // The pen clicks something while Windows takes long to answer.
+            if (penUsed)
+                _world.LastInputUs = _world.NowMicros;
+            _world.NowMicros += 3_000 * World.Ms;
+        };
+        _window.AddDevice();
+
+        // The click that waited is handled only now.
+        Assert.Equal(!penUsed, _window.MayRemove());
+
+        _world.NowMicros += 3_000 * World.Ms;
+        Assert.True(_window.MayRemove());
+    }
+
+    [Fact]
+    public void Pausing_does_not_wait_for_the_pen()
+    {
+        Connect();
+        _world.LastInputUs = _world.NowMicros;
+        _window.AddDevice();
+
+        _window.SetPaused(true);
+
+        Assert.Equal((true, null), (_window.IsPaused, _window.PenHint));
+        Assert.Null(_server.Status.ConnectedKeyId);
+    }
+
     /// <summary>One test for all pages, because a process can have only one WPF application.</summary>
     [Fact]
     public void Every_page_shows_its_texts_in_both_themes()
@@ -480,9 +662,20 @@ public sealed class WindowModelTests : IDisposable
         _world.NowMicros += 121_000 * World.Ms;
         Refresh();
         Shows("expired", "The code has expired", "Show a new code");
+        // What a click with the pen shows, on each page that has such a button.
+        void ShowsHint(string page, Action click, string how = "Put it down")
+        {
+            _world.LastInputUs = _world.NowMicros;
+            click();
+            Shows(page, $"The pen was just used. {how}, wait two seconds, then try again.");
+            _world.LastInputUs = null;
+        }
+
+        ShowsHint("expired-pen", _window.AddDevice);
 
         var client = Asked();
         Shows("question", "Allow this iPad to control the pen?", "My iPad", "Allow", "Deny");
+        ShowsHint("question-pen", () => _window.Answer(allow: true));
         _window.Answer(allow: true);
         Shows("saving", "Pairing…");
         var key = client.Messages().OfType<Message.PairingKey>().Single();
@@ -494,6 +687,8 @@ public sealed class WindowModelTests : IDisposable
         Connect();
         Refresh();
         Shows("home", "Connected: iPad", "Connected", "My iPad", "Remove");
+        ShowsHint("home-pen", _window.AddDevice);
+        ShowsHint("home-pen-remove", () => _window.MayRemove(), "Press Pause");
         _window.SetPaused(true);
         _window.Report("Another program uses Ctrl+Alt+P, so that shortcut doesn't pause the pen.");
         Shows("home-paused", "Paused", "Resume");
@@ -502,6 +697,7 @@ public sealed class WindowModelTests : IDisposable
         client.Send(_server, seq => new Message.Bye(seq, 1));
         Refresh();
         Shows("failed", "That didn't work", "Back");
+        ShowsHint("failed-pen", _window.AddDevice);
         Assert.False(app.HasAgent);
         Assert.DoesNotContain(true, app.Windows.OfType<System.Windows.Window>().Select(w => w.IsVisible));
         app.Shutdown();

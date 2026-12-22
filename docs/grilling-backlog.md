@@ -16,6 +16,19 @@ security model ([ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md))
 
 Only 10 (the dongle's USB IDs) stays open, until milestone 7.
 
+**Round 4, 2026-12-22:** items 19 to 23, 26 and 27 are decided: tools on the iPad
+([ADR 0014](adr/0014-tools-on-the-ipad.md)) and remote control ([ADR 0015](adr/0015-remote-control.md)).
+- **26:** the tray icon still shows a connection in quiet mode.
+- **27:** the iPad may pick one of the three setups; only the PC changes what they hold.
+
+Open for the maintainer:
+- **25:** Live mirroring of the monitor: its own record, which must look at remote control and mirroring together.
+
+To build before the tools, each with its own security review:
+- **24:** The pen could press "Add iPad" and "Allow" in Umbrapen's own window (threat 28). **Built.**
+- **28:** Nothing detects that the PC is locked, so the pen doesn't stop then (threat 30). Find out how fast
+  `WTS_SESSION_LOCK` arrives, and stop all injection but lifts and owed releases.
+
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).
    Recommended: pick the name after a trademark and App Store search. **Owner decided 2026-12-21: `Sour-Dev-Home`.**
@@ -53,7 +66,8 @@ Only 10 (the dongle's USB IDs) stays open, until milestone 7.
 6. **Finger touches.** Ignore them (palm rejection by Pencil only), or map them to gestures (two-finger undo,
    pan/zoom)?
    - Recommended: Pencil only in v1; gestures are a feature request.
-   - Decided: Pencil only (ADR 0009), then two- and three-finger taps for undo and redo (ADR 0013).
+   - Decided: Pencil only (ADR 0009), then two- and three-finger taps for undo and redo (ADR 0013). Two
+     fingers also move Umbrapen's own view (ADR 0014).
 7. **Accessibility.** Left-handed layout, VoiceOver for the app's own UI, adjustable smoothing for tremor.
    - Recommended: build the UI accessible from the start (cheap); offer tremor smoothing as a filter preset (the
      portfolio's accessibility thread).

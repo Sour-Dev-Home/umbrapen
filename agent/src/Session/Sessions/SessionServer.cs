@@ -28,6 +28,9 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
     private bool _paused;
     private bool _disposed;
 
+    // Outlives the code, which the closing port drops, until there is a new one.
+    private bool _pairingFailed;
+
     /// <summary>Packets that no session or handshake could use, for diagnostics.</summary>
     public long DroppedPackets { get; private set; }
 
@@ -76,6 +79,7 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
             if (_paused)
                 throw new InvalidOperationException("Resume before pairing.");
             DropCode();
+            _pairingFailed = false;
             _code = new PairingCode(clock.NowMicros);
             return new QrSecret(_code.KeyId.ToArray(), _code.Secret.ToArray());
         }
@@ -116,7 +120,10 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         get
         {
             lock (_turn)
-                return new ServerStatus(_paused, _active?.KeyId.ToArray(), Step(clock.NowMicros));
+            {
+                return new ServerStatus(
+                    _paused, _active?.KeyId.ToArray(), Step(clock.NowMicros), pen.LastInputUs, _pairingFailed);
+            }
         }
     }
 
@@ -296,12 +303,28 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         return true;
     }
 
-    /// <summary>The code is spent, so every other handshake made with it goes.</summary>
+    /// <summary>
+    /// The code is spent, so every other handshake made with it goes. The pen is taken away before the user is asked,
+    /// and stays away while the pairing lasts: a paired device must not press Allow for another one. When it can't be
+    /// lifted, nobody is asked and the pairing is over.
+    /// </summary>
     private void StartPairing(
         SessionLink link, SecureChannel channel, Message.DeviceName name, IPeer from, long nowUs)
     {
         _halfOpen.Take(channel);
         _halfOpen.Discard(_code!.KeyId);
+        try
+        {
+            // Also without a pen session: one may start during the question, and an earlier lift may have failed.
+            pen.Interrupt();
+        }
+        catch
+        {
+            _pairingFailed = true;
+            Finish(link, from, ByeReason.PairingDenied);
+            throw;
+        }
+
         _pairing = new PairingSession(link, from, new PairingRequest(DeviceNameText.Clean(name.Name)), nowUs);
         prompt.Ask(_pairing.Request);
         SendDue(nowUs);
@@ -352,6 +375,9 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
     {
         if (reply is not null)
             active.Peer.Send(reply);
+        // A list of what is allowed, so that a new kind of input is dropped too. A Hello can only raise the pen.
+        if (_pairing is not null && message is not (Message.Hello or Message.Bye))
+            return;
 
         switch (message)
         {
