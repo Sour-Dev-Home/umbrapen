@@ -215,7 +215,15 @@ removes the old one. Revoking discards the device's half-open handshakes too.
 
 **The Safari page** (development only, ADR 0011) takes the QR secret from the URL fragment, which isn't sent to the
 server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the address bar. It keeps its keys in memory only. `crypto.subtle` is unavailable there
-(`web-pointer-webrtc-crypto.md`), so it uses the noble libraries.
+(`web-pointer-webrtc-crypto.md`), so it uses the noble libraries. Built, and tested against a fake agent only
+(`web/tests/noise.test.ts`, `client.test.ts`):
+- It opens one WebSocket, to its own host on the path `/pen`. Each binary message is one datagram.
+- A lost connection is tried again with the device key, after 0.5 s and then ever longer waits, 8 times in all. After
+  `Bye` (busy or paused) it doesn't give up and tries every 30 s. After every other `Bye` it stops and forgets its keys.
+- While more than 1,200 bytes wait in the socket it drops pen movement, because late movement is worth nothing. The
+  end of a stroke is always sent.
+- `HelloAck` doesn't say which `Hello` it answers. That is enough on a WebSocket, which keeps the order; a client on UDP
+  could take an old one for the answer to its new size.
 
 **Known limit:** `key_id` is sent in the clear and stays the same, so someone on the network can recognise a device
 between sessions.

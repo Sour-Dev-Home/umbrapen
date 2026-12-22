@@ -1,0 +1,72 @@
+// Joins the browser to the client session: the address bar, the randomness, the socket and the status line.
+import { Client } from "../session/client";
+import { takePairingLink, type AddressBar, type PairingLink } from "../session/pairingLink";
+import type { Surface } from "../session/penPhase";
+import { penUrl, webSocketConnect } from "../session/transport";
+import { statusText, type PageStatus } from "./status";
+
+const DEVICE_NAME = "Safari page";
+
+/** What the connection needs of `window`. */
+export interface View {
+  location: AddressBar & { protocol: string; host: string };
+  history: Pick<History, "replaceState">;
+  crypto?: Partial<Pick<Crypto, "getRandomValues">>;
+  WebSocket: typeof WebSocket;
+  addEventListener(type: "hashchange", listener: () => void): void;
+}
+
+export interface StatusLine {
+  textContent: string | null;
+  dataset: DOMStringMap;
+}
+
+export interface PageSources {
+  nowUs: () => bigint;
+  surface: () => Surface;
+}
+
+export interface Network {
+  tick(): void;
+  sendFrame(frame: Uint8Array, endsStroke: boolean): void;
+}
+
+export function startNetwork(view: View, line: StatusLine, page: PageSources): Network {
+  const show = (status: PageStatus) => {
+    line.textContent = statusText(status);
+    line.dataset["status"] = status;
+  };
+  let client: Client | undefined;
+
+  const open = (link: PairingLink) => {
+    client?.stop();
+    client = undefined;
+    if (link.kind !== "code") return show(link.kind === "none" ? "no-code" : "bad-link");
+    // crypto.getRandomValues works on a plain http page, where crypto.subtle doesn't (MDN, quoted in
+    // docs/raw-sources/noise-and-crypto-libraries.md; not tried in Safari). Without it, no keys: never Math.random.
+    const source = view.crypto;
+    if (typeof source?.getRandomValues !== "function") return show("no-random");
+    client = new Client({
+      connect: webSocketConnect(view.WebSocket, penUrl(view.location)),
+      random: (length) => source.getRandomValues!(new Uint8Array(length)),
+      nowUs: page.nowUs,
+      surface: page.surface,
+      deviceName: DEVICE_NAME,
+      onStatus: show,
+    });
+    client.start(link.keys);
+  };
+
+  // First of all, so that the secret leaves the address bar at once.
+  open(takePairingLink(view.location, view.history));
+  // A new code opened in this tab only changes the fragment: the page doesn't load again.
+  view.addEventListener("hashchange", () => {
+    const link = takePairingLink(view.location, view.history);
+    if (link.kind !== "none") open(link);
+  });
+
+  return {
+    tick: () => client?.tick(),
+    sendFrame: (frame, endsStroke) => client?.sendFrame(frame, endsStroke),
+  };
+}

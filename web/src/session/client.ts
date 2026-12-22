@@ -1,0 +1,255 @@
+// The client's side of spec-v0 §5 as a state machine: pair with the QR code's secret, reconnect with the device key,
+// and keep the pen session going. Pure: the socket, the clock and the randomness are passed in. Keys live in memory
+// only.
+import { Attempt } from "./attempt";
+import type { PairingKeys } from "./envelope";
+import { Link } from "./link";
+import { PairingPhase } from "./pairingPhase";
+import { PenPhase, type Surface } from "./penPhase";
+import type { Connect, Socket } from "./transport";
+
+export type Status =
+  | "connecting"
+  | "waiting"
+  | "connected"
+  | "code-used"
+  | "refused"
+  | "update"
+  | "busy"
+  | "paused"
+  | "lost"
+  | "gave-up"
+  | "removed"
+  | "ended";
+
+/**
+ * The waits before each new try with the device key. After the last the client gives up, unless the PC said it is
+ * paused or busy: that can take long, and giving up would cost the user a new pairing.
+ */
+const RETRY_DELAYS_US = [500n, 1_000n, 2_000n, 4_000n, 8_000n, 16_000n, 30_000n, 30_000n].map((ms) => ms * 1000n);
+const PATIENT_DELAY_US = 30_000_000n;
+const EPHEMERAL_BYTES = 32;
+const ByeReason = { Busy: 2, PairingDenied: 3, Paused: 4, DeviceRemoved: 5 } as const;
+
+export interface ClientDeps {
+  connect: Connect;
+  /** Fresh secure random bytes. */
+  random: (length: number) => Uint8Array;
+  nowUs: () => bigint;
+  surface: () => Surface;
+  deviceName: string;
+  onStatus: (status: Status) => void;
+}
+
+type State =
+  | { at: "off" }
+  | { at: "handshake"; attempt: Attempt }
+  | { at: "pairing"; phase: PairingPhase }
+  | { at: "pen"; phase: PenPhase }
+  | { at: "backoff"; untilUs: bigint };
+
+export class Client {
+  private state: State = { at: "off" };
+  private socket: Socket | undefined;
+  private socketOpen = false;
+  /** True when a socket of the current attempt has opened. */
+  private reached = false;
+  private code: PairingKeys | undefined;
+  private device: PairingKeys | undefined;
+  private retries = 0;
+  /** What to say while retrying. */
+  private trouble: Status = "lost";
+  private codeRetried = false;
+  private status: Status | undefined;
+
+  constructor(private readonly deps: ClientDeps) {}
+
+  /** Pairs with a QR code's keys. */
+  start(code: PairingKeys): void {
+    this.code = code;
+    this.show("connecting");
+    this.shake(code, true);
+  }
+
+  /** Forgets every key and closes the socket. */
+  stop(): void {
+    this.state = { at: "off" };
+    this.drop();
+    this.forgetCode();
+    this.forgetDevice();
+  }
+
+  /** Sends what is due and applies the limits. Called every few milliseconds. */
+  tick(): void {
+    const nowUs = this.deps.nowUs();
+    const state = this.state;
+    if (state.at === "backoff") {
+      if (nowUs >= state.untilUs) this.shake(this.device!, false);
+    } else if (state.at === "handshake") {
+      this.tickHandshake(state.attempt, nowUs);
+    } else if (state.at !== "off") {
+      if (state.phase.link.isOver(nowUs)) this.lost();
+      else state.phase.tick(nowUs);
+    }
+  }
+
+  /** One PenFrame message. It goes nowhere unless the agent takes pen input now. */
+  sendFrame(frame: Uint8Array, endsStroke: boolean): void {
+    if (this.state.at === "pen") this.state.phase.sendFrame(frame, endsStroke, this.socket?.buffered() ?? 0);
+  }
+
+  private tickHandshake(attempt: Attempt, nowUs: bigint): void {
+    if (attempt.isOver(nowUs)) return this.unanswered(attempt);
+    const packet = attempt.due(nowUs);
+    if (packet === undefined) return;
+    if (this.socket === undefined) this.open();
+    else if (this.socketOpen) this.socket.send(packet);
+  }
+
+  private shake(keys: PairingKeys, pairing: boolean): void {
+    const ephemeral = this.deps.random(EPHEMERAL_BYTES);
+    const attempt = new Attempt(keys, pairing, ephemeral, this.deps.nowUs());
+    this.state = { at: "handshake", attempt };
+    this.reached = false;
+    this.drop();
+    this.open();
+  }
+
+  private unanswered(attempt: Attempt): void {
+    if (attempt.pairing) return this.finish(attempt.hint ?? (this.reached ? "refused" : "gave-up"));
+    this.retry(attempt.hint ?? this.trouble);
+  }
+
+  private open(): void {
+    // Events of a socket that was left are nobody's.
+    let socket: Socket | undefined;
+    const current = () => socket !== undefined && socket === this.socket;
+    this.socketOpen = false;
+    socket = this.deps.connect({
+      open: () => current() && this.opened(),
+      message: (bytes) => current() && this.received(bytes),
+      closed: () => current() && this.closed(),
+    });
+    this.socket = socket;
+  }
+
+  private drop(): void {
+    const socket = this.socket;
+    this.socket = undefined;
+    this.socketOpen = false;
+    socket?.close();
+  }
+
+  private opened(): void {
+    this.socketOpen = true;
+    this.reached = true;
+    if (this.state.at !== "handshake") return;
+    this.state.attempt.sendAgain();
+    this.tick();
+  }
+
+  private closed(): void {
+    this.socket = undefined;
+    this.socketOpen = false;
+    // A handshake opens another socket at its next send.
+    if (this.state.at === "pairing" || this.state.at === "pen") this.lost();
+  }
+
+  private received(datagram: Uint8Array): void {
+    const nowUs = this.deps.nowUs();
+    const state = this.state;
+    if (state.at === "handshake") return this.receivedReply(state.attempt, datagram, nowUs);
+    if (state.at !== "pairing" && state.at !== "pen") return;
+    const message = state.phase.link.receive(datagram, nowUs);
+    if (message === undefined) return void (state.phase.link.isOver(nowUs) && this.lost());
+    if (message.type === "Bye") return this.bye(message.reason);
+    state.phase.receive(message);
+    if (state.phase instanceof PairingPhase) {
+      if (message.type === "Ping" && state.phase.device === undefined) this.show("waiting");
+    } else if (state.phase.ready) {
+      this.retries = 0;
+      this.trouble = "lost";
+      this.show("connected");
+    }
+  }
+
+  private receivedReply(attempt: Attempt, datagram: Uint8Array, nowUs: bigint): void {
+    const channel = attempt.receive(datagram);
+    if (channel === undefined) return void (attempt.hint !== undefined && this.show(attempt.hint));
+    const link = new Link(channel, (bytes) => this.socket?.send(bytes), nowUs);
+    const phase = attempt.pairing
+      ? new PairingPhase(link, this.deps.deviceName)
+      : new PenPhase(link, this.deps.surface);
+    this.state = phase instanceof PairingPhase ? { at: "pairing", phase } : { at: "pen", phase };
+    // The hint of an earlier packet was wrong.
+    if (attempt.pairing) this.show("connecting");
+    // At once: the agent makes a session active only after its first message.
+    phase.tick(nowUs);
+  }
+
+  /** The connection is gone, without a Bye. */
+  private lost(): void {
+    const state = this.state;
+    if (state.at !== "pairing") return this.retry("lost");
+    if (state.phase.device !== undefined) {
+      this.keep(state.phase);
+      return this.retry("lost");
+    }
+    // Another device may have spent the code first: a new handshake gets told (spec-v0 §5). Once, and only when the
+    // agent never answered.
+    if (state.phase.link.heard || this.codeRetried) return this.finish("gave-up");
+    this.codeRetried = true;
+    this.shake(this.code!, true);
+  }
+
+  private bye(reason: number): void {
+    const pairing = this.state.at === "pairing" ? this.state.phase : undefined;
+    if (reason === ByeReason.PairingDenied) return this.finish("refused");
+    if (reason === ByeReason.DeviceRemoved) return this.finish("removed");
+    if (reason === ByeReason.Busy) return pairing ? this.finish("busy") : this.retry("busy");
+    if (reason === ByeReason.Paused) return pairing ? this.finish("paused") : this.retry("paused");
+    // Every other value counts as "finished" (spec-v0 §3).
+    if (pairing === undefined) return this.finish("ended");
+    if (pairing.device === undefined) return this.finish("refused");
+    this.keep(pairing);
+    this.show("connecting");
+    this.shake(this.device!, false);
+  }
+
+  /** The code is done with, and the device key takes its place. */
+  private keep(pairing: PairingPhase): void {
+    this.device = pairing.device;
+    this.forgetCode();
+  }
+
+  private retry(trouble: Status): void {
+    const patient = trouble === "paused" || trouble === "busy";
+    const delay = RETRY_DELAYS_US[this.retries++] ?? (patient ? PATIENT_DELAY_US : undefined);
+    if (delay === undefined) return this.finish("gave-up");
+    this.trouble = trouble;
+    this.state = { at: "backoff", untilUs: this.deps.nowUs() + delay };
+    this.drop();
+    this.show(trouble);
+  }
+
+  private finish(status: Status): void {
+    this.stop();
+    this.show(status);
+  }
+
+  private forgetCode(): void {
+    this.code?.key.fill(0);
+    this.code = undefined;
+  }
+
+  private forgetDevice(): void {
+    this.device?.key.fill(0);
+    this.device = undefined;
+  }
+
+  private show(status: Status): void {
+    if (status === this.status) return;
+    this.status = status;
+    this.deps.onStatus(status);
+  }
+}

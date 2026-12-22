@@ -2,8 +2,11 @@
 import { encode } from "../protocol/encode";
 import { MAX_SAMPLES, PenPhase, type PenSample } from "../protocol/message";
 
-/** Where finished frames go: the bytes of one PenFrame message. */
-export type FrameSink = (frame: Uint8Array) => void;
+/**
+ * Where finished frames go: the bytes of one PenFrame message. `endsStroke` is true when it holds an Up, Cancel or
+ * Leave, which a sink must not drop.
+ */
+export type FrameSink = (frame: Uint8Array, endsStroke: boolean) => void;
 
 /** spec-v0 §4 rule 3: Up, Cancel and Leave are sent three times, about 8 ms apart. */
 const TERMINAL_COPIES = 3;
@@ -202,6 +205,6 @@ export class FrameBuilder {
     const frame = encode({ type: "PenFrame", seq: this.seq, stroke, sentUs: nowUs, real, predicted: [] });
     this.seq = (this.seq + 1) >>> 0;
     this.lastSentUs = nowUs;
-    this.sink(frame);
+    this.sink(frame, real.some((sample) => sample.phase >= PenPhase.Up));
   }
 }

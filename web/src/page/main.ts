@@ -1,8 +1,9 @@
-// Wiring only: the canvas, the readout and the timer around the pure parts.
+// Wiring only: the canvas, the readout, the connection and the timer around the pure parts.
 import { FrameBuilder } from "../frame/frameBuilder";
 import { listenForPen, onPageInterrupted } from "../input/listen";
 import { PenPhase, type PenSample } from "../protocol/message";
 import { Ink, strokeWidth, type Segment } from "./ink";
+import { startNetwork } from "./network";
 import { degrees, SampleRate } from "./readout";
 import "./styles.css";
 
@@ -30,12 +31,17 @@ const readout = {
 // PointerEvent.timeStamp and performance.now() have the same zero [NEEDS VERIFICATION: in Safari].
 const nowUs = () => BigInt(Math.round(performance.now() * 1000));
 
-// The only sink for now: it counts. The encrypted connection plugs in here.
+/** The drawing surface in CSS pixels, as the PC is told it. */
+let size = { width: 0, height: 0 };
+// Before anything else happens with the page: it takes the code out of the address bar.
+const network = startNetwork(window, element<HTMLElement>("#status"), { nowUs, surface: () => size });
+
 let frames = 0;
 let bytes = 0;
-const builder = new FrameBuilder((frame) => {
+const builder = new FrameBuilder((frame, endsStroke) => {
   frames += 1;
   bytes += frame.length;
+  network.sendFrame(frame, endsStroke);
 });
 
 const ink = new Ink();
@@ -58,9 +64,12 @@ function draw(segment: Segment): void {
 /** Matches the backing store to the screen's pixels. It clears the drawing. */
 function resize(): void {
   const { width, height } = canvas.getBoundingClientRect();
+  size = { width, height };
   canvas.width = Math.round(width * devicePixelRatio);
   canvas.height = Math.round(height * devicePixelRatio);
   context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  // At once: the PC maps what comes next with the size it knows.
+  network.tick();
 }
 
 function show(): void {
@@ -93,5 +102,8 @@ for (const type of ["touchstart", "touchmove", "gesturestart", "dblclick", "cont
 
 window.addEventListener("resize", resize);
 resize();
-setInterval(() => builder.tick(nowUs()), TICK_MS);
+setInterval(() => {
+  builder.tick(nowUs());
+  network.tick();
+}, TICK_MS);
 setInterval(show, READOUT_MS);

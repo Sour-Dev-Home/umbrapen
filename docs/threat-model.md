@@ -2,7 +2,7 @@
 
 Updated 2026-12-21, before any product code. Every control below is **planned, not built**, until its row names a
 passing test. Pen output exists since milestone 1, step 3, but nothing on the network can reach it. The Noise handshake is built (`NoiseHandshakeTests`: a published vector,
-altered bytes, wrong secrets), and so are the encrypted envelope, the limits of a session (`SessionLinkTests`, `ClientClockTests`, `HalfOpenHandshakesTests`), the session server and pairing. The pen follows a session's frames (`StrokeFollowerTests`, `PenInputTests`). The timer (`TimingTests`), the key storage (`DeviceStoreTests`) and the window (`WindowModelTests`) are built, and `agent/src/App` connects them. There is no listener yet. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
+altered bytes, wrong secrets), and so are the encrypted envelope, the limits of a session (`SessionLinkTests`, `ClientClockTests`, `HalfOpenHandshakesTests`), the session server and pairing. The pen follows a session's frames (`StrokeFollowerTests`, `PenInputTests`). The timer (`TimingTests`), the key storage (`DeviceStoreTests`) and the window (`WindowModelTests`) are built, and `agent/src/App` connects them. There is no listener yet. The Safari page's side is built too (`web/tests/noise.test.ts`, `client.test.ts`). Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
 this file in the same pull request, or says why nothing changes.
 
 Decisions: [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md),
