@@ -1,8 +1,8 @@
 # Umbrapen Windows agent
 
 Receives pen samples from the iPad and gives them to Windows as a real pen. So far it can read and write the
-protocol's messages, move a simulated pen, encrypt a session's packets, pair a device and
-decide which one has the pen; nothing listens on the network.
+protocol's messages, move a simulated pen, encrypt a session's packets, pair a device, store its
+key and decide which one has the pen; nothing listens on the network.
 
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 
@@ -21,3 +21,5 @@ dotnet run --project tools/PenTest -- draw krita   # draws in Krita, once it is 
 Before each step it checks that the chosen window is uncovered and, for `draw`, in front, and stops if not. A window that pops up
 right after a check can still get one tap, so close anything important first. It needs the main monitor to be the
 leftmost and topmost one.
+
+`dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.

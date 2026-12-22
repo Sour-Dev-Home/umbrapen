@@ -4,6 +4,8 @@
     <RootNamespace>Umbrapen.Session</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Umbrapen.Platform" />
+    <InternalsVisibleTo Include="Umbrapen.Platform.Tests" />
     <InternalsVisibleTo Include="Umbrapen.Session.Tests" />
     <PackageReference Include="NSec.Cryptography" />
     <ProjectReference Include="../Core/Umbrapen.Core.csproj" />

@@ -2,7 +2,7 @@
 
 Updated 2026-12-21, before any product code. Every control below is **planned, not built**, until its row names a
 passing test. Pen output exists since milestone 1, step 3, but nothing on the network can reach it. The Noise handshake is built (`NoiseHandshakeTests`: a published vector,
-altered bytes, wrong secrets), and so are the encrypted envelope, the limits of a session (`SessionLinkTests`, `ClientClockTests`, `HalfOpenHandshakesTests`), the session server and pairing. The pen follows a session's frames (`StrokeFollowerTests`, `PenInputTests`). No listener, timer, key storage or prompt window is connected to them yet. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
+altered bytes, wrong secrets), and so are the encrypted envelope, the limits of a session (`SessionLinkTests`, `ClientClockTests`, `HalfOpenHandshakesTests`), the session server and pairing. The pen follows a session's frames (`StrokeFollowerTests`, `PenInputTests`). The timer (`TimingTests`) and the key storage (`DeviceStoreTests`) are built, but nothing connects them yet, and there is no listener or prompt window. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
 this file in the same pull request, or says why nothing changes.
 
 Decisions: [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md),
@@ -41,10 +41,10 @@ Network to session layer; session layer to codec; codec to injection; settings f
 | 5 | A malformed packet crashes the agent or corrupts memory | Bounds checks, a decoder that never throws, fuzzing | Fuzz corpus and invalid vectors |
 | 6 | A flood of new or replayed handshakes exhausts the agent or locks out a real device | The tag is checked before any state is kept; repeats share one half-open handshake; a 5 s limit and a cap per device, oldest out first | During a flood an active session stays within its latency budget, and a paired device can still connect. Cycling many captured handshakes can delay it (`spec-v0.md` §5); the test records by how much |
 | 7 | An attacker forces an older cipher suite | A minimum suite; the suite is bound into the handshake; the client never retries lower by itself | An altered suite byte fails; a suite below the minimum is refused; a forged `Refused` changes nothing |
-| 8 | The connection dies mid-stroke and the pen stays down | The watchdog lifts it, and tries again when that fails (**built:** `StrokeFollowerTests`; its timer isn't). **Built:** when Windows refuses an input, the pen is raised where it last was, or its device is removed. `[NEEDS VERIFICATION: what Windows does with a contact when the agent is killed]` | Silence for the timeout produces a lift. **Passing:** `StrokeFollowerTests` for the silence, `SyntheticPointerSinkTests` for a refused input |
+| 8 | The connection dies mid-stroke and the pen stays down | The watchdog lifts it, and tries again when that fails (**built:** `StrokeFollowerTests`, and its timer: `TimingTests`; nothing connects them yet). **Built:** when Windows refuses an input, the pen is raised where it last was, or its device is removed. `[NEEDS VERIFICATION: what Windows does with a contact when the agent is killed]` | Silence for the timeout produces a lift. **Passing:** `StrokeFollowerTests` for the silence, `SyntheticPointerSinkTests` for a refused input |
 | 9 | Input reaches administrator windows | The agent never runs elevated `[NEEDS VERIFICATION: Windows blocks pen injection into elevated windows from a normal process]` | Manual check, once per release |
 | 10 | The agent listens on a public network | Bound only to private networks and closed while off; a network that turns public closes it; only local-subnet senders accepted, including over IPv6; the firewall rule matches and goes on uninstall | A network change closes the listener; a packet from outside the subnet is dropped; no rule remains after uninstall |
-| 11 | A lost iPad keeps access | Removing it on the PC deletes its key and ends its session | A removed device's next packet and handshake fail. **Passing for the open session and waiting handshakes:** `SessionServerTests`; deleting the key comes with its storage |
+| 11 | A lost iPad keeps access | Removing it on the PC deletes its key and ends its session | A removed device's next packet and handshake fail. **Passing for the open session and waiting handshakes:** `SessionServerTests`. **Passing for the key:** `DeviceStoreTests`. Restoring an older copy of the file, as a backup does, brings a removed device back |
 | 12 | The user doesn't notice someone is connected | Tray state, a notice on connection, the pause hotkey | Pause stops injection at once |
 | 13 | Keys or strokes leak into logs or diagnostics | No key material or coordinates logged; the diagnostics export lists its contents first | The export is scanned for known test keys |
 | 14 | The Safari page is altered in transit | None possible over http: development only, off by default, never released | Release builds don't contain the page |
@@ -58,7 +58,7 @@ Network to session layer; session layer to codec; codec to injection; settings f
 | Use | Algorithm | Owner | Replaced by |
 |---|---|---|---|
 | Channel and pairing | Noise suite 1 (X25519, ChaCha20-Poly1305, SHA-256) | Us | A new suite; the floor is raised (ADR 0007) |
-| Key storage on the PC | The operating system's per-user protection `[NEEDS VERIFICATION: DPAPI API]` | Microsoft | Its updates |
+| Key storage on the PC | Windows' per-user protection, DPAPI (`DeviceStoreTests`; `raw-sources/windows-clock-timer-dpapi.md`) | Microsoft | Its updates |
 | Key storage on the iPad | Keychain | Apple | Its updates |
 | App signing and store delivery | Store certificates | Apple, Microsoft | Their migrations |
 | Commit signatures and release attestation | GitHub | GitHub | Its migrations |

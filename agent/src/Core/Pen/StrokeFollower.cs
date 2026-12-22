@@ -79,11 +79,16 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
     /// </summary>
     public void Tick(long nowUs)
     {
-        Settle();
         var silentUs = nowUs - _lastFrameUs;
         if (silentUs >= RangeTimeoutUs)
+        {
+            // Before a raise that is still owed: when that keeps failing, this may work.
             Leave();
-        else if (silentUs >= ContactTimeoutUs)
+            return;
+        }
+
+        Settle();
+        if (silentUs >= ContactTimeoutUs)
             Raise();
     }
 
