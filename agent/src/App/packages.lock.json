@@ -22,6 +22,12 @@
           "Umbrapen.Core": "[1.0.0, )"
         }
       },
+      "umbrapen.network": {
+        "type": "Project",
+        "dependencies": {
+          "Umbrapen.Session": "[1.0.0, )"
+        }
+      },
       "umbrapen.platform": {
         "type": "Project",
         "dependencies": {

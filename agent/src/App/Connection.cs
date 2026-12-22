@@ -1,0 +1,207 @@
+using System.IO;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using Umbrapen.Core;
+using Umbrapen.Platform;
+using Umbrapen.Session.Pairing;
+using Umbrapen.Session.Sessions;
+
+namespace Umbrapen.App;
+
+/// <summary>
+/// Opens the agent's port for "Add iPad", and closes it as soon as nothing needs it (ADR 0012). Any thread may use it.
+/// </summary>
+/// <param name="server">The session server.</param>
+/// <param name="store">The paired devices.</param>
+/// <param name="clock">The server's clock.</param>
+/// <param name="parts">The network, the firewall and the listener.</param>
+/// <param name="onLost">Told when the network took the port away while it was needed. It must not wait.</param>
+internal sealed class Connection(
+    SessionServer server, DeviceStore store, IClock clock, ConnectionParts parts, Action<ConnectionProblem> onLost)
+    : IDisposable
+{
+    /// <summary>How long an iPad may be gone before the port closes.</summary>
+    internal const long PatienceUs = 120_000_000;
+
+    private readonly Lock _turn = new();
+    private volatile OpenPort? _port;
+    private NetworkAdapter? _adapter;
+    private HashSet<string> _knownKeys = [];
+    private readonly Dictionary<string, long> _lastSeenUs = [];
+    private volatile bool _isStopAsked;
+    private bool _disposed;
+
+    /// <summary>Whether an iPad could connect now.</summary>
+    public bool IsOpen => _port is not null;
+
+    /// <summary>Listens, unless something speaks against it, and makes a new QR code.</summary>
+    /// <exception cref="InvalidOperationException">The pen is paused.</exception>
+    public PairingStart StartPairing()
+    {
+        lock (_turn)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            // Before anything new, so that a device from before the pause no longer keeps the port open.
+            if (_isStopAsked)
+                Close();
+            _isStopAsked = false;
+            if (Open() is { } problem)
+            {
+                Close();
+                return new PairingStart.Refused(problem);
+            }
+
+            _knownKeys = Keys();
+            // Under the same lock, so that no Tick finds the port open and without a code.
+            return new PairingStart.Ready(PairingLink.Create(_port!.Page, server.ShowPairingCode()));
+        }
+    }
+
+    /// <summary>Closes the port when nothing needs it any more, or when the network is no longer the same.</summary>
+    public void Tick()
+    {
+        lock (_turn)
+        {
+            if (_port is null)
+                return;
+            if (!IsNeeded())
+            {
+                Close();
+                return;
+            }
+
+            var isSame = false;
+            try
+            {
+                isSame = Find() is HomeNetwork.Found found && found.Adapter == _adapter;
+            }
+            finally
+            {
+                // Also when Windows fails in a way that nobody expected: the caller hears about that error.
+                if (!isSame)
+                {
+                    Close();
+                    onLost(ConnectionProblem.NetworkChanged);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Makes the next <see cref="Tick"/> close the port, even when the pen is no longer paused by then. Never waits.
+    /// </summary>
+    public void CloseSoon() => _isStopAsked = true;
+
+    public void Dispose()
+    {
+        lock (_turn)
+        {
+            _disposed = true;
+            Close();
+        }
+    }
+
+    private bool IsNeeded()
+    {
+        var status = server.Status;
+        if (status.IsPaused || _isStopAsked)
+            return false;
+        var nowUs = clock.NowMicros;
+        var keys = Keys();
+        // A device that was just paired connects a moment later, so a new key counts as seen.
+        foreach (var added in keys.Except(_knownKeys))
+            _lastSeenUs[added] = nowUs;
+        _knownKeys = keys;
+        if (status.ConnectedKeyId is { } connected)
+            _lastSeenUs[Convert.ToHexString(connected)] = nowUs;
+        // A removed device can't come back, so nothing waits for it.
+        return status.Pairing != PairingStep.None
+            || _lastSeenUs.Any(seen => keys.Contains(seen.Key) && nowUs - seen.Value < PatienceUs);
+    }
+
+    private ConnectionProblem? Open()
+    {
+        var network = Find();
+        if (network is not HomeNetwork.Found { Adapter: var adapter })
+            return Explain(network);
+        if (_port is not null && adapter == _adapter)
+            return null;
+
+        Close();
+        if (AskFirewall() is { } problem)
+            return problem;
+        try
+        {
+            (_port, _adapter) = (parts.Listen(adapter), adapter);
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return ConnectionProblem.NoPage;
+        }
+        catch (Exception error) when (error is IOException or SocketException)
+        {
+            return ConnectionProblem.PortTaken;
+        }
+        catch (ArgumentException)
+        {
+            // An address or a subnet that the listener refuses.
+            return ConnectionProblem.NoNetwork;
+        }
+
+        // The network may have changed in the meantime.
+        return Find() == network ? null : ConnectionProblem.NetworkChanged;
+    }
+
+    /// <summary>The network. When Windows can't say, there is none: better closed than on the wrong one.</summary>
+    private HomeNetwork Find()
+    {
+        try
+        {
+            return parts.FindNetwork();
+        }
+        catch (Exception error) when (IsFromWindows(error))
+        {
+            return new HomeNetwork.None();
+        }
+    }
+
+    private ConnectionProblem? AskFirewall()
+    {
+        try
+        {
+            return parts.AskFirewall() switch
+            {
+                FirewallAccess.Allowed => null,
+                FirewallAccess.OtherRules => ConnectionProblem.FirewallOther,
+                _ => ConnectionProblem.FirewallMissing,
+            };
+        }
+        catch (Exception error) when (IsFromWindows(error))
+        {
+            return ConnectionProblem.FirewallMissing;
+        }
+    }
+
+    /// <summary>.NET turns a COM call's "access denied" into its own kind of exception.</summary>
+    private static bool IsFromWindows(Exception error) =>
+        error is COMException or UnauthorizedAccessException or NetworkInformationException;
+
+    private static ConnectionProblem Explain(HomeNetwork network) => network switch
+    {
+        HomeNetwork.NotPrivate => ConnectionProblem.NotPrivate,
+        HomeNetwork.Several => ConnectionProblem.SeveralNetworks,
+        _ => ConnectionProblem.NoNetwork,
+    };
+
+    /// <summary>Also ends the pen session and the pairing. That can take the listener 2 s.</summary>
+    private void Close()
+    {
+        var port = _port;
+        (_port, _adapter) = (null, null);
+        _lastSeenUs.Clear();
+        port?.Listener.Dispose();
+    }
+
+    private HashSet<string> Keys() => [.. store.Devices.Select(d => Convert.ToHexString(d.KeyId.Span))];
+}

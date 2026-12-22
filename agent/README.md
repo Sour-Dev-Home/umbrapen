@@ -2,8 +2,9 @@
 
 Receives pen samples from the iPad and gives them to Windows as a real pen. So far it can read and write the
 protocol's messages, move a simulated pen, encrypt a session's packets, pair a device, store its
-key and decide which one has the pen. Its window and tray icon (`src/App`) work, but nothing listens on the network, so
-its QR code leads nowhere yet. The app's tests draw every page of the window into `pages/` beside the test program.
+key and decide which one has the pen. Its window and tray icon (`src/App`) work. "Add iPad"
+opens TCP port 47810 on a private network (ADR 0012). It needs the rule of `scripts/firewall-allow.ps1` and a debug
+build made after the Safari page (`pnpm build` in `web/`). No real iPad has connected yet. The app's tests draw every page of the window into `pages/` beside the test program.
 
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 

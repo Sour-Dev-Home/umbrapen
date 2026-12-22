@@ -7,6 +7,7 @@
   <Thickness x:Key="GapBelowSmall">0,0,0,4</Thickness>
   <Thickness x:Key="GapBelow">0,0,0,12</Thickness>
   <Thickness x:Key="GapBelowLarge">0,0,0,24</Thickness>
+  <Thickness x:Key="GapAbove">0,12,0,0</Thickness>
   <Thickness x:Key="GapLeft">8,0,0,0</Thickness>
   <Thickness x:Key="GapLeftHalf">4,0,0,0</Thickness>
   <Thickness x:Key="GapRightHalf">0,0,4,0</Thickness>

@@ -132,6 +132,7 @@
           "QRCoder": "[1.10.0, )",
           "Umbrapen.Core": "[1.0.0, )",
           "Umbrapen.Injection": "[1.0.0, )",
+          "Umbrapen.Network": "[1.0.0, )",
           "Umbrapen.Platform": "[1.0.0, )",
           "Umbrapen.Session": "[1.0.0, )"
         }
@@ -143,6 +144,12 @@
         "type": "Project",
         "dependencies": {
           "Umbrapen.Core": "[1.0.0, )"
+        }
+      },
+      "umbrapen.network": {
+        "type": "Project",
+        "dependencies": {
+          "Umbrapen.Session": "[1.0.0, )"
         }
       },
       "umbrapen.platform": {

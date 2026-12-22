@@ -55,7 +55,9 @@ this weakness.
 
 1. The threat model is current, and each threat names its control and its test.
 2. The handshake passes published Noise vectors, and all runtimes pass the shared ones.
-3. A fuzz test covers the envelope and the handshake parser.
+3. A fuzz test covers the envelope and the handshake parser. On 2026-12-22 the maintainer accepted seeded random tests
+   for this during development (`SecureChannelTests`, `NoiseHandshakeTests`). A coverage-guided fuzzer is still needed
+   before any public release.
 4. The `security-reviewer` agent finds nothing critical or important.
 
 **Before any paid release:** an outside expert reviews the handshake, pairing and envelope.

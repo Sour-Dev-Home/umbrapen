@@ -18,7 +18,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
     private readonly SessionServer _server;
     private readonly DeviceStore _store;
     private readonly IClock _clock;
-    private readonly Uri _client;
+    private readonly Connection _connection;
     private PairingRequest? _question;
     private long _askedUs;
     private long _codeMadeUs;
@@ -27,10 +27,10 @@ internal sealed class WindowModel : INotifyPropertyChanged
     /// <param name="server">The session server.</param>
     /// <param name="store">The paired devices.</param>
     /// <param name="clock">The server's clock, for the countdown.</param>
-    /// <param name="client">Where the QR code leads.</param>
-    public WindowModel(SessionServer server, DeviceStore store, IClock clock, Uri client)
+    /// <param name="connection">Opens the port that the QR code leads to.</param>
+    public WindowModel(SessionServer server, DeviceStore store, IClock clock, Connection connection)
     {
-        (_server, _store, _clock, _client) = (server, store, clock, client);
+        (_server, _store, _clock, _connection) = (server, store, clock, connection);
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
         Refresh();
@@ -57,7 +57,19 @@ internal sealed class WindowModel : INotifyPropertyChanged
     public string Status { get; private set => Set(ref field, value); } = "";
 
     /// <summary>Something the user must know, or nothing.</summary>
-    public string? Notice { get; private set => Set(ref field, value); }
+    public string? Notice
+    {
+        get;
+        private set
+        {
+            Set(ref field, value);
+            if (value is null)
+                OffersNetworkSettings = false;
+        }
+    }
+
+    /// <summary>Whether Windows' network settings can solve what the notice says.</summary>
+    public bool OffersNetworkSettings { get; private set => Set(ref field, value); }
 
     /// <summary>The shortcut that pauses the pen, or nothing when another program has it.</summary>
     public string? PauseShortcut { get; private set => Set(ref field, value); }
@@ -78,13 +90,16 @@ internal sealed class WindowModel : INotifyPropertyChanged
         Status = status.IsPaused ? "Paused"
             // The device chose its name, so our own word comes first.
             : connected is not null ? $"Connected: {names[devices.TakeWhile(d => d != connected).Count()]}"
-            : "Waiting for your iPad";
+            : _connection.IsOpen ? "Waiting for your iPad"
+            : "Not connected";
         if (!rows.SequenceEqual(Devices))
             Devices = rows;
         FollowPairing(status.Pairing, devices.Count);
     }
 
-    /// <summary>Shows a new QR code. Not while paused, when no device could use it.</summary>
+    /// <summary>
+    /// Shows a new QR code, or why no iPad could use it. Not while paused, when no device could use it either.
+    /// </summary>
     public void AddDevice()
     {
         Refresh();
@@ -92,10 +107,28 @@ internal sealed class WindowModel : INotifyPropertyChanged
             return;
         Notice = null;
         _question = null;
-        _codeMadeUs = _clock.NowMicros;
-        CodeText = PairingLink.Create(_client, _server.ShowPairingCode());
-        Page = WindowPage.Code;
+        // On another thread: while Windows answers this one, it could let the pause shortcut in halfway.
+        switch (Task.Run(_connection.StartPairing).GetAwaiter().GetResult())
+        {
+            case PairingStart.Ready ready:
+                _codeMadeUs = _clock.NowMicros;
+                CodeText = ready.Link;
+                Page = WindowPage.Code;
+                break;
+            case PairingStart.Refused refused:
+                Explain(refused.Why);
+                break;
+        }
+
         Refresh();
+    }
+
+    /// <summary>No iPad can connect: ends the pairing and says what the user can do.</summary>
+    public void Explain(ConnectionProblem problem)
+    {
+        GoHome();
+        Report(ProblemTexts.Of(problem));
+        OffersNetworkSettings = problem == ConnectionProblem.NotPrivate;
     }
 
     /// <summary>Leaves pairing, whatever its step, and goes back to the start.</summary>
@@ -134,6 +167,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
         {
             GoHome();
             EndSession(_server.Pause);
+            _connection.CloseSoon();
         }
         else
         {
