@@ -1,5 +1,5 @@
-// The pen session, opened with the device key: Hello, then pen frames (spec-v0 §5, "Session lifetime").
-import { ClientKind, PROTOCOL_VERSION, type Message } from "../protocol/message";
+// The pen session, opened with the device key: Hello, then pen frames and finger taps (spec-v0 §5, "Session lifetime").
+import { ButtonPhase, ClientKind, PROTOCOL_VERSION, type Message } from "../protocol/message";
 import type { Link } from "./link";
 
 const HELLO_EVERY_US = 250_000n;
@@ -63,5 +63,11 @@ export class PenPhase {
   sendFrame(frame: Uint8Array, endsStroke: boolean, buffered: number): void {
     if (!this.ready || (!endsStroke && buffered > MAX_BUFFERED_BYTES)) return;
     this.link.sendEncoded(frame);
+  }
+
+  /** A backed-up socket would hold the tap and send it late, so it is dropped then, as pen movement is. */
+  sendTap(kind: number, timeUs: bigint, buffered: number): void {
+    if (!this.ready || buffered > MAX_BUFFERED_BYTES) return;
+    this.link.send({ type: "ButtonEvent", timeUs, kind, phase: ButtonPhase.Ended });
   }
 }

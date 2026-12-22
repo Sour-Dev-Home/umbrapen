@@ -92,13 +92,30 @@ async function loadPage(hash = "") {
       return result.message as PenFrame;
     });
   const phases = () => frames().flatMap((f) => f.real.map((s) => s.phase));
+  /** A touch on the canvas, which fills the page (styles.css: what lies over it takes no pointer events). */
+  const finger = (type: string, pointerId: number) => {
+    const fields = { pointerType: "touch", pointerId, clientX: pointerId * 20, clientY: 50, buttons: 1 };
+    const event = Object.assign(new Event(type, { bubbles: true }), fields);
+    Object.defineProperty(event, "timeStamp", { value: performance.now() });
+    canvas.dispatchEvent(event);
+  };
+  /** Two fingers touch for 80 ms. Returns when they lifted, in µs. */
+  const twoFingerTap = () => {
+    finger("pointerdown", 7);
+    finger("pointerdown", 8);
+    pass(80);
+    const liftUs = BigInt(Math.round(performance.now() * 1000));
+    finger("pointerup", 7);
+    finger("pointerup", 8);
+    return liftUs;
+  };
   const collapse = () => void (size = 0);
   const resizeTo = (pixels: number) => {
     size = pixels;
     view.dispatchEvent(new Event("resize"));
   };
   const pass = (ms: number) => vi.advanceTimersByTime(ms);
-  return { pen, page, view, lines, frames, phases, collapse, resizeTo, pass, sockets, line };
+  return { pen, finger, twoFingerTap, page, view, lines, frames, phases, collapse, resizeTo, pass, sockets, line };
 }
 
 afterEach(() => {
@@ -174,6 +191,51 @@ describe("the page with a code", () => {
     session.skip();
     resizeTo(200);
     expect(session.received().map((r) => r.ok && r.message.type)).toEqual(["Hello"]);
+  });
+
+  it("sends a two-finger tap to the PC, but none that follows the pen at once or that the page lost", async () => {
+    const { pen, finger, twoFingerTap, view, sockets, pass, lines } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    session.ack();
+    session.skip();
+    // Each packet opens once, so what has been read is skipped.
+    const taps = () => {
+      const got = session.received().flatMap((r) => (r.ok && r.message.type === "ButtonEvent" ? [r.message] : []));
+      session.skip();
+      return got;
+    };
+    /** A tap that must arrive, alone: so nothing before it was sent. */
+    const onlyThisTapArrives = () => {
+      // The agent is still there: without a word from it the session ends after 3 s.
+      session.send({ type: "Ping", seq: 100, sentUs: 1n });
+      const liftUs = twoFingerTap();
+      pass(200);
+      expect(taps()).toEqual([expect.objectContaining({ kind: 3, phase: 2, timeUs: liftUs })]);
+    };
+    onlyThisTapArrives();
+    expect(lines).toHaveLength(0); // Fingers draw nothing.
+
+    pen("pointerdown", 20);
+    pen("pointerup", 20);
+    twoFingerTap(); // At once after the pen.
+    pass(500);
+    onlyThisTapArrives();
+
+    finger("pointerdown", 7);
+    finger("pointerdown", 8);
+    view.dispatchEvent(new Event("blur"));
+    finger("pointerup", 7);
+    finger("pointerup", 8);
+    pass(1_500);
+    onlyThisTapArrives();
+
+    finger("pointerdown", 7);
+    finger("pointerdown", 8);
+    finger("pointercancel", 7);
+    finger("pointerup", 8);
+    pass(500);
+    onlyThisTapArrives();
   });
 
   it("sends the end of a stroke through a backed-up socket, and drops movement", async () => {

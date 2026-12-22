@@ -100,6 +100,11 @@ export class Client {
     if (this.state.at === "pen") this.state.phase.sendFrame(frame, endsStroke, this.socket?.buffered() ?? 0);
   }
 
+  /** One finger tap. Dropped unless the agent takes input now: never kept for later (spec-v0 §4 rule 7). */
+  sendTap(kind: number, timeUs: bigint): void {
+    if (this.state.at === "pen") this.state.phase.sendTap(kind, timeUs, this.socket?.buffered() ?? 0);
+  }
+
   private tickHandshake(attempt: Attempt, nowUs: bigint): void {
     if (attempt.isOver(nowUs)) return this.unanswered(attempt);
     const packet = attempt.due(nowUs);
