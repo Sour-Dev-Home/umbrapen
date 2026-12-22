@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decode } from "../src/protocol/decode";
+import type { encode } from "../src/protocol/encode";
 import { PenPhase, type Message } from "../src/protocol/message";
+import { fromHex, respond } from "./fakeAgent";
+import { DEVICE_ID, QR_ID, QR_SECRET } from "./harness";
 
 type PenFrame = Extract<Message, { type: "PenFrame" }>;
 
@@ -17,8 +20,31 @@ vi.mock("../src/protocol/encode", async (importOriginal) => {
   };
 });
 
+class FakeWebSocket {
+  readyState = 1;
+  bufferedAmount = 0;
+  binaryType = "";
+  sent: Uint8Array[] = [];
+  onopen: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  onmessage: ((event: { data: ArrayBuffer }) => void) | null = null;
+  send(data: Uint8Array): void {
+    this.sent.push(data);
+  }
+  close(): void {}
+}
+
 /** Just enough of a browser for page/main.ts to wire itself up. */
-async function loadPage() {
+/** `hash` is the address's fragment when the page opens. */
+async function loadPage(hash = "") {
+  const sockets: FakeWebSocket[] = [];
+  class Socket extends FakeWebSocket {
+    constructor() {
+      super();
+      sockets.push(this);
+    }
+  }
+  const line = { textContent: "", dataset: {} as Record<string, string> };
   const lines: { from: number; to: number }[] = [];
   let from = 0;
   const context = {
@@ -37,9 +63,15 @@ async function loadPage() {
   const page = Object.assign(new EventTarget(), {
     visibilityState: "visible",
     body: { classList: { toggle: () => {}, remove: () => {} } },
-    querySelector: (selector: string) => (selector === "#surface" ? canvas : {}),
+    querySelector: (selector: string) => (selector === "#surface" ? canvas : selector === "#status" ? line : {}),
   });
-  const view = new EventTarget();
+  const location = { hash, pathname: "/", search: "", protocol: "http:", host: "localhost" };
+  const view = Object.assign(new EventTarget(), {
+    location,
+    history: { replaceState: () => void (location.hash = "") },
+    crypto: globalThis.crypto,
+    WebSocket: Socket,
+  });
   vi.stubGlobal("document", page);
   vi.stubGlobal("window", view);
   vi.stubGlobal("devicePixelRatio", 1);
@@ -61,8 +93,12 @@ async function loadPage() {
     });
   const phases = () => frames().flatMap((f) => f.real.map((s) => s.phase));
   const collapse = () => void (size = 0);
+  const resizeTo = (pixels: number) => {
+    size = pixels;
+    view.dispatchEvent(new Event("resize"));
+  };
   const pass = (ms: number) => vi.advanceTimersByTime(ms);
-  return { pen, page, view, lines, frames, phases, collapse, pass };
+  return { pen, page, view, lines, frames, phases, collapse, resizeTo, pass, sockets, line };
 }
 
 afterEach(() => {
@@ -73,6 +109,90 @@ afterEach(() => {
 });
 
 const { Down, Move, Up, Cancel } = PenPhase;
+
+/** Takes the page through pairing as the agent would, up to a pen session that hasn't acknowledged Hello. */
+function pair(sockets: FakeWebSocket[], seal: typeof encode) {
+  let seq = 0;
+  const answer = (psk: Uint8Array) => {
+    const socket = sockets.at(-1)!;
+    socket.onopen!();
+    const agent = respond(socket.sent[0]!, psk, { sessionId: sockets.length });
+    socket.onmessage!({ data: agent.reply.slice().buffer });
+    const send = (message: Message) => socket.onmessage!({ data: agent.channel.seal(seal(message))!.slice().buffer });
+    let read = 1;
+    const received = () => socket.sent.slice(read).map((d) => decode(agent.channel.open(d)!));
+    return { send, received, skip: () => void (read = socket.sent.length) };
+  };
+  const deviceKey = new Uint8Array(32).fill(0x22);
+  const pairing = answer(QR_SECRET);
+  pairing.send({ type: "PairingKey", seq: seq++, keyId: fromHex(DEVICE_ID), key: deviceKey });
+  pairing.send({ type: "Bye", seq: seq++, reason: 1 });
+  const session = answer(deviceKey);
+  return {
+    ...session,
+    ack: () =>
+      session.send({
+        type: "HelloAck",
+        seq: seq++,
+        version: 0,
+        maxRateHz: 240,
+        contactTimeoutMs: 100,
+        rangeTimeoutMs: 250,
+      }),
+  };
+}
+
+const code = `#${btoa(String.fromCharCode(1, ...fromHex(QR_ID), ...QR_SECRET))
+  .replace(/\+/g, "-")
+  .replace(/\//g, "_")
+  .replace(/=/g, "")}`;
+
+describe("the page with a code", () => {
+  it("sends its frames to the PC only once the session takes pen input", async () => {
+    const { pen, sockets, line, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    const sentFrames = () => session.received().flatMap((r) => (r.ok && r.message.type === "PenFrame" ? [r] : []));
+    pen("pointerdown", 10);
+    pen("pointerup", 10);
+    pass(100);
+    expect(sentFrames()).toHaveLength(0);
+    session.skip();
+    session.ack();
+    expect(line.textContent).toBe("Connected");
+    pen("pointerdown", 20);
+    pen("pointerup", 20);
+    pass(100);
+    expect(sentFrames().length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("tells the PC its new size before anything drawn on it", async () => {
+    const { resizeTo, sockets } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    session.ack();
+    session.skip();
+    resizeTo(200);
+    expect(session.received().map((r) => r.ok && r.message.type)).toEqual(["Hello"]);
+  });
+
+  it("sends the end of a stroke through a backed-up socket, and drops movement", async () => {
+    const { pen, sockets, pass } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    session.ack();
+    sockets.at(-1)!.bufferedAmount = 100_000;
+    session.skip();
+    pen("pointerdown", 20);
+    pen("pointermove", 30);
+    pen("pointerup", 30);
+    pass(100);
+    const phases = session.received().flatMap((r) =>
+      r.ok && r.message.type === "PenFrame" ? r.message.real.map((s) => s.phase) : [],
+    );
+    expect(phases).toEqual([Up, Up, Up]);
+  });
+});
 
 describe("the page", () => {
   it("joins nothing across a blur in mid-stroke", async () => {

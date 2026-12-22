@@ -1,7 +1,9 @@
 # Umbrapen prototype page
 
-The page the iPad's Safari will use to send pen samples to the Windows agent. So far it draws what the pen does and
-builds the protocol's frames, which it only counts: it has no network code.
+The page the iPad's Safari will use to send pen samples to the Windows agent. It draws what the pen does, builds the
+protocol's frames and, when opened with the code the PC shows, pairs and sends them over a WebSocket on `/pen`
+(spec-v0 §5). Without a code it only draws. The agent's listener doesn't exist in this branch, so the connection has
+only been tested against a fake agent. Keys are kept in memory: reloading the page needs a new code.
 
 Needs Node (the versions in `package.json`) and the pnpm version named there. From the repository root, in Git Bash:
 
@@ -22,4 +24,4 @@ Apple Pencil 1 on an iPad Air 3, which has no barrel button and no hover:
 - **A late `pointerleave` from an earlier touch while another pen hovers:** the PC sees the pen leave until its next
   movement.
 
-Not tried yet: Safari on an iPad.
+Not tried yet: Safari on an iPad, and the C# agent over a real socket.

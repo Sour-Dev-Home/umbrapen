@@ -20,6 +20,9 @@ A pull request that adds or removes one changes this file too. Packages they pul
 | `xunit.v3.mtp-v2` (Apache-2.0, from the package's own `.nuspec`) | xunit.net | 4.0.4, `agent/Directory.Packages.props` | Test framework, with the .NET 10 test runner | Test projects only |
 | Node.js | OpenJS Foundation | Installed by each person, not pinned; the range in `web/package.json` | Runs the web page's tools | The build |
 | pnpm (MIT) | pnpm | 12.30.1, `web/package.json` (`packageManager`), hashes in `web/pnpm-lock.yaml` | Installs the web page's packages from the lockfile, with scripts off | The network and the build |
+| `@noble/curves` (MIT) | paulmillr | 2.5.1, `web/package.json` | X25519 for the Safari page's handshake (ADR 0011). It brings `@noble/hashes` | Keys inside the page, which is never released |
+| `@noble/ciphers` (MIT) | paulmillr | 2.5.0, `web/package.json` | ChaCha20-Poly1305 for the Safari page's session (ADR 0011) | Every key and message inside the page |
+| `@noble/hashes` (MIT) | paulmillr | 2.5.1, `web/package.json` | SHA-256 and HKDF for the handshake (ADR 0011) | Keys inside the page |
 | `typescript` (Apache-2.0) | Microsoft | 7.1.2, `web/package.json` | Type check | Development only |
 | `vite` (MIT) | vitejs | 8.4.4, `web/package.json` | Bundles the page and serves it on localhost | Development only; a local server |
 | `vitest` (MIT) | vitest-dev | 5.1.2, `web/package.json` | Tests the page's code | Development only |

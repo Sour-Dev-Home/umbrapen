@@ -60,6 +60,23 @@ function harness(startUs = 1_000_000n) {
 }
 
 describe("FrameBuilder", () => {
+  it("tells the sink which frames end a stroke, copies included", () => {
+    const ends: boolean[] = [];
+    const builder = new FrameBuilder((_frame, endsStroke) => ends.push(endsStroke));
+    const at = (us: bigint, phase: PenPhase) => builder.add([sample(phase, { timeUs: us })], us, 1, true);
+    at(1_000_000n, Hover);
+    at(1_004_000n, Down);
+    at(1_008_000n, Move);
+    at(1_012_000n, Up);
+    builder.tick(1_020_000n);
+    at(1_024_000n, Leave);
+    builder.tick(1_028_000n);
+    at(1_032_000n, Down);
+    at(1_036_000n, Cancel);
+    // Hover, Down, Move, the Up and its two copies, then the next Down and its Cancel.
+    expect(ends).toEqual([false, false, false, true, true, true, false, true]);
+  });
+
   it("sends a sample at once in a frame stamped with the time it is sent", () => {
     const { frames, add, now } = harness();
     add(sample(Down, { timeUs: now() - 3n * MS }));
