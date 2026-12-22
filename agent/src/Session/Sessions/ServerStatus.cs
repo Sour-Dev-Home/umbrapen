@@ -6,4 +6,10 @@ namespace Umbrapen.Session.Sessions;
 /// <param name="IsPaused">Whether the user paused the pen.</param>
 /// <param name="ConnectedKeyId">The key id of the device that has the pen, or null.</param>
 /// <param name="Pairing">How far a pairing is.</param>
-internal sealed record ServerStatus(bool IsPaused, byte[]? ConnectedKeyId, PairingStep Pairing);
+/// <param name="LastPenInputUs">When the pen last did anything in Windows, by the server's clock, or null.</param>
+/// <param name="PairingFailed">
+/// Whether the latest code's pairing was ended before the user could be asked. False again with the next code.
+/// </param>
+internal sealed record ServerStatus(
+    bool IsPaused, byte[]? ConnectedKeyId, PairingStep Pairing, long? LastPenInputUs = null,
+    bool PairingFailed = false);

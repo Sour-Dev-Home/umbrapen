@@ -10,10 +10,15 @@ namespace Umbrapen.Session.Sessions;
 /// the server is stuck, unless it is stuck in the sink. Its lock is taken inside the server's, never the other way
 /// round.
 /// </summary>
-internal sealed class PenInput(IPenSink sink, PenRegion region, IClock clock, DelayStats? delay = null) : IPenInput
+#pragma warning disable CA1001 // The sink belongs to the caller, who disposes it after the last use.
+internal sealed class PenInput : IPenInput
+#pragma warning restore CA1001
 {
     private readonly Lock _turn = new();
-    private readonly StrokeFollower _follower = new(sink, region);
+    private readonly IClock _clock;
+    private readonly DelayStats? _delay;
+    private readonly TimedSink _sink;
+    private readonly StrokeFollower _follower;
 
     // The figures of the session before stay readable until the next one says something. Server calls only.
     private bool _isOver;
@@ -27,6 +32,17 @@ internal sealed class PenInput(IPenSink sink, PenRegion region, IClock clock, De
     private int _repeats;
     private bool _mayBeRepeat;
 
+    public PenInput(IPenSink sink, PenRegion region, IClock clock, DelayStats? delay = null)
+    {
+        (_clock, _delay) = (clock, delay);
+        _sink = new TimedSink(sink, clock);
+        _follower = new StrokeFollower(_sink, region);
+    }
+
+    // Without the pen's lock, so that a watchdog stuck in the sink doesn't hold up a reader. The window reads this
+    // through the server, under the server's lock, so a sink stuck inside a server call still makes it wait.
+    public long? LastInputUs => _sink.LastUs;
+
     public void Handle(Message message, long nowUs, long? ageUs = null)
     {
         lock (_turn)
@@ -37,7 +53,7 @@ internal sealed class PenInput(IPenSink sink, PenRegion region, IClock clock, De
                 case Message.Hello hello:
                     _follower.SetSurface(hello.Seq, hello.SurfaceWidthPt, hello.SurfaceHeightPt);
                     break;
-                case Message.PenFrame frame when delay is not null:
+                case Message.PenFrame frame when _delay is not null:
                     Measure(frame, nowUs, ageUs);
                     break;
                 case Message.PenFrame frame:
@@ -61,14 +77,20 @@ internal sealed class PenInput(IPenSink sink, PenRegion region, IClock clock, De
     public void Skip(Message.PenFrame frame)
     {
         StartOver();
-        delay?.SkipTooOld(frame.Real.Length);
+        _delay?.SkipTooOld(frame.Real.Length);
     }
 
     /// <summary>Raises a pen whose frames stopped coming. Called at least every 10 ms.</summary>
     public void Tick()
     {
         lock (_turn)
-            _follower.Tick(clock.NowMicros);
+            _follower.Tick(_clock.NowMicros);
+    }
+
+    public void Interrupt()
+    {
+        lock (_turn)
+            _follower.Interrupt();
     }
 
     public void End()
@@ -85,7 +107,7 @@ internal sealed class PenInput(IPenSink sink, PenRegion region, IClock clock, De
         if (!_isOver)
             return;
         _isOver = false;
-        delay?.Reset();
+        _delay?.Reset();
     }
 
     private void Measure(Message.PenFrame frame, long nowUs, long? ageUs)
@@ -96,7 +118,7 @@ internal sealed class PenInput(IPenSink sink, PenRegion region, IClock clock, De
         _mayBeRepeat = real.Length == 1 && real[0].Phase == PenPhase.Move && real[0].TimeUs == frame.SentUs;
         // Made once, so that a frame allocates nothing.
         _follower.Apply(frame, nowUs, _report ??= Report);
-        delay!.Skip(frame.Real.Length - _injected - _repeats);
+        _delay!.Skip(frame.Real.Length - _injected - _repeats);
     }
 
     private void Report(ulong sampleUs, bool unchanged)
@@ -104,12 +126,53 @@ internal sealed class PenInput(IPenSink sink, PenRegion region, IClock clock, De
         if (_mayBeRepeat && unchanged)
         {
             _repeats++;
-            delay!.Repeat();
+            _delay!.Repeat();
             return;
         }
 
         _injected++;
         // Unchecked: the client chooses its clock, and only differences of these two are used, which survive wrapping.
-        delay!.Record(unchecked((long)sampleUs), unchecked((long)_sentUs), _receivedUs, clock.NowMicros, _ageUs);
+        _delay!.Record(unchecked((long)sampleUs), unchecked((long)_sentUs), _receivedUs, _clock.NowMicros, _ageUs);
+    }
+
+    /// <summary>Remembers when the pen last did anything. Also when Windows refused it or it failed: it may have.</summary>
+    private sealed class TimedSink(IPenSink sink, IClock clock) : IPenSink
+    {
+        private const long Never = long.MinValue;
+
+        private long _lastUs = Never;
+
+        public long? LastUs => Interlocked.Read(ref _lastUs) is var us and not Never ? us : null;
+
+        public bool Apply(in PenState state)
+        {
+            // Before too, because a click can reach the window before the call returns.
+            Note();
+            try
+            {
+                return sink.Apply(state);
+            }
+            finally
+            {
+                Note();
+            }
+        }
+
+        public bool Lift()
+        {
+            Note();
+            try
+            {
+                return sink.Lift();
+            }
+            finally
+            {
+                Note();
+            }
+        }
+
+        public void Dispose() => sink.Dispose();
+
+        private void Note() => Interlocked.Exchange(ref _lastUs, clock.NowMicros);
     }
 }

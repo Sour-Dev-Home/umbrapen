@@ -53,7 +53,9 @@
 
   <StackPanel>
     <!-- First, because the end of the page can be out of sight. -->
-    <TextBlock Text="{Binding Problem, NotifyOnTargetUpdated=True}" TargetUpdated="OnProblem" TextWrapping="Wrap"
+    <TextBlock Style="{StaticResource PenHint}" Text="{Binding PenHint, NotifyOnTargetUpdated=True}"
+               TargetUpdated="OnSaid" AutomationProperties.LiveSetting="Polite" Margin="{StaticResource GapBelow}" />
+    <TextBlock Text="{Binding Problem, NotifyOnTargetUpdated=True}" TargetUpdated="OnSaid" TextWrapping="Wrap"
                AutomationProperties.LiveSetting="Polite" Margin="{StaticResource GapBelow}">
       <TextBlock.Style>
         <Style TargetType="TextBlock">

@@ -32,6 +32,16 @@
     <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
+  <!-- Why a click did nothing, beside the buttons that wait for the pen. -->
+  <Style x:Key="PenHint" TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+    <Setter Property="Text" Value="{Binding PenHint}" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding PenHint}" Value="{x:Null}">
+        <Setter Property="Visibility" Value="Collapsed" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
   <Style x:Key="Card" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />

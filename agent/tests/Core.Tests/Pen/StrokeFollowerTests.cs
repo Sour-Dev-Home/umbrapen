@@ -245,6 +245,81 @@ public sealed class StrokeFollowerTests : IDisposable
     }
 
     [Fact]
+    public void An_interrupted_stroke_does_not_go_on_but_the_next_one_draws()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+
+        _follower.Interrupt();
+        Assert.Equal(["touch 100 1024", "away"], _pen.Log);
+        Frame(1, Sample(PenPhase.Move, 0.2f, 1));
+        Frame(1, Sample(PenPhase.Up, 0.2f, 0));
+        Assert.Equal(2, _pen.Log.Count);
+
+        Frame(2, Sample(PenPhase.Down, 0.3f, 1));
+        Frame(2, Sample(PenPhase.Move, 0.4f, 1));
+        Assert.Equal(["touch 300 1024", "touch 400 1024"], _pen.Log[2..]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_stroke_that_began_during_the_interruption_does_not_start_halfway(bool inANewSession)
+    {
+        _follower.Interrupt();
+        if (inANewSession)
+        {
+            _follower.End();
+            _follower.SetSurface(1, 100, 100);
+        }
+
+        // Its Down was dropped by the owner.
+        Frame(1, Sample(PenPhase.Move, 0.2f, 1));
+        Assert.Empty(_pen.Log);
+
+        Frame(1, Sample(PenPhase.Up, 0.2f, 0));
+        Frame(2, Sample(PenPhase.Down, 0.3f, 1));
+        Assert.Equal(["touch 300 1024"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_hovering_pen_is_taken_away_by_an_interruption()
+    {
+        Frame(0, Sample(PenPhase.Hover, 0.1f, 0));
+
+        _follower.Interrupt();
+
+        Assert.Equal(["hover 100", "away"], _pen.Log);
+    }
+
+    [Fact]
+    public void An_interruption_that_fails_is_made_good_and_the_stroke_still_does_not_go_on()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        _pen.Fails = true;
+        Assert.Throws<InvalidOperationException>(_follower.Interrupt);
+        _pen.Fails = false;
+
+        Frame(1, Sample(PenPhase.Move, 0.2f, 1));
+
+        Assert.Equal(["touch 100 1024", "away"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_failed_interruption_is_retried_by_the_watchdog_alone_until_the_pen_is_away()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        _pen.Fails = true;
+        Assert.Throws<InvalidOperationException>(_follower.Interrupt);
+        // Before any timeout of a silent pen, so only the owed lift can be what is tried.
+        Assert.Throws<InvalidOperationException>(() => _follower.Tick(Now));
+        _pen.Fails = false;
+
+        _follower.Tick(Now);
+
+        Assert.Equal(["touch 100 1024", "away"], _pen.Log);
+    }
+
+    [Fact]
     public void End_lifts_the_pen_and_the_next_session_starts_afresh()
     {
         Frame(1, Sample(PenPhase.Down, 0.1f, 1));

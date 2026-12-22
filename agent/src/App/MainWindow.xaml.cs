@@ -98,6 +98,8 @@ internal sealed partial class MainWindow : Window
 
     private void OnRemove(object sender, RoutedEventArgs e)
     {
+        if (!_model.MayRemove())
+            return;
         var device = (DeviceRow)((FrameworkElement)sender).DataContext;
         var answer = MessageBox.Show(
             this,

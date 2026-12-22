@@ -102,7 +102,14 @@ internal sealed partial class PenPage : UserControl
 
     private void OnLostFocus(object sender, KeyboardFocusChangedEventArgs e) => Model.Commit();
 
-    // A live region speaks only when it says that it changed.
-    private void OnProblem(object sender, DataTransferEventArgs e) => UIElementAutomationPeer
-        .CreatePeerForElement((UIElement)sender)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    private void OnSaid(object sender, DataTransferEventArgs e)
+    {
+        var said = (TextBlock)sender;
+        // The messages stand at the top of the page, which can be scrolled away.
+        if (said.Text.Length > 0)
+            BringIntoView(new Rect(0, 0, 1, 1));
+        // A live region speaks only when it says that it changed.
+        UIElementAutomationPeer.CreatePeerForElement(said)
+            ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
 }

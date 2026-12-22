@@ -14,6 +14,9 @@ internal sealed class WindowModel : INotifyPropertyChanged
 {
     private const long SecondUs = 1_000_000;
     private const long TooSoonUs = 500_000;
+
+    // Adding and allowing don't work while paused. Removing does, and a pause stops a pen someone else holds.
+    private const string PauseFirst = "The pen was just used. Press Pause, wait two seconds, then try again.";
     private const string Shortcut = "Ctrl+Alt+P";
 
     private readonly SessionServer _server;
@@ -51,7 +54,16 @@ internal sealed class WindowModel : INotifyPropertyChanged
     /// <summary>Shows the pen's feel and drawing area.</summary>
     public void OpenPen() => Page = WindowPage.Pen;
 
-    public WindowPage Page { get; private set => Set(ref field, value); }
+    public WindowPage Page
+    {
+        get;
+        private set
+        {
+            if (value != field)
+                PenHint = null;
+            Set(ref field, value);
+        }
+    }
 
     /// <summary>The text of the QR code, only while it is shown.</summary>
     public string? CodeText { get; private set => Set(ref field, value); }
@@ -87,6 +99,9 @@ internal sealed class WindowModel : INotifyPropertyChanged
     /// <summary>The shortcut that pauses the pen, or nothing when another program has it.</summary>
     public string? PauseShortcut { get; private set => Set(ref field, value); }
 
+    /// <summary>Why the last click did nothing, or nothing.</summary>
+    public string? PenHint { get; private set => Set(ref field, value); }
+
     public IReadOnlyList<DeviceRow> Devices { get; private set => Set(ref field, value); } = [];
 
     /// <summary>The delay figures, or nothing when there are none.</summary>
@@ -110,7 +125,10 @@ internal sealed class WindowModel : INotifyPropertyChanged
             : "Not connected";
         if (!rows.SequenceEqual(Devices))
             Devices = rows;
-        FollowPairing(status.Pairing, devices.Count);
+        if (PenHint is not null && !Pen.Guard.IsPenInUse())
+            PenHint = null;
+        Pen.Refresh();
+        FollowPairing(status, devices.Count);
         if (_delay is not null)
             DelayText = DelayLine.Write(_delay.Summarise());
     }
@@ -121,12 +139,16 @@ internal sealed class WindowModel : INotifyPropertyChanged
     public void AddDevice()
     {
         Refresh();
-        if (IsPaused)
+        // Before the check, so that no input falls between the two.
+        var fromUs = _clock.NowMicros;
+        if (IsPaused || !MayChangeAccess(PenGuard.PutItDown))
             return;
         Notice = null;
         _question = null;
         // On another thread: while Windows answers this one, it could let the pause shortcut in halfway.
-        switch (Task.Run(_connection.StartPairing).GetAwaiter().GetResult())
+        var start = Task.Run(_connection.StartPairing).GetAwaiter().GetResult();
+        Pen.Guard.WasBusy(fromUs);
+        switch (start)
         {
             case PairingStart.Ready ready:
                 _codeMadeUs = _clock.NowMicros;
@@ -154,6 +176,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
     {
         _question = null;
         CodeText = null;
+        PenHint = null;
         _server.HidePairingCode();
         // After the code, which must not stay usable while a save waits for the disk.
         Pen.Leave();
@@ -167,6 +190,8 @@ internal sealed class WindowModel : INotifyPropertyChanged
     public void Answer(bool allow)
     {
         if (_question is not { } question || (allow && _clock.NowMicros - _askedUs < TooSoonUs))
+            return;
+        if (allow && !MayChangeAccess(PenGuard.PutItDown))
             return;
         _question = null;
         _devicesBefore = _store.Devices.Count;
@@ -200,9 +225,25 @@ internal sealed class WindowModel : INotifyPropertyChanged
         Refresh();
     }
 
-    /// <summary>Deletes the device's key, then ends its session.</summary>
+    /// <summary>
+    /// Whether a click may take a device's access away now. Otherwise <see cref="PenHint"/> says why not.
+    /// </summary>
+    public bool MayRemove() => MayChangeAccess(PauseFirst);
+
+    /// <summary>
+    /// Deletes the device's key, then ends its session, unless the click may be the pen's. The user has said yes by
+    /// now, so a refusal is a notice.
+    /// </summary>
     public void Remove(DeviceRow device)
     {
+        if (Pen.Guard.IsPenInUse())
+        {
+            PenHint = null;
+            Notice = $"{device.Name} was NOT removed, because the pen was just used. Press Pause, wait two seconds, then try again.";
+            return;
+        }
+
+        PenHint = null;
         Notice = null;
         var isSaved = _store.Remove(device.KeyId.Span);
         EndSession(() => _server.Remove(device.KeyId.Span));
@@ -244,6 +285,13 @@ internal sealed class WindowModel : INotifyPropertyChanged
         Page = WindowPage.Failed;
     }
 
+    // The click may come from a paired iPad's pen, and only someone at the PC may decide who has access.
+    private bool MayChangeAccess(string hint)
+    {
+        PenHint = Pen.Guard.IsPenInUse() ? hint : null;
+        return PenHint is null;
+    }
+
     /// <summary>The devices' names, with a number after one that an earlier device already shows.</summary>
     private static List<string> Distinct(IReadOnlyList<PairedDevice> devices)
     {
@@ -263,8 +311,9 @@ internal sealed class WindowModel : INotifyPropertyChanged
         ? "Connected"
         : $"Paired {device.PairedAt.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)}";
 
-    private void FollowPairing(PairingStep step, int devices)
+    private void FollowPairing(ServerStatus status, int devices)
     {
+        var step = status.Pairing;
         if (Page == WindowPage.Code)
         {
             var leftUs = _codeMadeUs + PairingCode.LifetimeUs - _clock.NowMicros;
@@ -272,7 +321,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
             if (step == PairingStep.None)
             {
                 CodeText = null;
-                Page = WindowPage.Expired;
+                Page = status.PairingFailed ? WindowPage.Failed : WindowPage.Expired;
             }
         }
         else if (Page == WindowPage.Saving && step == PairingStep.None)

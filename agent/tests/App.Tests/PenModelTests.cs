@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows.Input;
+using Umbrapen.Core;
 using Umbrapen.Core.Pen;
 using Umbrapen.Platform;
 
@@ -8,11 +9,15 @@ namespace Umbrapen.App.Tests;
 /// <summary>The pen page's behaviour, with a real settings file.</summary>
 public sealed class PenModelTests : IDisposable
 {
+    private const long SecondUs = 1_000_000;
+
     private static readonly PenRegion Monitor = new(0, 0, 1920, 1080);
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
     private readonly string _path;
     private readonly List<PenSettings> _applied = [];
+    private readonly Clock _clock = new() { NowMicros = 100 * SecondUs };
+    private long? _lastPenInputUs;
 
     public PenModelTests() => _path = Path.Combine(_folder, "settings.json");
 
@@ -53,6 +58,30 @@ public sealed class PenModelTests : IDisposable
         // The button that another one replaced says that it is off.
         pen.IsFirm = false;
         Assert.Equal(PenFeel.Firm, pen.Feel);
+    }
+
+    [Fact]
+    public void A_click_that_waited_for_a_slow_save_counts_as_made_back_then()
+    {
+        var guard = new PenGuard(_clock, () => _lastPenInputUs);
+        var pen = new PenModel(_path, Monitor, chosen =>
+        {
+            if (chosen.Feel != PenFeel.Firm)
+                return;
+            // It takes 5 s, and the pen is used after the first.
+            _lastPenInputUs = _clock.NowMicros + SecondUs;
+            _clock.NowMicros += 5 * SecondUs;
+        }, guard);
+
+        pen.ChooseFeel(PenFeel.Firm);
+
+        Assert.Equal(PenFeel.Firm, pen.Feel);
+        Assert.True(guard.IsPenInUse());
+        // A quick save afterwards doesn't make it forget the slow one.
+        guard.WasBusy(_clock.NowMicros);
+        Assert.True(guard.IsPenInUse());
+        _clock.NowMicros += 5 * SecondUs;
+        Assert.False(guard.IsPenInUse());
     }
 
     [Fact]
@@ -114,7 +143,7 @@ public sealed class PenModelTests : IDisposable
     [InlineData(1080, 1920, 91.125, 162)]
     public void The_picture_has_the_monitors_proportions(int width, int height, double pictureWidth, double pictureHeight)
     {
-        var pen = new PenModel(_path, new PenRegion(0, 0, width, height), _applied.Add);
+        var pen = new PenModel(_path, new PenRegion(0, 0, width, height), _applied.Add, Guard());
         pen.ChooseSize(0.5);
 
         Assert.Equal((pictureWidth, pictureHeight), (pen.PictureWidth, pen.PictureHeight));
@@ -337,5 +366,154 @@ public sealed class PenModelTests : IDisposable
         return changed;
     }
 
-    private PenModel Model() => new(_path, Monitor, _applied.Add);
+    [Theory]
+    [InlineData("soft")]
+    [InlineData("button")]
+    [InlineData("choose")]
+    [InlineData("size")]
+    [InlineData("reset")]
+    [InlineData("drag")]
+    [InlineData("key")]
+    [InlineData("shift-key")]
+    public void A_change_waits_until_the_pen_was_still_for_2_s(string how)
+    {
+        var start = new PenSettings(PenFeel.Firm, DrawingArea.Centred(0.5));
+        Assert.True(SettingsFile.TryWrite(_path, start));
+        var pen = Model();
+        _applied.Clear();
+        var changed = Changes(pen);
+        _lastPenInputUs = _clock.NowMicros;
+        _clock.NowMicros += (2 * SecondUs) - 1;
+
+        Change(pen, how);
+
+        Assert.Equal(start, new PenSettings(pen.Feel, pen.Area));
+        Assert.False(pen.IsDragging);
+        Assert.Empty(_applied);
+        Assert.Equal(start, SettingsFile.Read(_path, out _));
+        Assert.Equal("The pen was just used. Put it down, wait two seconds, then try again.", pen.PenHint);
+        Assert.Contains(nameof(PenModel.PenHint), changed);
+
+        _clock.NowMicros += 1;
+        Change(pen, how);
+
+        Assert.Null(pen.PenHint);
+        Assert.True(pen.IsDragging || _applied.Count > 0 || pen.Area != start.Area);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_refused_button_says_again_which_feel_is_in_use(bool isSoft)
+    {
+        var pen = Model();
+        var changed = Changes(pen);
+        _lastPenInputUs = _clock.NowMicros;
+
+        if (isSoft)
+            pen.IsSoft = true;
+        else
+            pen.IsFirm = true;
+
+        Assert.Equal((false, true, false), (pen.IsSoft, pen.IsNormal, pen.IsFirm));
+        Assert.Contains(nameof(PenModel.IsSoft), changed);
+        Assert.Contains(nameof(PenModel.IsNormal), changed);
+        Assert.Contains(nameof(PenModel.IsFirm), changed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_drag_begun_before_the_pen_was_used_may_finish_or_be_given_up(bool keep)
+    {
+        var pen = Model();
+        pen.ChooseSize(0.5);
+        pen.BeginDrag();
+        _lastPenInputUs = _clock.NowMicros;
+        pen.Move(0.1, 0);
+        // A size button pressed by the pen meanwhile must not end the drag either.
+        pen.ChooseSize(0.25);
+        pen.Reset();
+        Assert.True(pen.IsDragging);
+
+        pen.EndDrag(keep);
+
+        var expected = keep ? new DrawingArea(0.35, 0.25, 0.5, 0.5) : DrawingArea.Centred(0.5);
+        Assert.Equal(expected, pen.Area);
+        Assert.Equal(expected, _applied[^1].Area);
+    }
+
+    [Fact]
+    public void Leaving_works_while_the_pen_is_used_and_takes_the_hint_away()
+    {
+        var pen = Model();
+        pen.ChooseSize(0.5);
+        pen.BeginDrag();
+        pen.Move(0.2, 0);
+        _lastPenInputUs = _clock.NowMicros;
+        pen.ChooseSize(0.25);
+
+        pen.Leave();
+
+        Assert.False(pen.IsDragging);
+        Assert.Equal(DrawingArea.Centred(0.5), pen.Area);
+        Assert.Null(pen.PenHint);
+    }
+
+    [Fact]
+    public void The_hint_goes_by_itself_once_the_pen_was_still_for_2_s()
+    {
+        var pen = Model();
+        _lastPenInputUs = _clock.NowMicros;
+        pen.ChooseSize(0.5);
+        var changed = Changes(pen);
+
+        _clock.NowMicros += (2 * SecondUs) - 1;
+        pen.Refresh();
+        Assert.NotNull(pen.PenHint);
+        _clock.NowMicros += 1;
+        pen.Refresh();
+
+        Assert.Null(pen.PenHint);
+        Assert.Equal([nameof(PenModel.PenHint)], changed);
+    }
+
+    // A refused arrow key is still taken, so that it doesn't scroll the page.
+    private static void Change(PenModel pen, string how)
+    {
+        switch (how)
+        {
+            case "soft":
+                pen.IsSoft = true;
+                break;
+            case "button":
+                pen.IsNormal = true;
+                break;
+            case "choose":
+                pen.ChooseFeel(PenFeel.Soft);
+                break;
+            case "size":
+                pen.ChooseSize(0.25);
+                break;
+            case "reset":
+                pen.Reset();
+                break;
+            case "drag":
+                pen.BeginDrag();
+                break;
+            default:
+                Assert.True(pen.Nudge(Key.Right, resizes: how == "shift-key"));
+                pen.Commit();
+                break;
+        }
+    }
+
+    private PenGuard Guard() => new(_clock, () => _lastPenInputUs);
+
+    private PenModel Model() => new(_path, Monitor, _applied.Add, Guard());
+
+    private sealed class Clock : IClock
+    {
+        public long NowMicros { get; set; }
+    }
 }

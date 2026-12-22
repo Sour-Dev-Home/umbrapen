@@ -48,6 +48,19 @@ public sealed class PenSettingsFollowerTests : IDisposable
     }
 
     [Fact]
+    public void A_stroke_that_was_interrupted_takes_no_new_choice_halfway()
+    {
+        Frame(1, PenPhase.Down, 0.2f, 0.5f);
+        _follower.Interrupt();
+        _follower.Choose(Firm);
+        Frame(1, PenPhase.Move, 0.4f, 0.5f);
+        Frame(1, PenPhase.Hover, 0.4f, 0.5f);
+        Frame(2, PenPhase.Down, 0.4f, 0.5f);
+
+        Assert.Equal(["touch 200 512", "away", "hover 400", "touch 700 294"], _pen.Log);
+    }
+
+    [Fact]
     public void A_new_surface_in_the_middle_of_a_stroke_keeps_the_old_choice()
     {
         Frame(1, PenPhase.Down, 0.2f, 0.5f);

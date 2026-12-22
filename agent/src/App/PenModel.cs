@@ -38,9 +38,10 @@ internal sealed class PenModel : INotifyPropertyChanged
     /// <param name="path">The settings file.</param>
     /// <param name="monitor">The monitor the pen draws on, for the picture's proportions.</param>
     /// <param name="apply">Gives settings to the pen. Called at once with the saved ones.</param>
-    public PenModel(string path, PenRegion monitor, Action<PenSettings> apply)
+    /// <param name="guard">Tells whether a click may be the iPad's pen. The window uses the same one.</param>
+    public PenModel(string path, PenRegion monitor, Action<PenSettings> apply, PenGuard guard)
     {
-        (_path, _apply) = (path, apply);
+        (_path, _apply, Guard) = (path, apply, guard);
         (PictureWidth, PictureHeight) = monitor.Width * MaxPictureHeight >= monitor.Height * MaxPictureWidth
             ? (MaxPictureWidth, monitor.Height * MaxPictureWidth / monitor.Width)
             : (monitor.Width * MaxPictureHeight / monitor.Height, MaxPictureHeight);
@@ -51,6 +52,18 @@ internal sealed class PenModel : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public PenGuard Guard { get; }
+
+    /// <summary>Why the last change was refused, or nothing.</summary>
+    public string? PenHint { get; private set; }
+
+    /// <summary>Drops the hint once the pen was still long enough.</summary>
+    public void Refresh()
+    {
+        if (PenHint is not null && !Guard.IsPenInUse())
+            Hint(null);
+    }
 
     /// <summary>Whether there was a settings file that couldn't be used.</summary>
     public bool WasUnreadable { get; }
@@ -103,14 +116,18 @@ internal sealed class PenModel : INotifyPropertyChanged
 
     public void ChooseFeel(PenFeel feel)
     {
-        Feel = feel;
-        Changed(nameof(Feel), nameof(FeelText), nameof(IsSoft), nameof(IsNormal), nameof(IsFirm));
-        Commit();
+        if (MayChange())
+            SetFeel(feel);
+        else
+            // The button that was pressed checked itself, so all of them are read again.
+            ShowFeel();
     }
 
     /// <summary>An area in the middle of the screen with this fraction of its width and height.</summary>
     public void ChooseSize(double size)
     {
+        if (!MayChange())
+            return;
         EndDrag(keep: false);
         Show(DrawingArea.Centred(size));
         Commit();
@@ -118,14 +135,18 @@ internal sealed class PenModel : INotifyPropertyChanged
 
     public void Reset()
     {
+        if (!MayChange())
+            return;
         EndDrag(keep: false);
         Show(PenSettings.Default.Area);
-        ChooseFeel(PenSettings.Default.Feel);
+        SetFeel(PenSettings.Default.Feel);
     }
 
     /// <summary>A drag begins. What was chosen before it counts, whatever becomes of the drag.</summary>
     public void BeginDrag()
     {
+        if (!MayChange())
+            return;
         Commit();
         IsDragging = true;
     }
@@ -147,6 +168,7 @@ internal sealed class PenModel : INotifyPropertyChanged
     {
         EndDrag(keep: false);
         Commit();
+        Hint(null);
     }
 
     /// <summary>Moves the frame, in fractions of the screen. <see cref="Commit"/> applies it.</summary>
@@ -169,6 +191,9 @@ internal sealed class PenModel : INotifyPropertyChanged
         };
         if ((right, down) == (0, 0))
             return false;
+        // Taken all the same, so that a refused arrow doesn't scroll the page.
+        if (!MayChange())
+            return true;
         if (resizes)
         {
             // The side along the key changes by one step, and the other one follows.
@@ -193,6 +218,7 @@ internal sealed class PenModel : INotifyPropertyChanged
         var isNew = chosen != _applied;
         if (!isNew && Problem is null)
             return;
+        var fromUs = Guard.NowUs;
         if (isNew)
         {
             _applied = chosen;
@@ -200,10 +226,36 @@ internal sealed class PenModel : INotifyPropertyChanged
         }
 
         Problem = TrySave(chosen) ? null : "This couldn't be saved, so it only lasts until Umbrapen closes.";
+        Guard.WasBusy(fromUs);
         Changed(nameof(Problem));
     }
 
     private static int Percent(double fraction) => (int)Math.Round(fraction * 100);
+
+    // The click may come from a paired iPad's pen, which must not change settings (ADR 0015).
+    private bool MayChange()
+    {
+        Hint(Guard.IsPenInUse() ? PenGuard.PutItDown : null);
+        return PenHint is null;
+    }
+
+    private void Hint(string? hint)
+    {
+        if (hint == PenHint)
+            return;
+        PenHint = hint;
+        Changed(nameof(PenHint));
+    }
+
+    private void SetFeel(PenFeel feel)
+    {
+        Feel = feel;
+        ShowFeel();
+        Commit();
+    }
+
+    private void ShowFeel() =>
+        Changed(nameof(Feel), nameof(FeelText), nameof(IsSoft), nameof(IsNormal), nameof(IsFirm));
 
     // A file that couldn't be read is copied aside first, and stays as it is while that doesn't work.
     private bool TrySave(PenSettings settings)

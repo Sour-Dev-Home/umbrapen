@@ -99,6 +99,8 @@
         </Button.Style>
       </Button>
 
+      <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
+
       <Button DockPanel.Dock="Bottom" Content="Pen settings" HorizontalAlignment="Stretch"
               Margin="{StaticResource GapBelow}" Click="OnPen" />
 
@@ -213,6 +215,7 @@
         <Button x:Name="Deny" Content="Deny" HorizontalAlignment="Stretch" Click="OnDeny"
                 Style="{StaticResource AccentButtonStyle}" Margin="{StaticResource GapLeftHalf}" />
       </UniformGrid>
+      <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapAbove}" />
     </StackPanel>
 
     <StackPanel VerticalAlignment="Center">
@@ -232,6 +235,7 @@
       <Button Content="Show a new code" HorizontalAlignment="Stretch" Click="OnAdd"
               Style="{StaticResource AccentButtonStyle}" Margin="{StaticResource GapBelow}" />
       <Button Content="Back" HorizontalAlignment="Stretch" Click="OnHome" />
+      <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapAbove}" />
     </StackPanel>
 
     <StackPanel VerticalAlignment="Center">
@@ -279,11 +283,12 @@
         </Style>
       </StackPanel.Style>
       <TextBlock Text="That didn't work" Style="{StaticResource Title}" />
-      <TextBlock Text="The iPad stopped waiting, or it couldn't be saved. Please try again." Style="{StaticResource Quiet}"
+      <TextBlock Text="The iPad stopped waiting, it couldn't be saved, or the pen had a problem. Please try again." Style="{StaticResource Quiet}"
                  Margin="{StaticResource GapBelowLarge}" />
       <Button Content="Show a new code" HorizontalAlignment="Stretch" Click="OnAdd"
               Style="{StaticResource AccentButtonStyle}" Margin="{StaticResource GapBelow}" />
       <Button Content="Back" HorizontalAlignment="Stretch" Click="OnHome" />
+      <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapAbove}" />
     </StackPanel>
   </Grid>
 </Window>

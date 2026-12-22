@@ -51,7 +51,10 @@ internal sealed class Agent : IDisposable
             _server, store, clock, ConnectionParts.Real(_server, clock, OnError),
             problem => post(() => Window!.Explain(problem)));
         Window = new WindowModel(
-            _server, store, clock, _connection, new PenModel(settingsPath, MainScreen(), pen.Choose), delay);
+            _server, store, clock, _connection,
+            new PenModel(
+                settingsPath, MainScreen(), pen.Choose, new PenGuard(clock, () => _server.Status.LastPenInputUs)),
+            delay);
         prompt.Window = Window;
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);

@@ -139,7 +139,7 @@ public static class SettingsFile
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // The next save writes over it. The user still hears that it couldn't be read.
+            // The caller tries TryKeep before it saves. The user still hears that it couldn't be read.
         }
     }
 
