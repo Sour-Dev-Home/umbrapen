@@ -31,7 +31,7 @@ export const PenPhase = { Hover: 0, Down: 1, Move: 2, Up: 3, Cancel: 4, Leave: 5
 export type PenPhase = (typeof PenPhase)[keyof typeof PenPhase];
 
 export const ClientKind = { Web: 1, Native: 2 } as const;
-export const ButtonKind = { DoubleTap: 1, Squeeze: 2 } as const;
+export const ButtonKind = { DoubleTap: 1, Squeeze: 2, TwoFingerTap: 3, ThreeFingerTap: 4 } as const;
 export const ButtonPhase = { Began: 1, Ended: 2 } as const;
 
 export interface PenSample {

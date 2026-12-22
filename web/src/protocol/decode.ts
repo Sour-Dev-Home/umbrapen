@@ -112,7 +112,7 @@ function check(m: Message): DecodeError | undefined {
       );
     case "ButtonEvent":
       return (
-        holds(m.kind === ButtonKind.DoubleTap || m.kind === ButtonKind.Squeeze) ??
+        holds(Object.values<number>(ButtonKind).includes(m.kind)) ??
         holds(m.phase === ButtonPhase.Ended || (m.phase === ButtonPhase.Began && m.kind === ButtonKind.Squeeze))
       );
     default:
