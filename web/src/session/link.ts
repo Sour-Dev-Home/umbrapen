@@ -57,6 +57,8 @@ export class Link {
     const result = decode(bytes);
     if (!result.ok) return undefined;
     const { message } = result;
+    // Mirroring isn't built (ADR 0016, step 2): in a session these have no place yet.
+    if (message.type === "MirrorOffer" || message.type === "PictureShown") return undefined;
     // The same clock as the frames' times: the agent maps them to its own by this answer.
     if (message.type === "Ping")
       this.send({ type: "Pong", pingUs: message.sentUs, receivedUs: nowUs, sentUs: nowUs });

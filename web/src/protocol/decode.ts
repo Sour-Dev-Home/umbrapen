@@ -91,6 +91,14 @@ function fixedBody(type: number, seq: number, r: Reader): Message | undefined {
       return { type: "Pong", seq, pingUs: r.u64(), receivedUs: r.u64(), sentUs: r.u64() };
     case MessageType.Bye:
       return { type: "Bye", seq, reason: r.u8() };
+    case MessageType.MirrorOffer:
+      // The keys can be read but aren't enumerable, so that neither a log nor JSON shows them.
+      return Object.defineProperties(
+        { type: "MirrorOffer", seq, mirroring: r.u32() },
+        { agentKey: { value: r.bytes(KEY_BYTES) }, clientKey: { value: r.bytes(KEY_BYTES) } },
+      ) as Message;
+    case MessageType.PictureShown:
+      return { type: "PictureShown", seq, shown: r.u64() };
     default:
       return undefined;
   }
@@ -120,6 +128,9 @@ function check(m: Message): DecodeError | undefined {
       );
     case "Diagnostics":
       return holds(isInRange(m));
+    case "MirrorOffer":
+      // With one key for both directions, the two sides would use the same nonces.
+      return holds(m.agentKey.some((byte, i) => byte !== m.clientKey[i]));
     default:
       return undefined;
   }
@@ -171,7 +182,10 @@ function penFrame(seq: number, reader: Reader): DecodeResult {
   }
   const real = samples.slice(0, realCount);
   const predicted = samples.slice(realCount);
-  return { ok: true, message: { type: "PenFrame", seq, stroke, sentUs, real, predicted } };
+  const view = reader.remaining > 0 ? reader.u8() : 0;
+  const message: Message = { type: "PenFrame", seq, stroke, sentUs, real, predicted };
+  if (view !== 0) message.view = view;
+  return { ok: true, message };
 }
 
 function checkSample(s: PenSample): DecodeError | undefined {

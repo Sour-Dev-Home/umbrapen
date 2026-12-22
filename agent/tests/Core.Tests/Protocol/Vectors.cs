@@ -17,6 +17,9 @@ internal static class Vectors
         var json = new JsonObject { ["seq"] = message.Seq, ["type"] = message.GetType().Name };
         foreach (var (name, value) in Fields(message))
             json[name] = value;
+        // Written only when there is one, as on the wire.
+        if (message is Message.PenFrame { View: not 0 } frame)
+            json["view"] = frame.View;
         return json;
     }
 
@@ -60,6 +63,11 @@ internal static class Vectors
             ("t_ping_us", U64(m.PingUs)), ("t_recv_us", U64(m.ReceivedUs)), ("t_send_us", U64(m.SentUs)),
         ],
         Message.Bye m => [("reason", m.Reason)],
+        Message.MirrorOffer m =>
+        [
+            ("mirroring", m.Mirroring), ("agent_key", Hex(m.AgentKey)), ("client_key", Hex(m.ClientKey)),
+        ],
+        Message.PictureShown m => [("shown", U64(m.Shown))],
         _ => throw new ArgumentException($"No vector format for {message.GetType().Name}", nameof(message)),
     };
 

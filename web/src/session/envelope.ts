@@ -3,7 +3,7 @@ import { KEY_ID_BYTES } from "../protocol/message";
 import { Channel } from "./channel";
 import { startInitiator } from "./noise";
 
-export const Kind = { HandshakeInit: 1, HandshakeReply: 2, Sealed: 3, Refused: 4 } as const;
+export const Kind = { HandshakeInit: 1, HandshakeReply: 2, Sealed: 3, Refused: 4, SealedPicture: 5 } as const;
 export const SUITE_1 = 1;
 export const RefusalReason = { UpdateRequired: 1, CodeAlreadyUsed: 2 } as const;
 

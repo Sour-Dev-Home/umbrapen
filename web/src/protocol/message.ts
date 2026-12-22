@@ -29,6 +29,8 @@ export const MessageType = {
   Ping: 0x20,
   Pong: 0x21,
   Bye: 0x30,
+  MirrorOffer: 0x40,
+  PictureShown: 0x41,
 } as const;
 
 export const PenPhase = { Hover: 0, Down: 1, Move: 2, Up: 3, Cancel: 4, Leave: 5 } as const;
@@ -74,13 +76,17 @@ export type Message = { seq: number } & (
   | { type: "PairingKey"; keyId: Uint8Array; key: Uint8Array }
   | { type: "PairingKeyAck"; keyId: Uint8Array }
   | { type: "DeviceName"; name: string }
-  | { type: "PenFrame"; stroke: number; sentUs: bigint; real: PenSample[]; predicted: PenSample[] }
+  // `view` is the number of the mirrored view the pen was drawn on; left out means 0, none. Nothing sets it yet.
+  | { type: "PenFrame"; stroke: number; sentUs: bigint; real: PenSample[]; predicted: PenSample[]; view?: number }
   | { type: "EstimateUpdate"; updateIndex: number; pressure: number; altitudeRad: number; azimuthRad: number }
   | { type: "ButtonEvent"; timeUs: bigint; kind: number; phase: number }
   | ({ type: "Diagnostics" } & Diagnostics)
   | { type: "Ping"; sentUs: bigint }
   | { type: "Pong"; pingUs: bigint; receivedUs: bigint; sentUs: bigint }
   | { type: "Bye"; reason: number }
+  // The keys of one mirroring (spec-v0 §5, "Mirroring"). They are secrets: never log or store them.
+  | { type: "MirrorOffer"; mirroring: number; agentKey: Uint8Array; clientKey: Uint8Array }
+  | { type: "PictureShown"; shown: bigint }
 );
 
 export type DecodeError =

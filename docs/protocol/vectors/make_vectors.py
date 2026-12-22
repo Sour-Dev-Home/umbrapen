@@ -26,7 +26,14 @@ U64_MAX = 2**64 - 1
 SENT = 1_000_000
 KEY_ID = bytes(range(16))
 KEY = bytes(range(100, 132))
-SAMPLE_FLOATS = ("x", "y", "pressure", "altitude", "azimuth", "hover_z")
+# Made-up test keys for the mirroring offer: never used by any device.
+TEST_AGENT_KEY = bytes(range(0x80, 0xA0))
+TEST_CLIENT_KEY = bytes(range(0xC0, 0xE0))
+# The longest side of a picture (spec-v0 section 5, "Mirroring").
+MAX_SIDE = 1920
+# The known header of a picture: type, header length, view, width, height and the four edges of its area.
+PICTURE_HEADER = 23
+SAMPLE_FLOATS =("x", "y", "pressure", "altitude", "azimuth", "hover_z")
 DOWN = {"dt_us": -4000, "x": 0.25, "y": 0.75, "pressure": 0.5, "altitude": 1.0, "azimuth": 3.0, "hover_z": None,
         "phase": 1, "flags": 0, "update_index": 7}
 HOVER = {"dt_us": 0, "x": 0.0, "y": 1.0, "pressure": 0.0, "altitude": None, "azimuth": None, "hover_z": 0.5,
@@ -63,6 +70,23 @@ def hello(low: int = 0, high: int = 0, kind: int = 1, caps: int = 0b110, width: 
 
 def name(text: bytes, length: int | None = None) -> bytes:
     return bytes([len(text) if length is None else length]) + text
+
+
+def offer(mirroring: int = 7, agent_key: bytes = TEST_AGENT_KEY, client_key: bytes = TEST_CLIENT_KEY) -> bytes:
+    return struct.pack("<I", mirroring) + agent_key + client_key
+
+
+def picture(kind: int = 1, view: int = 3, width: int = 1920, height: int = 1080,
+            area: tuple = (0.25, 0.5, 0.75, 0.75), jpeg: bytes = b"\xff\xd8\xff\xd9", length: int | None = None,
+            extra: bytes = b"") -> bytes:
+    """`area` is left, top, right, bottom; `extra` is what a newer sender adds to the header."""
+    header = PICTURE_HEADER + len(extra) if length is None else length
+    return (struct.pack("<BBBHH", kind, header, view, width, height) + b"".join(f32(v) for v in area) + extra
+            + jpeg)
+
+
+def as_f32(value: float) -> float:
+    return struct.unpack("<f", struct.pack("<f", value))[0]
 
 
 STAGES = ("event", "build", "encrypt", "wait")
@@ -145,7 +169,7 @@ def valid() -> list[dict]:
     add("ping", message(0x20, struct.pack("<Q", U64_MAX)), {"type": "Ping", "t_send_us": str(U64_MAX)})
     add("pong", message(0x21, struct.pack("<QQQ", 1, 2, 3)),
         {"type": "Pong", "t_ping_us": "1", "t_recv_us": "2", "t_send_us": "3"})
-    add("pen frame with bytes appended by a newer minor version", message(0x10, pen([DOWN]) + b"\x01\x02"),
+    add("pen frame with bytes appended by a newer minor version", message(0x10, pen([DOWN]) + b"\x00\x02"),
         pen_fields([DOWN]), reencodes=False)
     add("ping with bytes appended by a newer minor version", message(0x20, struct.pack("<Q", 5) + b"\x01"),
         {"type": "Ping", "t_send_us": "5"}, reencodes=False)
@@ -162,6 +186,78 @@ def valid() -> list[dict]:
             "below_zero": MAX_COUNT, "late_timers": MAX_COUNT, "max_late_us": MAX_TIME_US} | {
                 name: stage(MAX_TIME_US, {i: MAX_COUNT for i in range(BUCKETS)}) for name in STAGES}
     add("diagnostics at the top of every range", message(0x13, diagnostics(**tops)), diagnostics_fields(**tops))
+    offer_fields = {"type": "MirrorOffer", "mirroring": 7, "agent_key": TEST_AGENT_KEY.hex(),
+                    "client_key": TEST_CLIENT_KEY.hex()}
+    add("mirror offer with made-up test keys", message(0x40, offer()), offer_fields)
+    add("mirror offer with bytes appended by a newer minor version", message(0x40, offer() + b"\x01"), offer_fields,
+        reencodes=False)
+    add("picture shown, none yet", message(0x41, struct.pack("<Q", 0)), {"type": "PictureShown", "shown": "0"})
+    add("picture shown at the largest number", message(0x41, struct.pack("<Q", U64_MAX)),
+        {"type": "PictureShown", "shown": str(U64_MAX)})
+    add("pen frame drawn on view 5", message(0x10, pen([DOWN]) + b"\x05"), pen_fields([DOWN]) | {"view": 5})
+    add("pen frame of 32 samples drawn on view 255", message(0x10, pen([DOWN] * 32) + b"\xff"),
+        pen_fields([DOWN] * 32) | {"view": 255})
+    add("pen frame that names view 0", message(0x10, pen([DOWN]) + b"\x00"), pen_fields([DOWN]), reencodes=False)
+    add("pen frame with a view and bytes of a newer minor version", message(0x10, pen([DOWN]) + b"\x05\x01"),
+        pen_fields([DOWN]) | {"view": 5}, reencodes=False)
+    return out
+
+
+def pictures() -> list[dict]:
+    """What a mirroring packet from the agent holds (spec-v0 section 5, "Mirroring")."""
+    out: list[dict] = []
+    jpeg = b"\xff\xd8\xff\xd9"
+
+    def add(title: str, data: bytes, fields: dict) -> None:
+        out.append({"name": title, "hex": data.hex()} | fields)
+
+    def good(title: str, view: int = 3, width: int = 1920, height: int = 1080,
+             area: tuple = (0.25, 0.5, 0.75, 0.75), extra: bytes = b"") -> None:
+        edges = {name: as_f32(value) for name, value in zip(("left", "top", "right", "bottom"), area)}
+        fields = {"picture": {"view": view, "width": width, "height": height} | edges | {"jpeg": jpeg.hex()}}
+        add(title, picture(view=view, width=width, height=height, area=area, extra=extra),
+            fields | ({"reencodes": False} if extra else {}))
+
+    def ignored(title: str, data: bytes) -> None:
+        add(title, data, {"picture": None, "reencodes": False})
+
+    def bad(title: str, data: bytes, error: str) -> None:
+        add(title, data, {"error": error})
+
+    add("keep-alive", b"\x02", {"picture": None})
+    good("a picture of part of the monitor")
+    good("the whole monitor, upright", view=255, width=1, height=MAX_SIDE, area=(0.0, 0.0, 1.0, 1.0))
+    good("the bottom right third, whose edges f32 rounds", width=640, height=360, area=(2 / 3, 2 / 3, 1.0, 1.0))
+    good("a longer header of a newer minor version", extra=b"\x01\x02\x03")
+    good("the longest header", extra=bytes(255 - PICTURE_HEADER))
+    ignored("content type 0 is ignored", picture(kind=0))
+    ignored("an unknown content type is ignored", picture(kind=3))
+    ignored("an unknown content type alone", b"\xff")
+    bad("nothing", b"", "TooShort")
+    bad("keep-alive with a byte after it", b"\x02\x00", "LengthMismatch")
+    bad("header one byte short", picture(jpeg=b"")[:-1], "Truncated")
+    bad("picture without image bytes", picture(jpeg=b""), "Truncated")
+    bad("a longer header without image bytes", picture(extra=b"\x01", jpeg=b""), "Truncated")
+    bad("a header length below the known header", picture(length=PICTURE_HEADER - 1), "LengthMismatch")
+    bad("a header length of 0", picture(length=0), "LengthMismatch")
+    bad("a header length past the packet", picture(length=len(picture()) + 1), "LengthMismatch")
+    for title, change in (("no width", {"width": 0}), ("no height", {"height": 0}),
+                          ("width above 1920", {"width": MAX_SIDE + 1}),
+                          ("height above 1920", {"height": MAX_SIDE + 1}),
+                          ("an area without width", {"area": (0.5, 0.0, 0.5, 1.0)}),
+                          ("an area without height", {"area": (0.0, 0.5, 1.0, 0.5)}),
+                          ("an area with its sides swapped", {"area": (0.75, 0.0, 0.25, 1.0)}),
+                          ("an area upside down", {"area": (0.0, 0.75, 1.0, 0.25)}),
+                          ("an area left of the monitor", {"area": (-0.25, 0.0, 0.5, 0.5)}),
+                          ("an area above the monitor", {"area": (0.0, -0.25, 0.5, 0.5)}),
+                          ("an area past the right edge", {"area": (0.75, 0.0, 1.25, 0.5)}),
+                          ("an area past the bottom", {"area": (0.0, 0.75, 0.5, 1.25)}),
+                          ("an infinite area", {"area": (0.0, 0.0, math.inf, 0.5)})):
+        bad(title, picture(**change), "OutOfRange")
+    for index, title in enumerate(("left", "top", "right", "bottom")):
+        area = [0.0, 0.0, 0.5, 0.5]
+        area[index] = None
+        bad(f"a NaN area {title}", picture(area=tuple(area)), "NotANumber")
     return out
 
 
@@ -187,7 +283,8 @@ def invalid() -> list[dict]:
                               (0x04, bytes(16), "pairing key ack"), (0x05, name(b"iPad"), "device name"),
                               (0x10, pen([DOWN, HOVER]), "pen frame"), (0x11, bytes(16), "estimate update"),
                               (0x12, bytes(10), "button event"), (0x20, bytes(8), "ping"), (0x21, bytes(24), "pong"),
-                              (0x30, bytes(1), "bye"), (0x13, diagnostics(), "diagnostics")):
+                              (0x30, bytes(1), "bye"), (0x40, offer(), "mirror offer"),
+                              (0x41, bytes(8), "picture shown"), (0x13, diagnostics(), "diagnostics")):
         add(f"{title} one byte short", message(kind, body[:-1]), "Truncated")
     for field in ("waited_frames", "untimed_waits", "below_zero", "late_timers"):
         add(f"diagnostics with {field} above its range",
@@ -201,6 +298,8 @@ def invalid() -> list[dict]:
             message(0x13, diagnostics(**{name_: stage(MAX_TIME_US + 1)})), "OutOfRange")
         add(f"diagnostics with a {name_} count above its range",
             message(0x13, diagnostics(**{name_: stage(0, {BUCKETS - 1: MAX_COUNT + 1})})), "OutOfRange")
+    add("mirror offer with the same key for both directions",
+        message(0x40, offer(client_key=TEST_AGENT_KEY)), "OutOfRange")
     add("hello with its versions swapped", message(0x01, hello(low=1, high=0)), "OutOfRange")
     add("hello from client kind 0", message(0x01, hello(kind=0)), "OutOfRange")
     add("hello from client kind 3", message(0x01, hello(kind=3)), "OutOfRange")
@@ -260,7 +359,7 @@ def invalid() -> list[dict]:
 def main(check: bool) -> int:
     folder = pathlib.Path(__file__).resolve().parent
     stale = 0
-    for file, vectors in (("valid.json", valid()), ("invalid.json", invalid())):
+    for file, vectors in (("valid.json", valid()), ("invalid.json", invalid()), ("pictures.json", pictures())):
         names = [v["name"] for v in vectors]
         if len(names) != len(set(names)):
             sys.exit(f"{file}: two vectors share a name")

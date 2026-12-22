@@ -8,9 +8,11 @@ public static class Codec
     /// <summary>The most samples in one pen frame, so that a sealed frame fits in one datagram.</summary>
     public const int MaxSamples = 32;
 
-    /// <summary>The largest message an encoder writes: a pen frame with <see cref="MaxSamples"/> samples.</summary>
+    /// <summary>
+    /// The largest message an encoder writes: a pen frame with <see cref="MaxSamples"/> samples and a view number.
+    /// </summary>
     public const int MaxMessageBytes =
-        WireFormat.HeaderBytes + WireFormat.PenFrameFixedBytes + (MaxSamples * WireFormat.SampleBytes);
+        WireFormat.HeaderBytes + WireFormat.PenFrameFixedBytes + (MaxSamples * WireFormat.SampleBytes) + 1;
 
     /// <summary>
     /// Reads exactly one message. Never throws, whatever the bytes; on failure <paramref name="error"/> says why.

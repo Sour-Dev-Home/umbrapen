@@ -57,6 +57,9 @@ internal sealed class SessionLink(SecureChannel channel, long nowUs) : IDisposab
                 if (_clock.Add(pong, nowUs))
                     _lastAnswerUs = nowUs;
                 break;
+            // Mirroring isn't built (ADR 0016, step 2): in a pen session these have no place yet.
+            case Message.MirrorOffer or Message.PictureShown:
+                break;
             default:
                 message = decoded;
                 break;

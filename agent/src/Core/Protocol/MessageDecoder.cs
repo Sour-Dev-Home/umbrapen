@@ -60,6 +60,10 @@ internal static class MessageDecoder
             WireFormat.Ping => new Message.Ping(seq, reader.U64()),
             WireFormat.Pong => new Message.Pong(seq, reader.U64(), reader.U64(), reader.U64()),
             WireFormat.Bye => new Message.Bye(seq, reader.U8()),
+            WireFormat.MirrorOffer => new Message.MirrorOffer(
+                seq, reader.U32(), reader.Take(WireFormat.KeyBytes).ToArray(),
+                reader.Take(WireFormat.KeyBytes).ToArray()),
+            WireFormat.PictureShown => new Message.PictureShown(seq, reader.U64()),
             _ => null,
         };
 
@@ -85,6 +89,8 @@ internal static class MessageDecoder
             Require(m.Kind is ButtonKind.DoubleTap or ButtonKind.Squeeze or ButtonKind.TwoFingerTap
                 or ButtonKind.ThreeFingerTap),
             Require(m.Phase == ButtonPhase.Ended || (m.Phase == ButtonPhase.Began && m.Kind == ButtonKind.Squeeze))),
+        // With one key for both directions, the two sides would use the same nonces.
+        Message.MirrorOffer m => Require(!m.AgentKey.Span.SequenceEqual(m.ClientKey.Span)),
         _ => DecodeError.None,
     };
 
@@ -151,8 +157,9 @@ internal static class MessageDecoder
                 return (null, error);
         }
 
+        var view = reader.Remaining > 0 ? reader.U8() : (byte)0;
         var all = samples.AsMemory();
-        return (new Message.PenFrame(seq, stroke, sentUs, all[..real], all[real..]), DecodeError.None);
+        return (new Message.PenFrame(seq, stroke, sentUs, all[..real], all[real..], view), DecodeError.None);
     }
 
     private static DecodeError Sample(ulong sentUs, ref BodyReader reader, out PenSample sample)

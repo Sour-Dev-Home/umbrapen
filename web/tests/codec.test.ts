@@ -75,6 +75,7 @@ function toVector(m: Message): unknown {
         sent_us: String(m.sentUs),
         real: m.real.map(sample),
         predicted: m.predicted.map(sample),
+        ...(m.view ? { view: m.view } : {}),
       };
     }
     case "EstimateUpdate":
@@ -109,6 +110,10 @@ function toVector(m: Message): unknown {
       return { ...head, t_ping_us: String(m.pingUs), t_recv_us: String(m.receivedUs), t_send_us: String(m.sentUs) };
     case "Bye":
       return { ...head, reason: m.reason };
+    case "MirrorOffer":
+      return { ...head, mirroring: m.mirroring, agent_key: toHex(m.agentKey), client_key: toHex(m.clientKey) };
+    case "PictureShown":
+      return { ...head, shown: String(m.shown) };
   }
 }
 
@@ -139,7 +144,9 @@ describe.each(valid)("valid: $name", (vector) => {
 
   it.runIf(vector.reencodes !== false)("is never accepted with its body cut anywhere", () => {
     const whole = fromHex(vector.hex);
-    for (let length = HEADER_BYTES; length < whole.length; length++) {
+    // A frame's view number is its last byte and may be left out, so without it the frame is still whole.
+    const needed = whole.length - ((vector.message as { view?: number }).view === undefined ? 0 : 1);
+    for (let length = HEADER_BYTES; length < needed; length++) {
       const cut = whole.slice(0, length);
       setLength(cut, length);
       expect(decode(cut)).toEqual({ ok: false, error: "Truncated" });

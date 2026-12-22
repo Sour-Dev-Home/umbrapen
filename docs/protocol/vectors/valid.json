@@ -775,7 +775,7 @@
  },
  {
   "name": "pen frame with bytes appended by a newer minor version",
-  "hex": "0010380001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c07f0100070000000102",
+  "hex": "0010380001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c07f0100070000000002",
   "message": {
    "seq": 1,
    "type": "PenFrame",
@@ -1225,5 +1225,523 @@
     ]
    }
   }
+ },
+ {
+  "name": "mirror offer with made-up test keys",
+  "hex": "00404c000100000007000000808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+  "message": {
+   "seq": 1,
+   "type": "MirrorOffer",
+   "mirroring": 7,
+   "agent_key": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+   "client_key": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
+  }
+ },
+ {
+  "name": "mirror offer with bytes appended by a newer minor version",
+  "hex": "00404d000100000007000000808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf01",
+  "message": {
+   "seq": 1,
+   "type": "MirrorOffer",
+   "mirroring": 7,
+   "agent_key": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+   "client_key": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
+  },
+  "reencodes": false
+ },
+ {
+  "name": "picture shown, none yet",
+  "hex": "00411000010000000000000000000000",
+  "message": {
+   "seq": 1,
+   "type": "PictureShown",
+   "shown": "0"
+  }
+ },
+ {
+  "name": "picture shown at the largest number",
+  "hex": "0041100001000000ffffffffffffffff",
+  "message": {
+   "seq": 1,
+   "type": "PictureShown",
+   "shown": "18446744073709551615"
+  }
+ },
+ {
+  "name": "pen frame drawn on view 5",
+  "hex": "0010370001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000005",
+  "message": {
+   "seq": 1,
+   "type": "PenFrame",
+   "stroke": 3,
+   "sent_us": "1000000",
+   "real": [
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    }
+   ],
+   "predicted": [],
+   "view": 5
+  }
+ },
+ {
+  "name": "pen frame of 32 samples drawn on view 255",
+  "hex": "0010550401000000030040420f0000000000200060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000060f0ffff0000803e0000403f0000003f0000803f000040400000c07f010007000000ff",
+  "message": {
+   "seq": 1,
+   "type": "PenFrame",
+   "stroke": 3,
+   "sent_us": "1000000",
+   "real": [
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    },
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    }
+   ],
+   "predicted": [],
+   "view": 255
+  }
+ },
+ {
+  "name": "pen frame that names view 0",
+  "hex": "0010370001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000000",
+  "message": {
+   "seq": 1,
+   "type": "PenFrame",
+   "stroke": 3,
+   "sent_us": "1000000",
+   "real": [
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    }
+   ],
+   "predicted": []
+  },
+  "reencodes": false
+ },
+ {
+  "name": "pen frame with a view and bytes of a newer minor version",
+  "hex": "0010380001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c07f0100070000000501",
+  "message": {
+   "seq": 1,
+   "type": "PenFrame",
+   "stroke": 3,
+   "sent_us": "1000000",
+   "real": [
+    {
+     "dt_us": -4000,
+     "x": 0.25,
+     "y": 0.75,
+     "pressure": 0.5,
+     "altitude": 1.0,
+     "azimuth": 3.0,
+     "hover_z": null,
+     "phase": 1,
+     "flags": 0,
+     "update_index": 7
+    }
+   ],
+   "predicted": [],
+   "view": 5
+  },
+  "reencodes": false
  }
 ]

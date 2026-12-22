@@ -70,7 +70,9 @@ public class CodecTests
             return; // May have extra bytes, which can be cut.
         var whole = Vectors.Bytes(vector);
 
-        for (var length = HeaderBytes; length < whole.Length; length++)
+        // A frame's view number is its last byte and may be left out, so without it the frame is still whole.
+        var needed = whole.Length - (vector["message"]!["view"] is null ? 0 : 1);
+        for (var length = HeaderBytes; length < needed; length++)
         {
             var cut = whole[..length];
             BinaryPrimitives.WriteUInt16LittleEndian(cut.AsSpan(LengthOffset), (ushort)length);
@@ -151,6 +153,32 @@ public class CodecTests
 
         Assert.DoesNotContain("AB", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("171", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_mirror_offer_does_not_show_its_keys_as_text()
+    {
+        var text = new Message.MirrorOffer(
+            1, 7, Enumerable.Repeat((byte)0xAB, 32).ToArray(), Enumerable.Repeat((byte)0xCD, 32).ToArray()).ToString();
+
+        Assert.DoesNotContain("AB", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("171", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("205", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(31, 32)]
+    [InlineData(32, 33)]
+    public void Encoding_a_mirror_offer_with_a_key_of_the_wrong_size_throws(int agent, int client) =>
+        Assert.Throws<ArgumentException>(() => Encode(new Message.MirrorOffer(1, 7, new byte[agent], new byte[client])));
+
+    [Fact]
+    public void The_largest_pen_frame_with_a_view_fits_in_the_largest_message()
+    {
+        var frame = new Message.PenFrame(
+            1, 1, 1_000, Enumerable.Repeat(Sample, Codec.MaxSamples).ToArray(), default, View: 9);
+
+        Assert.Equal(Codec.MaxMessageBytes, Encode(frame).Length);
     }
 
     private static byte[] Encode(Message message)
