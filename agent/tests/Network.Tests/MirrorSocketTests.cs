@@ -131,6 +131,8 @@ public sealed class MirrorSocketTests
     {
         using var mirror = await Mirror.StartAsync();
         await mirror.OpenAsync();
+        // Pictures are being made. Before the first packet has arrived, a pause leaves none to dispose.
+        await mirror.ReceiveAsync();
 
         mirror.Listening.Server.Pause();
 
@@ -143,12 +145,14 @@ public sealed class MirrorSocketTests
     {
         using var mirror = await Mirror.StartAsync();
         await mirror.OpenAsync();
+        // Bound: a connection that isn't yet ends nothing.
+        await mirror.ReceiveAsync();
         var closed = mirror.ClosedAsync();
 
         mirror.Listening.Listener.Dispose();
 
         await closed;
-        Assert.True(mirror.Mirroring.IsEnded);
+        await Listening.Eventually(() => mirror.Mirroring.IsEnded);
     }
 
     [Fact]
