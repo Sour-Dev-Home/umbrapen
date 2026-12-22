@@ -1,0 +1,44 @@
+using System.IO;
+using System.Net.Sockets;
+using Umbrapen.Core;
+using Umbrapen.Network;
+using Umbrapen.Platform;
+using Umbrapen.Session.Sessions;
+
+namespace Umbrapen.App;
+
+/// <summary>What a <see cref="Connection"/> needs from Windows and the network. Tests put their own in.</summary>
+/// <param name="FindNetwork">Finds the network to listen on.</param>
+/// <param name="AskFirewall">Asks whether the firewall lets an iPad in.</param>
+/// <param name="Listen">
+/// Starts to listen on the adapter, or throws <see cref="SocketException"/> or <see cref="IOException"/>.
+/// </param>
+internal sealed record ConnectionParts(
+    Func<HomeNetwork> FindNetwork, Func<FirewallAccess> AskFirewall, Func<NetworkAdapter, OpenPort> Listen)
+{
+    /// <summary>The port that <c>scripts/firewall-allow.ps1</c> opens.</summary>
+    public const int Port = 47810;
+
+    /// <summary>The PC's own network and firewall.</summary>
+    /// <param name="onError">Told when handling a packet threw, on another thread.</param>
+    public static ConnectionParts Real(SessionServer server, IClock clock, Action<Exception> onError) => new(
+        () => HomeNetwork.Choose(NetworkReader.Read()),
+        () => Firewall.Check(Firewall.Read(), Environment.ProcessPath!, Port),
+        adapter => Start(adapter, server, clock, onError));
+
+#if DEBUG
+    private static OpenPort Start(
+        NetworkAdapter adapter, SessionServer server, IClock clock, Action<Exception> onError)
+    {
+        var subnet = new LocalSubnet([(adapter.Address, adapter.PrefixLength)]);
+        var page = Path.Combine(AppContext.BaseDirectory, "page");
+        var listener = PageListener.Start(adapter.Address, Port, subnet, page, server, clock, onError: onError);
+        return new OpenPort(new Uri(listener.Origin + "/"), listener);
+    }
+#else
+    // The page is for development only (threat 14), even when somebody puts its files beside a released program.
+    private static OpenPort Start(
+        NetworkAdapter adapter, SessionServer server, IClock clock, Action<Exception> onError) =>
+        throw new FileNotFoundException("A release has no page.");
+#endif
+}

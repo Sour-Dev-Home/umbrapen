@@ -1,0 +1,29 @@
+namespace Umbrapen.App;
+
+/// <summary>Why no iPad can connect.</summary>
+internal enum ConnectionProblem
+{
+    /// <summary>The PC is on no network that the agent can use.</summary>
+    NoNetwork,
+
+    /// <summary>Windows doesn't mark the network as private.</summary>
+    NotPrivate,
+
+    /// <summary>The PC is on several private networks.</summary>
+    SeveralNetworks,
+
+    /// <summary>The firewall has no rule for the agent, or couldn't be asked.</summary>
+    FirewallMissing,
+
+    /// <summary>The firewall has a rule for the agent that the script didn't make.</summary>
+    FirewallOther,
+
+    /// <summary>Windows or another program has the port.</summary>
+    PortTaken,
+
+    /// <summary>This build has no page to serve.</summary>
+    NoPage,
+
+    /// <summary>The network changed while the agent listened.</summary>
+    NetworkChanged,
+}

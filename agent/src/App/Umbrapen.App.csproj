@@ -23,7 +23,17 @@
     <PackageReference Include="QRCoder" />
     <ProjectReference Include="../Core/Umbrapen.Core.csproj" />
     <ProjectReference Include="../Injection/Umbrapen.Injection.csproj" />
+    <ProjectReference Include="../Network/Umbrapen.Network.csproj" />
     <ProjectReference Include="../Platform/Umbrapen.Platform.csproj" />
     <ProjectReference Include="../Session/Umbrapen.Session.csproj" />
   </ItemGroup>
+  <!-- The Safari page, when it was built. For development only, never in a release: it travels over plain HTTP, so
+       someone on the network could change it on its way. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <None Include="../../../web/dist/**" LinkBase="page" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Copying never deletes, so files of an older page would stay and be served. -->
+  <Target Name="ClearPage" BeforeTargets="PrepareForBuild" Condition="$(OutDir.StartsWith('bin\'))">
+    <RemoveDir Directories="$(OutDir)page" />
+  </Target>
 </Project>

@@ -11,15 +11,15 @@ internal sealed class Agent : IDisposable
 {
     private const int PenPeriodMs = 10;
     private const int ServerPeriodMs = 100;
-
-    // There is no listener yet, so the QR code leads nowhere.
-    private static readonly Uri Client = new("http://localhost/");
+    private const int ConnectionPeriodMs = 1000;
 
     private readonly DeviceStore _store;
     private readonly SyntheticPointerSink _sink;
     private readonly SessionServer _server;
+    private readonly Connection _connection;
     private readonly RepeatingTimer _penTimer;
     private readonly RepeatingTimer _serverTimer;
+    private readonly RepeatingTimer _connectionTimer;
     private int _errors;
     private bool _disposed;
 
@@ -33,17 +33,22 @@ internal sealed class Agent : IDisposable
         var pen = new PenInput(_sink, MainScreen(), clock);
         var prompt = new PostedPrompt(post);
         _server = new SessionServer(store, pen, prompt, clock);
-        Window = new WindowModel(_server, store, clock, Client);
-        prompt.Window = Window;
-        // Both go on after an error, and the user hears about the first one.
+        // Everything goes on after an error, and the user hears about the first one.
         void OnError(Exception e)
         {
             if (Interlocked.Exchange(ref _errors, 1) == 0)
-                post(() => Window.Report($"The pen had a problem ({e.GetType().Name}). If it doesn't draw, restart Umbrapen."));
+                post(() => Window!.Report($"The pen had a problem ({e.GetType().Name}). If it doesn't draw, restart Umbrapen."));
         }
 
+        _connection = new Connection(
+            _server, store, clock, ConnectionParts.Real(_server, clock, OnError),
+            problem => post(() => Window!.Explain(problem)));
+        Window = new WindowModel(_server, store, clock, _connection);
+        prompt.Window = Window;
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);
+        // Its own thread, because closing the port can take 2 s.
+        _connectionTimer = new RepeatingTimer("connection", ConnectionPeriodMs, _connection.Tick, OnError);
     }
 
     public WindowModel Window { get; }
@@ -55,15 +60,24 @@ internal sealed class Agent : IDisposable
         _disposed = true;
         try
         {
+            // First, because it lifts the pen; the open port then has nothing left to reach.
             _server.Dispose();
         }
         finally
         {
-            _serverTimer.Dispose();
-            _penTimer.Dispose();
-            // Removing the pen's device ends a contact even when no lift worked.
-            _sink.Dispose();
-            _store.Dispose();
+            try
+            {
+                _connectionTimer.Dispose();
+                _connection.Dispose();
+            }
+            finally
+            {
+                _serverTimer.Dispose();
+                _penTimer.Dispose();
+                // Removing the pen's device ends a contact even when no lift worked.
+                _sink.Dispose();
+                _store.Dispose();
+            }
         }
     }
 

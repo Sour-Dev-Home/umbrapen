@@ -265,8 +265,8 @@ one. The `altitude`/`azimuth` → `TiltXDeg`/`TiltYDeg` conversion has one imple
 W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-conversion.md`).
 `[NEEDS VERIFICATION: positions on a second monitor left of or above the main one]`
 
-**What the parts around the session server must do** (it is built; they aren't). Each needs a test:
-- **Listener** (built: `PageListener`, for the Safari page; the app doesn't start it yet). Kestrel without a host or
+**What the parts around the session server must do**. Each needs a test:
+- **Listener** (built: `PageListener`, for the Safari page; started by `Connection`, below). Kestrel without a host or
   logger, plain HTTP/1.1, on one address that its caller gives, never a wildcard. The caller still has to call `Tick`
   at least every 100 ms.
   - **Who is answered:** a sender outside the local subnet (`LocalSubnet`) is dropped before its request is read.
@@ -305,9 +305,14 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
     can hold its 4 WebSockets; and whoever delivers a captured sealed packet before the original does is proven too.
     None of this moves the pen.
 - **Choice of the network** (built: `HomeNetwork`, `NetworkReader`): one adapter that says it is Ethernet or Wi-Fi, has
-  a router, and whose network Windows marks as private. Among several it takes the lowest address, which can be a VPN;
-  the app must let the user choose then. It must also look again after it starts to listen, and close when the network
-  changes.
+  a router, and whose network Windows marks as private. With several of those it doesn't listen, because one can be a
+  VPN; the window asks the user to disconnect the others.
+- **When the port is open** (built: `Connection`, checked once a second; ADR 0012): "Add iPad" opens TCP port 47810 when
+  there is one private network and Windows Firewall has no other inbound rule for the program than one as narrow as the
+  script's (`Firewall`). The network is read again after the port opened and at each check. The port closes when the
+  pen is paused, when the network is another one, and when no pairing is open and no device was connected or newly
+  paired in the last 2 minutes. Not noticed: a move to another private network that gives the PC the same address, and
+  firewall rules for all programs. The listener's own subnet check holds in both cases.
 - **Pause** (built: `SessionServer.Pause`): lifts the pen, ends every session and the pairing code, and ignores all
   packets until the user resumes.
 - **Clock** (built: `SystemClock`): never goes back, and keeps counting while the PC sleeps. Windows' performance

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
@@ -82,6 +83,10 @@ internal sealed partial class MainWindow : Window
     private void OnPause(object sender, RoutedEventArgs e) => _model.SetPaused(!_model.IsPaused);
 
     private void OnAdd(object sender, RoutedEventArgs e) => _model.AddDevice();
+
+    // A fixed address of Windows' own settings app.
+    private void OnNetworkSettings(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true })?.Dispose();
 
     private void OnHome(object sender, RoutedEventArgs e) => _model.GoHome();
 

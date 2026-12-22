@@ -18,7 +18,9 @@
 
 - **The rule must exist before the first listen.** When the user cancels Windows' pop-up, or isn't an administrator,
   Windows creates block rules, and those win over an allow rule. The agent therefore checks for its rule first, and
-  doesn't listen without it `[NEEDS VERIFICATION: reading the rule without administrator rights]`.
+  doesn't listen without it. Reading the rules needs no administrator rights (`FirewallTests`, 2026-12-22).
+- **With several private networks it doesn't listen,** and the window asks the user to disconnect the others. A choice
+  in the window can come later.
 - **The agent binds to one address,** that of the adapter on the private network, and never to all of them. A VPN can
   hold the PC's default route, so the default route alone doesn't tell which adapter the iPad can reach.
 - Windows' category says nothing about which ports the firewall leaves open, so both are checked.

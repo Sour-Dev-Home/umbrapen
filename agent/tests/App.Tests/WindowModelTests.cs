@@ -16,6 +16,8 @@ public sealed class WindowModelTests : IDisposable
     private readonly List<TestClient> _clients = [];
     private readonly DeviceStore _store;
     private readonly SessionServer _server;
+    private readonly TestNetwork _network = new();
+    private readonly Connection _connection;
     private readonly WindowModel _window;
 
     public WindowModelTests()
@@ -23,7 +25,9 @@ public sealed class WindowModelTests : IDisposable
         _store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
         var prompt = new PostedPrompt(_posted.Enqueue);
         _server = new SessionServer(_store, _world, prompt, _world);
-        _window = new WindowModel(_server, _store, _world, new Uri("http://192.168.1.20:8080/"));
+        _connection = new Connection(
+            _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
+        _window = new WindowModel(_server, _store, _world, _connection);
         prompt.Window = _window;
         Refresh();
     }
@@ -32,6 +36,7 @@ public sealed class WindowModelTests : IDisposable
     {
         _world.PenFails = false;
         _server.Dispose();
+        _connection.Dispose();
         _store.Dispose();
         _clients.ForEach(c => c.Dispose());
         Directory.Delete(_folder, recursive: true);
@@ -166,8 +171,62 @@ public sealed class WindowModelTests : IDisposable
     }
 
     [Fact]
+    public void A_public_network_is_explained_instead_of_a_code()
+    {
+        _network.Network = new HomeNetwork.NotPrivate();
+
+        _window.AddDevice();
+
+        Assert.Equal((WindowPage.Home, true), (_window.Page, _window.OffersNetworkSettings));
+        Assert.Contains("public", _window.Notice, StringComparison.Ordinal);
+        Assert.Null(_window.CodeText);
+
+        _network.Network = new HomeNetwork.Found(TestNetwork.Home);
+        _window.AddDevice();
+        Assert.Equal((WindowPage.Code, false), (_window.Page, _window.OffersNetworkSettings));
+        Assert.Null(_window.Notice);
+    }
+
+    [Fact]
+    public void A_pause_that_is_over_at_once_still_closes_the_port()
+    {
+        _window.AddDevice();
+        Connect();
+        _connection.Tick();
+
+        _window.SetPaused(true);
+        _window.SetPaused(false);
+        _connection.Tick();
+
+        Assert.False(_connection.IsOpen);
+    }
+
+    [Fact]
+    public void Every_problem_has_its_own_text()
+    {
+        var texts = Enum.GetValues<ConnectionProblem>().Select(ProblemTexts.Of).ToList();
+
+        Assert.Equal(texts.Count, texts.Distinct().Count());
+    }
+
+    [Fact]
+    public void A_network_that_changes_takes_the_code_away()
+    {
+        _window.AddDevice();
+        _network.Network = new HomeNetwork.None();
+
+        _connection.Tick();
+        Refresh();
+
+        Assert.Equal((WindowPage.Home, "Not connected"), (_window.Page, _window.Status));
+        Assert.Contains("network changed", _window.Notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_connected_device_is_shown()
     {
+        Assert.Equal("Not connected", _window.Status);
+        _window.AddDevice();
         Assert.Equal("Waiting for your iPad", _window.Status);
 
         Connect();
@@ -224,7 +283,7 @@ public sealed class WindowModelTests : IDisposable
         File.WriteAllText(path, "damaged");
         using var store = DeviceStore.Open(path, TimeProvider.System);
 
-        var window = new WindowModel(_server, store, _world, new Uri("http://192.168.1.20/"));
+        var window = new WindowModel(_server, store, _world, _connection);
 
         Assert.Contains("again", window.Notice, StringComparison.Ordinal);
     }
@@ -359,11 +418,15 @@ public sealed class WindowModelTests : IDisposable
                 Assert.Equal(isDark, renderer.IsDark);
                 Assert.Empty(renderer.Unreadable());
                 Assert.All(texts, text => Assert.Contains(text, shown));
-                Assert.Equal(page == "home" || page == "home-empty" || page == "home-paused", shown.Contains("Add iPad"));
+                Assert.Equal(page.StartsWith("home", StringComparison.Ordinal), shown.Contains("Add iPad"));
             }
         }
 
-        Shows("home-empty", "Waiting for your iPad", "None yet. Choose Add iPad to pair yours.", "Pause");
+        Shows("home-empty", "Not connected", "None yet. Choose Add iPad to pair yours.", "Pause");
+        _network.Network = new HomeNetwork.NotPrivate();
+        _window.AddDevice();
+        Shows("home-public", _window.Notice!, "Open network settings");
+        _network.Network = new HomeNetwork.Found(TestNetwork.Home);
         _window.AddDevice();
         Shows("code", "Scan this with your iPad", "Works for another 120 seconds", "Cancel");
         _world.NowMicros += 121_000 * World.Ms;

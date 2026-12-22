@@ -69,7 +69,22 @@
             </Style.Triggers>
           </Style>
         </Border.Style>
-        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+        <StackPanel>
+          <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+          <Button Content="Open network settings" HorizontalAlignment="Left" Margin="{StaticResource GapAbove}"
+                  Click="OnNetworkSettings">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding OffersNetworkSettings}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+        </StackPanel>
       </Border>
 
       <Button DockPanel.Dock="Bottom" Content="Add iPad" HorizontalAlignment="Stretch" Click="OnAdd">
