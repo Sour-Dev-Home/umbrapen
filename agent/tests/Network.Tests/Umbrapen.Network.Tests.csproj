@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Everything here listens on the loopback address only. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Umbrapen.Network.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The simulated client and pen of the session tests. -->
+    <Compile Include="../Session.Tests/Sessions/TestClient.cs;../Session.Tests/Sessions/World.cs" LinkBase="Session" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Network/Umbrapen.Network.csproj" />
+  </ItemGroup>
+</Project>

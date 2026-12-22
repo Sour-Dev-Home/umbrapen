@@ -31,11 +31,16 @@ internal sealed class TestClient : IPeer, IDisposable
     public void Shake(SessionServer server)
     {
         server.Receive(_init, this);
-        var reply = Received[^1];
+        Finish(Received[^1]);
+        Received.Clear();
+    }
+
+    /// <summary>Finishes the handshake with a reply that arrived some other way.</summary>
+    public void Finish(byte[] reply)
+    {
         Assert.Equal((byte)PacketKind.HandshakeReply, reply[0]);
         Assert.True(_noise.TryFinish(reply.AsSpan(1 + Datagram.KeyIdBytes), out var payload, out var keys));
         _channel = SecureChannel.ForClient(BitConverter.ToUInt32(payload), keys);
-        Received.Clear();
     }
 
     public byte[] Seal(Func<uint, Message> create)
