@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- These never inject anything, so they run in CI. tools/PenTest checks the real thing on a desktop. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Umbrapen.Injection.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- PenTest's pure parts, without its windows. -->
+    <Compile Include="../../tools/PenTest/Comparison.cs;../../tools/PenTest/TestStrokes.cs" LinkBase="PenTest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Injection/Umbrapen.Injection.csproj" />
+  </ItemGroup>
+</Project>

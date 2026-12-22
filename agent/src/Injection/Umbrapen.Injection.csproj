@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The only project that sends input to Windows (ADR 0006). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Umbrapen.Injection</RootNamespace>
+    <!-- LibraryImport generates its marshalling code with pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Umbrapen.Injection.Tests" />
+    <ProjectReference Include="../Core/Umbrapen.Core.csproj" />
+  </ItemGroup>
+</Project>

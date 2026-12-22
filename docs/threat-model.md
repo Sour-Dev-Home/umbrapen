@@ -1,7 +1,7 @@
 # Threat model
 
 Updated 2026-12-21, before any product code. Every control below is **planned, not built**, until its row names a
-passing test. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
+passing test. Pen output exists since milestone 1, step 3, but nothing on the network can reach it. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
 this file in the same pull request, or says why nothing changes.
 
 Decisions: [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md),
@@ -40,7 +40,7 @@ Network to session layer; session layer to codec; codec to injection; settings f
 | 5 | A malformed packet crashes the agent or corrupts memory | Bounds checks, a decoder that never throws, fuzzing | Fuzz corpus and invalid vectors |
 | 6 | A flood of new or replayed handshakes exhausts the agent or locks out a real device | The tag is checked before any state is kept; repeats share one half-open handshake; a 5 s limit and a cap per device, oldest out first | During a flood an active session stays within its latency budget, and a paired device can still connect. Cycling many captured handshakes can delay it (`spec-v0.md` §5); the test records by how much |
 | 7 | An attacker forces an older cipher suite | A minimum suite; the suite is bound into the handshake; the client never retries lower by itself | An altered suite byte fails; a suite below the minimum is refused; a forged `Refused` changes nothing |
-| 8 | The connection dies mid-stroke and the pen stays down | The watchdog lifts it | Silence for the timeout produces a lift |
+| 8 | The connection dies mid-stroke and the pen stays down | The watchdog lifts it. **Built:** when Windows refuses an input, the pen is raised where it last was, or its device is removed. `[NEEDS VERIFICATION: what Windows does with a contact when the agent is killed]` | Silence for the timeout produces a lift. **Passing:** `SyntheticPointerSinkTests` |
 | 9 | Input reaches administrator windows | The agent never runs elevated `[NEEDS VERIFICATION: Windows blocks pen injection into elevated windows from a normal process]` | Manual check, once per release |
 | 10 | The agent listens on a public network | Bound only to private networks and closed while off; a network that turns public closes it; only local-subnet senders accepted, including over IPv6; the firewall rule matches and goes on uninstall | A network change closes the listener; a packet from outside the subnet is dropped; no rule remains after uninstall |
 | 11 | A lost iPad keeps access | Removing it on the PC deletes its key and ends its session | A removed device's next packet and handshake fail |
