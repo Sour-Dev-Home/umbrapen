@@ -197,7 +197,11 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 4. On Allow, the agent sends `PairingKey` with a new random `key_id` and key, every 250 ms for up to 5 s, until
    `PairingKeyAck` arrives. The client stores the key, then answers every copy.
 5. The agent saves the device only on the acknowledgement, then ends the session. The client reconnects with the new
-   key. If that fails, the user pairs again.
+   key. If that fails, the user pairs again. Only `Bye` (finished) means that the PC saved the device; closing the
+   pairing window before that sends `Bye` (pairing denied).
+
+A second device that had already shaken hands with the same code gets no answer to its `DeviceName`. After 3 s of
+silence it starts a new handshake, and the `Refused` it then gets says that the code was used.
 
 **In a pairing session the agent accepts only `DeviceName`, `PairingKeyAck`, `Ping`, `Pong` and `Bye`,** never pen
 input. Pairing a device again adds a second entry; the list shows when each was created and last seen, and the user
@@ -246,6 +250,21 @@ contact per pen device, pixels relative to the virtual screen. Windows also take
 one. The `altitude`/`azimuth` → `TiltXDeg`/`TiltYDeg` conversion has one implementation, in the core, tested against
 W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-conversion.md`).
 `[NEEDS VERIFICATION: positions on a second monitor left of or above the main one]`
+
+**What the parts around the session server must do** (it is built; they aren't). Each needs a test:
+- **Listener:** drop packets from outside the local subnet before the server sees them; keep a bounded queue; survive
+  any exception; call `Tick` at least every 100 ms, whatever the packets do. **Limit new key exchanges,** per `key_id`
+  and overall: each different replayed `HandshakeInit` costs one, under the same lock as the pen. Measure the cost of a
+  flood before choosing the numbers.
+- **Pause:** stop handing packets to the server until the user resumes. Ending the session alone lets the device
+  reconnect at once.
+- **Clock:** never goes back, and keeps counting while the PC sleeps
+  `[NEEDS VERIFICATION: which Windows clock does]`.
+- **Key storage:** answer from memory, never throw, delete a key before ending its session, and never call the server
+  while holding a lock.
+- **Prompt:** work on the window's own thread and never make the server wait. Pressing Allow doesn't close the pairing
+  window, because that would end the pairing.
+- **Pen:** retry a lift that failed, and run the watchdog independently of the server.
 
 **Contract tests every `IPenSink` must pass** (one shared suite run against each implementation):
 1. Pressure > 0 only when `Contact` is `PenContact.Contact`.

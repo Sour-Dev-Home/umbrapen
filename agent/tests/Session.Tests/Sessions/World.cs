@@ -1,0 +1,104 @@
+using System.Diagnostics.CodeAnalysis;
+using Umbrapen.Core;
+using Umbrapen.Core.Protocol;
+using Umbrapen.Session.Pairing;
+using Umbrapen.Session.Sessions;
+
+namespace Umbrapen.Session.Tests.Sessions;
+
+/// <summary>Everything around the server: the clock, the paired devices, the pen and the user's screen.</summary>
+internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt
+{
+    public const long Ms = 1_000;
+
+    private volatile bool _inPen;
+
+    public long NowMicros { get; set; } = 1_000_000 * Ms;
+
+    public bool StorageFails { get; set; }
+
+    public bool PenFails { get; set; }
+
+    /// <summary>Runs when the question closes, as a window's own closing event would.</summary>
+    public Action<PairingRequest>? OnClose { get; set; }
+
+    public List<(byte[] KeyId, byte[] Key, string Name)> Devices { get; } = [];
+
+    /// <summary>The kinds of the messages that reached the pen.</summary>
+    public List<string> Input { get; } = [];
+
+    /// <summary>How often the pen was lifted at the end of a session.</summary>
+    public int Ends { get; private set; }
+
+    /// <summary>The question on the screen.</summary>
+    public PairingRequest? Question { get; private set; }
+
+    public bool TryGetKey(ReadOnlySpan<byte> keyId, [NotNullWhen(true)] out byte[]? key)
+    {
+        key = null;
+        foreach (var device in Devices)
+        {
+            if (keyId.SequenceEqual(device.KeyId))
+                key = [.. device.Key];
+        }
+
+        return key is not null;
+    }
+
+    public bool TryAdd(byte[] keyId, byte[] key, string deviceName)
+    {
+        if (StorageFails)
+            return false;
+        Devices.Add((keyId, [.. key], deviceName));
+        return true;
+    }
+
+    public void Handle(Message message, long nowUs)
+    {
+        Assert.False(_inPen, "Two calls to the pen at once");
+        _inPen = true;
+        Thread.SpinWait(500);
+        Input.Add(message.GetType().Name);
+        _inPen = false;
+    }
+
+    public void End()
+    {
+        Assert.False(_inPen, "The session ended while a message was being handled");
+        Ends++;
+        if (PenFails)
+            throw new InvalidOperationException("The pen broke");
+    }
+
+    public void Ask(PairingRequest request)
+    {
+        Assert.Null(Question);
+        Question = request;
+    }
+
+    public void Close(PairingRequest request)
+    {
+        Assert.Same(Question, request);
+        Question = null;
+        OnClose?.Invoke(request);
+    }
+
+    public Message PenFrame(uint seq)
+    {
+        var now = (ulong)NowMicros;
+        var sample = new PenSample(now, 0.5f, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, PenPhase.Move, default, 0);
+        return new Message.PenFrame(seq, 1, now, new[] { sample }, ReadOnlyMemory<PenSample>.Empty);
+    }
+
+    /// <summary>Opens a session and lets the server learn the client's clock.</summary>
+    public void Activate(SessionServer server, TestClient client)
+    {
+        client.Shake(server);
+        client.Send(server, seq => new Message.Ping(seq, 1));
+        Answer(server, client, client.Messages().OfType<Message.Ping>().Single());
+        Assert.Empty(client.Received);
+    }
+
+    public void Answer(SessionServer server, TestClient client, Message.Ping ping) =>
+        client.Send(server, seq => new Message.Pong(seq, ping.SentUs, (ulong)NowMicros, (ulong)NowMicros));
+}
