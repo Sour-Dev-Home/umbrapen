@@ -42,7 +42,7 @@ public sealed class WindowModelTests : IDisposable
     {
         _store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
         var prompt = new PostedPrompt(_posted.Enqueue);
-        _server = new SessionServer(_store, _world, prompt, _world);
+        _server = new SessionServer(_store, _world, prompt, _world, _world);
         _connection = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
         var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add));
@@ -159,6 +159,23 @@ public sealed class WindowModelTests : IDisposable
         }
 
         Assert.Equal(WindowPage.Failed, _window.Page);
+    }
+
+    [Fact]
+    public void A_pen_held_off_because_Windows_looks_locked_is_said()
+    {
+        Refresh();
+        Assert.Null(_window.PenOffText);
+
+        _world.IsOpen = false;
+        for (var turn = 0; turn < 10; turn++)
+            _server.Tick();
+        Refresh();
+        Assert.Equal("The pen is off: Windows looks locked, or didn't say.", _window.PenOffText);
+
+        _world.IsOpen = true;
+        Refresh();
+        Assert.Null(_window.PenOffText);
     }
 
     [Fact]

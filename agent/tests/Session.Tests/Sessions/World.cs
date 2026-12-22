@@ -7,13 +7,16 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.Session.Tests.Sessions;
 
 /// <summary>Everything around the server: the clock, the paired devices, the pen and the user's screen.</summary>
-internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt
+internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, IDesktop
 {
     public const long Ms = 1_000;
 
     private volatile bool _inPen;
 
     public long NowMicros { get; set; } = 1_000_000 * Ms;
+
+    /// <summary>Whether the PC is unlocked and shows the user's desktop.</summary>
+    public bool IsOpen { get; set; } = true;
 
     public bool StorageFails { get; set; }
 

@@ -15,7 +15,7 @@ public sealed class PairingTests : IDisposable
     private readonly SessionServer _server;
     private readonly List<TestClient> _clients = [];
 
-    public PairingTests() => _server = new SessionServer(_world, _world, _world, _world);
+    public PairingTests() => _server = new SessionServer(_world, _world, _world, _world, _world);
 
     public void Dispose()
     {

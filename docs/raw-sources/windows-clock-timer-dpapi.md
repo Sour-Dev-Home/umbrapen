@@ -9,6 +9,8 @@
 **Clock.** "QueryPerformanceCounter reads the performance counter and returns the total number of ticks that have
 occurred since the Windows operating system was started, including the time when the machine was in a sleep state such
 as standby, hibernate, or connected standby."
+Read again 2026-12-22, the same first page: "For managed code, the System.Diagnostics.Stopwatch class uses QPC as its
+precise time basis."
 
 **Timer.** `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` (0x00000002): "Creates a high resolution timer. Use this value for
 time-critical situations when short expiration delays on the order of a few milliseconds are unacceptable. This value

@@ -124,7 +124,7 @@ does in each program. A straight line without a key, drawn by the agent at the l
 | "Z" by its virtual key code | **Yes:** `wVk`, without `KEYEVENTF_SCANCODE`. Other layouts stay a manual check |
 | Programs that run as administrator are out of reach | **For sent keys:** only "an equal or lesser integrity level". It says nothing about the pen (threat 9) |
 | Whether the return value shows a block | **No.** It won't "indicate the failure was caused by UIPI blocking", so a full number doesn't prove that a release arrived. A tap's press and release go in one call, so **taps keep 0013's rule** |
-| How to detect a lock or an administrator prompt | **In part:** `WTS_SESSION_LOCK` and `OpenInputDesktop`. Whether they work in time, from the agent, is `[NEEDS VERIFICATION]` |
+| How to detect a lock or an administrator prompt | **Built** (`spec-v0.md` §6, "Lock"), with the session's lock flags and `UOI_IO` instead of `OpenInputDesktop`. How soon after a lock they change is `[NEEDS VERIFICATION]` |
 
 ## Consequences
 

@@ -76,7 +76,7 @@ The maintainer decided the first six rows, and approved the reviewer's rule belo
   a change of mode, a full-screen program or an administrator prompt, and the monitor's place, size and rotation are the
   same. **When unsure, it ends.** Which signs prove each cause is `[NEEDS VERIFICATION]`; until a test in step 4 shows one,
   every `ACCESS_LOST` ends it.
-- **The lock message** (threat 30, not built) always ends it. How soon either comes is `[NEEDS VERIFICATION]`.
+- **The lock message** (threat 30) always ends it. How soon either comes is `[NEEDS VERIFICATION]`.
 - **An administrator prompt may show on the normal desktop,** by a Windows setting (ADR 0015) `[NEEDS VERIFICATION]`. Then
   there is no `ACCESS_LOST`, and the iPad sees the prompt.
 - **Administrator windows are probably visible** `[NEEDS VERIFICATION]`: the iPad then sees more than the pen can touch.

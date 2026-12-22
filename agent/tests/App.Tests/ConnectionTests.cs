@@ -27,7 +27,7 @@ public sealed class ConnectionTests : IDisposable
     public ConnectionTests()
     {
         _store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
-        _server = new SessionServer(_store, _world, _world, _world);
+        _server = new SessionServer(_store, _world, _world, _world, _world);
         _connection = new Connection(_server, _store, _world, _network.Parts(_server), _lost.Add);
     }
 

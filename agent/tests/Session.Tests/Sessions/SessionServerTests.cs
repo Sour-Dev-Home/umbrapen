@@ -19,7 +19,7 @@ public sealed class SessionServerTests : IDisposable
 
     public SessionServerTests()
     {
-        _server = new SessionServer(_world, _world, _world, _world);
+        _server = new SessionServer(_world, _world, _world, _world, _world);
         Assert.True(_world.TryAdd(IdA, KeyA, "A"));
         Assert.True(_world.TryAdd(IdB, KeyB, "B"));
     }
@@ -208,6 +208,9 @@ public sealed class SessionServerTests : IDisposable
         Assert.Empty(_world.Input);
         if (how == "dispose")
             return;
+        // The jumps in time are also gaps in the ticks, after which the pen waits for ten of them.
+        for (var turn = 0; turn < 10; turn++)
+            _server.Tick();
         Activate(_b);
         _b.Send(_server, Frame);
         Assert.Equal(["PenFrame"], _world.Input);
