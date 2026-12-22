@@ -43,8 +43,8 @@ about taps goes to a file; only the switch is saved.
   a contact still under way, can count. The iPad's own check (below) is the other guard.
 - It is more than 250 ms old, or can't be dated, like all input (`spec-v0.md` §5).
 - Its `seq` isn't newer than that of the last tap, so that an undo and a redo can't swap places.
-- It comes less than 100 ms after the newest tap received, counted or not, or after 20 that counted within 10 s (taps
-  only counted while the switch is off count towards the 20). These two limits belong to the agent, not the session: reconnecting, another device or a pause doesn't reset them. The last tap's `seq`
+- It comes less than 100 ms after the newest tap received, counted or not, or after 40 that counted within 10 s (taps
+  only counted while the switch is off count towards the 40). These two limits belong to the agent, not the session: reconnecting, another device or a pause doesn't reset them. The last tap's `seq`
   is forgotten with its session. A tap that is dropped because the agent is pairing, paused or locked doesn't count for
   either limit.
 - The user holds Ctrl, Shift, Alt or a Windows key on the PC's keyboard: the keys would add up to another shortcut.
@@ -95,7 +95,10 @@ constants in one place, set by trying them on the iPad.
   taps that counted took 58 to 132 ms and moved 0 to 10 px. **So the limit for movement is now 24 px,** which
   includes a margin that no measurement backs yet, and the 250 ms stay.
 - In an earlier round, all 32 taps that reached the agent were accepted, 105 to 120 ms old.
-- Krita sometimes seems to miss a redo when taps follow each other quickly. The cause isn't known.
+- The maintainer saw fast redos dropped now and then, and fewer undos. A possible cause is the agent's limit of 20 taps in
+  10 s, which undo and redo share: the log has up to about 22 in 10 s, when redos followed a run of undos. It isn't
+  proven, since the log has whole seconds and not what the agent did. **The limit is now 40 in 10 s** (the maintainer's
+  choice). The gap of at least 100 ms stays.
 - **Not tried:** the 24 px on the iPad, and whether a resting palm makes false taps with it. The agent can't tell: it
   never learns how far a finger moved. False taps are to be counted before the switch is ever on by default.
 
@@ -103,7 +106,7 @@ constants in one place, set by trying them on the iPad.
 
 - **Taps add two key combinations, no more, to what a stolen or misused iPad can do.** It could already click, drag and
   open things with the pen, until it is removed on the PC.
-- **It can destroy work.** Many undos followed by one stroke usually leave nothing to redo. The limit of 20 in 10 s slows
+- **It can destroy work.** Many undos followed by one stroke usually leave nothing to redo. The limit of 40 in 10 s slows
   that down, and doesn't prevent it. Accepted.
 - **The same keys mean other things elsewhere** `[NEEDS VERIFICATION, each]`: undoing a copy or a new folder in the file
   manager can delete it; Ctrl+Z suspends a program in a Unix-style terminal; a program can have claimed either as a
