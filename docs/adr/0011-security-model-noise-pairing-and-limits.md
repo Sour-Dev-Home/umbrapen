@@ -23,7 +23,7 @@ this model is built. Library facts are in `docs/raw-sources/noise-and-crypto-lib
 | Key storage | Agent: per-user protected storage. iPad: Keychain, on this device only `[NEEDS VERIFICATION: the accessibility class]`. **Safari page: memory only**, so it pairs again on each load | Browser storage: readable by an altered page | Convenience in a development tool | — |
 | Devices | Several may be paired; **one session controls the pen at a time** | Concurrent pens | — | A real need |
 | Where it listens | **Only networks Windows marks private, only while switched on, and only packets from the local subnet** (a private network can still have a public IPv6 address). The firewall rule has the same limits and goes away on uninstall `[NEEDS VERIFICATION: the network-category API, and firewall rules from an MSIX package]` | All interfaces | It won't work on a network marked public until the user changes that | — |
-| What it can do | **Pen input only.** No keyboard (changed by [0013](0013-undo-and-redo-by-finger-taps.md): undo and redo, nothing else; and by [0015](0015-remote-control.md) for a period agreed to on the PC), never elevated. [0016](0016-live-mirroring.md) also sends the picture of one monitor, for a period agreed to on the PC. A tray icon shows a connection; a global hotkey pauses it | Shortcuts sent from the iPad | No express keys | Users ask: a new ADR |
+| What it can do | **Pen input only.** The agent sends no keys (the pen itself can press Windows' touch keyboard, see "Consequences"; changed by [0013](0013-undo-and-redo-by-finger-taps.md): undo and redo, nothing else; and by [0015](0015-remote-control.md) for a period agreed to on the PC), never elevated. [0016](0016-live-mirroring.md) also sends the picture of one monitor, for a period agreed to on the PC. A tray icon shows a connection; a global hotkey pauses it | Shortcuts sent from the iPad | No express keys | Users ask: a new ADR |
 | Platform | **Windows 11 only** in v1 | Windows 10 | People still on it | Demand after release |
 
 **Tray and settings window: WPF**, with the Windows Forms `NotifyIcon` (`docs/raw-sources/ms-wpf-winui-tray.md`).
@@ -64,7 +64,8 @@ this weakness.
 
 ## Consequences
 
-- A stolen, unlocked iPad can draw on the PC until its key is removed there. Its pen can't press "Allow" directly: the
+- A stolen, unlocked iPad can draw on the PC until its key is removed there. **It can also type,** without seeing the
+  screen, because the pen can press Windows' touch keyboard (tried by hand, 2026-12-22, ADR 0016). Its pen can't press "Allow" directly: the
   pen is away from that question until the pairing is over, and the buttons that add, allow or remove a device ignore
   clicks within 2 s of pen input (added 2026-12-22). The pen can use every other program on the PC, though, so a
   program started with it could still allow a device later. After a theft, remove the iPad, look for iPads in the list

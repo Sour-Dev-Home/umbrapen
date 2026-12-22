@@ -22,19 +22,25 @@ Only 10 (the dongle's USB IDs) stays open, until milestone 7.
 - **27:** the iPad may pick one of the three setups; only the PC changes what they hold.
 
 **Round 5, 2026-12-22:** item 25, live mirroring of the monitor, is decided ([ADR 0016](adr/0016-live-mirroring.md)):
-1. agree on the PC every time, for 2 hours at most, 10 minutes without touch, 30 minutes with the Safari page;
+1. agree on the PC every time, for 30 minutes at most, 2 minutes without touch (changed after item 29; it was 2 hours
+   and 10 minutes);
 2. a lost connection ends it, as in ADR 0015;
 3. never together with remote control in the Safari page; in the native app both, each with its own agreement;
 4. the sign shows in quiet mode too, and isn't hidden from screen sharing;
 5. Desktop Duplication, and JPEG on the processor first;
 6. the new rule 7a for the security reviewer.
 
-**Answers 1 and 3 depend on item 29.**
+**Item 29, 2026-12-22:** the pen can type on Windows' touch keyboard, so a stolen iPad could type with the pen alone while
+it sees the screen (threat 31). The maintainer chose 30 minutes and 2 minutes without touch (ADR 0016, "The pen can type").
+**Still open:** answer 3, both together in the native app, is to be confirmed again before that is built.
 
-Open for the maintainer:
-- **29:** Try by hand, **before the first real capture** (ADR 0016, step 4): whether the injected pen reaches Windows'
-  on-screen keyboard. If it does, a stolen iPad can type with the pen alone while it sees the screen (threat 31). The
-  maintainer then decides again, between remote control's limits for mirroring and blocking the pen over that keyboard.
+**First session with the pen settings and the delay table, 2026-12-22** (iPad Air 3, Safari, home Wi-Fi, Krita):
+- **Pencil to line in Krita: about 50 ms,** from 40 to 56. Read by eye from six strokes of a phone film (120 pictures a second,
+  so 8.3 ms steps): when the Pencil's tip was at a point, and when the line on the monitor reached it. Not exact. The iPad's own line trails the Pencil by about 75 to 100 ms.
+- The table, 4,693 samples: Pencil to Windows 12 ms (median) and 25 ms (p95), off by up to 18.7 ms; Pencil to page 8 and
+  20 ms; the PC's program under 0.1 ms. The page's figures are rounded up to the edge of a bucket.
+- Normal feels best and stays the default. "Half size" kept the pen inside its area.
+- **Not tried:** a real lock, sleep, administrator prompt or change of user (threat 30).
 
 To build before the tools, each with its own security review:
 - **24:** The pen could press "Add iPad" and "Allow" in Umbrapen's own window (threat 28). **Built.**
@@ -45,6 +51,13 @@ To build before the tools, each with its own security review:
 - **31:** From the lock's second review: a refused registration at the start says "The pen had a problem" and hides a
   later real one; the window doesn't say why the pen is off after a cancelled sleep (up to a minute) or while ticks
   stall; no test sends `Diagnostics` while the pen is withheld.
+- **32:** The lines on the iPad can't be cleared, so the maintainer reloaded the page, which forgets the connection. Add a
+  button that clears them. Surviving a reload means keeping a key in Safari: a security decision, not made.
+- **33:** The delay table's "dropped" also counts the two spare copies of each stroke's end (`spec-v0.md` §4, rule 3),
+  so it says nothing about lost drawing. Count those apart. "Waiting to send" is only looked at by a 4 ms timer, so it
+  reads too high; how much of it is real isn't known.
+- **34:** Without a pointer to see, the pen left Krita by accident. A smaller area helps; check after the tool bar whether
+  that is enough until mirroring exists.
 
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).
