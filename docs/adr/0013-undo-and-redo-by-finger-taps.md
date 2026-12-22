@@ -5,6 +5,7 @@
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches: ignored", and
   [0011](0011-security-model-noise-pairing-and-limits.md), "Pen input only. No keyboard". Everything else in both stands
+- Changed by: [0014](0014-tools-on-the-ipad.md): buttons may undo and redo too, and what the SendInput page settles
 
 ## Context
 

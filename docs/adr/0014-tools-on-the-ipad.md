@@ -1,0 +1,132 @@
+# 0014. Tools on the iPad: setups, eraser, undo, redo, brush size, and moving the view
+
+- Status: **Accepted** (2026-12-22, by the maintainer): the decisions in the first table. The rules below them are the
+  implementation's, from the security review of the same day. Nothing here is built, except where it says so
+- Deciders: the maintainer
+- Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches" and "Screen mapping", and
+  [0013](0013-undo-and-redo-by-finger-taps.md), "Two commands: undo and redo"
+- Facts: [`ms-sendinput-and-desktops.md`](../raw-sources/ms-sendinput-and-desktops.md), called "the SendInput page" below
+
+## Decided by the maintainer
+
+| Decision | Chosen | Rejected | What we gave up | Revisit when |
+|---|---|---|---|---|
+| What Umbrapen is | **The pen, not another drawing app** | Our own canvas and brushes | — | — |
+| Setups | **Three: Write, Draw, Plain tablet.** Each sets the view, the drawing area, the pen's feel and the bar | One setup for all | — | Use shows a fourth |
+| First programs | **Krita and Excalidraw** | Many at once | Other programs get the basics only | Both work well |
+| Buttons | **They depend on the program in front.** When it is unknown, only the buttons made for one program are hidden: **undo, redo and the eraser stay visible** | The same buttons everywhere; a profile picked by hand; hiding all | The agent must look at the front window. An undo can land in another program, as ADR 0013 accepts | The list is often wrong |
+| Interviews | **A quiet mode:** nothing shows on the PC except problems and remote control | — | Hints on the PC | — |
+| Order | **Eraser, undo and redo first; brush size second; held keys (Straight, pan) last** | All at once | Straight and pan come later | — |
+| Two fingers | **They move Umbrapen's own view,** not the program's canvas | Injecting touch into the program | The program's canvas doesn't move | Mirroring is decided |
+
+## Recommended with it
+
+| Question | Rule | Why |
+|---|---|---|
+| What the iPad sends | **A tool id, never a key.** The agent maps it to a fixed list in its own code | As in ADR 0013 |
+| Eraser | **The pen's own eraser flag,** not a key | A key differs per program, and the PC can't tell which tool is on |
+| Undo and redo buttons | **The same commands and limits as the taps** | A misused iPad gains nothing |
+| What a setup holds | **It is set on the PC only.** The iPad may pick one of the three (decided by the maintainer) | A setup can hide tools. It can never add a key, or turn on a switch that is off on the PC |
+| Quiet mode | **The tray icon still shows a connection,** and pairing still asks | ADR 0011 requires the icon (threat 12). Decided by the maintainer |
+
+## The bar
+
+- It can be dragged to any edge, folds to one button, and is slightly transparent. Eraser, undo and redo are always
+  shown; the rest unfolds.
+- A touch that starts on the bar is never drawing and never part of a finger tap. A stroke that starts on the drawing
+  surface goes on under the bar.
+- Buttons ignore fingers while the Pencil touches and shortly after, because a palm rests there. The Pencil can press
+  them too.
+- "Settings" on the iPad holds only the bar's place, its transparency and the hand. The page may store these; it still
+  never stores a key.
+
+## The program in front
+
+**How the agent recognises it:** from a fixed list in its own code, by the program's file. For a browser on that list,
+the window's title counts too. It looks only during a pen session. `[NEEDS VERIFICATION: the Windows calls, the file
+names, and what Excalidraw's title says]` CoderPad's drawing mode is based on Excalidraw (`interview-whiteboards.md`),
+so its title may not say so `[NEEDS VERIFICATION]`: it then counts as unknown.
+
+**A title is a hint, never proof: any web page can choose its own.** So:
+- **A browser profile holds only keys whose effect on any other page is listed and accepted in this record.** None is
+  listed now, so it holds none beyond undo and redo.
+- It never holds Enter, Delete, Tab, or a combination with Ctrl, Alt or Windows other than undo and redo. Nor a held
+  key, until that is decided separately.
+
+**What leaves the agent: one id from the list, or "unknown".** The iPad, and an altered page, so learn which listed
+program is in front, and no more. The path, the title and the address are never sent, logged, stored or shown in an
+error, in Debug builds either. The page's address and content are never read.
+
+**Hiding a button is display only. The check is in the agent:**
+- A message for a tool that depends on the program names the program id its button was shown for.
+- The agent reads the front window again right before it sends, and drops the press if the id differs or is unknown. The
+  moment between the two is an accepted risk.
+- Undo, redo and the eraser don't depend on the program, so they follow ADR 0013 and the next section.
+
+## Eraser
+
+- **Built below the button:** `spec-v0.md` §2 has bit 4 of `flags`. `StrokeFollower.cs` turns it into
+  `PenButtons.Eraser`, and `PenSequence.cs` into Windows' ERASER flag in contact and INVERTED while hovering. Chromium
+  reads ERASER (`chromium-win-pen-event-processor.md`).
+- `[NEEDS VERIFICATION]`: that Krita and Excalidraw erase with it (`target-apps.md`: "Buttons and the eraser weren't
+  tested"), and whether a program needs the pen to leave its range between tip and eraser. If so, the agent lifts the
+  pen when the flag changes.
+- **To be built: a stroke keeps the tool it began with.** Today `StrokeFollower` takes the flag from each sample. The
+  agent must keep the flag of the first contact sample it accepted in a stroke, and the iPad must do the same.
+- The state is in each sample, so nothing can stay on in the PC. The iPad turns the eraser off after a pause or a
+  reload, and keeps it when the connection comes back by itself.
+
+## Undo, redo and brush size
+
+`ToolEvent`, a new message, carries `t_us`, a tool id, a phase and, where it matters, a program id. An unknown id is
+`OutOfRange`.
+
+**Every rule in ADR 0013, "When the agent ignores a tap" and "How the agent sends the keys", applies to a button,** its
+rule on owed releases included, with these differences:
+- A second switch on the PC, "Tools from the iPad", covers the buttons. The existing one covers only taps.
+- **The two rate limits are shared** by taps and buttons, whatever the tool.
+- "Newer than the last tap" becomes "newer than the last tap or tool". A button that is held doesn't repeat.
+
+**Brush size** (second step) is one press and release. **No key is chosen yet:** each is added to this record by name
+first, with its source, the date it was tried and its effect on German and French keyboards. Krita comes first.
+
+## Two fingers: the view
+
+The view is the part of the drawing area that the iPad covers. A smaller one makes the hand more precise. It works in
+every program and gives the iPad no new power, because the pen stays inside the area chosen on the PC.
+
+- The gesture begins when two fingers move further than a tap may. Three fingers only tap.
+- The iPad sends the wanted view as fractions of the drawing area, never as a change, so a lost message does no harm.
+  **Values that aren't finite are refused.** The agent keeps the view inside, with the same proportions, and no smaller
+  than a tenth of the width.
+- It does nothing during a stroke. A change raises the pen, as a new surface size does (`StrokeFollower.SetSurface`).
+- The PC shows the view's outline while it changes, except in quiet mode. A button on the bar goes back to the whole
+  area, and so does the end of the session: the view is never saved from a gesture.
+- **It breaks the aim that the user has learned,** so the bar shows when the view isn't the whole area, and the PC has a
+  switch for the gesture.
+
+**Settings** live in the file of `spec-v0.md` §8, not built yet. Only the Umbrapen window writes it, and no message
+changes it. The pen can click in that window too: [0015](0015-remote-control.md), "The pen and our own window".
+
+## Later: held keys need their own record
+
+Straight (Shift) and pan (Space) are last, and nothing here allows them. Their record must settle: how a hold ends by
+itself when the iPad goes silent; its release when the program id changes, and at every pause, lock and end of a session;
+the rule for owed releases and the release test in [0015](0015-remote-control.md), done with Shift; and what each key
+does in each program. A straight line without a key, drawn by the agent at the lift, is the fallback.
+
+## What the SendInput page means for ADR 0013
+
+| Open point in 0013 | Settled? |
+|---|---|
+| All presses and releases in one call; check held keys first | **Yes.** Events of one call "are not interspersed" with others; keys already pressed "might interfere" |
+| "Z" by its virtual key code | **Yes:** `wVk`, without `KEYEVENTF_SCANCODE`. Other layouts stay a manual check |
+| Programs that run as administrator are out of reach | **For sent keys:** only "an equal or lesser integrity level". It says nothing about the pen (threat 9) |
+| Whether the return value shows a block | **No.** It won't "indicate the failure was caused by UIPI blocking", so a full number doesn't prove that a release arrived. A tap's press and release go in one call, so **taps keep 0013's rule** |
+| How to detect a lock or an administrator prompt | **In part:** `WTS_SESSION_LOCK` and `OpenInputDesktop`. Whether they work in time, from the agent, is `[NEEDS VERIFICATION]` |
+
+## Consequences
+
+- A stolen iPad gains nothing in the first step, and brush size in the second.
+- The protocol gets new messages, each with test vectors. Each step is its own pull request and security review.
+- The first test that sends real keys needs the maintainer's OK, as in ADR 0013.

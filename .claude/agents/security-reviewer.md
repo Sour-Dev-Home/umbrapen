@@ -40,9 +40,27 @@ Read the surrounding code too, not just the changed lines.
 6. **Packets are untrusted input.** Lengths, counts, coordinates, pressure and tilt values are bounded before use; no
    integer overflow in size maths; a malformed packet is dropped, never crashes the agent. Parser changes come with
    test vectors (`spec/`) and a fuzz or property test.
-7. **What injection can do.** The agent injects pen input only: no keyboard injection, no elevation, and it never
-   drives input into elevated windows or the secure desktop. Synthetic pointer devices are created and destroyed
-   cleanly.
+7. **What injection can do.** Three separate paths, and nothing else:
+   - **Pen:** only for the authenticated pen session, never a pairing session.
+   - **Taps and tools** (ADRs 0013 and 0014): the message names a gesture or a tool, never a key. The agent maps it to a
+     fixed list in its own code, which holds only keys that an accepted ADR names one by one: now Ctrl+Z and
+     Ctrl+Shift+Z. Flag any other key, wherever it is added, and any message, setting, setup or file that can add one.
+     Only for the authenticated pen session, never a pairing session. Flag any condition under which ADR 0013 or 0014
+     ignores a tap or tool, and any rate limit, that is removed or loosened. Flag any title or path of the window in
+     front that is logged, stored, shown in an error or leaves the agent.
+   - **Remote control** (ADR 0015): mouse, text and the named keys, only between an agreement given on the PC and its
+     end. Flag any default other than off; any remembered agreement; any way to agree, extend or resume from the iPad or
+     by injected input; any end condition, time or rate limit, banner or stop control that is removed, loosened or can
+     be switched off; any key outside ADR 0015's list; any trust in what the client says it is; any reference from the
+     pen, tap or tool code to its sender; any typed text, or its length, in a log; and any release build in which the
+     Safari page can have it.
+
+   On every path: while paused, while the PC is locked, or while a question that grants access is open, nothing is
+   injected but lifts and owed releases. (Not built on 2026-12-22: the lock, threat 30, and the question, threat 28.
+   Flag any change that relies on them before they are.) No elevation, no `uiAccess`, and the agent never drives input
+   into elevated windows or the secure desktop. Every key or button pressed has an owed release that survives a pause
+   and a session's end, and a full return value from `SendInput` alone doesn't prove that it arrived. Synthetic pointer
+   devices are created and destroyed cleanly.
 
 ## Install, update and supply chain
 
