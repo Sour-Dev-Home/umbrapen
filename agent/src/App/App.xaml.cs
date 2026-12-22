@@ -50,7 +50,7 @@ internal sealed partial class App : Application
             return;
         }
 
-        _agent = new Agent(store, action => Dispatcher.BeginInvoke(action));
+        _agent = new Agent(store, Path.Combine(folder, "settings.json"), action => Dispatcher.BeginInvoke(action));
         Show(_agent.Window);
     }
 

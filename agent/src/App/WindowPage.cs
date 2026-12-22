@@ -23,4 +23,7 @@ internal enum WindowPage
 
     /// <summary>The device went away, or couldn't be saved.</summary>
     Failed,
+
+    /// <summary>The pen's feel and drawing area.</summary>
+    Pen,
 }

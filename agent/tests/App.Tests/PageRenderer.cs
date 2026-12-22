@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -11,7 +12,7 @@ namespace Umbrapen.App.Tests;
 internal sealed class PageRenderer
 {
     private const int PageWidth = 400;
-    private const int PageHeight = 530;
+    private const int PageHeight = 560;
     private const double Dpi = 144;
 
     private readonly Border _page;
@@ -54,12 +55,30 @@ internal sealed class PageRenderer
     /// <summary>The texts, outside buttons, that are as dark or as light as the page behind them.</summary>
     public IReadOnlyList<string> Unreadable() => [.. UnreadableIn(_page)];
 
+    /// <summary>The visible parts of this kind, after a picture was taken.</summary>
+    public IEnumerable<T> All<T>() => AllIn<T>(_page);
+
+    private static IEnumerable<T> AllIn<T>(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is UIElement { Visibility: not Visibility.Visible })
+                continue;
+            if (child is T found)
+                yield return found;
+            foreach (var inner in AllIn<T>(child))
+                yield return inner;
+        }
+    }
+
     private IEnumerable<string> UnreadableIn(DependencyObject parent)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is Button or UIElement { Visibility: not Visibility.Visible })
+            // Buttons, chosen ones too, pick a text colour for their own background.
+            if (child is ButtonBase or UIElement { Visibility: not Visibility.Visible })
                 continue;
             if (child is TextBlock { Foreground: SolidColorBrush { Color: var color } } text && color.G < 128 == IsDark)
                 yield return text.Text;

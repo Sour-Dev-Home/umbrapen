@@ -2,6 +2,13 @@
 
 Terms and units used in code and documents.
 
+## Pen settings
+
+| Term | Meaning |
+|---|---|
+| **Feel** (`PenFeel`) | Soft, Normal or Firm: the pressure curve the user chose. Pressure 0..1 in and out |
+| **Drawing area** (`DrawingArea`) | The part of the monitor that the iPad covers, as fractions 0..1 of the monitor's width and height |
+
 ## Delay
 
 Measured by development builds of the agent only, per pen sample that Windows took. Held in memory, per session, and
