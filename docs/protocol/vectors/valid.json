@@ -721,6 +721,39 @@
   }
  },
  {
+  "name": "squeeze ended",
+  "hex": "001212000100000040420f00000000000202",
+  "message": {
+   "seq": 1,
+   "type": "ButtonEvent",
+   "t_us": "1000000",
+   "kind": 2,
+   "phase": 2
+  }
+ },
+ {
+  "name": "two-finger tap",
+  "hex": "001212000100000040420f00000000000302",
+  "message": {
+   "seq": 1,
+   "type": "ButtonEvent",
+   "t_us": "1000000",
+   "kind": 3,
+   "phase": 2
+  }
+ },
+ {
+  "name": "three-finger tap",
+  "hex": "001212000100000040420f00000000000402",
+  "message": {
+   "seq": 1,
+   "type": "ButtonEvent",
+   "t_us": "1000000",
+   "kind": 4,
+   "phase": 2
+  }
+ },
+ {
   "name": "ping",
   "hex": "0020100001000000ffffffffffffffff",
   "message": {

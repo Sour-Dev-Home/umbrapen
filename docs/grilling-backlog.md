@@ -53,6 +53,7 @@ Only 10 (the dongle's USB IDs) stays open, until milestone 7.
 6. **Finger touches.** Ignore them (palm rejection by Pencil only), or map them to gestures (two-finger undo,
    pan/zoom)?
    - Recommended: Pencil only in v1; gestures are a feature request.
+   - Decided: Pencil only (ADR 0009), then two- and three-finger taps for undo and redo (ADR 0013).
 7. **Accessibility.** Left-handed layout, VoiceOver for the app's own UI, adjustable smoothing for tremor.
    - Recommended: build the UI accessible from the start (cheap); offer tremor smoothing as a filter preset (the
      portfolio's accessibility thread).

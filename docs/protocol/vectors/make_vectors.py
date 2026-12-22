@@ -112,6 +112,12 @@ def valid() -> list[dict]:
         {"type": "ButtonEvent", "t_us": str(SENT), "kind": 1, "phase": 2})
     add("squeeze began", message(0x12, struct.pack("<QBB", SENT, 2, 1)),
         {"type": "ButtonEvent", "t_us": str(SENT), "kind": 2, "phase": 1})
+    add("squeeze ended", message(0x12, struct.pack("<QBB", SENT, 2, 2)),
+        {"type": "ButtonEvent", "t_us": str(SENT), "kind": 2, "phase": 2})
+    add("two-finger tap", message(0x12, struct.pack("<QBB", SENT, 3, 2)),
+        {"type": "ButtonEvent", "t_us": str(SENT), "kind": 3, "phase": 2})
+    add("three-finger tap", message(0x12, struct.pack("<QBB", SENT, 4, 2)),
+        {"type": "ButtonEvent", "t_us": str(SENT), "kind": 4, "phase": 2})
     add("ping", message(0x20, struct.pack("<Q", U64_MAX)), {"type": "Ping", "t_send_us": str(U64_MAX)})
     add("pong", message(0x21, struct.pack("<QQQ", 1, 2, 3)),
         {"type": "Pong", "t_ping_us": "1", "t_recv_us": "2", "t_send_us": "3"})
@@ -199,7 +205,8 @@ def invalid() -> list[dict]:
     add("hello from client kind 0, cut short", message(0x01, hello(kind=0)[:-1]), "Truncated")
     add("device name with an overlong zero", message(0x05, name(b"\xc0\x80")), "InvalidText")
     add("device name with half a surrogate pair", message(0x05, name(b"\xed\xa0\x80")), "InvalidText")
-    for kind, phase in ((0, 2), (3, 2), (2, 0), (2, 3), (1, 1)):
+    for kind, phase in ((0, 2), (5, 2), (255, 2), (2, 0), (2, 3), (1, 1), (3, 0), (3, 1), (3, 3), (4, 0), (4, 1),
+                        (4, 3)):
         add(f"button event of kind {kind} and phase {phase}", message(0x12, struct.pack("<QBB", SENT, kind, phase)),
             "OutOfRange")
     return out
