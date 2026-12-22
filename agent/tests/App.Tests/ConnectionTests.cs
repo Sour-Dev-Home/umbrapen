@@ -13,6 +13,7 @@ namespace Umbrapen.App.Tests;
 public sealed class ConnectionTests : IDisposable
 {
     private const long Second = 1_000 * World.Ms;
+    private static readonly byte[] DeviceId = [.. Enumerable.Repeat((byte)7, 16)];
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
     private readonly World _world = new();
@@ -226,36 +227,199 @@ public sealed class ConnectionTests : IDisposable
         Closed();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_pause_without_an_iPad_closes_the_port_for_good(bool isNewCodeMade)
+    {
+        _connection.StartPairing();
+        Connect();
+        Later(1);
+        _server.Disconnect(ByeReason.Finished);
+
+        Pause();
+        Resume();
+        if (isNewCodeMade)
+        {
+            _connection.StartPairing();
+            _server.HidePairingCode();
+        }
+
+        Later(1);
+
+        Closed();
+    }
+
     [Fact]
-    public void A_pause_between_two_checks_still_closes_the_port()
+    public void The_iPad_that_a_pause_sent_away_can_come_back_for_two_minutes()
+    {
+        PauseWithDevice();
+        Later(600);
+        Closed();
+
+        Resume();
+        Assert.False(_connection.IsOpen);
+        Later(1);
+        Assert.Equal([TestNetwork.Home.Address, TestNetwork.Home.Address], _network.Opened);
+        Assert.Equal(PairingStep.None, _server.Status.Pairing);
+        Later(119);
+        Assert.True(_connection.IsOpen);
+        Later(1);
+        Closed();
+
+        // Its time is over, so another pause doesn't give it more.
+        Pause();
+        Resume();
+        Later(1);
+        Closed();
+    }
+
+    [Fact]
+    public void An_iPad_that_came_back_keeps_the_port_open()
+    {
+        PauseWithDevice();
+        Resume();
+        Later(1);
+
+        Reconnect();
+        Later(1);
+        _server.Disconnect(ByeReason.Finished);
+
+        // Gone by itself this time, so the next pause sends nobody away.
+        Later(100);
+        Assert.True(_connection.IsOpen);
+        Pause();
+        Resume();
+        Later(1);
+        Closed();
+    }
+
+    [Fact]
+    public void A_short_pause_leaves_the_iPad_that_is_already_back_alone()
     {
         _connection.StartPairing();
         Connect();
         Later(1);
 
-        _server.Pause();
-        _connection.CloseSoon();
-        _server.Resume();
+        Pause();
+        Resume();
+        Reconnect();
         Later(1);
 
-        Closed();
-        Assert.IsType<PairingStart.Ready>(_connection.StartPairing());
+        Assert.NotNull(_server.Status.ConnectedKeyId);
+        Assert.Single(_network.Opened);
+    }
+
+    [Fact]
+    public void A_second_pause_before_the_iPad_is_back_does_not_forget_it()
+    {
+        PauseWithDevice();
+        Resume();
         Later(1);
+
+        Pause();
+        Later(1);
+        Closed();
+        Resume();
+        Later(1);
+
         Assert.True(_connection.IsOpen);
     }
 
     [Fact]
-    public void A_new_code_right_after_a_pause_does_not_bring_the_old_device_back()
+    public void Pausing_again_before_the_port_is_open_keeps_it_closed()
     {
-        _connection.StartPairing();
-        Connect();
+        PauseWithDevice();
+
+        Resume();
+        Pause();
+        Later(5);
+
+        Closed();
+        Assert.Single(_network.Opened);
+    }
+
+    [Fact]
+    public void An_iPad_removed_during_the_pause_opens_nothing()
+    {
+        PauseWithDevice();
+        Assert.True(_store.Remove(DeviceId));
+
+        Resume();
         Later(1);
-        _server.Pause();
-        _connection.CloseSoon();
-        _server.Resume();
+
+        Closed();
+        Assert.Single(_network.Opened);
+    }
+
+    [Theory]
+    [InlineData("public", nameof(ConnectionProblem.NotPrivate))]
+    [InlineData("other address", nameof(ConnectionProblem.NetworkChanged))]
+    [InlineData("firewall", nameof(ConnectionProblem.FirewallMissing))]
+    public void After_a_pause_the_port_opens_only_as_it_was(string change, string problem)
+    {
+        PauseWithDevice();
+        if (change == "firewall")
+            _network.Firewall = FirewallAccess.Missing;
+        else if (change == "public")
+            _network.Network = new HomeNetwork.NotPrivate();
+        else
+            _network.Network = new HomeNetwork.Found(TestNetwork.Home with { Address = IPAddress.Parse("192.168.1.21") });
+
+        Resume();
+        Later(5);
+
+        Assert.Equal((false, 0), (_connection.IsOpen, _network.OpenPorts));
+        Assert.Single(_network.Opened);
+        Assert.Equal(problem, Assert.Single(_lost).ToString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_iPad_that_lost_its_chance_is_not_let_back_by_the_next_pause(bool isNewCodeAsked)
+    {
+        PauseWithDevice();
+        Resume();
+        if (!isNewCodeAsked)
+            Later(1);
+        _network.Network = new HomeNetwork.NotPrivate();
+        if (isNewCodeAsked)
+            Assert.IsType<PairingStart.Refused>(_connection.StartPairing());
+        Later(1);
+        _network.Network = new HomeNetwork.Found(TestNetwork.Home);
+        var opened = _network.Opened.Count;
+
+        Pause();
+        Resume();
+        Later(1);
+
+        Assert.False(_connection.IsOpen);
+        Assert.Equal(opened, _network.Opened.Count);
+    }
+
+    [Fact]
+    public void Leaving_a_new_code_after_a_pause_still_lets_the_iPad_back()
+    {
+        PauseWithDevice();
+        Resume();
 
         _connection.StartPairing();
         _server.HidePairingCode();
+
+        Later(119);
+        Assert.True(_connection.IsOpen);
+        Later(1);
+        Closed();
+    }
+
+    [Fact]
+    public void Nothing_opens_after_quitting()
+    {
+        PauseWithDevice();
+        Resume();
+
+        _connection.Dispose();
         Later(1);
 
         Closed();
@@ -365,9 +529,39 @@ public sealed class ConnectionTests : IDisposable
 
     private void Connect()
     {
-        byte[] keyId = [.. Enumerable.Repeat((byte)7, 16)];
-        Assert.True(((IDeviceKeys)_store).TryAdd(keyId, new byte[32], "iPad"));
-        _client = new TestClient(keyId, new byte[32]);
+        Assert.True(((IDeviceKeys)_store).TryAdd(DeviceId, new byte[32], "iPad"));
+        Reconnect();
+    }
+
+    /// <summary>With the key it already has.</summary>
+    private void Reconnect()
+    {
+        _client?.Dispose();
+        _client = new TestClient(DeviceId, new byte[32]);
         _world.Activate(_server, _client);
+    }
+
+    private void PauseWithDevice()
+    {
+        _connection.StartPairing();
+        Connect();
+        Later(1);
+        Pause();
+        Later(1);
+        Closed();
+    }
+
+    /// <summary>In the window's order.</summary>
+    private void Pause()
+    {
+        var connected = _server.Status.ConnectedKeyId;
+        _server.Pause();
+        _connection.Pause(connected);
+    }
+
+    private void Resume()
+    {
+        _server.Resume();
+        _connection.Resume();
     }
 }

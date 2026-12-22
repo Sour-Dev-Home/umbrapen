@@ -10,13 +10,16 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.App;
 
 /// <summary>
-/// Opens the agent's port for "Add iPad", and closes it as soon as nothing needs it (ADR 0012). Any thread may use it.
+/// Opens the agent's port for "Add iPad", or for the iPad that a pause sent away, and closes it as soon as nothing
+/// needs it (ADR 0012). Any thread may use it.
 /// </summary>
 /// <param name="server">The session server.</param>
 /// <param name="store">The paired devices.</param>
 /// <param name="clock">The server's clock.</param>
 /// <param name="parts">The network, the firewall and the listener.</param>
-/// <param name="onLost">Told when the network took the port away while it was needed. It must not wait.</param>
+/// <param name="onLost">
+/// Told when the port closed while it was needed, or couldn't open again after a pause. It must not wait.
+/// </param>
 internal sealed class Connection(
     SessionServer server, DeviceStore store, IClock clock, ConnectionParts parts, Action<ConnectionProblem> onLost)
     : IDisposable
@@ -25,11 +28,12 @@ internal sealed class Connection(
     internal const long PatienceUs = 120_000_000;
 
     private readonly Lock _turn = new();
+    private readonly PauseRequests _pauses = new();
     private volatile OpenPort? _port;
+    /// <summary>Where the port is open, or was last: an iPad can come back to that address only.</summary>
     private NetworkAdapter? _adapter;
     private HashSet<string> _knownKeys = [];
     private readonly Dictionary<string, long> _lastSeenUs = [];
-    private volatile bool _isStopAsked;
     private bool _disposed;
 
     /// <summary>Whether an iPad could connect now.</summary>
@@ -42,32 +46,46 @@ internal sealed class Connection(
         lock (_turn)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            var (isStopAsked, returning) = _pauses.Take();
             // Before anything new, so that a device from before the pause no longer keeps the port open.
-            if (_isStopAsked)
+            if (isStopAsked)
                 Close();
-            _isStopAsked = false;
             if (Open() is { } problem)
             {
                 Close();
+                _pauses.Forget();
                 return new PairingStart.Refused(problem);
             }
 
+            if (returning is not null)
+                WaitOnlyFor(returning);
             _knownKeys = Keys();
             // Under the same lock, so that no Tick finds the port open and without a code.
             return new PairingStart.Ready(PairingLink.Create(_port!.Page, server.ShowPairingCode()));
         }
     }
 
-    /// <summary>Closes the port when nothing needs it any more, or when the network is no longer the same.</summary>
+    /// <summary>
+    /// Does what a pause or its end asked for, and closes the port when nothing needs it any more or when the network is
+    /// no longer the same.
+    /// </summary>
     public void Tick()
     {
         lock (_turn)
         {
+            if (_disposed)
+                return;
+            var (isStopAsked, returning) = _pauses.Take();
+            if (isStopAsked)
+                Close();
+            if (returning is not null)
+                LetReturn(returning);
             if (_port is null)
                 return;
             if (!IsNeeded())
             {
                 Close();
+                _pauses.Forget();
                 return;
             }
 
@@ -82,16 +100,23 @@ internal sealed class Connection(
                 if (!isSame)
                 {
                     Close();
+                    _pauses.Forget();
                     onLost(ConnectionProblem.NetworkChanged);
                 }
             }
         }
     }
 
+    /// <summary>Makes the next <see cref="Tick"/> close the port. Never waits. Call it after pausing the server.</summary>
+    /// <param name="connectedKeyId">The iPad that was connected just before, which may come back.</param>
+    public void Pause(byte[]? connectedKeyId) =>
+        _pauses.Pause(connectedKeyId is null ? null : Convert.ToHexString(connectedKeyId));
+
     /// <summary>
-    /// Makes the next <see cref="Tick"/> close the port, even when the pen is no longer paused by then. Never waits.
+    /// Makes the next <see cref="Tick"/> open the port again, when a pause sent an iPad away. Never waits. Call it after
+    /// resuming the server.
     /// </summary>
-    public void CloseSoon() => _isStopAsked = true;
+    public void Resume() => _pauses.Resume();
 
     public void Dispose()
     {
@@ -102,10 +127,41 @@ internal sealed class Connection(
         }
     }
 
+    /// <summary>Opens the port for an iPad that is still paired, on the address that it knows.</summary>
+    private void LetReturn(string key)
+    {
+        // Paused again already: that pause brings its own answer.
+        if (server.Status.IsPaused)
+            return;
+        if (!Keys().Contains(key))
+        {
+            _pauses.Forget();
+            return;
+        }
+
+        if (Open(_adapter) is { } problem)
+        {
+            Close();
+            _pauses.Forget();
+            onLost(problem);
+            return;
+        }
+
+        WaitOnlyFor(key);
+    }
+
+    /// <summary>Gives this iPad the full time, and no other from before the pause.</summary>
+    private void WaitOnlyFor(string key)
+    {
+        _lastSeenUs.Clear();
+        _lastSeenUs[key] = clock.NowMicros;
+        _knownKeys = Keys();
+    }
+
     private bool IsNeeded()
     {
         var status = server.Status;
-        if (status.IsPaused || _isStopAsked)
+        if (status.IsPaused)
             return false;
         var nowUs = clock.NowMicros;
         var keys = Keys();
@@ -114,17 +170,24 @@ internal sealed class Connection(
             _lastSeenUs[added] = nowUs;
         _knownKeys = keys;
         if (status.ConnectedKeyId is { } connected)
+        {
             _lastSeenUs[Convert.ToHexString(connected)] = nowUs;
+            _pauses.Forget();
+        }
+
         // A removed device can't come back, so nothing waits for it.
         return status.Pairing != PairingStep.None
             || _lastSeenUs.Any(seen => keys.Contains(seen.Key) && nowUs - seen.Value < PatienceUs);
     }
 
-    private ConnectionProblem? Open()
+    /// <param name="only">The one adapter that will do, or null for any.</param>
+    private ConnectionProblem? Open(NetworkAdapter? only = null)
     {
         var network = Find();
         if (network is not HomeNetwork.Found { Adapter: var adapter })
             return Explain(network);
+        if (only is not null && adapter != only)
+            return ConnectionProblem.NetworkChanged;
         if (_port is not null && adapter == _adapter)
             return null;
 
@@ -198,7 +261,7 @@ internal sealed class Connection(
     private void Close()
     {
         var port = _port;
-        (_port, _adapter) = (null, null);
+        _port = null;
         _lastSeenUs.Clear();
         port?.Listener.Dispose();
     }

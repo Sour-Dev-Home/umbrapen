@@ -165,13 +165,15 @@ internal sealed class WindowModel : INotifyPropertyChanged
         Notice = null;
         if (paused)
         {
+            var connected = _server.Status.ConnectedKeyId;
             GoHome();
             EndSession(_server.Pause);
-            _connection.CloseSoon();
+            _connection.Pause(connected);
         }
         else
         {
             _server.Resume();
+            _connection.Resume();
         }
 
         Refresh();
