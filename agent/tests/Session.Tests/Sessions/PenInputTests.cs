@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Umbrapen.Core;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
@@ -88,14 +89,20 @@ public sealed class PenInputTests : IDisposable
         // Ahead of the server's clock, so that every tick finds a pen to lift.
         _timerClock.AheadUs = 1_000 * Ms;
 
+        var ticks = 0;
         var timer = Task.Run(
             () =>
             {
                 while (!Volatile.Read(ref done))
+                {
                     _input.Tick();
+                    Interlocked.Increment(ref ticks);
+                }
             },
             TestContext.Current.CancellationToken);
-        for (var i = 0; i < 200; i++)
+        // Until both had many turns: on a busy machine 200 frames could be over before the first tick.
+        var started = Stopwatch.StartNew();
+        for (var i = 0; (i < 200 || Volatile.Read(ref ticks) < 200) && started.Elapsed.TotalSeconds < 20; i++)
         {
             // As fast as the limit on samples allows.
             _world.NowMicros += 8 * Ms;
