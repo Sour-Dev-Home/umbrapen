@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Core/Umbrapen.Core.csproj" />
     <Project Path="src/Injection/Umbrapen.Injection.csproj" />
+    <Project Path="src/Platform/Umbrapen.Platform.csproj" />
     <Project Path="src/Session/Umbrapen.Session.csproj" />
   </Folder>
   <Folder Name="/tools/">
@@ -10,6 +11,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Core.Tests/Umbrapen.Core.Tests.csproj" />
     <Project Path="tests/Injection.Tests/Umbrapen.Injection.Tests.csproj" />
+    <Project Path="tests/Platform.Tests/Umbrapen.Platform.Tests.csproj" />
     <Project Path="tests/Session.Tests/Umbrapen.Session.Tests.csproj" />
   </Folder>
 </Solution>

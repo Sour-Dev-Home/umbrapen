@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What the agent needs from Windows besides the pen: time, timers and protected storage. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Umbrapen.Platform</RootNamespace>
+    <!-- LibraryImport generates its marshalling code with pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Umbrapen.Platform.Tests" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <ProjectReference Include="../Core/Umbrapen.Core.csproj" />
+    <ProjectReference Include="../Session/Umbrapen.Session.csproj" />
+  </ItemGroup>
+</Project>

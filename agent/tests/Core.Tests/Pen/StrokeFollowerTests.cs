@@ -272,6 +272,18 @@ public sealed class StrokeFollowerTests : IDisposable
         Assert.Equal("away", _pen.Log[^1]);
     }
 
+    [Fact]
+    public void A_pen_that_cannot_be_raised_is_still_taken_away()
+    {
+        Frame(1, Sample(PenPhase.Down, 0.1f, 1));
+        _pen.FailsToHover = true;
+        Assert.Throws<InvalidOperationException>(() => _follower.Tick(Now + (100 * Ms)));
+
+        _follower.Tick(Now + (250 * Ms));
+
+        Assert.Equal("away", _pen.Log[^1]);
+    }
+
     [Theory]
     [InlineData(PenPhase.Up)]
     [InlineData(PenPhase.Cancel)]
@@ -352,9 +364,11 @@ public sealed class StrokeFollowerTests : IDisposable
 
         public bool Fails { get; set; }
 
+        public bool FailsToHover { get; set; }
+
         public void Apply(in PenState state)
         {
-            if (Fails)
+            if (Fails || (FailsToHover && state.Contact == PenContact.Hover))
                 throw new InvalidOperationException("The pen broke");
             if (state.Contact == PenContact.OutOfRange && Last.Contact == PenContact.OutOfRange)
                 return;

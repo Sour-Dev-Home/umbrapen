@@ -264,16 +264,19 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   (burst 250) and drops the rest, but each frame is still decrypted under the server's lock.
 - **Pause:** stop handing packets to the server until the user resumes. Ending the session alone lets the device
   reconnect at once.
-- **Clock:** never goes back, and keeps counting while the PC sleeps
-  `[NEEDS VERIFICATION: which Windows clock does]`.
-- **Key storage:** answer from memory, never throw, delete a key before ending its session, and never call the server
-  while holding a lock.
+- **Clock** (built: `SystemClock`): never goes back, and keeps counting while the PC sleeps. Windows' performance
+  counter does (`raw-sources/windows-clock-timer-dpapi.md`) `[NEEDS VERIFICATION: that .NET's Stopwatch reads it]`.
+- **Key storage** (built: `DeviceStore`): answer from memory, never throw, and never call the server while holding a
+  lock. The app removes the key first, then ends the session; it tells the user when a removal couldn't be saved,
+  because the device would be back after a restart, and when the file was unreadable. Only one copy of the app can
+  have the store open: a second one must say so and stop.
 - **Prompt:** work on the window's own thread and never make the server wait. Pressing Allow doesn't close the pairing
   window, because that would end the pairing.
 - **Pen** (built: `PenInput`, `StrokeFollower`): retry a lift that failed, and run the watchdog independently of the
-  server. Its timer, which isn't built yet, ticks at least every 10 ms and survives any exception
-  `[NEEDS VERIFICATION: that a Windows timer reaches 10 ms]`. Ticks never overlap. The timer outlives the server until
-  a lift succeeds, and stops before the sink is disposed.
+  server. Its timer (built: `RepeatingTimer`) ticks every 10 ms, never twice at once, and survives any exception. On
+  the development PC, `PenTest timer` measured a median of 10.1 ms and at most 10.8 ms over 20 s; .NET's own timer
+  gave 15.5 and 16.6 ms. `[NEEDS VERIFICATION: the same under load, and with the app minimised]`. The timer must
+  outlive the server until a lift succeeds, and stop before the sink is disposed.
 
 **Contract tests every `IPenSink` must pass** (one shared suite run against each implementation):
 1. Pressure > 0 only when `Contact` is `PenContact.Contact`.
@@ -308,8 +311,10 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
   surface.
 - **Settings JSON** (versioned schema, `schema: 1`): target monitor or region, rotation, aspect lock, pressure curve
   points, filter parameters, timeouts, and the pause hotkey.
-- **Paired devices:** `key_id, name, suite, created, last_seen`. Key material is in per-user protected storage, never in the
-  settings file `[NEEDS VERIFICATION: DPAPI API]`.
+- **Paired devices:** a file of their own with `schema: 1` and, for each device, its key id, key, name and pairing time.
+  All of it is encrypted for this Windows user with DPAPI (`raw-sources/windows-clock-timer-dpapi.md`). It is replaced
+  as a whole, and an unreadable file is kept beside the new one. It belongs in the local application data folder,
+  which doesn't roam. When a device was last seen isn't stored yet.
 
 ## 9. Test vectors
 
