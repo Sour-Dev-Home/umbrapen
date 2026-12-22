@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
 using Microsoft.AspNetCore.WebSockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -82,25 +81,30 @@ internal sealed class PageListener : IDisposable
     /// <exception cref="IOException">The port is taken.</exception>
     public static PageListener Start(
         IPAddress address, int port, LocalSubnet subnet, string pageFolder, SessionServer server, IClock clock,
+        ListenerLimits? limits = null, Action<Exception>? onError = null) =>
+        Start(new IPEndPoint(address, port), subnet, pageFolder, server, clock, limits, onError);
+
+    /// <summary>The same, on an end point that a test can use to hold up an accept.</summary>
+    internal static PageListener Start(
+        IPEndPoint endPoint, LocalSubnet subnet, string pageFolder, SessionServer server, IClock clock,
         ListenerLimits? limits = null, Action<Exception>? onError = null)
     {
+        var address = endPoint.Address;
         if (!IsOneAddress(address))
-            throw new ArgumentException("Listen on one address, not on all of them.", nameof(address));
+            throw new ArgumentException("Listen on one address, not on all of them.", nameof(endPoint));
 
         limits ??= new ListenerLimits();
         var files = PageFiles.Read(pageFolder);
         var remotes = new RemoteBudgets(clock, limits);
         var options = Configure(limits);
-        options.Listen(address, port, listen =>
+        options.Listen(endPoint, listen =>
         {
             listen.Protocols = HttpProtocols.Http1;
             // Before anything of the request is read.
             listen.Use(next => connection => AdmitAsync(connection, next, subnet, remotes));
         });
 
-        var transport = new SocketTransportFactory(
-            Options.Create(new SocketTransportOptions()), NullLoggerFactory.Instance);
-        var kestrel = new KestrelServer(Options.Create(options), transport, NullLoggerFactory.Instance);
+        var kestrel = new KestrelServer(Options.Create(options), new PageTransport(), NullLoggerFactory.Instance);
         var listener = new PageListener(server, clock, limits, remotes, kestrel, onError);
         try
         {
