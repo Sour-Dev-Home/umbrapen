@@ -29,7 +29,7 @@ Excerpts of the Apple pages: `docs/raw-sources/apple-pencil-compatibility-and-ho
 | Finger touches | **Ignored**, which also rejects the palm. Changed by [0013](0013-undo-and-redo-by-finger-taps.md): two- and three-finger taps undo and redo; and by [0014](0014-tools-on-the-ipad.md): two fingers move Umbrapen's own view | Gestures | Two-finger undo, pan and zoom | Users ask |
 | Screen mapping | **A monitor picker and aspect lock.** Changed by [0014](0014-tools-on-the-ipad.md): each setup has its own drawing area | Custom regions | Some experienced tablet users expect regions | After v1 |
 | Wintab | **Dropped**, only on demand (`docs/reference/target-apps.md`) | A Wintab DLL | Apps that read only Wintab | A target app needs it |
-| Pen-display mode | **Decided after milestone 3's latency numbers** | Deciding now | — | Milestone 3 closes |
+| Pen-display mode | **Decided after milestone 3's latency numbers.** Changed by [0016](0016-live-mirroring.md): decided earlier, live mirroring of one monitor | Deciding now | — | Milestone 3 closes |
 | .NET | **10 (LTS), SDK 10.0.405** in `global.json`, roll-forward off. Support ends 2028-11-14 (`dotnet/core` `releases-index.json`, read 2026-12-21) | 11: standard-term support only | Newer features | 2028, or a security fix |
 
 **Also in v1:** reconnect after sleep without pairing again, a left-handed layout, VoiceOver labels, strings ready for

@@ -5,6 +5,7 @@
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches" and "Screen mapping", and
   [0013](0013-undo-and-redo-by-finger-taps.md), "Two commands: undo and redo"
+- Changed by: [0016](0016-live-mirroring.md): quiet mode also shows the mirroring sign
 - Facts: [`ms-sendinput-and-desktops.md`](../raw-sources/ms-sendinput-and-desktops.md), called "the SendInput page" below
 
 ## Decided by the maintainer

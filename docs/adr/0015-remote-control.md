@@ -6,7 +6,7 @@
 - Changes: [0011](0011-security-model-noise-pairing-and-limits.md), "Pen input only. No keyboard", while an agreed
   period lasts. It builds on [0013](0013-undo-and-redo-by-finger-taps.md) and [0014](0014-tools-on-the-ipad.md)
 - Facts: [`ms-sendinput-and-desktops.md`](../raw-sources/ms-sendinput-and-desktops.md), called "the SendInput page" below
-- Not decided here: live mirroring of the monitor, which gets its own record
+- Changed by: [0016](0016-live-mirroring.md), live mirroring of the monitor: the question also says when that is on
 
 **Whoever can type on the PC has the user's whole account:** files, mail, and any program they can start. The pen comes
 close already, because it can click and drag. Typing makes it fast and certain.
