@@ -59,7 +59,7 @@ Little-endian. Every message starts with an 8-byte header:
 | 0x05 | `DeviceName` | client → agent | `len u8` (1 to 64), then that many bytes of UTF-8. Only in a pairing session (§5) |
 | 0x10 | `PenFrame` | client → agent | `stroke u16, sent_us u64, n_real u8, n_pred u8`, then `n_real + n_pred` samples (§4), real samples oldest first, then predicted |
 | 0x11 | `EstimateUpdate` | client → agent | `update_index u32, pressure f32, altitude f32, azimuth f32` (NaN = unchanged) |
-| 0x12 | `ButtonEvent` | client → agent | `t_us u64, kind u8 (1 double-tap, 2 squeeze), phase u8` |
+| 0x12 | `ButtonEvent` | client → agent | `t_us u64, kind u8 (1 double-tap, 2 squeeze, 3 two-finger tap, 4 three-finger tap), phase u8` |
 | 0x20 | `Ping` | either | `t_send_us u64` |
 | 0x21 | `Pong` | either | `t_ping_us u64, t_recv_us u64, t_send_us u64` (clock offset and RTT, NTP-style) |
 | 0x30 | `Bye` | either | `reason u8` |
@@ -69,7 +69,10 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 
 **Values:**
 - `caps` bits, from bit 0: hover, angles, coalesced, predicted, estimates, squeeze, double-tap.
-- `ButtonEvent.phase`: 1 began, 2 ended. A double-tap has only 2; with 1 it is `OutOfRange`.
+- `ButtonEvent.phase`: 1 began, 2 ended. Only a squeeze has 1; any other kind with 1 is `OutOfRange`.
+- **A `ButtonEvent` names a gesture, never a key or a command.** The agent decides what a gesture does
+  ([ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md)). In a finger tap, `t_us` is when the last finger lifted.
+  Finger taps have no `caps` bit, because the agent does nothing with the knowledge.
 - **A sample's place in the frame decides whether it is predicted,** not its `flags` bit 0, which a receiver ignores.
 - `Bye.reason`: 1 finished, 2 busy, 3 pairing denied, 4 paused, 5 device removed. A receiver treats any other value as 1.
 - **A `PenFrame` holds 1 to 32 samples, at least one of them real.** That keeps a sealed frame under 1,200 bytes, so
@@ -114,6 +117,8 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
    next frame.
 6. **Estimated values are updated in place.** The agent keeps the last 64 samples by `update_index`. An update that
    arrives after its sample was injected adjusts only what hasn't been injected yet.
+7. **A finger tap is sent once, never repeated.** A lost tap costs the user another tap; a repeated one would undo
+   twice. The agent acts on it only if its `seq` is newer than that of the last tap (wrap-aware).
 
 ## 5. Session and security envelope
 
@@ -187,7 +192,8 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 - **Ending a session waits for a packet that is being handled,** from decryption to injection, and none is handled
   after it. Otherwise a packet opened just before the end could press the pen again after `Lift()`.
 - **Every end of a session** (replaced, idle, revoked, paused, `Bye`, or the listener closing) calls `Lift()` first,
-  then clears the `seq`, de-duplication, filter and clock state.
+  then clears the `seq`, de-duplication, filter and clock state. Keys pressed for a finger tap are released too, by the
+  rules of ADR 0013 (not built).
 
 **Pairing:**
 1. The PC shows a QR code holding its address, a random `key_id` and a 256-bit secret. It expires after 2 minutes.
@@ -366,7 +372,7 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
   surface. The one exception is a named Windows event that a second start uses to make the running copy show its
   window; it carries no data.
 - **Settings JSON** (versioned schema, `schema: 1`): target monitor or region, rotation, aspect lock, pressure curve
-  points, filter parameters, timeouts, and the pause hotkey.
+  points, filter parameters, timeouts, the pause hotkey, and whether finger taps undo and redo (ADR 0013).
 - **Paired devices:** a file of their own with `schema: 1` and, for each device, its key id, key, name and pairing time.
   All of it is encrypted for this Windows user with DPAPI (`raw-sources/windows-clock-timer-dpapi.md`). It is replaced
   as a whole, and an unreadable file is kept beside the new one. It belongs in the local application data folder,

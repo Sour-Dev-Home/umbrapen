@@ -26,7 +26,7 @@ Excerpts of the Apple pages: `docs/raw-sources/apple-pencil-compatibility-and-ho
 | Minimum iPadOS | **26.7.5's major version (26)** | 27 only: the test device can't run it | APIs new in 27, unless guarded | The test device changes |
 | Aiming | **Absolute mapping with no hover aid** in v1 | Light touch as hover (loses the lightest pressure); a finger that moves the cursor; a still picture of the PC screen; webcam tracking | The last correction before the tip lands | The target test below shows misses that don't shrink. First candidate: the still picture, once the channel is encrypted |
 | Real hover | **Stays in the protocol** for iPads that have it | Removing it | It can't be tested on the maintainer's device; say so in the README | A tester has a hover iPad |
-| Finger touches | **Ignored**, which also rejects the palm | Gestures | Two-finger undo, pan and zoom | Users ask |
+| Finger touches | **Ignored**, which also rejects the palm. Changed by [0013](0013-undo-and-redo-by-finger-taps.md): two- and three-finger taps undo and redo | Gestures | Two-finger undo, pan and zoom | Users ask |
 | Screen mapping | **A monitor picker and aspect lock** | Custom regions | Some experienced tablet users expect regions | After v1 |
 | Wintab | **Dropped**, only on demand (`docs/reference/target-apps.md`) | A Wintab DLL | Apps that read only Wintab | A target app needs it |
 | Pen-display mode | **Decided after milestone 3's latency numbers** | Deciding now | — | Milestone 3 closes |

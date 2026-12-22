@@ -1,6 +1,6 @@
 namespace Umbrapen.Core.Protocol;
 
-/// <summary>A double-tap sends only <see cref="Ended"/>.</summary>
+/// <summary>Only a squeeze sends <see cref="Began"/>; a tap of any kind has just an end.</summary>
 public enum ButtonPhase
 {
     Unknown = 0,

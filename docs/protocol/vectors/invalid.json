@@ -405,8 +405,13 @@
   "error": "OutOfRange"
  },
  {
-  "name": "button event of kind 3 and phase 2",
-  "hex": "001212000100000040420f00000000000302",
+  "name": "button event of kind 5 and phase 2",
+  "hex": "001212000100000040420f00000000000502",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 255 and phase 2",
+  "hex": "001212000100000040420f0000000000ff02",
   "error": "OutOfRange"
  },
  {
@@ -422,6 +427,36 @@
  {
   "name": "button event of kind 1 and phase 1",
   "hex": "001212000100000040420f00000000000101",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 3 and phase 0",
+  "hex": "001212000100000040420f00000000000300",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 3 and phase 1",
+  "hex": "001212000100000040420f00000000000301",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 3 and phase 3",
+  "hex": "001212000100000040420f00000000000303",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 4 and phase 0",
+  "hex": "001212000100000040420f00000000000400",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 4 and phase 1",
+  "hex": "001212000100000040420f00000000000401",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "button event of kind 4 and phase 3",
+  "hex": "001212000100000040420f00000000000403",
   "error": "OutOfRange"
  }
 ]

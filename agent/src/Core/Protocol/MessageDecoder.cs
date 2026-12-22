@@ -80,7 +80,8 @@ internal static class MessageDecoder
             OptionalInRange(m.AltitudeRad, MathF.PI / 2),
             OptionalInRange(m.AzimuthRad, MathF.Tau)),
         Message.ButtonEvent m => First(
-            Require(m.Kind is ButtonKind.DoubleTap or ButtonKind.Squeeze),
+            Require(m.Kind is ButtonKind.DoubleTap or ButtonKind.Squeeze or ButtonKind.TwoFingerTap
+                or ButtonKind.ThreeFingerTap),
             Require(m.Phase == ButtonPhase.Ended || (m.Phase == ButtonPhase.Began && m.Kind == ButtonKind.Squeeze))),
         _ => DecodeError.None,
     };
