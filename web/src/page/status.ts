@@ -19,7 +19,7 @@ const TEXT: Record<PageStatus, string> = {
   connected: "Connected",
   "code-used": `This code was already used. Choose Deny on your PC if it asks. ${NEW_CODE}`,
   refused: `The code expired or was refused. ${NEW_CODE}`,
-  // A new code in this tab would only change the fragment, and this page would stay.
+  // A new code in this tab loads the page again (network.ts). This is for when that didn't bring a newer one.
   update: `This page is out of date for your PC. Close this tab first. ${NEW_CODE}`,
   busy: "Another device has the pen. Close Umbrapen's page on it, or remove it on your PC. Trying again…",
   // Resume opens the port for 2 minutes only, and a later pause and resume doesn't open it again.

@@ -10,7 +10,7 @@ const DEVICE_NAME = "Safari page";
 
 /** What the connection needs of `window`. */
 export interface View {
-  location: AddressBar & { protocol: string; host: string };
+  location: AddressBar & { protocol: string; host: string; reload(): void };
   history: Pick<History, "replaceState">;
   crypto?: Partial<Pick<Crypto, "getRandomValues">>;
   WebSocket: typeof WebSocket;
@@ -51,8 +51,6 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
   let client: Client | undefined;
 
   const open = (link: PairingLink) => {
-    client?.stop();
-    client = undefined;
     if (link.kind !== "code") return show(link.kind === "none" ? "no-code" : "bad-link");
     // crypto.getRandomValues works on a plain http page, where crypto.subtle doesn't (MDN, quoted in
     // docs/raw-sources/noise-and-crypto-libraries.md; not tried in Safari). Without it, no keys: never Math.random.
@@ -73,10 +71,12 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
 
   // First of all, so that the secret leaves the address bar at once.
   open(takePairingLink(view.location, view.history));
-  // A new code opened in this tab only changes the fragment: the page doesn't load again.
+  // A new code opened in this tab only changes the fragment, so this page would stay, even when the PC serves a newer
+  // one since its update. Loading again gets that one (the PC sends no-store), and it takes the code from the address,
+  // which is why this page leaves it there. The start above never loads again, so this can't go round in a loop.
+  // Asking first whether the page changed isn't possible: the PC's policy lets this page open its socket only.
   view.addEventListener("hashchange", () => {
-    const link = takePairingLink(view.location, view.history);
-    if (link.kind !== "none") open(link);
+    if (view.location.hash !== "") view.location.reload();
   });
 
   view.addEventListener("online", () => client?.wake());

@@ -27,6 +27,10 @@ Then choose **Add iPad** and scan the new code. Resume after a pause opens the p
 iPad that was connected at the pause; if it doesn't come back in that time, pausing and resuming once more doesn't
 help.
 
+A new code scanned while the page is still open in its tab loads the page again, with the code, so that it is the one
+the PC serves now, also after an update of the PC program. This clears the lines on the iPad. A tab that was loaded
+before the page could do this has to be closed once by hand.
+
 **Checking it** (by hand, on the iPad, paired):
 
 1. Turn Wi-Fi off for 10 s and on again: it says the connection is lost, then connected.
@@ -34,6 +38,9 @@ help.
 3. Pause on the PC and resume: it connects again.
 4. Hold the Pencil down while it reconnects: nothing is drawn on the PC until you lift it and touch again.
 5. Reload the page: it says how to connect again.
+6. Leave the tab open. Change a word on the page (the Eraser button's, say), build it, build and restart the PC
+   program, choose **Add iPad** and scan the code so that it opens in that tab: the new word shows, and it connects
+   without anything else to do. Then scan one more new code: the same again.
 
 ## The bar
 

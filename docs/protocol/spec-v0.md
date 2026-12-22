@@ -248,7 +248,7 @@ input. Pairing a device again adds a second entry; the list shows when each was 
 removes the old one. Revoking discards the device's half-open handshakes too.
 
 **The Safari page** (development only, ADR 0011) takes the QR secret from the URL fragment, which isn't sent to the
-server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the address bar. It keeps its keys in memory only. `crypto.subtle` is unavailable there
+server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the address bar as soon as its script runs. A new secret in an open page loads the page again first, so that it is the one the agent serves now. It keeps its keys in memory only. `crypto.subtle` is unavailable there
 (`web-pointer-webrtc-crypto.md`), so it uses the noble libraries. Built, and tested against a fake agent
 (`web/tests/noise.test.ts`, `client.test.ts`) and once by hand with a real iPad (2026-12-22):
 - It opens one WebSocket, to its own host on the path `/pen`. Each binary message is one datagram.
