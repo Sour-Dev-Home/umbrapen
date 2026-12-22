@@ -21,7 +21,7 @@ public sealed class HandshakeCostTests(ITestOutputHelper output)
         var key = new byte[32];
         var world = new World();
         Assert.True(world.TryAdd(id, key, "iPad"));
-        using var server = new SessionServer(world, world, world, world);
+        using var server = new SessionServer(world, world, world, world, world);
         var sink = new Sink();
 
         // A second passes before each one, so that the limit on key exchanges never refuses it.

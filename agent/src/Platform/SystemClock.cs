@@ -9,6 +9,6 @@ namespace Umbrapen.Platform;
 /// </summary>
 public sealed class SystemClock : IClock
 {
-    // [NEEDS VERIFICATION] That Stopwatch reads the performance counter, which counts sleep.
+    // Stopwatch reads the performance counter, which counts sleep (same file, "Clock").
     public long NowMicros => Stopwatch.GetElapsedTime(0).Ticks / TimeSpan.TicksPerMicrosecond;
 }

@@ -56,8 +56,12 @@ legally is `[NEEDS VERIFICATION: counsel]`.
 By itself, at once, and never to come back without a new agreement:
 - the session ends for any reason, including a short loss of Wi-Fi; any other session or pairing begins;
 - the pause shortcut, "Stop" on the PC, or "Stop" on the iPad;
-- the PC locks, sleeps, changes user, or shows another desktop. **Nothing in the agent detects these today** (threat
-  30), so this comes first. `[NEEDS VERIFICATION: how fast the agent learns of each]`
+- the PC locks, sleeps, changes user, or shows another desktop. The session server detects these (threat 30, built) and
+  must end remote control in the same place. `[NEEDS VERIFICATION: how fast the agent learns of each]` Two exceptions
+  (threat 30). A sleep that no message announced is found only afterwards, by more than 1 s without a tick: input is
+  dropped from the wake on, so remote control must end on that gap too. An administrator prompt is found only on the
+  secure desktop; with dimming turned off it stays on the user's desktop, where only threat 9's block remains
+  `[NEEDS VERIFICATION]`;
 - 30 minutes in all, by the agent's clock. **The iPad can't extend this;**
 - 2 minutes without remote input. **Any use of the iPad resets this,** so it protects only an iPad that nobody uses.
 
@@ -160,7 +164,7 @@ the removal of the first. **Fixed before the tools** (threat 28), by two rules t
 
 ## Required before it merges
 
-1. The two rules above cover its own question and buttons too, and the detection of a lock (threat 30) is built.
+1. The two rules above cover its own question and buttons too, and a detected lock (threat 30, built) ends it.
 2. The threat model's rows 24 to 28 and 30 have passing tests, and the release test has been done.
 3. `security-reviewer` finds nothing critical or important, by its new rule 7.
 4. Before any public release: the outside review of ADR 0011 covers this too.

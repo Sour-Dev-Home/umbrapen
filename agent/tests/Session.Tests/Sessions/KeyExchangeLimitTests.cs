@@ -15,7 +15,7 @@ public sealed class KeyExchangeLimitTests : IDisposable
     private readonly SessionServer _server;
     private readonly List<TestClient> _clients = [];
 
-    public KeyExchangeLimitTests() => _server = new SessionServer(_world, _world, _world, _world);
+    public KeyExchangeLimitTests() => _server = new SessionServer(_world, _world, _world, _world, _world);
 
     public void Dispose()
     {

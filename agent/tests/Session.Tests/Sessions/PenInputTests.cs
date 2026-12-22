@@ -26,7 +26,7 @@ public sealed class PenInputTests : IDisposable
         Assert.True(_world.TryAdd(KeyId, new byte[32], "iPad"));
         _timerClock = new TimerClock(_world);
         _input = new PenInput(_pen, new PenRegion(0, 0, 1000, 1000), _timerClock, _delay);
-        _server = new SessionServer(_world, _input, _world, _world);
+        _server = new SessionServer(_world, _input, _world, _world, _world);
         _world.Activate(_server, _client);
     }
 

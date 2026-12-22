@@ -18,7 +18,7 @@ public sealed class PauseTests : IDisposable
     public PauseTests()
     {
         Assert.True(_world.TryAdd(Id, Key, "iPad"));
-        _server = new SessionServer(_world, _world, _world, _world);
+        _server = new SessionServer(_world, _world, _world, _world, _world);
     }
 
     public void Dispose()

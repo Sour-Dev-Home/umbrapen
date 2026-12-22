@@ -34,7 +34,9 @@ ADR 0011 asked for a new decision before the iPad may cause anything but pen inp
   belong to the agent, not the session: reconnecting, another device or a pause doesn't reset them. The last tap's `seq`
   is forgotten with its session.
 - The user holds Ctrl, Shift, Alt or a Windows key on the PC's keyboard: the keys would add up to another shortcut.
-- The PC is locked or shows a secure desktop, such as an administrator prompt `[NEEDS VERIFICATION: how to detect it]`.
+- The PC is locked or shows a secure desktop, such as an administrator prompt. The session server knows (`spec-v0.md` §6,
+  "Lock"), and drops all input then. It does not see a prompt that stays on the user's desktop, with dimming turned off;
+  only threat 9's block remains there `[NEEDS VERIFICATION]`.
 - A key from an earlier tap is still waiting to be released.
 
 An ignored tap is dropped, never kept for later.

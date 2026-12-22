@@ -12,12 +12,25 @@ namespace Umbrapen.Session.Sessions;
 /// timer calls <see cref="Tick"/>. One lock covers a packet from decryption to injection, so that ending a session
 /// waits for the packet being handled and nothing is injected after it.
 /// </summary>
-internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairingPrompt prompt, IClock clock)
+internal sealed class SessionServer(
+    IDeviceKeys devices, IPenInput pen, IPairingPrompt prompt, IClock clock, IDesktop desktop)
     : IDisposable
 {
     private const ushort MaxRateHz = 240;
     private const ushort ContactTimeoutMs = 100;
     private const ushort RangeTimeoutMs = 250;
+
+    // A second of ticks: what Windows says about the desktop can still be from before a lock. Ticks and not time, so
+    // that a sleep doesn't use them up.
+    private const int SettleTurns = 10;
+
+    // A minute. A wake normally ends the wait sooner, by its message or by the gap in the ticks. The limit stays because
+    // no page read says that a sleep which Windows gives up sends either, and then the pen would be off for ever.
+    private const int SuspendTurns = 600;
+
+    // Ticks come every 100 ms, so after this long without one the PC may have slept, and no message need have said so.
+    // The clock counts sleep (IClock).
+    private const long LongestTickGapUs = 1_000_000;
 
     private readonly Lock _turn = new();
     private readonly HalfOpenHandshakes _halfOpen = new();
@@ -26,6 +39,13 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
     private PairingCode? _code;
     private PairingSession? _pairing;
     private bool _paused;
+
+    // For how many more ticks the desktop must be open before the pen may draw. The user's pause is separate.
+    private int _withheldTurns = desktop.IsOpen ? 0 : WithheldFromTheStart(pen);
+    private long _lastTickUs = clock.NowMicros;
+
+    // How many ticks in a row found the desktop closed, counted up to SettleTurns.
+    private int _closedTurns;
     private bool _disposed;
 
     // Outlives the code, which the closing port drops, until there is a new one.
@@ -55,17 +75,27 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         }
     }
 
-    /// <summary>Sends pings and ends a session that is over. Called at least every 100 ms.</summary>
+    /// <summary>
+    /// Looks at the desktop, sends pings and ends a session that is over. Called at least every 100 ms.
+    /// </summary>
     public void Tick()
     {
         lock (_turn)
         {
-            var nowUs = clock.NowMicros;
-            EndIfOver(nowUs);
-            SendDue(nowUs);
-            // An expired code goes, so that its secret doesn't stay in memory. A device that used it may still wait.
-            if (_pairing is null && _code?.StateOf(_code.KeyId, nowUs) == PairingCodeState.None)
-                DropCode();
+            try
+            {
+                FollowClock();
+                FollowDesktop();
+            }
+            finally
+            {
+                var nowUs = clock.NowMicros;
+                EndIfOver(nowUs);
+                SendDue(nowUs);
+                // An expired code goes, so that its secret doesn't stay in memory. A device that used it may still wait.
+                if (_pairing is null && _code?.StateOf(_code.KeyId, nowUs) == PairingCodeState.None)
+                    DropCode();
+            }
         }
     }
 
@@ -121,8 +151,10 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         {
             lock (_turn)
             {
+                // Asked again, so that nothing is said between an unlock and the tick that sees it.
                 return new ServerStatus(
-                    _paused, _active?.KeyId.ToArray(), Step(clock.NowMicros), pen.LastInputUs, _pairingFailed);
+                    _paused, _active?.KeyId.ToArray(), Step(clock.NowMicros), pen.LastInputUs, _pairingFailed,
+                    _closedTurns >= SettleTurns && !desktop.IsOpen);
             }
         }
     }
@@ -151,6 +183,30 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
     {
         lock (_turn)
             _paused = false;
+    }
+
+    /// <summary>
+    /// The PC was locked, unlocked or given to another user: takes the pen away and ends the pairing code, whichever it
+    /// was. The pen comes back once the desktop has stayed open for <see cref="SettleTurns"/> ticks.
+    /// </summary>
+    public void SessionChanged()
+    {
+        lock (_turn)
+            Withhold(Math.Max(_withheldTurns, SettleTurns));
+    }
+
+    /// <summary>The PC is about to sleep. The desktop still looks open until it does, so the wait is longer.</summary>
+    public void Suspending()
+    {
+        lock (_turn)
+            Withhold(SuspendTurns);
+    }
+
+    /// <summary>The PC woke up, whether or not somebody is there: the usual wait begins.</summary>
+    public void Resumed()
+    {
+        lock (_turn)
+            Withhold(SettleTurns);
     }
 
     /// <summary>
@@ -190,6 +246,66 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
                 DropCode();
                 _halfOpen.Dispose();
             }
+        }
+    }
+
+    /// <summary>
+    /// A stroke that is under way when the server starts withheld must not go on once the desktop is open, also when no
+    /// tick ever finds it closed.
+    /// </summary>
+    private static int WithheldFromTheStart(IPenInput pen)
+    {
+        pen.Interrupt();
+        return SettleTurns;
+    }
+
+    private bool HasMissedTicks(long nowUs) => nowUs - _lastTickUs > LongestTickGapUs;
+
+    /// <summary>
+    /// Finds a sleep that no message told of, and ticks that stalled. Either ends the long wait of a sleep: the usual one
+    /// begins.
+    /// </summary>
+    private void FollowClock()
+    {
+        var nowUs = clock.NowMicros;
+        var missed = HasMissedTicks(nowUs);
+        _lastTickUs = nowUs;
+        if (missed)
+            Withhold(SettleTurns);
+    }
+
+    /// <summary>
+    /// Finds a lock that no message told of, and another desktop, such as an administrator prompt's. Under the lock, so
+    /// that no input gets in while Windows hasn't answered.
+    /// </summary>
+    private void FollowDesktop()
+    {
+        if (!desktop.IsOpen)
+        {
+            _closedTurns = Math.Min(_closedTurns + 1, SettleTurns);
+            Withhold(Math.Max(_withheldTurns, SettleTurns));
+            return;
+        }
+
+        _closedTurns = 0;
+        if (_withheldTurns > 0)
+            _withheldTurns--;
+    }
+
+    /// <summary>
+    /// Takes the pen away, and the pairing and its code, which someone else could see or answer. The pen session stays.
+    /// </summary>
+    private void Withhold(int turns)
+    {
+        // First, so that it holds even when the lift fails. The pen then tries again by itself.
+        _withheldTurns = turns;
+        try
+        {
+            pen.Interrupt();
+        }
+        finally
+        {
+            DropCode();
         }
     }
 
@@ -376,7 +492,8 @@ internal sealed class SessionServer(IDeviceKeys devices, IPenInput pen, IPairing
         if (reply is not null)
             active.Peer.Send(reply);
         // A list of what is allowed, so that a new kind of input is dropped too. A Hello can only raise the pen.
-        if (_pairing is not null && message is not (Message.Hello or Message.Bye))
+        var withheld = _withheldTurns > 0 || HasMissedTicks(nowUs);
+        if ((_pairing is not null || withheld) && message is not (Message.Hello or Message.Bye))
             return;
 
         switch (message)

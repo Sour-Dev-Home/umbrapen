@@ -12,4 +12,4 @@ namespace Umbrapen.Session.Sessions;
 /// </param>
 internal sealed record ServerStatus(
     bool IsPaused, byte[]? ConnectedKeyId, PairingStep Pairing, long? LastPenInputUs = null,
-    bool PairingFailed = false);
+    bool PairingFailed = false, bool IsDesktopClosed = false);

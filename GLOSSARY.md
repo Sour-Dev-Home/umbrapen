@@ -33,5 +33,5 @@ Read the figures with these limits:
 | **Inject jitter** | Standard deviation of (time between two injections minus time between the two touches), pauses left out. Samples that arrive in one frame are injected back to back, so bundling them counts as jitter |
 | **Repeats** | Frames the page sends to keep a still pen down: one real sample, a `Move` stamped when sent, that leaves the pen as it was. They are injected, and left out of every part, the rate and the jitter |
 | **Too old** | Samples of frames outside the age limit, or from before the client's clock was known |
-| **Dropped** | Other real samples that arrived and did not move the pen: out of order, sent again, too fast, before the surface was known, or refused by Windows. Frames dropped while paused, or before a session, are not counted |
+| **Dropped** | Other real samples that arrived and did not move the pen: out of order, sent again, too fast, before the surface was known, or refused by Windows. Frames dropped while paused, while the PC is locked, or before a session, are not counted |
 | **Below zero** | Injected samples with a part or the total below zero: clocks that disagree, or a positive `dt_us` |

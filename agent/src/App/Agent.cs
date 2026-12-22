@@ -18,6 +18,7 @@ internal sealed class Agent : IDisposable
     private readonly SyntheticPointerSink _sink;
     private readonly SessionServer _server;
     private readonly Connection _connection;
+    private readonly DesktopWatch _desktopWatch;
     private readonly RepeatingTimer _penTimer;
     private readonly RepeatingTimer _serverTimer;
     private readonly RepeatingTimer _connectionTimer;
@@ -39,7 +40,7 @@ internal sealed class Agent : IDisposable
 #endif
         var pen = new PenInput(_sink, MainScreen(), clock, delay);
         var prompt = new PostedPrompt(post);
-        _server = new SessionServer(store, pen, prompt, clock);
+        _server = new SessionServer(store, pen, prompt, clock, new Desktop());
         // Everything goes on after an error, and the user hears about the first one.
         void OnError(Exception e)
         {
@@ -56,6 +57,7 @@ internal sealed class Agent : IDisposable
                 settingsPath, MainScreen(), pen.Choose, new PenGuard(clock, () => _server.Status.LastPenInputUs)),
             delay);
         prompt.Window = Window;
+        _desktopWatch = new DesktopWatch(_server, OnError);
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);
         // Its own thread, because closing the port can take 2 s.
@@ -88,6 +90,7 @@ internal sealed class Agent : IDisposable
                 // Removing the pen's device ends a contact even when no lift worked.
                 _sink.Dispose();
                 _store.Dispose();
+                _desktopWatch.Dispose();
             }
         }
     }

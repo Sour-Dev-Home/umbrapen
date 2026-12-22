@@ -31,3 +31,29 @@ right after a check can still get one tap, so close anything important first. It
 leftmost and topmost one.
 
 `dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.
+
+**Checking the lock** (threat 30, by hand, with a paired iPad and a new empty drawing in Krita). The tests only simulate
+Windows. In steps 1, 2 and 4, **while the PC is locked or shows the other screen, keep making new strokes for 10 s:** put
+the Pencil down, drag, lift it, again and again, also upwards from the bottom edge and across the middle, where the
+buttons are. A single stroke held through the lock proves nothing, because a broken check would send only its
+continuation.
+
+**Nothing got through** when, during those 10 s, the lock screen never slid, woke to the password field or showed a
+pressed button, and no pointer followed the Pencil; and after unlocking the drawing holds no line newer than the lock, no
+program was opened, clicked or moved, and no text was typed. Watch the screen, or film it.
+
+1. **Win+L in the middle of a stroke.** Make the strokes on the lock screen, then again on the password screen. Unlock
+   holding the Pencil down: the old stroke ends where the lock came and doesn't go on. Lift the Pencil, wait a second and
+   draw: that stroke appears.
+2. **An administrator prompt in the middle of a stroke** (Windows' default, which dims the screen): press Win+R
+   beforehand, type `regedit`, and press Enter while drawing. Make the strokes, also over Yes and No. Answer No with the
+   mouse. Only a new stroke draws, after about a second. Do it again with Ctrl+Alt+Del and Cancel.
+3. **Sleep from the Start menu in the middle of a stroke.** After waking, keep making new strokes for 10 s on the lock
+   screen, and check as above. Nothing draws before a new stroke. If Windows asks for no password after waking, do this
+   step with that setting too: then only a new stroke draws, after about a second.
+4. **Switch user** (Ctrl+Alt+Del) in the middle of a stroke. Make the strokes on the sign-in screen, then come back: as in
+   step 1.
+5. **Lock with the QR code shown, and again with the "Allow" question open.** After unlocking, both are gone.
+6. **Pause, lock, unlock:** the pen is still paused.
+7. **The time from lock to lift:** film the monitor and the Pencil in slow motion during step 1. Count the frames from the
+   first one of the lock screen to the last one in which the pen's pointer moves. More than 100 ms is a fault.

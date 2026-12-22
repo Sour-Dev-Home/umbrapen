@@ -327,8 +327,29 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   firewall rules for all programs. The listener's own subnet check holds in both cases.
 - **Pause** (built: `SessionServer.Pause`): lifts the pen, ends every session and the pairing code, and ignores all
   packets until the user resumes.
-- **Clock** (built: `SystemClock`): never goes back, and keeps counting while the PC sleeps. Windows' performance
-  counter does (`raw-sources/windows-clock-timer-dpapi.md`) `[NEEDS VERIFICATION: that .NET's Stopwatch reads it]`.
+- **Lock** (built: `SessionServer`, `Desktop`, `DesktopWatch`; `raw-sources/ms-session-lock-and-suspend.md`): when the PC
+  locks, sleeps, changes user or shows another desktop, such as an administrator prompt's, the server lifts the pen, ends
+  the pairing and its code, and drops the pen session's input. The session stays, and packets are answered.
+  - **What tells it:** at every tick it asks Windows whether the session is connected and unlocked, and whether the
+    agent's desktop takes the input. No answer counts as locked. Messages about the session and about sleep stop the pen
+    without waiting for the tick. When one is missed or waits for the window's thread, the next tick, at most 100 ms
+    after Windows' answers change, finds a lock. Both questions together took 85 µs on the development PC
+    (`DesktopTests`, by hand).
+  - **A sleep no message announced, or a stalled timer:** more than 1 s since the last tick counts as a lock at the next
+    tick, and until then the pen session's input is dropped.
+  - **Administrator prompts:** found only on the secure desktop. With dimming turned off in Windows the prompt stays on
+    the user's desktop (`raw-sources/ms-uac-secure-desktop.md`; that the dimming level is this setting is
+    `[NEEDS VERIFICATION]`). The server then doesn't see it, and only the block of threat 9 remains, itself
+    `[NEEDS VERIFICATION]`.
+  - **When it ends:** after 10 ticks in a row with an open desktop, about a second, because an answer can be from before
+    the lock. After the message that the PC goes to sleep it takes 600, about a minute, or 10 from the message that it
+    woke up or from a gap in the ticks. The limit is for a sleep that Windows gives up, which may send neither
+    `[NEEDS VERIFICATION]`. Then hovering returns, and drawing needs a new Down.
+  - **A query that hangs** holds the server's lock, so Pause and Quit wait for it. The pen's watchdog, which has its own
+    lock, still lifts the pen.
+  - The user's pause is separate: it stays, and ending it doesn't end a lock.
+- **Clock** (built: `SystemClock`): never goes back, and keeps counting while the PC sleeps. .NET's Stopwatch reads
+  Windows' performance counter, which counts sleep (`raw-sources/windows-clock-timer-dpapi.md`).
 - **Key storage** (built: `DeviceStore`): answer from memory, never throw, and never call the server while holding a
   lock. The app removes the key first, then ends the session; it tells the user when a removal couldn't be saved,
   because the device would be back after a restart, and when the file was unreadable. Only one copy of the app can
@@ -346,7 +367,7 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
 1. Pressure > 0 only when `Contact` is `PenContact.Contact`.
 2. A contact state is always followed by `Lift()` or a non-contact state; disposing an active sink lifts first.
 3. Coordinates outside the mapped region never reach the OS.
-4. Nothing is injected while paused or before the session is authenticated.
+4. Nothing is injected while paused, while the PC is locked (except a lift), or before the session is authenticated.
 
 ## 7. Client-side seams (Swift; the TypeScript page mirrors them)
 

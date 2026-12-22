@@ -81,6 +81,9 @@ internal sealed class WindowModel : INotifyPropertyChanged
     /// <summary>Paused, connected or waiting, in words.</summary>
     public string Status { get; private set => Set(ref field, value); } = "";
 
+    /// <summary>Why the pen does nothing although nobody paused it, or nothing.</summary>
+    public string? PenOffText { get; private set => Set(ref field, value); }
+
     /// <summary>Something the user must know, or nothing.</summary>
     public string? Notice
     {
@@ -116,6 +119,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
 
         IsPaused = status.IsPaused;
         IsConnected = connected is not null;
+        PenOffText = status.IsDesktopClosed ? "The pen is off: Windows looks locked, or didn't say." : null;
         var names = Distinct(devices);
         DeviceRow[] rows = [.. devices.Select((d, i) => new DeviceRow(d.KeyId, names[i], Detail(d, d == connected)))];
         Status = status.IsPaused ? "Paused"
