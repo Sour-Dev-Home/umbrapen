@@ -2,7 +2,7 @@
 
 Updated 2026-12-21, before any product code. Every control below is **planned, not built**, until its row names a
 passing test. Pen output exists since milestone 1, step 3, but nothing on the network can reach it. The Noise handshake is built (`NoiseHandshakeTests`: a published vector,
-altered bytes, wrong secrets), and so is the encrypted envelope; sessions and pairing around them aren't. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
+altered bytes, wrong secrets), and so are the encrypted envelope and the limits of a session (`SessionLinkTests`, `ClientClockTests`, `HalfOpenHandshakesTests`); nothing uses those limits yet, and pairing isn't built. Any change to the listener, pairing, encryption, injection, installer, firewall rules or signing updates
 this file in the same pull request, or says why nothing changes.
 
 Decisions: [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md),
@@ -48,7 +48,7 @@ Network to session layer; session layer to codec; codec to injection; settings f
 | 12 | The user doesn't notice someone is connected | Tray state, a notice on connection, the pause hotkey | Pause stops injection at once |
 | 13 | Keys or strokes leak into logs or diagnostics | No key material or coordinates logged; the diagnostics export lists its contents first | The export is scanned for known test keys |
 | 14 | The Safari page is altered in transit | None possible over http: development only, off by default, never released | Release builds don't contain the page |
-| 15 | Packets are held back and delivered later, when the user has walked away | Sessions end after 3 s of silence; pen frames and button events older than 250 ms are dropped, by a clock the agent checks every second. An attacker who also delays that check stretches it to about 500 ms | Nothing older than 500 ms is injected, with the heartbeat normal, delayed or dropped; late frames don't hold the pen down |
+| 15 | Packets are held back and delivered later, when the user has walked away | Sessions end after 3 s of silence, and after 10 s without an answer to a ping that came in time; pen frames and button events older than 250 ms are dropped, by a clock the agent checks every second. An attacker who also delays that check stretches it to about 500 ms | Nothing older than 500 ms is injected, with the heartbeat normal, delayed or dropped; late frames don't hold the pen down |
 | 16 | A device draws before the user allows it | A pairing session accepts no pen messages | A `PenFrame` in a pairing session never reaches a recording sink |
 | 17 | A session ends or is replaced with the pen still down | Every end of a session lifts the pen first and clears its state | Each way of ending a session, mid-stroke, produces a lift |
 | 18 | A device name misleads the user in the Allow prompt | Plain text, 64 bytes at most, control and direction characters removed | Names with such characters show without them |
