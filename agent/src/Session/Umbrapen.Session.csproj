@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The handshake, the encrypted envelope and pairing (docs/protocol/spec-v0.md §5). No sockets here. -->
+  <PropertyGroup>
+    <RootNamespace>Umbrapen.Session</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Umbrapen.Session.Tests" />
+    <PackageReference Include="NSec.Cryptography" />
+  </ItemGroup>
+</Project>
