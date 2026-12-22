@@ -4,8 +4,10 @@ namespace Umbrapen.Core.Pen;
 public interface IPenSink : IDisposable
 {
     /// <summary>Moves the pen. Values outside their range are limited to it.</summary>
-    void Apply(in PenState state);
+    /// <returns>Whether Windows took the state. Only for measuring: a sink handles a refusal itself.</returns>
+    bool Apply(in PenState state);
 
     /// <summary>Takes the pen away from the screen. Safe to call at any time, and more than once.</summary>
-    void Lift();
+    /// <returns>Whether Windows took it.</returns>
+    bool Lift();
 }

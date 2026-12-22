@@ -53,8 +53,18 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt
         return true;
     }
 
-    public void Handle(Message message, long nowUs)
+    /// <summary>The age of each frame that reached the pen.</summary>
+    public List<long?> Ages { get; } = [];
+
+    /// <summary>The samples of the frames that were too old for the pen.</summary>
+    public int Skipped { get; private set; }
+
+    public void Skip(Message.PenFrame frame) => Skipped += frame.Real.Length;
+
+    public void Handle(Message message, long nowUs, long? ageUs = null)
     {
+        if (message is Message.PenFrame)
+            Ages.Add(ageUs);
         Assert.False(_inPen, "Two calls to the pen at once");
         _inPen = true;
         Thread.SpinWait(500);

@@ -99,6 +99,19 @@
         </Button.Style>
       </Button>
 
+      <!-- Development builds only: a release has no figures, so this is never shown. -->
+      <TextBlock DockPanel.Dock="Bottom" Text="{Binding DelayText}" Margin="{StaticResource GapBelow}">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding DelayText}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+
       <TextBlock DockPanel.Dock="Top" Text="Paired iPads" FontWeight="SemiBold" Margin="{StaticResource GapBelow}" />
       <TextBlock DockPanel.Dock="Top" Text="None yet. Choose Add iPad to pair yours.">
         <TextBlock.Style>

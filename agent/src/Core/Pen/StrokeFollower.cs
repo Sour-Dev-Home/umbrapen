@@ -51,7 +51,13 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
     }
 
     /// <summary>Applies a frame, unless a newer one was applied before or the samples come too fast.</summary>
-    public void Apply(Message.PenFrame frame, long nowUs)
+    /// <param name="frame">The frame.</param>
+    /// <param name="nowUs">When the agent took it.</param>
+    /// <param name="injected">
+    /// Told the time of each sample that Windows took, right after it did, and whether the pen already was as the
+    /// sample says.
+    /// </param>
+    public void Apply(Message.PenFrame frame, long nowUs, Action<ulong, bool>? injected = null)
     {
         Settle();
         if (_mapper is null || (_lastSeq is { } last && !SequenceNumber.IsNewer(frame.Seq, last)))
@@ -70,7 +76,10 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
         }
 
         foreach (var sample in frame.Real.Span)
-            Follow(sample, _mapper);
+        {
+            if (Follow(sample, _mapper, out var unchanged))
+                injected?.Invoke(sample.TimeUs, unchanged);
+        }
     }
 
     /// <summary>
@@ -121,25 +130,28 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
             Raise();
     }
 
-    private void Follow(in PenSample sample, AreaMapper mapper)
+    /// <returns>Whether Windows took something for this sample.</returns>
+    private bool Follow(in PenSample sample, AreaMapper mapper, out bool unchanged)
     {
+        unchanged = false;
         switch (sample.Phase)
         {
             case PenPhase.Down or PenPhase.Move:
                 // A Move can come first, when the Down was lost or the network paused.
-                if (!_strokeEnded)
-                    Move(At(sample, PenContact.Contact, mapper));
-                break;
+                if (_strokeEnded)
+                    return false;
+                var state = At(sample, PenContact.Contact, mapper);
+                unchanged = state == _pen;
+                return Move(state);
             case PenPhase.Up or PenPhase.Cancel:
                 _strokeEnded = true;
-                Raise();
-                break;
+                return Raise();
             case PenPhase.Hover:
-                Move(At(sample, PenContact.Hover, mapper));
-                break;
+                return Move(At(sample, PenContact.Hover, mapper));
             case PenPhase.Leave:
-                Leave();
-                break;
+                return Leave();
+            default:
+                return false;
         }
     }
 
@@ -148,34 +160,39 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
         var (x, y) = mapper.Map(sample.X, sample.Y);
         var (tiltX, tiltY) = PenTilt.FromAngles(sample.AltitudeRad, sample.AzimuthRad);
         var pressure = contact == PenContact.Contact ? (uint)MathF.Round(sample.Pressure01 * PenState.MaxPressure) : 0;
-        var buttons = (sample.Traits.HasFlag(SampleTraits.Barrel) ? PenButtons.Barrel : PenButtons.None)
-            | (sample.Traits.HasFlag(SampleTraits.Eraser) ? PenButtons.Eraser : PenButtons.None);
+        // Not HasFlag, which allocates on every sample in a build without optimisation.
+        var buttons = ((sample.Traits & SampleTraits.Barrel) != 0 ? PenButtons.Barrel : PenButtons.None)
+            | ((sample.Traits & SampleTraits.Eraser) != 0 ? PenButtons.Eraser : PenButtons.None);
         return new PenState(x, y, pressure, tiltX, tiltY, contact, buttons);
     }
 
     /// <summary>Ends a contact where it is. The pen stays in range.</summary>
-    private void Raise()
+    private bool Raise()
     {
         if (_pen.Contact != PenContact.Contact)
-            return;
+            return false;
         _owed = PenContact.Hover;
-        Move(_pen with { Contact = PenContact.Hover, Pressure = 0 });
+        var taken = Move(_pen with { Contact = PenContact.Hover, Pressure = 0 });
         _owed = null;
+        return taken;
     }
 
-    private void Leave()
+    private bool Leave()
     {
         if (_pen.Contact == PenContact.OutOfRange)
-            return;
+            return false;
         _owed = PenContact.OutOfRange;
-        sink.Lift();
+        var taken = sink.Lift();
         _pen = default;
         _owed = null;
+        return taken;
     }
 
-    private void Move(in PenState state)
+    /// <summary>A refusal changes nothing here: the sink ends a contact it can't move by itself.</summary>
+    private bool Move(in PenState state)
     {
-        sink.Apply(state);
+        var taken = sink.Apply(state);
         _pen = state;
+        return taken;
     }
 }

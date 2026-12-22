@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Umbrapen.Core;
+using Umbrapen.Core.Delay;
 using Umbrapen.Platform;
 using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
@@ -19,6 +20,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
     private readonly DeviceStore _store;
     private readonly IClock _clock;
     private readonly Connection _connection;
+    private readonly DelayStats? _delay;
     private PairingRequest? _question;
     private long _askedUs;
     private long _codeMadeUs;
@@ -28,9 +30,11 @@ internal sealed class WindowModel : INotifyPropertyChanged
     /// <param name="store">The paired devices.</param>
     /// <param name="clock">The server's clock, for the countdown.</param>
     /// <param name="connection">Opens the port that the QR code leads to.</param>
-    public WindowModel(SessionServer server, DeviceStore store, IClock clock, Connection connection)
+    /// <param name="delay">The pen's delay figures. Null in a release, which measures nothing.</param>
+    public WindowModel(
+        SessionServer server, DeviceStore store, IClock clock, Connection connection, DelayStats? delay = null)
     {
-        (_server, _store, _clock, _connection) = (server, store, clock, connection);
+        (_server, _store, _clock, _connection, _delay) = (server, store, clock, connection, delay);
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
         Refresh();
@@ -76,6 +80,9 @@ internal sealed class WindowModel : INotifyPropertyChanged
 
     public IReadOnlyList<DeviceRow> Devices { get; private set => Set(ref field, value); } = [];
 
+    /// <summary>The delay figures, or nothing when there are none.</summary>
+    public string? DelayText { get; private set => Set(ref field, value); }
+
     /// <summary>Catches up with the server and the clock. Called a few times a second.</summary>
     public void Refresh()
     {
@@ -95,6 +102,8 @@ internal sealed class WindowModel : INotifyPropertyChanged
         if (!rows.SequenceEqual(Devices))
             Devices = rows;
         FollowPairing(status.Pairing, devices.Count);
+        if (_delay is not null)
+            DelayText = DelayLine.Write(_delay.Summarise());
     }
 
     /// <summary>

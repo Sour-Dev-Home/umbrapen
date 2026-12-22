@@ -18,6 +18,27 @@ public sealed class SyntheticPointerSinkTests : IDisposable
 
     public void Dispose() => _sink.Dispose();
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_refused_state_is_reported_to_the_caller(int refusals)
+    {
+        Assert.True(_sink.Apply(Contact));
+        _refusals = refusals;
+
+        Assert.False(_sink.Apply(Contact with { X = 90 }));
+        Assert.True(_sink.Lift());
+    }
+
+    [Fact]
+    public void A_refused_lift_is_reported_to_the_caller()
+    {
+        _sink.Apply(Contact);
+        _refusals = 2;
+
+        Assert.False(_sink.Lift());
+    }
+
     [Fact]
     public void After_a_refused_move_the_pen_rises_where_it_was_last_accepted()
     {
