@@ -14,6 +14,27 @@ bash scripts/check.sh web
 To look at the page on this computer, in this folder: `pnpm install --frozen-lockfile`, then `pnpm dev`. It listens on
 localhost only, so an iPad can't open it yet. A mouse or a finger draws nothing: only a pen does.
 
+## Connecting again
+
+The open page connects again by itself with the key it holds: after a lost connection with growing waits (0.5 s to
+30 s, eight tries), and at once when the page is visible again or the browser says the network is back. After four
+tries in vain the status names the likely causes. While the PC says it is paused or busy it doesn't give up. A stroke
+under way when a session starts doesn't go to the PC: lift the Pencil and draw again. A reload, or an end that the
+status says is one, needs a new code.
+
+The PC closes its port when the iPad has been away for 2 minutes (ADR 0012), however long this page goes on trying.
+Then choose **Add iPad** and scan the new code. Resume after a pause opens the port again, also for 2 minutes, for the
+iPad that was connected at the pause; if it doesn't come back in that time, pausing and resuming once more doesn't
+help.
+
+**Checking it** (by hand, on the iPad, paired):
+
+1. Turn Wi-Fi off for 10 s and on again: it says the connection is lost, then connected.
+2. Lock the iPad for a minute and unlock it; go to the home screen and back: it connects without a new code.
+3. Pause on the PC and resume: it connects again.
+4. Hold the Pencil down while it reconnects: nothing is drawn on the PC until you lift it and touch again.
+5. Reload the page: it says how to connect again.
+
 ## The bar
 
 A small bar holds a grip, **Eraser**, **Clear lines** and a button that folds it. Eraser makes the PC's pen an eraser

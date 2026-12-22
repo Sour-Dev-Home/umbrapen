@@ -122,6 +122,12 @@ export class TapRecognizer {
     this.penTouching = touching;
   }
 
+  /** A new session of the PC: no tap made or begun before it is sent. */
+  drop(): void {
+    this.held = undefined;
+    this.spoiled = true;
+  }
+
   /** Events may have stopped arriving: whatever was under way is forgotten. */
   interrupted(nowUs: bigint): void {
     this.fingers.clear();

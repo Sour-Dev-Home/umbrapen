@@ -3,22 +3,34 @@ import type { Status } from "../session/client";
 
 export type PageStatus = Status | "no-code" | "bad-link" | "no-random";
 
+const NEW_CODE = "On the PC, choose Add iPad and scan the new code.";
+const CAUSES = "Check that Umbrapen is running and not paused, the PC is awake and both are on the same Wi-Fi.";
+
+/** ADR 0012: the PC closes its port then. */
+const PATIENCE = "Your PC waits only 2 minutes for an iPad that is away.";
+
 const TEXT: Record<PageStatus, string> = {
-  "no-code": "No code, so drawing stays on this page. To connect, scan the code shown on your PC.",
-  "bad-link": "This code can't be read. Show a new code on your PC and scan it.",
+  // Also what a reload shows: the keys were in memory only.
+  "no-code": `Not connected, so drawing stays on this iPad. Reloading this page forgets the connection. ${NEW_CODE}`,
+  "bad-link": `This code can't be read. ${NEW_CODE}`,
   "no-random": "This browser can't make secure random numbers, so it won't connect.",
   connecting: "Connecting…",
-  waiting: "Waiting for approval on your PC",
+  waiting: "Waiting for approval on your PC. Choose Allow there.",
   connected: "Connected",
-  "code-used": "This code was already used: choose Deny on your PC, then show a new code.",
-  refused: "The code expired or was refused. Show a new code on your PC and scan it.",
-  update: "Your PC needs a newer version of this page. Reload it from your PC.",
-  busy: "Another device has the pen. Trying again…",
-  paused: "Paused on your PC. Trying again…",
+  "code-used": `This code was already used. Choose Deny on your PC if it asks. ${NEW_CODE}`,
+  refused: `The code expired or was refused. ${NEW_CODE}`,
+  // A new code in this tab would only change the fragment, and this page would stay.
+  update: `This page is out of date for your PC. Close this tab first. ${NEW_CODE}`,
+  busy: "Another device has the pen. Close Umbrapen's page on it, or remove it on your PC. Trying again…",
+  // Resume opens the port for 2 minutes only, and a later pause and resume doesn't open it again.
+  paused:
+    "Paused on your PC. Resume it there. If it is already resumed and this stays, choose Add iPad there " +
+    "and scan the new code. Trying again…",
   lost: "Connection lost. Trying again…",
-  "gave-up": "Connection lost. Show a new code on your PC and scan it.",
-  removed: "This device was removed on your PC. Show a new code to pair again.",
-  ended: "Your PC ended the connection. Show a new code to connect again.",
+  unreachable: `Can't reach your PC. ${CAUSES} ${PATIENCE} After that: ${NEW_CODE} Still trying…`,
+  "gave-up": `Can't reach your PC, so this page stopped trying. ${PATIENCE} ${CAUSES} Then: ${NEW_CODE}`,
+  removed: `This iPad was removed on your PC. To pair it again: ${NEW_CODE}`,
+  ended: `Your PC ended the connection. To connect again: ${NEW_CODE}`,
 };
 
 export const statusText = (status: PageStatus): string => TEXT[status];

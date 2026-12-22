@@ -145,7 +145,7 @@ body {
 }
 
 #status:is([data-status="connecting"], [data-status="waiting"], [data-status="busy"], [data-status="paused"],
-  [data-status="lost"])::before {
+  [data-status="lost"], [data-status="unreachable"])::before {
   background: var(--busy);
 }
 

@@ -256,6 +256,8 @@ server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the add
   `Bye` (busy or paused) it doesn't give up: when busy it goes on every 30 s, and when paused it never waits longer than
   2 s between tries, so that it is back soon after the user resumes. After every other `Bye` it stops and forgets its
   keys.
+- It also tries at once when the page becomes visible or the browser fires `online` (that iPadOS fires these events
+  here is `[NEEDS VERIFICATION]`). Such a try isn't one of the 8. One that follows another within 1 s is ignored.
 - While more than 1,200 bytes wait in the socket it drops pen movement, because late movement is worth nothing. The
   end of a stroke is always sent.
 - `HelloAck` doesn't say which `Hello` it answers. That is enough on a WebSocket, which keeps the order; a client on UDP
