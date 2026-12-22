@@ -1,0 +1,238 @@
+using System.ComponentModel;
+using System.Windows.Input;
+using Umbrapen.Core.Pen;
+using Umbrapen.Platform;
+
+namespace Umbrapen.App;
+
+/// <summary>
+/// The pen page: how the pen feels and which part of the screen the iPad covers. A choice goes to the pen and to the
+/// settings file at once, except a frame that is being dragged: that counts when it is let go. Used by the window's
+/// thread only.
+/// </summary>
+internal sealed class PenModel : INotifyPropertyChanged
+{
+    public const string SoftHelp = "Press lightly for a strong line.";
+    public const string NormalHelp = "Feels like the Pencil normally does.";
+    public const string FirmHelp = "It takes more force to reach the same pressure.";
+
+    // The room the page has for the picture of the monitor.
+    private const double MaxPictureWidth = 288;
+    private const double MaxPictureHeight = 162;
+
+    // What one press of an arrow key moves: a hundredth of the screen, about 20 pixels on a full HD monitor.
+    private const double KeyStep = 0.01;
+
+    // Two corner handles and the room between them, to take hold of the frame itself.
+    private const double HandlesPerSide = 3;
+
+    private readonly string _path;
+    private readonly Action<PenSettings> _apply;
+
+    // What the pen was told last.
+    private PenSettings _applied;
+
+    // The file couldn't be read, and may still be there to lose.
+    private bool _keepsOldFile;
+
+    /// <param name="path">The settings file.</param>
+    /// <param name="monitor">The monitor the pen draws on, for the picture's proportions.</param>
+    /// <param name="apply">Gives settings to the pen. Called at once with the saved ones.</param>
+    public PenModel(string path, PenRegion monitor, Action<PenSettings> apply)
+    {
+        (_path, _apply) = (path, apply);
+        (PictureWidth, PictureHeight) = monitor.Width * MaxPictureHeight >= monitor.Height * MaxPictureWidth
+            ? (MaxPictureWidth, monitor.Height * MaxPictureWidth / monitor.Width)
+            : (monitor.Width * MaxPictureHeight / monitor.Height, MaxPictureHeight);
+        _applied = SettingsFile.Read(path, out var wasUnreadable);
+        WasUnreadable = _keepsOldFile = wasUnreadable;
+        (Feel, Area) = (_applied.Feel, _applied.Area);
+        apply(_applied);
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Whether there was a settings file that couldn't be used.</summary>
+    public bool WasUnreadable { get; }
+
+    public PenFeel Feel { get; private set; }
+
+    /// <summary>What the chosen feel does, in words.</summary>
+    public string FeelText => Feel switch
+    {
+        PenFeel.Soft => SoftHelp,
+        PenFeel.Firm => FirmHelp,
+        _ => NormalHelp,
+    };
+
+    // A button that is switched off says false; only the one switched on chooses.
+    public bool IsSoft { get => Feel == PenFeel.Soft; set => Switch(PenFeel.Soft, value); }
+
+    public bool IsNormal { get => Feel == PenFeel.Normal; set => Switch(PenFeel.Normal, value); }
+
+    public bool IsFirm { get => Feel == PenFeel.Firm; set => Switch(PenFeel.Firm, value); }
+
+    /// <summary>The area in the picture, which a drag may not have applied yet.</summary>
+    public DrawingArea Area { get; private set; }
+
+    public string AreaText => Area == DrawingArea.Whole
+        ? "The iPad covers the whole screen."
+        : $"The iPad covers {Percent(Area.Width)}% of the screen's width and {Percent(Area.Height)}% of its height, "
+            + $"{Percent(Area.Left)}% from the left and {Percent(Area.Top)}% from the top.";
+
+    public double PictureWidth { get; }
+
+    public double PictureHeight { get; }
+
+    public double FrameLeft => Area.Left * PictureWidth;
+
+    public double FrameTop => Area.Top * PictureHeight;
+
+    public double FrameWidth => Area.Width * PictureWidth;
+
+    public double FrameHeight => Area.Height * PictureHeight;
+
+    /// <summary>The most a corner handle may measure, so that the handles of a small frame don't overlap.</summary>
+    public double CornerRoom => Math.Min(FrameWidth, FrameHeight) / HandlesPerSide;
+
+    /// <summary>Whether the frame or a corner of it is being dragged.</summary>
+    public bool IsDragging { get; private set; }
+
+    /// <summary>Why the last choice won't last, or nothing.</summary>
+    public string? Problem { get; private set; }
+
+    public void ChooseFeel(PenFeel feel)
+    {
+        Feel = feel;
+        Changed(nameof(Feel), nameof(FeelText), nameof(IsSoft), nameof(IsNormal), nameof(IsFirm));
+        Commit();
+    }
+
+    /// <summary>An area in the middle of the screen with this fraction of its width and height.</summary>
+    public void ChooseSize(double size)
+    {
+        EndDrag(keep: false);
+        Show(DrawingArea.Centred(size));
+        Commit();
+    }
+
+    public void Reset()
+    {
+        EndDrag(keep: false);
+        Show(PenSettings.Default.Area);
+        ChooseFeel(PenSettings.Default.Feel);
+    }
+
+    /// <summary>A drag begins. What was chosen before it counts, whatever becomes of the drag.</summary>
+    public void BeginDrag()
+    {
+        Commit();
+        IsDragging = true;
+    }
+
+    /// <summary>Applies where the drag went, or puts the frame back. Nothing without a drag.</summary>
+    public void EndDrag(bool keep)
+    {
+        if (!IsDragging)
+            return;
+        IsDragging = false;
+        if (keep)
+            Commit();
+        else
+            Show(_applied.Area);
+    }
+
+    /// <summary>The page is left: a drag under way is given up, and anything else is kept.</summary>
+    public void Leave()
+    {
+        EndDrag(keep: false);
+        Commit();
+    }
+
+    /// <summary>Moves the frame, in fractions of the screen. <see cref="Commit"/> applies it.</summary>
+    public void Move(double right, double down) => Show(Area.Moved(right, down));
+
+    /// <summary>Pulls one corner of the frame, in fractions of the screen.</summary>
+    public void PullCorner(bool isLeft, bool isTop, double right, double down) =>
+        Show(Area.CornerPulled(isLeft, isTop, right, down));
+
+    /// <summary>Moves or resizes the frame for an arrow key. False for any other key.</summary>
+    public bool Nudge(Key key, bool resizes)
+    {
+        var (right, down) = key switch
+        {
+            Key.Left => (-KeyStep, 0d),
+            Key.Right => (KeyStep, 0d),
+            Key.Up => (0d, -KeyStep),
+            Key.Down => (0d, KeyStep),
+            _ => (0d, 0d),
+        };
+        if ((right, down) == (0, 0))
+            return false;
+        if (resizes)
+        {
+            // The side along the key changes by one step, and the other one follows.
+            var factor = 1 + (right != 0 ? right / Area.Width : down / Area.Height);
+            Show(Area.Scaled(factor, keepsRight: false, keepsBottom: false));
+        }
+        else
+        {
+            Move(right, down);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gives what is shown to the pen and saves it, if it is new or the last save failed. A frame that is being
+    /// dragged is left out.
+    /// </summary>
+    public void Commit()
+    {
+        var chosen = new PenSettings(Feel, IsDragging ? _applied.Area : Area);
+        var isNew = chosen != _applied;
+        if (!isNew && Problem is null)
+            return;
+        if (isNew)
+        {
+            _applied = chosen;
+            _apply(chosen);
+        }
+
+        Problem = TrySave(chosen) ? null : "This couldn't be saved, so it only lasts until Umbrapen closes.";
+        Changed(nameof(Problem));
+    }
+
+    private static int Percent(double fraction) => (int)Math.Round(fraction * 100);
+
+    // A file that couldn't be read is copied aside first, and stays as it is while that doesn't work.
+    private bool TrySave(PenSettings settings)
+    {
+        if (_keepsOldFile && !SettingsFile.TryKeep(_path))
+            return false;
+        _keepsOldFile = false;
+        return SettingsFile.TryWrite(_path, settings);
+    }
+
+    private void Switch(PenFeel feel, bool isOn)
+    {
+        if (isOn && Feel != feel)
+            ChooseFeel(feel);
+    }
+
+    private void Show(DrawingArea area)
+    {
+        if (area == Area)
+            return;
+        Area = area;
+        Changed(
+            nameof(Area), nameof(AreaText), nameof(FrameLeft), nameof(FrameTop), nameof(FrameWidth),
+            nameof(FrameHeight), nameof(CornerRoom));
+    }
+
+    private void Changed(params ReadOnlySpan<string> names)
+    {
+        foreach (var name in names)
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+}

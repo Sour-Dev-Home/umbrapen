@@ -4,9 +4,9 @@ namespace Umbrapen.Core.Pen;
 
 /// <summary>
 /// Follows one session's pen frames and moves the pen (spec-v0 §4). Frames can be lost, late or repeated; the pen is
-/// raised when they stop. Not safe to use from several threads: its owner takes turns.
+/// raised when they stop. Not safe to use from several threads, except <see cref="Choose"/>: its owner takes turns.
 /// </summary>
-public sealed class StrokeFollower(IPenSink sink, PenRegion region)
+public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
 {
     private const long ContactTimeoutUs = 100_000;
     private const long RangeTimeoutUs = 250_000;
@@ -14,6 +14,10 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
     // 1000 samples a second, four times the rate the client is told. The burst is what a network pause may hold back.
     private const long SampleCostUs = 1_000;
     private const long BurstUs = 250_000;
+
+    // What the user chose last, and what the stroke under way was begun with.
+    private PenSettings _chosen = PenSettings.Default;
+    private PenSettings _inUse = PenSettings.Default;
 
     private AreaMapper? _mapper;
     private (uint Seq, float Width, float Height)? _surface;
@@ -33,6 +37,12 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
     private PenContact? _owed;
 
     /// <summary>
+    /// What the user chose, for the strokes from the next one on. The one member that may be called from any thread
+    /// at any time: it only leaves a reference, which the follower picks up between strokes.
+    /// </summary>
+    public void Choose(PenSettings settings) => Volatile.Write(ref _chosen, settings);
+
+    /// <summary>
     /// The client's surface size, unless a newer one was set before. Nothing moves before it is known, because it
     /// decides the scale.
     /// </summary>
@@ -45,7 +55,7 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
         _surface = (seq, width, height);
         if (isSame)
             return;
-        _mapper = new AreaMapper(region, width, height);
+        _mapper = MapperFor(width, height);
         // The same place on the surface is another pixel now, so a contact would draw a jump.
         Raise();
     }
@@ -73,10 +83,14 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
             Raise();
             _stroke = frame.Stroke;
             _strokeEnded = false;
+            Adopt();
         }
 
         foreach (var sample in frame.Real.Span)
         {
+            // What hovers after a stroke belongs to the next one.
+            if (_strokeEnded)
+                Adopt();
             if (Follow(sample, _mapper, out var unchanged))
                 injected?.Invoke(sample.TimeUs, unchanged);
         }
@@ -140,14 +154,14 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
                 // A Move can come first, when the Down was lost or the network paused.
                 if (_strokeEnded)
                     return false;
-                var state = At(sample, PenContact.Contact, mapper);
+                var state = At(sample, PenContact.Contact, mapper, _inUse.Feel);
                 unchanged = state == _pen;
                 return Move(state);
             case PenPhase.Up or PenPhase.Cancel:
                 _strokeEnded = true;
                 return Raise();
             case PenPhase.Hover:
-                return Move(At(sample, PenContact.Hover, mapper));
+                return Move(At(sample, PenContact.Hover, mapper, _inUse.Feel));
             case PenPhase.Leave:
                 return Leave();
             default:
@@ -155,11 +169,32 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion region)
         }
     }
 
-    private static PenState At(in PenSample sample, PenContact contact, AreaMapper mapper)
+    private AreaMapper MapperFor(float surfaceWidth, float surfaceHeight) =>
+        new(_inUse.Area.Within(screen), surfaceWidth, surfaceHeight);
+
+    /// <summary>Takes up what the user chose. Only ever between strokes.</summary>
+    private void Adopt()
+    {
+        var chosen = Volatile.Read(ref _chosen);
+        if (ReferenceEquals(chosen, _inUse))
+            return;
+        _inUse = chosen;
+        if (_surface is { } surface)
+            _mapper = MapperFor(surface.Width, surface.Height);
+    }
+
+    private static uint Pressure(float pressure01, PenFeel feel)
+    {
+        var units = (uint)MathF.Round(PressureCurve.Apply(feel, pressure01) * PenState.MaxPressure);
+        // A touch that has pressure never rounds to none: programs would draw nothing for it.
+        return units == 0 && pressure01 > 0 ? 1 : units;
+    }
+
+    private static PenState At(in PenSample sample, PenContact contact, AreaMapper mapper, PenFeel feel)
     {
         var (x, y) = mapper.Map(sample.X, sample.Y);
         var (tiltX, tiltY) = PenTilt.FromAngles(sample.AltitudeRad, sample.AzimuthRad);
-        var pressure = contact == PenContact.Contact ? (uint)MathF.Round(sample.Pressure01 * PenState.MaxPressure) : 0;
+        var pressure = contact == PenContact.Contact ? Pressure(sample.Pressure01, feel) : 0;
         // Not HasFlag, which allocates on every sample in a build without optimisation.
         var buttons = ((sample.Traits & SampleTraits.Barrel) != 0 ? PenButtons.Barrel : PenButtons.None)
             | ((sample.Traits & SampleTraits.Eraser) != 0 ? PenButtons.Eraser : PenButtons.None);

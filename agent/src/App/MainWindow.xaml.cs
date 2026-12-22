@@ -90,6 +90,8 @@ internal sealed partial class MainWindow : Window
 
     private void OnHome(object sender, RoutedEventArgs e) => _model.GoHome();
 
+    private void OnPen(object sender, RoutedEventArgs e) => _model.OpenPen();
+
     private void OnAllow(object sender, RoutedEventArgs e) => _model.Answer(allow: true);
 
     private void OnDeny(object sender, RoutedEventArgs e) => _model.Answer(allow: false);

@@ -1,8 +1,19 @@
 using System.Buffers.Text;
 using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Umbrapen.Core.Delay;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Platform;
+using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
 using Umbrapen.Session.Tests.Sessions;
 
@@ -19,6 +30,9 @@ public sealed class WindowModelTests : IDisposable
     private readonly SessionServer _server;
     private readonly TestNetwork _network = new();
     private readonly DelayStats _delay = new();
+    private readonly List<PenSettings> _applied = [];
+    private readonly List<bool> _pausedAtApply = [];
+    private readonly List<PairingStep> _pairingAtApply = [];
     private readonly Connection _connection;
     private readonly WindowModel _window;
 
@@ -29,7 +43,7 @@ public sealed class WindowModelTests : IDisposable
         _server = new SessionServer(_store, _world, prompt, _world);
         _connection = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
-        _window = new WindowModel(_server, _store, _world, _connection, _delay);
+        _window = new WindowModel(_server, _store, _world, _connection, Pen(), _delay);
         prompt.Window = _window;
         Refresh();
     }
@@ -289,7 +303,7 @@ public sealed class WindowModelTests : IDisposable
         File.WriteAllText(path, "damaged");
         using var store = DeviceStore.Open(path, TimeProvider.System);
 
-        var window = new WindowModel(_server, store, _world, _connection);
+        var window = new WindowModel(_server, store, _world, _connection, Pen());
 
         Assert.Contains("again", window.Notice, StringComparison.Ordinal);
     }
@@ -418,6 +432,77 @@ public sealed class WindowModelTests : IDisposable
         Assert.NotEqual(0, changes);
     }
 
+    [Fact]
+    public void Leaving_the_pen_page_keeps_the_frame_where_it_was_put()
+    {
+        _window.OpenPen();
+        Assert.Equal(WindowPage.Pen, _window.Page);
+        _window.Pen.ChooseSize(0.5);
+        _window.Pen.Move(0.1, 0);
+
+        _window.GoHome();
+
+        Assert.Equal(WindowPage.Home, _window.Page);
+        Assert.Equal(new DrawingArea(0.35, 0.25, 0.5, 0.5), _applied[^1].Area);
+    }
+
+    [Fact]
+    public void Pausing_stops_the_pen_before_the_page_saves_anything()
+    {
+        _window.OpenPen();
+        _window.Pen.Move(0, 0);
+        _window.Pen.ChooseSize(0.5);
+        _window.Pen.Move(0.1, 0);
+        _pausedAtApply.Clear();
+
+        _window.SetPaused(true);
+
+        Assert.Equal([true], _pausedAtApply);
+    }
+
+    [Fact]
+    public void Leaving_hides_the_code_before_it_saves_anything()
+    {
+        _window.AddDevice();
+        _window.Pen.ChooseSize(0.5);
+        _window.Pen.Move(0.1, 0);
+        _pairingAtApply.Clear();
+
+        _window.GoHome();
+
+        Assert.Equal([PairingStep.None], _pairingAtApply);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_pause_or_a_connection_problem_gives_up_a_drag(bool isProblem)
+    {
+        _window.OpenPen();
+        _window.Pen.ChooseSize(0.5);
+        _window.Pen.BeginDrag();
+        _window.Pen.Move(0.2, 0);
+
+        if (isProblem)
+            _window.Explain(ConnectionProblem.NotPrivate);
+        else
+            _window.SetPaused(true);
+
+        Assert.False(_window.Pen.IsDragging);
+        Assert.Equal(DrawingArea.Centred(0.5), _window.Pen.Area);
+        Assert.Equal(DrawingArea.Centred(0.5), _applied[^1].Area);
+    }
+
+    [Fact]
+    public void Settings_that_cannot_be_read_are_reported()
+    {
+        File.WriteAllText(Path.Combine(_folder, "settings.json"), "{");
+
+        var window = new WindowModel(_server, _store, _world, _connection, Pen());
+
+        Assert.Contains("pen settings", window.Notice, StringComparison.Ordinal);
+    }
+
     /// <summary>One test for all pages, because a process can have only one WPF application.</summary>
     [Fact]
     public void Every_page_shows_its_texts_in_both_themes()
@@ -502,10 +587,143 @@ public sealed class WindowModelTests : IDisposable
         client.Send(_server, seq => new Message.Bye(seq, 1));
         Refresh();
         Shows("failed", "That didn't work", "Back");
+
+        _window.GoHome();
+        _window.OpenPen();
+        Shows(
+            "pen", "Pen", "Feel", "Soft", "Normal", "Firm", PenModel.NormalHelp, "Drawing area",
+            "Drag it, or use the arrow keys. Hold Shift to resize.", "The iPad covers the whole screen.",
+            "Whole screen", "Half size", "Quarter size", "Reset pen settings",
+            "Changes start with your next stroke.", "Back");
+        _window.Pen.ChooseFeel(PenFeel.Firm);
+        _window.Pen.ChooseSize(0.5);
+        _window.Pen.Move(0.2, -0.1);
+        Shows("pen-area", PenModel.FirmHelp, _window.Pen.AreaText);
+        UsesThePenControls();
+        EscapesADrag();
+        KeepsCornerHandlesApart();
+        SaysAFailedSave();
         Assert.False(app.HasAgent);
         Assert.DoesNotContain(true, app.Windows.OfType<System.Windows.Window>().Select(w => w.IsVisible));
         app.Shutdown();
     }
+
+    /// <summary>What a screen reader and the keyboard can reach on the pen page.</summary>
+    private void UsesThePenControls()
+    {
+        var renderer = new PageRenderer(_window);
+        _ = renderer.Render("pen-controls");
+
+        var feels = renderer.All<RadioButton>().ToList();
+        Assert.Equal(["Soft feel", "Normal feel", "Firm feel"], feels.Select(AutomationProperties.GetName));
+        var soft = new RadioButtonAutomationPeer(feels[0]);
+        ((ISelectionItemProvider)soft).Select();
+        Assert.Equal(PenFeel.Soft, _window.Pen.Feel);
+        Assert.Equal([true, false, false], feels.Select(f => f.IsChecked == true));
+
+        var frame = Assert.Single(renderer.All<Thumb>(), t => t.Focusable);
+        Assert.Equal(_window.Pen.AreaText, AutomationProperties.GetName(frame));
+        Assert.Contains("Arrow keys", AutomationProperties.GetHelpText(frame), StringComparison.Ordinal);
+    }
+
+    /// <summary>A drag as the frame's thumb reports it, given up with Escape.</summary>
+    private void EscapesADrag()
+    {
+        _window.Pen.ChooseSize(0.5);
+        var renderer = new PageRenderer(_window);
+        _ = renderer.Render("pen-drag");
+        var frame = Assert.Single(renderer.All<Thumb>(), t => t.Focusable);
+        var shown = (Grid)frame.Parent;
+        // A glide that a size button left running.
+        shown.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(0, 1, new Duration(TimeSpan.FromHours(1))));
+
+        frame.RaiseEvent(new DragStartedEventArgs(0, 0));
+        frame.RaiseEvent(new DragDeltaEventArgs(30, 0));
+        Assert.False(shown.HasAnimatedProperties);
+        Assert.NotEqual(DrawingArea.Centred(0.5), _window.Pen.Area);
+
+        var escape = new KeyEventArgs(Keyboard.PrimaryDevice, new NoSource(), 0, Key.Escape)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent,
+        };
+        frame.RaiseEvent(escape);
+
+        // Handled, so the Back button, which Escape also presses, never sees it.
+        Assert.True(escape.Handled);
+        Assert.Equal(WindowPage.Pen, _window.Page);
+        Assert.False(_window.Pen.IsDragging);
+        Assert.Equal(DrawingArea.Centred(0.5), _window.Pen.Area);
+        // What the mouse still reports changes nothing.
+        frame.RaiseEvent(new DragDeltaEventArgs(30, 0));
+        Assert.Equal(DrawingArea.Centred(0.5), _window.Pen.Area);
+
+        // Without a drag, Escape is the Back button's.
+        var back = new KeyEventArgs(Keyboard.PrimaryDevice, new NoSource(), 0, Key.Escape)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent,
+        };
+        frame.RaiseEvent(back);
+        Assert.False(back.Handled);
+    }
+
+    /// <summary>On a monitor standing upright, a quarter is narrower than two handles of the full size.</summary>
+    private void KeepsCornerHandlesApart()
+    {
+        var pen = new PenModel(Path.Combine(_folder, "upright.json"), new PenRegion(0, 0, 1080, 1920), _ => { });
+        pen.ChooseSize(0.25);
+        var page = new PenPage { DataContext = pen };
+        page.Measure(new Size(368, 700));
+        page.Arrange(new Rect(0, 0, 368, 700));
+        page.UpdateLayout();
+
+        var corners = Descendants(page).OfType<Thumb>().Where(t => !t.Focusable).ToList();
+
+        Assert.Equal(4, corners.Count);
+        Assert.All(corners, c => Assert.InRange(c.ActualWidth, 1, pen.FrameWidth / 2.5));
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            yield return child;
+            foreach (var inner in Descendants(child))
+                yield return inner;
+        }
+    }
+
+    /// <summary>A save that fails is said in a live region, which a screen reader reads out.</summary>
+    private void SaysAFailedSave()
+    {
+        var blocked = Path.Combine(_folder, "settings.json.new");
+        Directory.CreateDirectory(blocked);
+        _window.Pen.ChooseFeel(PenFeel.Normal);
+        var renderer = new PageRenderer(_window);
+        _ = renderer.Render("pen-problem");
+
+        var problem = Assert.Single(renderer.All<TextBlock>(), t => t.Text == _window.Pen.Problem);
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(problem));
+        Directory.Delete(blocked);
+    }
+
+    /// <summary>Lets a key event be made without a window.</summary>
+    private sealed class NoSource : PresentationSource
+    {
+        public override Visual RootVisual { get; set; } = null!;
+
+        public override bool IsDisposed => false;
+
+        protected override CompositionTarget GetCompositionTargetCore() => null!;
+    }
+
+    private PenModel Pen() => new(
+        Path.Combine(_folder, "settings.json"), new PenRegion(0, 0, 1920, 1080), settings =>
+        {
+            _applied.Add(settings);
+            _pausedAtApply.Add(_server.Status.IsPaused);
+            _pairingAtApply.Add(_server.Status.Pairing);
+        });
 
     /// <summary>A few tenths of a second go by in the window.</summary>
     private void Refresh()

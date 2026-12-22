@@ -250,7 +250,7 @@ public static class Codec                       // pure; TryDecode never throws 
 public interface IClock { long NowMicros { get; } }
 
 public interface IPenFilter  { PenSample Apply(in PenSample s); void Reset(); }   // One Euro, pure
-public interface IPressureCurve { float Apply(float pressure01); }               // monotonic, f(0)=0, f(1)=1
+public static class PressureCurve { public static float Apply(PenFeel feel, float pressure01); } // monotonic, f(0)=0, f(1)=1
 public sealed class AreaMapper { public (int X, int Y) Map(float x, float y); }   // 0..1 → virtual-screen px, same scale both ways
 
 public readonly record struct PenState(
@@ -373,6 +373,13 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
   window; it carries no data.
 - **Settings JSON** (versioned schema, `schema: 1`): target monitor or region, rotation, aspect lock, pressure curve
   points, filter parameters, timeouts, the pause hotkey, and whether finger taps undo and redo (ADR 0013).
+  Built so far (`SettingsFile`, in the local application data folder), and only these:
+  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1}}`, the area in
+  fractions of the monitor, at least 0.25 wide and high and inside it. The file is replaced as a whole. A missing one
+  means the defaults. One that is broken, over 4,096 bytes or out of range also means the defaults, and is kept beside
+  the new one as `.unreadable`. One that couldn't be opened means the defaults too, and is copied there before the
+  first save; until that copy works, nothing is saved and the window says so. A change counts from the next stroke.
+  No message can set it (a paired iPad's pen can still press the buttons in the PC's window, like any pen).
 - **Paired devices:** a file of their own with `schema: 1` and, for each device, its key id, key, name and pairing time.
   All of it is encrypted for this Windows user with DPAPI (`raw-sources/windows-clock-timer-dpapi.md`). It is replaced
   as a whole, and an unreadable file is kept beside the new one. It belongs in the local application data folder,

@@ -11,6 +11,12 @@
   <Thickness x:Key="GapLeft">8,0,0,0</Thickness>
   <Thickness x:Key="GapLeftHalf">4,0,0,0</Thickness>
   <Thickness x:Key="GapRightHalf">0,0,4,0</Thickness>
+  <Thickness x:Key="GapBetween">2,0</Thickness>
+  <!-- Kept free, so that a scroll bar covers no button in a small window. -->
+  <Thickness x:Key="ScrollBarRoom">0,0,8,0</Thickness>
+  <sys:Double x:Key="HandleSize">12</sys:Double>
+  <sys:Double x:Key="FrameOpacity">0.35</sys:Double>
+  <Duration x:Key="FrameGlide">0:0:0.2</Duration>
   <CornerRadius x:Key="CardRadius">8</CornerRadius>
   <sys:Double x:Key="TitleSize">20</sys:Double>
   <sys:Double x:Key="CodeSize">248</sys:Double>

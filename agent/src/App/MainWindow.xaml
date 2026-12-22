@@ -4,7 +4,7 @@
         xmlns:app="clr-namespace:Umbrapen.App"
         x:ClassModifier="internal"
         Title="Umbrapen"
-        Width="400" Height="560" MinWidth="360" MinHeight="520"
+        Width="400" Height="600" MinWidth="360" MinHeight="520"
         WindowStartupLocation="CenterScreen">
   <Window.Resources>
     <app:QrImage x:Key="QrImage" />
@@ -99,6 +99,9 @@
         </Button.Style>
       </Button>
 
+      <Button DockPanel.Dock="Bottom" Content="Pen settings" HorizontalAlignment="Stretch"
+              Margin="{StaticResource GapBelow}" Click="OnPen" />
+
       <!-- Development builds only: a release has no figures, so this is never shown. -->
       <TextBlock DockPanel.Dock="Bottom" Text="{Binding DelayText}" Margin="{StaticResource GapBelow}">
         <TextBlock.Style>
@@ -142,6 +145,26 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+      </ScrollViewer>
+    </DockPanel>
+
+    <DockPanel>
+      <DockPanel.Style>
+        <Style TargetType="DockPanel">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Page}" Value="Pen">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DockPanel.Style>
+      <DockPanel DockPanel.Dock="Top" Margin="{StaticResource GapBelow}">
+        <Button DockPanel.Dock="Right" Content="Back" IsCancel="True" Click="OnHome" />
+        <TextBlock Text="Pen" Style="{StaticResource Title}" Margin="0" VerticalAlignment="Center" />
+      </DockPanel>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <app:PenPage DataContext="{Binding Pen}" Margin="{StaticResource ScrollBarRoom}" />
       </ScrollViewer>
     </DockPanel>
 

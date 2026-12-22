@@ -30,17 +30,26 @@ internal sealed class WindowModel : INotifyPropertyChanged
     /// <param name="store">The paired devices.</param>
     /// <param name="clock">The server's clock, for the countdown.</param>
     /// <param name="connection">Opens the port that the QR code leads to.</param>
+    /// <param name="pen">The pen page.</param>
     /// <param name="delay">The pen's delay figures. Null in a release, which measures nothing.</param>
     public WindowModel(
-        SessionServer server, DeviceStore store, IClock clock, Connection connection, DelayStats? delay = null)
+        SessionServer server, DeviceStore store, IClock clock, Connection connection, PenModel pen,
+        DelayStats? delay = null)
     {
-        (_server, _store, _clock, _connection, _delay) = (server, store, clock, connection, delay);
+        (_server, _store, _clock, _connection, Pen, _delay) = (server, store, clock, connection, pen, delay);
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
+        if (pen.WasUnreadable)
+            Report("The pen settings couldn't be read, so Umbrapen is using the standard ones.");
         Refresh();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public PenModel Pen { get; }
+
+    /// <summary>Shows the pen's feel and drawing area.</summary>
+    public void OpenPen() => Page = WindowPage.Pen;
 
     public WindowPage Page { get; private set => Set(ref field, value); }
 
@@ -146,6 +155,8 @@ internal sealed class WindowModel : INotifyPropertyChanged
         _question = null;
         CodeText = null;
         _server.HidePairingCode();
+        // After the code, which must not stay usable while a save waits for the disk.
+        Pen.Leave();
         Page = WindowPage.Home;
     }
 
@@ -175,8 +186,9 @@ internal sealed class WindowModel : INotifyPropertyChanged
         if (paused)
         {
             var connected = _server.Status.ConnectedKeyId;
-            GoHome();
+            // The pen first: leaving the page can save settings, which waits for the disk.
             EndSession(_server.Pause);
+            GoHome();
             _connection.Pause(connected);
         }
         else
