@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.Injection.Tests;
@@ -18,6 +19,7 @@ public sealed class SyntheticPointerSinkTests : IDisposable
     // How many of the coming inputs are refused, and how many are taken before that.
     private int _refusals;
     private int _acceptances;
+    private bool _failsToOpen;
 
     public SyntheticPointerSinkTests() => _sink = new SyntheticPointerSink(new PenRegion(0, 0, 100, 100), Open);
 
@@ -163,6 +165,94 @@ public sealed class SyntheticPointerSinkTests : IDisposable
             device.Accepted);
     }
 
+    [Theory]
+    [InlineData(PenButtons.Eraser, PenButtons.None)]
+    [InlineData(PenButtons.None, PenButtons.Eraser)]
+    public void The_other_tool_is_a_new_pen_that_hovers_before_it_touches(PenButtons first, PenButtons second)
+    {
+        _sink.Apply(Contact with { Buttons = first });
+        _sink.Lift();
+
+        Assert.True(_sink.Apply(Contact with { Buttons = second }));
+
+        Assert.Equal(2, _devices.Count);
+        Assert.True(_devices[0].Disposed);
+        Assert.False(_devices[1].Disposed);
+        Assert.Equal(
+            [PointerFlags.InRange | PointerFlags.Update, Touching | PointerFlags.Down],
+            _devices[1].Accepted.Select(f => f.Flags));
+        Assert.All(_devices[1].Accepted, f => Assert.Equal(second == PenButtons.Eraser, f.PenFlags != PenFlags.None));
+    }
+
+    [Theory]
+    [InlineData(PenButtons.Eraser)]
+    [InlineData(PenButtons.None)]
+    public void The_same_tool_stays_the_same_pen(PenButtons tool)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            _sink.Apply(Contact with { Buttons = tool });
+            _sink.Lift();
+        }
+
+        Assert.False(Assert.Single(_devices).Disposed);
+    }
+
+    [Fact]
+    public void A_tool_that_changes_while_touching_ends_the_contact_first()
+    {
+        _sink.Apply(Eraser);
+
+        _sink.Apply(Contact);
+
+        Assert.Equal(PointerFlags.Up, _devices[0].Accepted[^1].Flags);
+        Assert.True(_devices[0].Disposed);
+        Assert.Equal(Touching | PointerFlags.Down, _devices[1].Accepted[^1].Flags);
+        Assert.True(_sink.Lift());
+        Assert.Equal(PointerFlags.Up, _devices[1].Accepted[^1].Flags);
+    }
+
+    [Fact]
+    public void A_refused_lift_before_the_other_tool_still_removes_the_old_pen()
+    {
+        _sink.Apply(Eraser);
+        _refusals = 1;
+
+        Assert.True(_sink.Apply(Contact));
+
+        Assert.True(_devices[0].Disposed);
+        Assert.Equal(Touching | PointerFlags.Down, _devices[1].Accepted[^1].Flags);
+    }
+
+    [Fact]
+    public void When_the_other_tool_may_not_hover_it_never_touches_and_the_next_try_draws()
+    {
+        _sink.Apply(Eraser);
+        _sink.Lift();
+        _refusals = 1;
+
+        Assert.False(_sink.Apply(Contact));
+
+        Assert.Empty(_devices[1].Accepted);
+        Assert.True(_devices[1].Disposed);
+        Assert.True(_sink.Apply(Contact));
+        Assert.Equal(PenFlags.None, _devices[2].Accepted[^1].PenFlags);
+    }
+
+    [Fact]
+    public void When_Windows_gives_no_new_pen_the_old_one_is_gone_and_the_next_try_draws()
+    {
+        _sink.Apply(Eraser);
+        _failsToOpen = true;
+
+        Assert.Throws<Win32Exception>(() => _sink.Apply(Contact));
+
+        Assert.True(Assert.Single(_devices).Disposed);
+        _failsToOpen = false;
+        Assert.True(_sink.Apply(Contact));
+        Assert.Equal(PenFlags.None, _devices[1].Accepted[^1].PenFlags);
+    }
+
     [Fact]
     public void The_tip_touches_without_hovering_first()
     {
@@ -191,6 +281,8 @@ public sealed class SyntheticPointerSinkTests : IDisposable
 
     private FakeDevice Open()
     {
+        if (_failsToOpen)
+            throw new Win32Exception(InvalidParameter);
         var device = new FakeDevice(this);
         _devices.Add(device);
         return device;

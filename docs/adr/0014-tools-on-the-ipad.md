@@ -85,7 +85,12 @@ error, in Debug builds either. The page's address and content are never read.
   page can't know how wide the PC's program erases.
 - **Found in the same test: Krita 5.3.5 didn't erase.** Windows drops the eraser of a pen that touches without having
   hovered inverted, and this iPad has no hover. **Built:** `SyntheticPointerSink` sends one such hover right before an
-  eraser touches ([`target-apps.md`](../reference/target-apps.md)). Not tried in Krita since.
+  eraser touches ([`target-apps.md`](../reference/target-apps.md)). With that, Krita
+  erased in the maintainer's next test, but it took a while to draw again after the change back to the pen. The
+  likely cause: in `PenTest`, Windows delivered the tip as an eraser for at least 400 ms after an eraser stroke.
+  **Built:** each change of tool gets a new pen device, which hovers once before it touches. That a program needs this
+  hover for the tip isn't measured. `StrokeFollower` charges each change as 20 samples, so that an iPad can
+  force at most about 48 a second for long. Not tried in Krita since.
 - The state is in each sample, so nothing can stay on in the PC. The iPad turns the eraser off after a pause or a
   reload, and keeps it when the connection comes back by itself. It also turns it off when the session ends so that only
   the user can connect again.
