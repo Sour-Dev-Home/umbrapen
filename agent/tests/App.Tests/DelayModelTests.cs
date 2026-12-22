@@ -35,6 +35,23 @@ public sealed class DelayModelTests
     }
 
     [Fact]
+    public void Taps_that_were_only_counted_are_shown_beside_the_table_and_saved_nowhere()
+    {
+        var count = 0;
+        var model = new DelayModel(
+            _stats, new DelayFiles(Path.GetTempPath(), TimeProvider.System, _ => { }), () => count);
+        var changed = new List<string?>();
+        model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        count = 3;
+
+        model.Refresh();
+
+        Assert.Equal("Finger taps that were only counted, while switched off: 3", model.TapsText);
+        Assert.Contains(nameof(DelayModel.TapsText), changed);
+        Assert.DoesNotContain("tap", model.Write(new DateOnly(2000, 1, 1)), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void A_row_shows_the_times_in_milliseconds_and_the_count()
     {
         _stats.Record(0, 4 * Ms, 0, Ms, 7 * Ms, new PcTimes(40, 0, 130));

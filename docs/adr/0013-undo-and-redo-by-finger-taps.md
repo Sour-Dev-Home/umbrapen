@@ -19,23 +19,40 @@ ADR 0011 asked for a new decision before the iPad may cause anything but pen inp
 | What the iPad may cause | **Two commands: undo and redo** | Any shortcut the user sets up | Express keys | Users ask: a new ADR |
 | Who chooses the keys | **The agent.** The iPad reports "two-finger tap" or "three-finger tap"; the agent turns them into Ctrl+Z and Ctrl+Shift+Z | The iPad sends keys | Changing them on the iPad | — |
 | Where it works | **In the program that is in front** | Only a list of drawing programs | An undo can land in another program | It happens to users |
-| Default | **On, with a switch in the Umbrapen window** | Off until switched on | — | Accidental undos turn out to be common |
+| Default | **On, with a switch in the Umbrapen window.** Not yet: off in the first builds, see "As built" | Off until switched on | — | Accidental undos turn out to be common |
+
+## As built
+
+**The switch is off unless the user turns it on**, in "Pen settings", on the PC only. The table above says "On". Off is
+the coordinator's choice for the first builds, under the rule that behaviour a person must judge starts behind a switch.
+**The maintainer decides when it turns on,** after the false-tap count and the test with real keys. While it is off, a
+tap that would have counted is only counted, and a development build shows the count beside the delay table. Nothing
+about taps goes to a file; only the switch is saved.
 
 ## When the agent ignores a tap
 
 - The switch is off, or the agent is paused.
 - The session isn't an authenticated pen session. A pairing session can't undo.
 - A stroke is open, even when the watchdog has raised the pen meanwhile. For taps only, a stroke is open from its first
-  `Down` or `Move` until `Up`, `Cancel`, `Hover`, `Leave` or 250 ms without a frame. When a stroke can go on
+  `Down` or `Move` that the agent follows until `Up`, `Cancel`, `Hover`, `Leave` or 250 ms without a frame, and always
+  while the agent's pen is in contact or a raise is owed. An interrupted stroke, which draws no more, still counts as
+  open. So does a `Down` or `Move` that arrives before the surface's size is known. When a stroke can go on
   (`spec-v0.md` §4) doesn't change.
+  **Accepted:** the agent doesn't note a contact whose frames it drops before its pen sees them (while pairing, while
+  input is withheld after a lock or a sleep, or too old to draw). A tap right after such a time, before the next frame of
+  a contact still under way, can count. The iPad's own check (below) is the other guard.
 - It is more than 250 ms old, or can't be dated, like all input (`spec-v0.md` §5).
 - Its `seq` isn't newer than that of the last tap, so that an undo and a redo can't swap places.
-- It comes less than 100 ms after the last one that counted, or after 20 that counted within 10 s. These two limits
-  belong to the agent, not the session: reconnecting, another device or a pause doesn't reset them. The last tap's `seq`
-  is forgotten with its session.
+- It comes less than 100 ms after the newest tap received, counted or not, or after 20 that counted within 10 s (taps
+  only counted while the switch is off count towards the 20). These two limits belong to the agent, not the session: reconnecting, another device or a pause doesn't reset them. The last tap's `seq`
+  is forgotten with its session. A tap that is dropped because the agent is pairing, paused or locked doesn't count for
+  either limit.
 - The user holds Ctrl, Shift, Alt or a Windows key on the PC's keyboard: the keys would add up to another shortcut.
+  Windows is asked for the key state (`GetAsyncKeyState`); there is no keyboard hook. It also answers "not held" when it
+  can't say, as when a program of higher integrity is in front (`raw-sources/ms-keyboard-state-and-keys.md`).
 - The PC is locked or shows a secure desktop, such as an administrator prompt. The session server knows (`spec-v0.md` §6,
-  "Lock"), and drops all input then. It does not see a prompt that stays on the user's desktop, with dimming turned off;
+  "Lock"), and drops all input then. Because the message of this can be late, the agent asks Windows again right before
+  it acts on a tap. A tiny race remains: a lock or prompt that begins between that question and the keys. It does not see a prompt that stays on the user's desktop, with dimming turned off;
   only threat 9's block remains there `[NEEDS VERIFICATION]`.
 - A key from an earlier tap is still waiting to be released.
 
@@ -43,19 +60,23 @@ An ignored tap is dropped, never kept for later.
 
 ## How the agent sends the keys
 
-Everything here about Windows is `[NEEDS VERIFICATION]` against Microsoft's page on `SendInput`, which must be saved and
-cited before this is built. If it contradicts a rule, the rule changes here first.
+Microsoft's pages are saved in `raw-sources/ms-sendinput-and-desktops.md` and
+`raw-sources/ms-keyboard-state-and-keys.md`. What they don't say stays `[NEEDS VERIFICATION]`: that the events Windows
+took, when not all, are the first ones of the call.
 
+- **The keys are fixed in the agent's code.** The message never carries a key.
 - **The key is "Z" by its virtual key code, never by its place on the keyboard.** The place of a US keyboard's Z gives Y
   on a German layout and W on a French one, and Ctrl+W often closes a document. An automated test asserts the code that
   is sent; the two layouts are a manual check.
 - **All presses and releases go in one call,** right after the check for held keys. A key the user presses in between is
   an accepted risk: the check can't remove it.
 - **A release is owed for each press that Windows took, until a call reports that it took the release.** The key's
-  current state is never used to decide: the user may be holding the real key.
-- **Owed releases are tried again at most every 100 ms,** also while paused and after the session ended, and once more at
-  exit. After a pause or a session's end no *press* begins; releases go on. They are tried even when lifting the pen
-  fails.
+  current state is never used to decide: the user may be holding the real key. A release that Windows reports as taken
+  may still have been blocked (UIPI): the report proves no more than that.
+- **Owed releases are tried again at every turn of the server's 100 ms timer,** also while paused, while the PC is locked
+  and after the session ended, and once more at exit. A pause, lock or session end never stops them: no *press* begins
+  then, releases go on. They are tried even when lifting the pen or ending the session fails.
+- **A tap's keys count for the 2 s rule** of Umbrapen's own window (threat 28), as pen input does.
 - **Sending can't delay lifting the pen.** It never happens under the pen's lock or on the thread of the pen's watchdog.
   The server sends a tap in its own turn, after the pen has let go of its lock, and tries owed releases from its own
   timer. So a pause can wait for a send that has begun, while the watchdog still raises the pen.

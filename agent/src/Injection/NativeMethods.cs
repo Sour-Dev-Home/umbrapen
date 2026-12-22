@@ -25,6 +25,38 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static partial void DestroySyntheticPointerDevice(nint device);
 
+    public const uint InputKeyboard = 1; // INPUT_KEYBOARD
+    public const uint KeyUp = 2; // KEYEVENTF_KEYUP
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static partial uint SendInput(uint count, [In] Input[] inputs, int size);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static partial short GetAsyncKeyState(int virtualKey);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KeyboardInput
+    {
+        public ushort VirtualKey;
+        public ushort ScanCode;
+        public uint Flags;
+        public uint Time;
+        public nint ExtraInfo;
+    }
+
+    /// <summary>A tagged union in C. Its size is set by the mouse member, which this code doesn't use.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 40)]
+    public struct Input
+    {
+        [FieldOffset(0)]
+        public uint Type;
+
+        [FieldOffset(8)]
+        public KeyboardInput Keyboard;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct Point
     {

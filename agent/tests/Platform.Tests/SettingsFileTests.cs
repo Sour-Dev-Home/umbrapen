@@ -50,8 +50,20 @@ public sealed class SettingsFileTests : IDisposable
         Assert.True(SettingsFile.TryWrite(_path, Chosen));
 
         Assert.Equal(
-            $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}}}""", File.ReadAllText(_path));
+            $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}},"tapsUndo":false}""", File.ReadAllText(_path));
         Assert.Equal([_path], Directory.GetFiles(Path.GetDirectoryName(_path)!));
+    }
+
+    [Fact]
+    public void The_tap_switch_is_saved_and_is_off_in_a_file_without_it()
+    {
+        Assert.True(SettingsFile.TryWrite(_path, Chosen with { TapsUndo = true }));
+        Assert.True(SettingsFile.Read(_path, out _).TapsUndo);
+
+        File.WriteAllText(_path, $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}}}""");
+
+        Assert.Equal(Chosen, SettingsFile.Read(_path, out var wasUnreadable));
+        Assert.False(wasUnreadable);
     }
 
     [Theory]

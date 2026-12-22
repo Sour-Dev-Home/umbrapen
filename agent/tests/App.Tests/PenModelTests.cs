@@ -61,6 +61,42 @@ public sealed class PenModelTests : IDisposable
     }
 
     [Fact]
+    public void Finger_taps_are_off_until_switched_on_and_reset_switches_them_off()
+    {
+        var pen = Model();
+        Assert.False(pen.IsTapsOn);
+        var changed = Changes(pen);
+
+        pen.IsTapsOn = true;
+
+        Assert.True(_applied[^1].TapsUndo);
+        Assert.True(SettingsFile.Read(_path, out _).TapsUndo);
+        Assert.Contains(nameof(PenModel.IsTapsOn), changed);
+        Assert.True(Model().IsTapsOn);
+
+        pen.Reset();
+
+        Assert.False(pen.IsTapsOn);
+        Assert.False(_applied[^1].TapsUndo);
+    }
+
+    [Fact]
+    public void The_pen_cannot_switch_finger_taps_on()
+    {
+        var pen = Model();
+        var changed = Changes(pen);
+        _lastPenInputUs = _clock.NowMicros;
+
+        pen.IsTapsOn = true;
+
+        Assert.False(pen.IsTapsOn);
+        Assert.False(_applied[^1].TapsUndo);
+        Assert.NotNull(pen.PenHint);
+        // The box ticked itself, so it has to be read again.
+        Assert.Contains(nameof(PenModel.IsTapsOn), changed);
+    }
+
+    [Fact]
     public void A_click_that_waited_for_a_slow_save_counts_as_made_back_then()
     {
         var guard = new PenGuard(_clock, () => _lastPenInputUs);

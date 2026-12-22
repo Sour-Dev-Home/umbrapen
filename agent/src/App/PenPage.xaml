@@ -147,9 +147,15 @@
       <Button Content="Quarter size" Tag="0.25" Style="{StaticResource Size}"
               AutomationProperties.HelpText="A quarter of the screen's width and height, in the middle." />
     </UniformGrid>
+    <TextBlock Text="Finger taps" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
+    <CheckBox Content="Undo and redo by finger taps" IsChecked="{Binding IsTapsOn}"
+              Margin="{StaticResource GapBelowSmall}" />
+    <TextBlock Text="Tap the iPad with two fingers to undo, with three to redo. The keys go to the program in front."
+               Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
+
     <Button Content="Reset pen settings" HorizontalAlignment="Stretch" Margin="{StaticResource GapBelow}"
             Click="OnReset" />
 
-    <TextBlock Text="Changes start with your next stroke." Style="{StaticResource Quiet}" />
+    <TextBlock Text="Changes to the pen start with your next stroke." Style="{StaticResource Quiet}" />
   </StackPanel>
 </UserControl>

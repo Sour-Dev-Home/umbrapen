@@ -80,7 +80,8 @@ public static class SettingsFile
     {
         var area = settings.Area;
         var content = new Content(
-            Schema, Name(settings.Feel), new AreaContent(area.Left, area.Top, area.Width, area.Height));
+            Schema, Name(settings.Feel), new AreaContent(area.Left, area.Top, area.Width, area.Height),
+            settings.TapsUndo);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
@@ -106,7 +107,8 @@ public static class SettingsFile
         settings = PenSettings.Default;
         try
         {
-            if (JsonSerializer.Deserialize<Content>(content, Json) is not
+            var read = JsonSerializer.Deserialize<Content>(content, Json);
+            if (read is not
                 {
                     Schema: Schema,
                     PenFeel: { } name,
@@ -120,7 +122,8 @@ public static class SettingsFile
             var area = new DrawingArea(left, top, width, height);
             if (feels.Count != 1 || !area.IsValid)
                 return false;
-            settings = new PenSettings(feels[0], area);
+            // A file from before the switch has none: it is off then.
+            settings = new PenSettings(feels[0], area, read.TapsUndo ?? false);
             return true;
         }
         catch (JsonException)
@@ -144,7 +147,7 @@ public static class SettingsFile
     }
 
     // The file can lack any of these, or hold null.
-    private sealed record Content(int? Schema, string? PenFeel, AreaContent? DrawingArea);
+    private sealed record Content(int? Schema, string? PenFeel, AreaContent? DrawingArea, bool? TapsUndo);
 
     private sealed record AreaContent(double? Left, double? Top, double? Width, double? Height);
 }

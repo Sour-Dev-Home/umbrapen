@@ -914,8 +914,9 @@ public sealed class WindowModelTests : IDisposable
         Shows(
             "pen", "Pen", "Feel", "Soft", "Normal", "Firm", PenModel.NormalHelp, "Drawing area",
             "Drag it, or use the arrow keys. Hold Shift to resize.", "The iPad covers the whole screen.",
-            "Whole screen", "Half size", "Quarter size", "Reset pen settings",
-            "Changes start with your next stroke.", "Back");
+            "Whole screen", "Half size", "Quarter size", "Finger taps", "Undo and redo by finger taps",
+            "Tap the iPad with two fingers to undo, with three to redo. The keys go to the program in front.",
+            "Reset pen settings", "Changes to the pen start with your next stroke.", "Back");
         _window.Pen.ChooseFeel(PenFeel.Firm);
         _window.Pen.ChooseSize(0.5);
         _window.Pen.Move(0.2, -0.1);

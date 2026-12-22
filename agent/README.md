@@ -8,7 +8,8 @@ build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an
 
 **Pen settings** (in the window): the feel (Soft, Normal or Firm: how hard the Pencil has to be pressed) and the
 drawing area (the part of the main monitor that the iPad covers). A change counts from the next stroke, without
-reconnecting. Both are saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
+reconnecting. A third one, "Undo and redo by finger taps", is off unless you turn it on, and counts at once. All are
+saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
 seconds.
 
@@ -58,3 +59,30 @@ program was opened, clicked or moved, and no text was typed. Watch the screen, o
 6. **Pause, lock, unlock:** the pen is still paused.
 7. **The time from lock to lift:** film the monitor and the Pencil in slow motion during step 1. Count the frames from the
    first one of the lock screen to the last one in which the pen's pointer moves. More than 100 ms is a fault.
+
+**Checking finger taps** (threat 21, by hand, with a paired iPad). This is the first time Umbrapen sends real keys: the
+tests only write them down. Do it only when you are ready for that. Stop at the first surprise, switch the taps off and
+note what happened.
+
+**Setup.** Save your work in every other program. Build the current page (`pnpm build` in `web/`), then start a
+development build in this folder (`dotnet run --project src/App`) and connect the iPad. Keep the delay table open: it is
+on the window's first page, under the paired devices. Open an empty Notepad.
+
+1. **Switched off.** Type `one two` in Notepad and leave it in front. In "Pen settings", leave "Undo and redo by finger
+   taps" off. Tap the iPad with two fingers: the text stays. The count under the delay table goes up by one.
+2. **Switch it on** (with the mouse). Click into Notepad. Tap with two fingers: the last typing is undone. Tap with three:
+   it comes back. Notepad decides how much one undo takes.
+3. **No key stays down.** Type `z`: a small `z` appears and nothing else happens. A capital would mean that Shift
+   stayed down, an undo that Ctrl did.
+4. **A held key blocks the tap.** Hold Shift on the PC's keyboard and tap: nothing happens. The same with Ctrl, Alt and
+   the Windows key (tap while holding it, then press Esc to close the Start menu). Nothing happens later either.
+5. **While drawing.** Maximise Notepad and delete its text, so that an undo would show. Hold the Pencil where it falls
+   inside Notepad's empty text area, and nowhere else, and tap with two fingers: nothing happens. The iPad also holds
+   taps back then, so this step doesn't test the agent's own rule.
+6. **Off means off.** Pause, tap: nothing. Then choose Resume, and wait until the iPad is connected again.
+   *Optional, if you can lock the PC:* lock it, tap, unlock: nothing happens, also not late.
+7. **German and French keyboards.** Add the layout in Windows' settings, choose it, and repeat step 2.
+8. **An administrator window in front.** Open Notepad with "Run as administrator" and type `one two` in it first. Tap: it
+   is expected to do nothing, and the text stays. Afterwards, type in a normal window: no key is stuck.
+9. **False taps.** Switch the taps off and draw as usual for a while, then read the count.
+10. **Clean up.** Remove the keyboard layouts you added in step 7.
