@@ -3,8 +3,8 @@
 - Status: **Accepted** (2026-12-22, by the maintainer): the first table and the first six rows of "Chosen". The rest is the
   implementation's, corrected after the security review of the same day. Nothing here is built
 - Deciders: the maintainer
-- **Open, and it can change the limits below:** whether the pen can type on Windows' on-screen keyboard, see "Before the
-  first real capture"
+- **Changed on the same day, by the maintainer:** the pen can type on Windows' touch keyboard, so mirroring got the
+  limits that remote control has in the native app, see "The pen can type"
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md),
   [0011](0011-security-model-noise-pairing-and-limits.md), [0014](0014-tools-on-the-ipad.md) and
   [0015](0015-remote-control.md), see the end. It keeps the setups, the drawing area and the two-finger view of 0014
@@ -40,7 +40,8 @@ no encryption. The rule agreed before: go on at about 100 ms or less, and only i
 
 594 of 600 pictures were shown (1080p, 60/s); decoding took 11 ms (median). The PC's own display delay isn't included.
 WebRTC inside the page took 34 ms before any network, so it isn't pursued. **Not measured:** capture, live compression,
-encryption at this rate, Pencil to line, battery, heat.
+encryption at this rate, battery, heat. (Pencil to line in Krita, without mirroring, was read by eye from
+six strokes on film later that day: about 50 ms, see the [backlog](../grilling-backlog.md).)
 
 ## Chosen
 
@@ -48,9 +49,9 @@ The maintainer decided the first six rows, and approved the reviewer's rule belo
 
 | Question | Chosen | Rejected | What we give up | Revisit when |
 |---|---|---|---|---|
-| Agreement | **On the PC, every time; 2 hours at most, 10 minutes without touch** (Safari page: 30 minutes in all) | Remembering it | A trip to the PC | **The keyboard test** |
+| Agreement | **On the PC, every time; 30 minutes at most, 2 minutes without touch,** as for remote control in the native app. The same with the Safari page, where remote control gets only 10 | Remembering it; 2 hours and 10 minutes, chosen before the keyboard test | A trip to the PC, at least every 30 minutes | The native app exists |
 | A lost connection | **It ends mirroring** | Going on by itself | The same | The native app shows how often that happens |
-| With remote control | **Never both in the Safari page.** In the native app both, each with its own agreement | One agreement for both | Remote control by sight in the page | **The keyboard test** |
+| With remote control | **Never both in the Safari page.** In the native app both, each with its own agreement | One agreement for both | Remote control by sight in the page | **Before both are built in the native app:** the maintainer confirms this again, knowing that the pen can type |
 | The sign | **It shows in quiet mode too, and isn't hidden from screen sharing** | Hiding it, which would mislead the people watching | A clean screen in interviews | — |
 | Capture | **Desktop Duplication** | Windows.Graphics.Capture; GDI copies (no list of changes) | Windows' own yellow border as a sign; PCs with two graphics cards may fail | It fails on a real PC: then Windows.Graphics.Capture |
 | Format, first version | **JPEG on the processor,** by the encoder that WPF already has, whole pictures, only when something changed | H.264 now: conversion, key frames and more code before anything is proven | Data: about 160 Mbit/s when all of the screen moves | Step 9 |
@@ -139,7 +140,8 @@ in Safari 15); a canvas no larger than the picture. **One evening, then stop:** 
 ## Security
 
 **What an altered page sees.** Whoever changes the page on its way (ADR 0011) gets **everything in the picture, readable,
-for as long as mirroring is on,** and can send it anywhere. Nobody would notice, and what was seen can't be taken back.
+for as long as mirroring is on,** and can send it anywhere. **They can also use the pen with sight, and so type:** keeping
+remote control off in the page makes that slower, it doesn't prevent it. Nobody would notice, and what was seen can't be taken back.
 Encryption doesn't help, and nor do the page's headers, which they can change too. So: Debug builds only, behind a start
 option, 30 minutes at most, a warning in the question, and **never together with remote control.**
 
@@ -150,30 +152,35 @@ keeps out of messages. The size and rhythm of the packets tell a listener on the
 **The question on the PC,** with every rule of ADR 0015's question:
 
 > **Show this monitor on "iPad"?** Whoever holds that iPad sees everything in the drawing area: messages, notifications,
-> passwords you make visible. With the pen they can use what they see. It ends after 2 hours, or when you press
-> Ctrl+Alt+P. **What was seen, done or installed by then stays.**
+> passwords you make visible. **With the pen they can control this PC and type on it.** It ends after 30 minutes, after
+> 2 minutes without touch, or when you press Ctrl+Alt+P. **What was seen, done or installed by then stays.**
 > [Cancel] [Show the monitor]
 
-With the Safari page it says 30 minutes, and also: "This test page isn't protected against someone who tampers with your
-network. They would see everything too."
+With the Safari page it also says: "This test page isn't protected against someone who tampers with your
+network. They could see everything and control this PC too."
 
 | Risk | Rule |
 |---|---|
 | **The pairing code or "Allow" on the mirrored screen:** someone who sees the code could pair | "Add iPad" ends mirroring first, and the code is made only after the connection is cut. **While remote control is on, "Add iPad" is off** (ADR 0015), with or without mirroring: the user stops remote control first. Umbrapen's windows with a code or a question are also kept out of captures (`WDA_EXCLUDEFROMCAPTURE`; "no guarantee", so never the only protection). Mirroring can't start while a code or question is open |
-| **A stolen iPad sees and draws** | Removing it, pausing or locking the PC ends both, and the thief can't start mirroring again. Until then they have what the pen can do **with sight.** The 10 minutes count from the last accepted pen frame in contact, **so a thief who keeps drawing keeps it alive,** up to the 2 hours. Afterwards the user must treat the PC as ADR 0011 says for a theft |
-| **With remote control** | Each question names the other when it is on. In the page never both: together they are a remote desktop for whoever altered the page |
+| **A stolen iPad sees and draws** | Removing it, pausing or locking the PC ends both, and the thief can't start mirroring again. Until then they have what the pen can do **with sight.** The 2 minutes count from the last accepted pen frame in contact, **so a thief who keeps drawing keeps it alive,** up to the 30 minutes. Afterwards the user must treat the PC as ADR 0011 says for a theft |
+| **With remote control** | Each question names the other when it is on. In the page never both: together they are a full remote desktop for whoever altered the page. The pen with a picture already comes close |
 | **What ends it** | Pause, "Stop" on either side, a lock, sleep, another user, the session's end, a pairing, the time limits, 3 s without an answer, an unexplained `ACCESS_LOST`, and a change of monitor or area as above. Never extended or restarted from the iPad |
 | **Quiet mode and interviews** | The sign: "iPad sees this screen. Stop (Ctrl+Alt+P)", at the edge of the monitor, never taking the focus. The monitor may show other people, and an interview may forbid a second screen: the help text says so |
 | **Memory and disk** | Pictures live in a few reused buffers, cleared at the end, and never in a file, a log or an error. The agent asks Windows to leave the heap out of crash reports (`WER_FAULT_REPORTING_FLAG_NOHEAP`). Whether that covers the memory of .NET, the encoder and Direct3D is `[NEEDS VERIFICATION]`. Accepted: Windows' page file, hibernation, and dumps the user switched on |
 | **The iPad** | The page clears the canvas when it is hidden, stopped or cut off; whether iPadOS keeps a picture of it for the app switcher is `[NEEDS VERIFICATION]`. A screenshot can't be prevented |
 | **What the iPad may ask for** | Stop, lower quality, and the view. Not a start, a monitor, a size, or more time. At most 1920 pixels on the longer side, 1 MB and 60 pictures a second, one mirroring at a time |
 
-### Before the first real capture: can the pen type?
+### The pen can type (tried by hand, 2026-12-22)
 
-`[NEEDS VERIFICATION]`: whether the injected pen reaches Windows' on-screen keyboard. **It is tried by hand before step 4**
-(backlog, item 29). If it does, whoever sees the screen can type with the pen alone, without remote control's agreement.
-Then **the maintainer decides again, before any real capture,** between remote control's limits for mirroring and blocking
-the pen over that keyboard. The time limits, and both together in the native app, were agreed to without this answer.
+On the maintainer's PC (Windows 11), with the iPad's pen and Notepad (backlog, item 29):
+- **The touch keyboard, opened from the taskbar, takes the pen: letters appeared.**
+- The older On-Screen Keyboard (Win+Ctrl+O) did nothing and showed a busy pointer. Whether Windows blocked the pen or the
+  taps missed the keys wasn't checked, so **nothing may rely on it being blocked.**
+
+So whoever sees the screen can type with the pen alone, without remote control's agreement. **The maintainer then chose
+shorter limits for mirroring:** 30 minutes at most, 2 minutes without touch, and a question that says the iPad can
+control the PC and type. Rejected: blocking the pen over that keyboard. The pen would still press buttons and menus, and
+perhaps write by hand into text boxes (`[NEEDS VERIFICATION]`).
 
 ## The build, in order
 
@@ -185,7 +192,7 @@ Each is one pull request with its own security review; stop where the last colum
 | 1 | `spec-v0.md`: `SealedPicture`, the offer, `PictureShown`, the view number; both codecs | Vectors; altered, repeated, skipped and oversized packets are refused | — |
 | 2 | `/mirror` with **made-up pictures,** in Debug builds only and **behind the start option;** timings of each stage (capture, copy, compress, seal, send, open, decode, draw), in memory only | Slow reader: never more than 2 on their way; the pen still draws. **A release build has no `/mirror`.** A still screen stays on; 3 s unanswered end it. By hand on the iPad | Opening a picture takes over 4 ms (median), or the pen's transport p95 rises by over 5 ms: then smaller pictures or the changed rectangle first |
 | 3 | The question, the sign, every end, the time limits, **clearing the buffers, the crash-report flag,** still with made-up pictures | Each end cuts the connection, also when the lift throws or hangs, or a capture hangs; no picture passes the check after the mark; buffers are empty; the pen can't start it | Any end leaves a picture going |
-| 4 | **Capture of the real screen, cut to the drawing area. It needs the keyboard test, and the maintainer's explicit OK on the day** | With a fake capture: lock, each cause of `ACCESS_LOST` and an unknown one, removed monitor, another monitor or area; no pixel from outside the area. By hand: lock, administrator prompt, our own windows | The pen can type and the maintainer hasn't decided; anything is sent while locked, or a code is visible; over 100 ms on film |
+| 4 | **Capture of the real screen, cut to the drawing area. It needs the maintainer's explicit OK on the day** | With a fake capture: lock, each cause of `ACCESS_LOST` and an unknown one, removed monitor, another monitor or area; no pixel from outside the area. By hand: lock, administrator prompt, our own windows | Anything is sent while locked, or a code is visible; over 100 ms on film |
 | 5 | The view: zoom, placing, numbers | Vectors for corners; a frame with an old number moves nothing | The picture and the tip differ by more than 1 pixel of the monitor in the vectors |
 | 6 | Instant ink | Fades for a change at the line, not elsewhere; gone after 500 ms | It feels worse than without |
 | 7 | Lower quality on weak Wi-Fi | A made-up slow link: quality, size, then rate | The pen's p95 still rises by over 5 ms |
