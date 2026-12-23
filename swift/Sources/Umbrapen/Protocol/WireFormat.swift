@@ -26,5 +26,6 @@ enum WireFormat {
         case bye = 0x30
         case mirrorOffer = 0x40
         case pictureShown = 0x41
+        case mirrorSignal = 0x42
     }
 }

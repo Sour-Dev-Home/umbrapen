@@ -5,6 +5,12 @@
   "picture": null
  },
  {
+  "name": "paused",
+  "hex": "03",
+  "picture": null,
+  "paused": true
+ },
+ {
   "name": "a picture of part of the monitor",
   "hex": "011703800738040000803e0000003f0000403f0000403fffd8ffd9",
   "picture": {
@@ -84,7 +90,7 @@
  },
  {
   "name": "an unknown content type is ignored",
-  "hex": "031703800738040000803e0000003f0000403f0000403fffd8ffd9",
+  "hex": "041703800738040000803e0000003f0000403f0000403fffd8ffd9",
   "picture": null,
   "reencodes": false
  },
@@ -102,6 +108,11 @@
  {
   "name": "keep-alive with a byte after it",
   "hex": "0200",
+  "error": "LengthMismatch"
+ },
+ {
+  "name": "paused with a byte after it",
+  "hex": "0300",
   "error": "LengthMismatch"
  },
  {

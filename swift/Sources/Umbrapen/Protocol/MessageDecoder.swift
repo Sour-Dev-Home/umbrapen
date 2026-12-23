@@ -46,7 +46,13 @@ enum MessageDecoder {
         case .bye: .bye(try whole(&r) { Bye(reason: ByeReason(rawValue: $0.integer())) })
         case .mirrorOffer: .mirrorOffer(try mirrorOffer(&r))
         case .pictureShown: .pictureShown(try whole(&r) { PictureShown(shown: $0.integer()) })
+        case .mirrorSignal: .mirrorSignal(try mirrorSignal(&r))
         }
+    }
+
+    private static func mirrorSignal(_ r: inout BodyReader) throws(DecodeError) -> MirrorSignal {
+        let (timeUs, kind) = try whole(&r) { ($0.integer(UInt64.self), $0.integer(UInt8.self)) }
+        return MirrorSignal(timeUs: timeUs, kind: try known(kind))
     }
 
     /// What `read` returns, unless the body ended before it was done. Field values are looked at only after this.

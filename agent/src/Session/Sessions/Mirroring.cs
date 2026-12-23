@@ -10,14 +10,14 @@ using Umbrapen.Session.Noise;
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>
-/// One mirroring (spec-v0 §5, "Mirroring"; ADR 0016): its picture channel, the one connection it is bound to, what is
-/// on its way and when it is over. It starts once and never again. Any thread may use it. Its lock covers only
-/// checking, sealing and opening, never the making of a picture. <see cref="IsEnded"/>, <see cref="CanBind"/>,
-/// <see cref="IsOver"/>, <see cref="MustStop"/>, <see cref="Ticked"/>, <see cref="Touched"/>, <see cref="SignSeen"/>,
-/// <see cref="Mark"/> and <see cref="End"/> never take it, so the pen's threads never wait.
+/// One mirroring (spec-v0 §5, "Mirroring"; ADR 0016): its picture channel, the one connection it is bound to and what is
+/// on its way. How long the user's yes lasts is the <see cref="MirrorAgreement"/>'s; going on after a lost connection
+/// is a new mirroring. Any thread may use it. Its lock covers only checking, sealing and opening, never the making of a
+/// picture. <see cref="IsEnded"/>, <see cref="CanBind"/>, <see cref="IsOver"/>, <see cref="MustStop"/>,
+/// <see cref="Mark"/>, <see cref="End"/> and <see cref="Stop"/> never take it, so the pen's threads never wait.
 /// </summary>
 // The token source and the event are never disposed: another thread may be waiting on either when it ends. One
-// mirroring is made per agreement on the PC, and the channel's keys are wiped at its end.
+// mirroring is made per offer, at most one a second, and the channel's keys are wiped at its end.
 #pragma warning disable CA1001
 internal sealed class Mirroring
 #pragma warning restore CA1001
@@ -26,16 +26,7 @@ internal sealed class Mirroring
     public const long MaxUnansweredUs = 3_000_000;
     public const long OfferLastsUs = 10_000_000;
 
-    // Both decided by the maintainer (ADR 0016, "Chosen"): short, because the pen can type.
-    public const long MaxUs = 30 * 60_000_000L;
-    public const long MaxWithoutTouchUs = 2 * 60_000_000L;
-
-    // As the server's own LongestTickGapUs: after that long without a tick the PC may have slept, or the pen hangs.
-    private const long MaxWithoutTickUs = 1_000_000;
-
-    // As for an answer. Long enough for a window that is held by its title bar, and shorter than the 5 s after which
-    // Windows may replace a window that doesn't answer with a copy of its own [NEEDS VERIFICATION].
-    private const long MaxWithoutSignUs = 3_000_000;
+    // Also how often "paused" is repeated, so that a dead connection is noticed then too.
     private const long KeepAliveEveryUs = 1_000_000;
     private const long PictureEveryUs = 1_000_000 / 60; // ADR 0016: at most 60 a second.
 
@@ -53,40 +44,42 @@ internal sealed class Mirroring
     private int _isMarked;
     private int _isAborted;
     private object? _connection;
+    private long _boundUs;
 
     // Past this it is over: the offer's limit, then 3 s after the oldest packet that waits for its answer.
     private long _deadlineUs;
-
-    // By the clock that counts sleep. Nothing moves the start.
-    private readonly long _startUs;
-    private long _touchUs;
-    private long _tickUs;
-    private long _signUs;
     private ulong _sent;
     private ulong _answered;
     private long _oldestUs;
     private long _newestUs;
     private long? _drawnUs;
-    private bool _isOldestPicture;
-    private bool _isNewestPicture;
+    private Content _oldest;
+    private Content _newest;
 
-    private Mirroring(uint number, IClock clock, MirrorTimings? timings, MirrorScope agreed, PictureChannel channel)
+    private Mirroring(
+        uint number, IClock clock, MirrorTimings? timings, MirrorAgreement agreement, PictureChannel channel)
     {
-        (Number, _clock, _timings, Agreed, _channel) = (number, clock, timings, agreed, channel);
-        _startUs = _touchUs = _tickUs = _signUs = clock.NowMicros;
-        _deadlineUs = _startUs + OfferLastsUs;
+        (Number, _clock, _timings, Agreement, _channel) = (number, clock, timings, agreement, channel);
+        _deadlineUs = clock.NowMicros + OfferLastsUs;
+    }
+
+    private enum Content
+    {
+        KeepAlive,
+        Picture,
+        Paused,
     }
 
     public uint Number { get; }
 
-    /// <summary>The monitor that the user agreed to show. It never changes.</summary>
-    public MirrorScope Agreed { get; }
+    /// <summary>The yes that it belongs to, which can outlive it.</summary>
+    public MirrorAgreement Agreement { get; }
+
+    /// <summary>The monitor that the user agreed to show.</summary>
+    public MirrorScope Agreed => Agreement.Agreed;
 
     /// <summary>For the thread that sends, which clears them at the end.</summary>
     public PictureBuffers Buffers { get; } = new();
-
-    /// <summary>The device it was offered to.</summary>
-    public byte[]? KeyId { get; private init; }
 
     /// <summary>Cancelled when the connection must be cut.</summary>
     public CancellationToken Ended => _abort.Token;
@@ -100,26 +93,26 @@ internal sealed class Mirroring
     public bool IsWiped => _wiped;
 
     /// <summary>Whether a connection may still try to take the offer.</summary>
-    public bool CanBind => !_ended && Volatile.Read(ref _connection) is null;
+    public bool CanBind => !_ended && !IsBound;
+
+    /// <summary>Whether it has its connection: from then until the end, pictures may go out.</summary>
+    public bool IsConnected => !_ended && IsBound;
+
+    private bool IsBound => Volatile.Read(ref _connection) is not null;
 
     /// <summary>A new number and two new keys. The caller clears the keys once they are in the offer.</summary>
     /// <param name="clock">The server's clock.</param>
     /// <param name="timings">Where the times go, or null.</param>
-    /// <param name="agreed">What the user agreed to show.</param>
+    /// <param name="agreement">What the user agreed to.</param>
     /// <param name="agentKey">Seals what the agent sends.</param>
     /// <param name="clientKey">Seals what the iPad sends.</param>
-    /// <param name="keyId">The device it is offered to. Null in a test without one.</param>
     public static Mirroring Create(
-        IClock clock, MirrorTimings? timings, MirrorScope agreed, out byte[] agentKey, out byte[] clientKey,
-        byte[]? keyId = null)
+        IClock clock, MirrorTimings? timings, MirrorAgreement agreement, out byte[] agentKey, out byte[] clientKey)
     {
         var number = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(sizeof(uint)));
         agentKey = RandomNumberGenerator.GetBytes(SealingKey.KeyBytes);
         clientKey = RandomNumberGenerator.GetBytes(SealingKey.KeyBytes);
-        return new Mirroring(number, clock, timings, agreed, PictureChannel.ForAgent(number, agentKey, clientKey))
-        {
-            KeyId = keyId,
-        };
+        return new Mirroring(number, clock, timings, agreement, PictureChannel.ForAgent(number, agentKey, clientKey));
     }
 
     /// <summary>
@@ -137,7 +130,11 @@ internal sealed class Mirroring
             var nowUs = _clock.NowMicros;
             // A packet that arrives after a limit never revives it.
             if (MustStop(nowUs))
-                return Fail();
+            {
+                End();
+                return false;
+            }
+
             Span<byte> inside = stackalloc byte[PictureChannel.MaxFromClientBytes - PictureChannel.OverheadBytes];
             if (!_channel.TryOpen(packet, inside, out var length))
                 // Before the binding a stranger's packet changes nothing.
@@ -149,6 +146,8 @@ internal sealed class Mirroring
                 return Fail();
             }
 
+            if (_connection is null)
+                Interlocked.Exchange(ref _boundUs, nowUs);
             Volatile.Write(ref _connection, from);
             Answer(answer.Shown, nowUs);
             return true;
@@ -157,6 +156,8 @@ internal sealed class Mirroring
 
     public bool MayMakePicture(long nowUs)
     {
+        if (Agreement.IsPaused(nowUs))
+            return false;
         lock (_turn)
             return HasRoom() && (_drawnUs is not { } lastUs || nowUs - lastUs >= PictureEveryUs);
     }
@@ -177,26 +178,37 @@ internal sealed class Mirroring
             return HasRoom() && nowUs - _newestUs >= KeepAliveEveryUs;
     }
 
-    /// <summary>Seals one packet, or refuses: ended, over, not bound, or two on their way already.</summary>
+    /// <summary>Whether the iPad must be told now that it is paused: at once, and then as often as a keep-alive.</summary>
+    public bool PausedDue(long nowUs)
+    {
+        lock (_turn)
+            return HasRoom() && (_newest != Content.Paused || nowUs - _newestUs >= KeepAliveEveryUs);
+    }
+
+    /// <summary>
+    /// Seals one packet, or refuses: ended, over, not bound, or two on their way already. While paused nothing but
+    /// "paused" passes, and otherwise everything but that.
+    /// </summary>
     public bool TrySeal(ReadOnlySpan<byte> plaintext, Span<byte> destination, long? pictureFromUs, out int length)
     {
-        var isPicture = pictureFromUs is not null;
+        var content = PictureCodec.IsPaused(plaintext) ? Content.Paused
+            : pictureFromUs is null ? Content.KeepAlive : Content.Picture;
         length = 0;
         lock (_turn)
         {
             var nowUs = _clock.NowMicros;
-            if (!HasRoom() || MustStop(nowUs))
+            if (!HasRoom() || MustStop(nowUs) || Agreement.IsPaused(nowUs) != (content == Content.Paused))
                 return false;
             if (!_channel.TrySeal(plaintext, destination, out length))
                 return Fail();
             if (_sent == _answered)
             {
-                (_oldestUs, _isOldestPicture) = (nowUs, isPicture);
+                (_oldestUs, _oldest) = (nowUs, content);
                 Interlocked.Exchange(ref _deadlineUs, nowUs + MaxUnansweredUs);
             }
 
             _sent++;
-            (_newestUs, _isNewestPicture) = (nowUs, isPicture);
+            (_newestUs, _newest) = (nowUs, content);
             if (pictureFromUs is { } fromUs)
                 _timings?.AddPicture(fromUs);
 
@@ -205,35 +217,13 @@ internal sealed class Mirroring
     }
 
     /// <summary>
-    /// Whether a limit has passed: of the offer, an answer, the whole, the time without touch, or the time since the
-    /// sign was last seen in its place.
+    /// Whether a limit has passed: of the offer, of an answer, of the picture after a touch, or one of the agreement's.
     /// </summary>
-    public bool IsOver(long nowUs) => nowUs > Interlocked.Read(ref _deadlineUs)
-        || nowUs - _startUs >= MaxUs || nowUs - Interlocked.Read(ref _touchUs) >= MaxWithoutTouchUs
-        || nowUs - Interlocked.Read(ref _signUs) > MaxWithoutSignUs;
+    public bool IsOver(long nowUs) => nowUs > Interlocked.Read(ref _deadlineUs) || Agreement.IsOver(nowUs)
+        || (IsBound && Agreement.IsBlindTooLong(nowUs, Interlocked.Read(ref _boundUs)));
 
-    /// <summary>
-    /// For the thread that sends: over, or the server's ticks stopped. Whatever holds those up would also hold up an
-    /// end.
-    /// </summary>
-    public bool MustStop(long nowUs) => IsOver(nowUs) || nowUs - Interlocked.Read(ref _tickUs) > MaxWithoutTickUs;
-
-    /// <summary>The server's tick is alive.</summary>
-    public void Ticked(long nowUs) => Interlocked.Exchange(ref _tickUs, nowUs);
-
-    /// <summary>The sign was found in its place. Seeing it after a limit never revives it.</summary>
-    public void SignSeen(long nowUs)
-    {
-        if (!IsOver(nowUs))
-            Interlocked.Exchange(ref _signUs, nowUs);
-    }
-
-    /// <summary>The pen touched the glass. A touch after a limit never revives it.</summary>
-    public void Touched(long nowUs)
-    {
-        if (!IsOver(nowUs))
-            Interlocked.Exchange(ref _touchUs, nowUs);
-    }
+    /// <summary>For the thread that sends: over, or the server's ticks stopped.</summary>
+    public bool MustStop(long nowUs) => IsOver(nowUs) || Agreement.HasMissedTicks(nowUs);
 
     /// <summary>From now on nothing is sealed or taken. The connection is cut 100 ms later at the latest.</summary>
     public void Mark()
@@ -243,7 +233,14 @@ internal sealed class Mirroring
             _abort.CancelAfter(AbortAfterMs);
     }
 
-    /// <summary>Cuts the connection and clears the keys, both on other threads.</summary>
+    /// <summary>Ends it together with the user's yes: nothing goes on after this without a new question.</summary>
+    public void Stop()
+    {
+        Agreement.End();
+        End();
+    }
+
+    /// <summary>Cuts the connection and clears the keys, both on other threads. The user's yes stays.</summary>
     public void End()
     {
         Mark();
@@ -256,9 +253,10 @@ internal sealed class Mirroring
 
     private bool HasRoom() => !_ended && _connection is not null && _sent - _answered < MaxOnTheirWay;
 
+    /// <summary>Something that a real iPad never does.</summary>
     private bool Fail()
     {
-        End();
+        Stop();
         return false;
     }
 
@@ -267,11 +265,19 @@ internal sealed class Mirroring
     {
         if (shown > 0)
         {
-            if (_isOldestPicture)
+            if (_oldest == Content.Picture)
+            {
                 _timings?.Add(MirrorStage.Answered, nowUs - _oldestUs);
+                Agreement.Shown(_oldestUs);
+            }
+            else if (_oldest == Content.Paused)
+            {
+                Agreement.WentDark(nowUs);
+            }
+
             _answered = shown;
             // Only one can still be on its way, and it is the newest.
-            (_oldestUs, _isOldestPicture) = (_newestUs, _isNewestPicture);
+            (_oldestUs, _oldest) = (_newestUs, _newest);
         }
 
         var deadlineUs = _sent == _answered ? long.MaxValue : _oldestUs + MaxUnansweredUs;

@@ -10,7 +10,7 @@ export const MAX_PICTURE_BYTES = 999_971;
 /** The longer side of a picture, in pixels (ADR 0016). */
 export const MAX_SIDE_PIXELS = 1920;
 
-const ContentType = { Picture: 1, KeepAlive: 2 } as const;
+const ContentType = { Picture: 1, KeepAlive: 2, Paused: 3 } as const;
 
 export interface Picture {
   /** The number of the view it was made for. */
@@ -26,8 +26,13 @@ export interface Picture {
   jpeg: Uint8Array;
 }
 
-/** An accepted result without a picture means nothing to draw: a keep-alive, or an unknown type. */
-export type PictureResult = { ok: true; picture: Picture | undefined } | { ok: false; error: DecodeError };
+/**
+ * An accepted result without a picture means nothing to draw: a keep-alive, or an unknown type. With `paused`, the last
+ * picture must go too.
+ */
+export type PictureResult =
+  | { ok: true; picture: Picture | undefined; paused?: true }
+  | { ok: false; error: DecodeError };
 
 const fail = (error: DecodeError): PictureResult => ({ ok: false, error });
 
@@ -37,6 +42,8 @@ export function decodePicture(bytes: Uint8Array): PictureResult {
   if (bytes.length > MAX_PICTURE_BYTES) return fail("OutOfRange");
   if (bytes[0] === ContentType.KeepAlive)
     return bytes.length === 1 ? { ok: true, picture: undefined } : fail("LengthMismatch");
+  if (bytes[0] === ContentType.Paused)
+    return bytes.length === 1 ? { ok: true, picture: undefined, paused: true } : fail("LengthMismatch");
   // A type of a newer minor version: it counts as handled, and nothing is done with it.
   if (bytes[0] !== ContentType.Picture) return { ok: true, picture: undefined };
   if (bytes.length <= PICTURE_HEADER_BYTES) return fail("Truncated");

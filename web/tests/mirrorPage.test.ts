@@ -32,6 +32,7 @@ function pictureBytes(width = 64, content = jpeg(width, 48)): Uint8Array {
   return bytes;
 }
 const KEEP_ALIVE = new Uint8Array([2]);
+const PAUSED = new Uint8Array([3]);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** The `shown` of every packet the page sent. */
@@ -47,7 +48,7 @@ function reader() {
   const agent = agentEnd();
   const sent: Uint8Array[] = [];
   const drawn: Picture[] = [];
-  const state = { closed: 0, finish: () => {}, fail: (_: Error) => {} };
+  const state = { closed: 0, wiped: 0, finish: () => {}, fail: (_: Error) => {} };
   const made = new MirrorReader(PictureChannel.forClient(mirroring, agentKey, clientKey), {
     send: (packet) => void sent.push(packet),
     close: () => void state.closed++,
@@ -58,9 +59,13 @@ function reader() {
         state.fail = reject;
       });
     },
+    wipe: () => {
+      state.wiped++;
+      return new Promise((resolve) => (state.finish = resolve));
+    },
     nowMs: () => 0,
   });
-  const send = (content: Uint8Array) => made.receive(agent.seal(content)!);
+  const send =(content: Uint8Array) => made.receive(agent.seal(content)!);
   made.open();
   return { made, agent, sent, drawn, state, send };
 }
@@ -78,6 +83,21 @@ describe("the picture connection's reader", () => {
     await settle();
 
     expect(answers(t.agent, t.sent)).toEqual([1n]);
+  });
+
+  it("answers a pause only once the last picture is wiped", async () => {
+    const t = reader();
+    answers(t.agent, t.sent);
+
+    t.send(PAUSED);
+    await settle();
+    expect(t.state.wiped).toBe(1);
+    expect(t.sent).toEqual([]);
+    t.state.finish();
+    await settle();
+
+    expect(answers(t.agent, t.sent)).toEqual([1n]);
+    expect(t.drawn).toEqual([]);
   });
 
   it("answers a keep-alive and an unknown type without drawing", async () => {
@@ -237,6 +257,20 @@ describe("the worker", () => {
     expect(t.socket().sent).toHaveLength(2);
   });
 
+  it("hands a pause over and answers it once the page says the picture is gone", async () => {
+    const t = worker();
+    t.socket().onopen?.();
+    t.socket().onmessage?.({ data: agentEnd().seal(PAUSED)!.buffer });
+    await settle();
+    expect(t.posted.map((p) => p.message)).toEqual([{ type: "paused" }]);
+    expect(t.socket().sent).toHaveLength(1);
+
+    t.scope.onmessage?.({ data: { type: "drawn" } });
+    await settle();
+
+    expect(t.socket().sent).toHaveLength(2);
+  });
+
   it.each([
     ["the connection closes", (t: ReturnType<typeof worker>) => t.socket().onclose?.()],
     ["a text message comes", (t: ReturnType<typeof worker>) => t.socket().onmessage?.({ data: "hello" })],
@@ -380,6 +414,36 @@ describe("the page's side of the worker", () => {
     expect(t.drawn).toHaveLength(2);
     expect(t.bitmapsClosed()).toBe(3);
     expect(t.workers).toHaveLength(1);
+  });
+
+  it("wipes the picture at a pause before it says so, and shows the next one again", () => {
+    const t = view();
+    const states: [boolean, boolean][] = [];
+    t.made.start(offer(), "ws://localhost/mirror");
+    t.picture();
+    const said = t.workers[0]!.posted.length;
+    const before = t.cleared();
+    const pause = () => {
+      t.workers[0]!.onmessage?.({ data: { type: "paused" } });
+      states.push([t.made.isShown(), t.made.isPaused()]);
+    };
+
+    pause();
+    expect(t.cleared()).toBe(before + 1);
+    expect(t.workers[0]!.posted.slice(said)).toEqual([{ type: "drawn" }]);
+    // It is said again every second, and each time is answered.
+    pause();
+    expect(t.workers[0]!.posted.slice(said)).toEqual([{ type: "drawn" }, { type: "drawn" }]);
+    // The last picture doesn't come back with a move of the view.
+    t.made.place();
+    t.picture();
+    states.push([t.made.isShown(), t.made.isPaused()]);
+
+    expect(states).toEqual([[false, true], [false, true], [true, false]]);
+    expect(t.changes).toEqual([true, false, true]);
+    pause();
+    t.made.stop();
+    expect(t.made.isPaused()).toBe(false);
   });
 
   it("changes nothing for the ink when a mirroring ends before its first picture", () => {

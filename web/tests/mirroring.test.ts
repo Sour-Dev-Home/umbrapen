@@ -35,6 +35,7 @@ interface PictureVector {
     bottom: number;
     jpeg: string;
   } | null;
+  paused?: boolean;
   error?: string;
 }
 
@@ -56,6 +57,7 @@ describe.each(pictureFile as PictureVector[])("picture content: $name", (vector)
       jpeg: toHex(p.jpeg),
     };
     expect(actual ?? null).toEqual(vector.picture);
+    expect(result.paused ?? false).toBe(vector.paused ?? false);
   });
 });
 

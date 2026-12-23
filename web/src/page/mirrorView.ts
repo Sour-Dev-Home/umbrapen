@@ -45,8 +45,8 @@ export function createMirrorView(
   startWorker: () => MirrorWorker,
   nowMs: () => number,
   isHidden: () => boolean,
-  /** The first picture came, or the pictures ended. */
-  onShownChange: () => void,
+  /** Pictures came, were paused or ended: `isShown` or `isPaused` has changed. */
+  onChange: () => void,
   /** The place of a picture of this part of the monitor. Undefined while no view is known. */
   placeOf: (edges: Edges) => Placing | undefined,
 ) {
@@ -55,6 +55,7 @@ export function createMirrorView(
   let worker: MirrorWorker | undefined;
   let pictures = 0;
   let isShown = false;
+  let isPaused = false;
   const open: number[] = [];
   const decode: number[] = [];
   const draw: number[] = [];
@@ -62,16 +63,16 @@ export function createMirrorView(
     values.push(value);
     if (values.length > KEPT) values.shift();
   };
-  const setShown = (value: boolean) => {
-    if (isShown === value) return;
-    isShown = value;
-    onShownChange();
+  const become = (shown: boolean, paused: boolean) => {
+    if (isShown === shown && isPaused === paused) return;
+    [isShown, isPaused] = [shown, paused];
+    onChange();
   };
-  const clear = () => {
+  const clear = (paused = false) => {
     // The picture first: it goes whatever the ink does.
     canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
     edges = undefined;
-    setShown(false);
+    become(false, paused);
   };
   const tell = (to: MirrorWorker, message: ToWorker) => to.postMessage(message);
 
@@ -105,7 +106,7 @@ export function createMirrorView(
     keep(open, openMs);
     keep(decode, decodeMs);
     pictures++;
-    setShown(true);
+    become(true, false);
     bitmap.close();
     tell(from, { type: "drawn" });
   }
@@ -132,7 +133,11 @@ export function createMirrorView(
         if (own !== worker) {
           if (data.type === "picture") data.bitmap.close();
         } else if (data.type === "picture") show(own, data);
-        else {
+        else if (data.type === "paused") {
+          // Wiped, not only covered. The PC goes by this answer.
+          clear(true);
+          tell(own, { type: "drawn" });
+        } else {
           worker = undefined;
           clear();
         }
@@ -144,6 +149,10 @@ export function createMirrorView(
     place,
     /** Whether a picture lies under the ink. */
     isShown: () => isShown,
+    /** Whether the PC paused the pictures, so that there is nothing to see. */
+    isPaused: () => isPaused,
+    /** Whether an offer was taken and its connection hasn't ended. */
+    isOn: () => worker !== undefined,
     /** Undefined when nothing is mirrored, or no picture came yet. */
     figures: (): Figures | undefined =>
       worker === undefined || pictures === 0

@@ -28,4 +28,5 @@ public enum MessageBody: Sendable, Equatable {
     case bye(Bye)
     case mirrorOffer(MirrorOffer)
     case pictureShown(PictureShown)
+    case mirrorSignal(MirrorSignal)
 }

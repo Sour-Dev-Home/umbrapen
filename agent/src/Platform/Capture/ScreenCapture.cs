@@ -29,6 +29,7 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
     private IDesktopFrames? _frames;
     private nint _cut;
     private nint _frame;
+    private bool _hasFirst;
     private PictureLoss? _lost;
 
     /// <summary>The texture that the area is copied to. Empty but for the time of a <see cref="Read"/>.</summary>
@@ -60,8 +61,14 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
         _frame = frame;
         // ProtectedContentMaskedOut ends nothing: by Windows' documentation that content is already black, and our own
         // kept-out window probably sets it (ADR 0016, "Protected content").
-        if (info.LastPresentTime != 0)
+        // The first one is the screen as it is, and on one that stands still no other may come for a long time. Whether
+        // Windows gives a time with it then is [NEEDS VERIFICATION], so it doesn't matter.
+        if (info.LastPresentTime != 0 || !_hasFirst)
+        {
+            _hasFirst = true;
             return true;
+        }
+
         // Only the mouse pointer moved, which isn't in the picture.
         return !TryLetGo() && Lose(PictureLoss.Unknown, out loss);
     }

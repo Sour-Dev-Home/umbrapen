@@ -156,3 +156,20 @@ public struct PictureShown: Sendable, Equatable {
         self.shown = shown
     }
 }
+
+/// In the pen session: a touch on the iPad while a mirroring runs or is paused, or its end by the iPad (ADR 0016). It
+/// starts nothing.
+public struct MirrorSignal: Sendable, Equatable {
+    public var timeUs: UInt64
+    public var kind: MirrorSignalKind
+
+    public init(timeUs: UInt64, kind: MirrorSignalKind) {
+        self.timeUs = timeUs
+        self.kind = kind
+    }
+}
+
+public enum MirrorSignalKind: UInt8, Sendable {
+    case touch = 1
+    case stop = 2
+}

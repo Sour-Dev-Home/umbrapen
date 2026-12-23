@@ -33,7 +33,8 @@ public sealed class MirrorSocketTests
     public async Task With_no_offer_open_the_upgrade_is_refused()
     {
         using var listening = new Listening();
-        listening.Server.EnableMirroring(_ => new FakePictures(), () => listening.World.Reach);
+        listening.Server.EnableMirroring(
+            _ => new FakePictures(), () => listening.World.Reach, signSaysSeen: null);
 
         var (_, head) = await listening.UpgradeAsync(path: "/mirror");
 
@@ -279,23 +280,86 @@ public sealed class MirrorSocketTests
     }
 
     [Fact]
-    public async Task Two_minutes_without_touch_close_the_connection()
+    public async Task While_paused_the_screen_is_let_go_and_a_touch_opens_it_again()
     {
         using var mirror = await Mirror.StartAsync();
         mirror.Pictures.IsStill = true;
         await mirror.OpenAsync();
-        for (var second = 1; second < 2 * 60; second++)
+        for (var second = 1; second < 10 * 60; second++)
         {
             await mirror.BeatAsync(1_000, touches: false);
             Assert.Equal([2], await mirror.ReceiveAsync());
             await mirror.AnswerAsync();
         }
 
-        Assert.False(mirror.Mirroring.IsEnded);
+        Assert.False(mirror.Pictures.IsDisposed);
         mirror.Later(1_000);
 
-        await mirror.ClosedAsync();
-        Assert.True(mirror.Mirroring.IsEnded);
+        // The source is gone before the iPad hears of the pause, and nobody asks it for anything while it lasts.
+        Assert.Equal([3], await mirror.ReceiveAsync());
+        Assert.True(mirror.Pictures.IsDisposed);
+        AssertEmpty(mirror.Mirroring.Buffers);
+        await mirror.AnswerAsync();
+        var asked = mirror.Pictures.Asked;
+        mirror.Pictures.IsStill = false;
+        for (var second = 0; second < 3; second++)
+        {
+            mirror.Later(1_000);
+            await mirror.PongAsync();
+            Assert.Equal([3], await mirror.ReceiveAsync());
+            await mirror.AnswerAsync();
+        }
+
+        Assert.Equal((asked, 1, 0), (mirror.Pictures.Asked, mirror.Pictures.Opened, mirror.Pictures.Made));
+
+        await mirror.TouchAsync();
+
+        Assert.Equal(1, (await mirror.ReceiveAsync())[0]);
+        Assert.Equal(2, mirror.Pictures.Opened);
+        Assert.False(mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
+    public async Task Nothing_is_captured_unless_the_sign_says_that_the_iPad_sees_the_screen()
+    {
+        var (asked, says) = (0, false);
+        using var mirror = await Mirror.StartAsync(signSaysSeen: () =>
+        {
+            Interlocked.Increment(ref asked);
+            return Volatile.Read(ref says);
+        });
+        await mirror.OpenAsync();
+
+        await Listening.Eventually(() => Volatile.Read(ref asked) > 3 || mirror.Pictures.Opened > 0);
+        Assert.Equal(0, mirror.Pictures.Opened);
+        Volatile.Write(ref says, true);
+
+        Assert.Equal(1, (await mirror.ReceiveAsync())[0]);
+        Assert.Equal(1, mirror.Pictures.Opened);
+        // It may go back to "Paused" before the sender has noticed the pause.
+        Volatile.Write(ref says, false);
+        await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        Assert.False(mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
+    public async Task A_lost_connection_ends_the_pictures_and_not_the_agreement()
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        await mirror.AnswerAsync();
+        await Listening.Eventually(() => mirror.Mirroring.Agreement.HasShown);
+
+        mirror.Socket.Abort();
+
+        await Listening.Eventually(() => mirror.Mirroring.IsEnded && mirror.Pictures.IsDisposed);
+        Assert.False(mirror.Mirroring.Agreement.IsEnded);
+        Assert.Equal(1, mirror.Pictures.Opened);
+        // The next tick offers a new one.
+        mirror.Later(1_000);
+        Assert.NotSame(mirror.Mirroring, mirror.Listening.Server.CurrentMirroring);
+        Assert.True(mirror.Listening.Server.CurrentMirroring!.CanBind);
     }
 
     private static void AssertEmpty(PictureBuffers buffers)
@@ -429,6 +493,7 @@ public sealed class MirrorSocketTests
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
         Assert.IsType<InvalidOperationException>(Assert.Single(mirroring));
         Assert.Empty(pen);
+        Assert.True(mirror.Mirroring.Agreement.IsEnded);
     }
 
     [Fact]
@@ -771,6 +836,9 @@ public sealed class MirrorSocketTests
 
         public bool IsLarge { get; set; }
 
+        /// <summary>How often a source was made.</summary>
+        public int Opened { get; set; }
+
         public Action? WhileMaking { get; set; }
 
         /// <summary>What the source was made for.</summary>
@@ -839,7 +907,8 @@ public sealed class MirrorSocketTests
 
         public static async Task<Mirror> StartAsync(
             ListenerLimits? limits = null, Action<Exception>? onError = null, Action<Exception>? failed = null,
-            Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null, MirrorScope? agreed = null)
+            Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null, MirrorScope? agreed = null,
+            Func<bool>? signSaysSeen = null)
         {
             var listening = new Listening(limits, onError: onError);
             var pictures = new FakePictures();
@@ -849,9 +918,10 @@ public sealed class MirrorSocketTests
                 scope =>
                 {
                     pictures.Agreed = scope;
+                    pictures.Opened++;
                     return pictures;
                 },
-                () => listening.World.Reach, timings, failed, turns, lost);
+                () => listening.World.Reach, signSaysSeen, timings, failed, turns, lost);
             // Past the first second, during which the pen is withheld and nothing is offered.
             for (var i = 0; i < 20; i++)
                 listening.Server.Tick();
@@ -971,6 +1041,20 @@ public sealed class MirrorSocketTests
             // A frame after it shows that the server has handled both.
             await Listening.DrawAsync(_pen, _client, touches ? PenPhase.Move : PenPhase.Hover);
             Assert.Equal(before, Listening.Server.DroppedPackets);
+        }
+
+        /// <summary>The pen's session stays alive. While paused no frame gets through that would show it.</summary>
+        public Task PongAsync()
+        {
+            var now = (ulong)Listening.World.NowMicros;
+            return Listening.SendAsync(_pen, _client.Seal(seq => new Message.Pong(seq, now, now, now)));
+        }
+
+        public Task TouchAsync()
+        {
+            var now = (ulong)Listening.World.NowMicros;
+            return Listening.SendAsync(
+                _pen, _client.Seal(seq => new Message.MirrorSignal(seq, now, MirrorSignalKind.Touch)));
         }
 
         public Task DrawAsync() => Listening.DrawAsync(_pen, _client);

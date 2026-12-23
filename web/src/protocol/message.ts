@@ -34,6 +34,7 @@ export const MessageType = {
   Bye: 0x30,
   MirrorOffer: 0x40,
   PictureShown: 0x41,
+  MirrorSignal: 0x42,
 } as const;
 
 export const PenPhase = { Hover: 0, Down: 1, Move: 2, Up: 3, Cancel: 4, Leave: 5 } as const;
@@ -45,6 +46,9 @@ export const ButtonPhase = { Began: 1, Ended: 2 } as const;
 /** A button on the page's bar (spec-v0 §3, `ToolEvent`): a tool's id, never a key. */
 export const ToolId = { Undo: 1, Redo: 2 } as const;
 export type ToolId = (typeof ToolId)[keyof typeof ToolId];
+/** What the page tells the PC about a mirroring (spec-v0 §3, `MirrorSignal`). */
+export const MirrorSignalKind = { Touch: 1, Stop: 2 } as const;
+export type MirrorSignalKind = (typeof MirrorSignalKind)[keyof typeof MirrorSignalKind];
 
 export interface PenSample {
   /** The sender's monotonic clock, in microseconds. */
@@ -124,6 +128,7 @@ export type Message = { seq: number } & (
   // The keys of one mirroring (spec-v0 §5, "Mirroring"). They are secrets: never log or store them.
   | { type: "MirrorOffer"; mirroring: number; agentKey: Uint8Array; clientKey: Uint8Array }
   | { type: "PictureShown"; shown: bigint }
+  | { type: "MirrorSignal"; timeUs: bigint; kind: number }
 );
 
 export type DecodeError =

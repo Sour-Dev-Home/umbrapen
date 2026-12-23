@@ -1,6 +1,6 @@
 // Joins the browser to the client session: the address bar, the randomness, the socket and the status line.
 import type { Diagnostics } from "../protocol/diagnostics";
-import type { ShownView, ToolId } from "../protocol/message";
+import type { MirrorSignalKind, ShownView, ToolId } from "../protocol/message";
 import { Client, type MirrorKeys } from "../session/client";
 import { takePairingLink, type AddressBar, type PairingLink } from "../session/pairingLink";
 import type { Surface, WantedPart } from "../session/penPhase";
@@ -41,6 +41,7 @@ export interface Network {
   sendTap(kind: number, timeUs: bigint): void;
   sendTool(tool: ToolId, timeUs: bigint): void;
   sendView(part: WantedPart, timeUs: bigint): number | undefined;
+  sendMirrorSignal(kind: MirrorSignalKind, timeUs: bigint): boolean;
   sendDiagnostics(figures: Diagnostics): void;
   buffered(): number;
   sentBytes(): number;
@@ -94,6 +95,7 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
     sendTap: (kind, timeUs) => client?.sendTap(kind, timeUs),
     sendTool: (tool, timeUs) => client?.sendTool(tool, timeUs),
     sendView: (part, timeUs) => client?.sendView(part, timeUs),
+    sendMirrorSignal: (kind, timeUs) => client?.sendMirrorSignal(kind, timeUs) ?? false,
     sendDiagnostics: (figures) => client?.sendDiagnostics(figures),
     buffered: () => client?.buffered() ?? 0,
     sentBytes: () => client?.sentBytes() ?? 0,

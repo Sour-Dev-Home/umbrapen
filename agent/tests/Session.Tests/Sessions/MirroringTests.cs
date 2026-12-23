@@ -12,6 +12,7 @@ public sealed class MirroringTests : IDisposable
     private const long Ms = World.Ms;
 
     private readonly World _world = new();
+    private readonly MirrorAgreement _agreement;
     private readonly Mirroring _mirroring;
     private readonly PictureChannel _client;
     private readonly object _connection = new();
@@ -21,7 +22,8 @@ public sealed class MirroringTests : IDisposable
 
     public MirroringTests()
     {
-        _mirroring = Mirroring.Create(_world, _timings, _world.Reach!.Value, out var agentKey, out var clientKey);
+        _agreement = new MirrorAgreement(new byte[16], _world.Reach!.Value, stops: 0, _world.NowMicros);
+        _mirroring = Mirroring.Create(_world, _timings, _agreement, out var agentKey, out var clientKey);
         _client = PictureChannel.ForClient(_mirroring.Number, agentKey, clientKey);
     }
 
@@ -258,12 +260,12 @@ public sealed class MirroringTests : IDisposable
         Bind();
         Assert.True(Send());
         _world.NowMicros += 3_000 * Ms;
-        _mirroring.Ticked(_world.NowMicros);
+        _agreement.Ticked(_world.NowMicros);
         Assert.False(_mirroring.MustStop(_world.NowMicros));
         Assert.True(_mirroring.TryReceive(Shown(1), _connection));
         _world.NowMicros += 1;
 
-        _mirroring.SignSeen(_world.NowMicros);
+        _agreement.SignSeen(_world.NowMicros);
 
         Assert.True(_mirroring.MustStop(_world.NowMicros));
         Assert.False(Send());
@@ -273,15 +275,31 @@ public sealed class MirroringTests : IDisposable
     public void A_limit_that_passed_is_not_revived_by_a_touch()
     {
         Bind();
-        Later(119_999);
+        Later((70 * 60_000) - 1);
         Assert.False(_mirroring.IsOver(_world.NowMicros));
         Later(1);
         Assert.True(_mirroring.IsOver(_world.NowMicros));
 
-        _mirroring.Touched(_world.NowMicros);
+        _agreement.Touched(_world.NowMicros, _world.NowMicros);
 
         Assert.True(_mirroring.IsOver(_world.NowMicros));
         Assert.False(Send());
+    }
+
+    [Fact]
+    public void Paused_is_told_at_once_and_then_every_second_and_no_picture_may_be_made()
+    {
+        Bind();
+        Later(600_000 - 1);
+        Assert.True(_mirroring.MayMakePicture(_world.NowMicros));
+
+        Later(1);
+
+        Assert.False(_mirroring.MayMakePicture(_world.NowMicros));
+        Assert.True(_mirroring.PausedDue(_world.NowMicros));
+        Assert.True(SendPaused());
+        Assert.False(_mirroring.PausedDue(_world.NowMicros + 999_999));
+        Assert.True(_mirroring.PausedDue(_world.NowMicros + 1_000_000));
     }
 
     [Fact]
@@ -321,14 +339,16 @@ public sealed class MirroringTests : IDisposable
         for (var left = ms; left > 0; left -= 1_000)
         {
             _world.NowMicros += Math.Min(left, 1_000) * Ms;
-            _mirroring.Ticked(_world.NowMicros);
-            _mirroring.SignSeen(_world.NowMicros);
+            _agreement.Ticked(_world.NowMicros);
+            _agreement.SignSeen(_world.NowMicros);
         }
     }
 
     private void Bind() => Assert.True(_mirroring.TryReceive(Shown(0), _connection));
 
     private bool Send() => _mirroring.TrySeal([2], new byte[64], pictureFromUs: null, out _);
+
+    private bool SendPaused() => _mirroring.TrySeal([3], new byte[64], pictureFromUs: null, out _);
 
     private bool SendPicture(long fromUs) => _mirroring.TrySeal([2], new byte[64], fromUs, out _);
 

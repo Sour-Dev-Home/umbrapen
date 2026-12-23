@@ -22,6 +22,9 @@ internal sealed class MirrorSocket(
     // How long the sender waits when there is nothing to do; an answer wakes it sooner.
     private const int IdleWaitMs = 4;
 
+    // While paused. The longest that a touch waits for the screen to be opened again.
+    private const int PausedWaitMs = 50;
+
     // How often a send that is held up looks whether it must stop.
     private const int LookEveryMs = 100;
 
@@ -34,6 +37,9 @@ internal sealed class MirrorSocket(
     /// Looks at the screen once more before a picture is sealed, and ends the mirroring when it isn't the agreed one.
     /// </summary>
     public Action? Look { get; init; }
+
+    /// <summary>Whether the sign on the PC says that the iPad sees the screen. It must not wait.</summary>
+    public Func<bool>? SignSaysSeen { get; init; }
 
     /// <summary>Told when a failure stopped the pictures, so that it isn't reported as one of the pen's.</summary>
     public Action<Exception>? Failed { get; init; }
@@ -79,7 +85,8 @@ internal sealed class MirrorSocket(
             // Whatever went wrong belongs to this connection alone.
         }
 
-        // A lost connection ends the mirroring (ADR 0016). A connection that never bound ends nothing.
+        // A lost connection ends its mirroring, and the server may offer a new one for a minute (ADR 0016). A connection
+        // that never bound ends nothing.
         if (sending is not null)
             mirroring.End();
         socket.Abort();
@@ -114,8 +121,12 @@ internal sealed class MirrorSocket(
             catch (Exception failure)
             {
                 // The thread's one handler. A connection that was cut is no news; a picture that can't be made is.
+                // After that nothing goes on without a new question.
                 if (!abort.IsCancellationRequested && failure is not WebSocketException)
+                {
+                    mirroring.Stop();
                     (Failed ?? listener.Report)(failure);
+                }
             }
             finally
             {
@@ -140,15 +151,30 @@ internal sealed class MirrorSocket(
         using var clearing = abort.Register(() => _ = Task.Run(Clear));
         try
         {
-            var source = pictures(mirroring.Agreed);
-            lock (_memory)
-                _source = source;
             turns = Turns?.Invoke();
             WaitHandle[] waits = turns is null ? [mirroring.Wake] : [mirroring.Wake, turns];
             while (!mirroring.IsEnded && !abort.IsCancellationRequested)
             {
-                if (mirroring.MustStop(listener.Clock.NowMicros))
+                var nowUs = listener.Clock.NowMicros;
+                if (mirroring.MustStop(nowUs))
                     return;
+                if (mirroring.Agreement.IsPaused(nowUs))
+                {
+                    LetGo();
+                    TellPaused(nowUs, socket, abort);
+                    mirroring.Wake.WaitOne(PausedWaitMs);
+                    continue;
+                }
+
+                // The sign catches up meanwhile. A picture under the wrong words would be a lie, so nothing is captured.
+                if (SignSaysSeen?.Invoke() == false)
+                {
+                    LetGo();
+                    mirroring.Wake.WaitOne(IdleWaitMs);
+                    continue;
+                }
+
+                var source = _source ?? Open();
                 PictureLoss? loss = null;
                 var isNew = mirroring.MayMakePicture(listener.Clock.NowMicros) && source.WaitForChange(out loss);
                 if (IsLost(loss))
@@ -160,11 +186,38 @@ internal sealed class MirrorSocket(
         finally
         {
             turns?.Dispose();
-            lock (_memory)
-            {
-                mirroring.Buffers.Clear();
-                _source?.Dispose();
-            }
+            LetGo();
+        }
+    }
+
+    private IPictureSource Open()
+    {
+        var source = pictures(mirroring.Agreed);
+        lock (_memory)
+            return _source = source;
+    }
+
+    /// <summary>Gives the screen back and clears what was read of it. A pause isn't only a picture less.</summary>
+    private void LetGo()
+    {
+        lock (_memory)
+        {
+            mirroring.Buffers.Clear();
+            _source?.Dispose();
+            _source = null;
+        }
+    }
+
+    private void TellPaused(long nowUs, WebSocket socket, CancellationToken abort)
+    {
+        lock (_memory)
+        {
+            if (!mirroring.PausedDue(nowUs))
+                return;
+            var length = PictureCodec.EncodePaused(mirroring.Buffers.Inside);
+            SealAndSend(socket, mirroring.Buffers.Inside.AsSpan(0, length), mirroring.Buffers.Packet, null, abort);
+            // A packet that says nothing of the screen, but a paused mirroring keeps no bytes at all.
+            mirroring.Buffers.Clear();
         }
     }
 
@@ -179,7 +232,8 @@ internal sealed class MirrorSocket(
                 return false;
             // The time after the wait and before it is made: 60 a second counts from there, however long the making took.
             var nowUs = listener.Clock.NowMicros;
-            var length = isNew ? Make(source, nowUs, inside) : 0;
+            // The pause may have begun during the wait too.
+            var length = isNew && mirroring.MayMakePicture(nowUs) ? Make(source, nowUs, inside) : 0;
             var isPicture = length > 0;
             if (isPicture)
                 Look?.Invoke();
@@ -206,7 +260,7 @@ internal sealed class MirrorSocket(
             return false;
         // Whatever the reason (ADR 0016, "When unsure, it ends"). After another end, such as a lock, it is no news.
         var isNews = !mirroring.IsEnded;
-        mirroring.End();
+        mirroring.Stop();
         if (isNews)
             Lost?.Invoke(reason);
         return true;

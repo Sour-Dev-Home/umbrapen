@@ -20,7 +20,7 @@ rejected, what we gave up, when to revisit). A record stays **Proposed** until t
 | [0013](0013-undo-and-redo-by-finger-taps.md) | Two- and three-finger taps undo and redo; the agent, never the iPad, chooses the keys | Accepted |
 | [0014](0014-tools-on-the-ipad.md) | Three setups; tools send ids, never keys, and depend on the program in front: eraser, undo and redo first, brush size next, held keys last; one finger or two move Umbrapen's own view over the whole monitor | Accepted |
 | [0015](0015-remote-control.md) | Remote control is off until the user agrees on the PC, each time, for 30 minutes at most; never in a released Safari page | Accepted |
-| [0016](0016-live-mirroring.md) | Live mirroring of the monitor the pen draws on: agreed to on the PC each time, for 30 minutes at most, on a connection of its own, JPEG first; never in a released Safari page | Accepted |
+| [0016](0016-live-mirroring.md) | Live mirroring of the monitor the pen draws on: agreed to on the PC each time, paused after 10 minutes without a touch, on a connection of its own, JPEG first; never in a released Safari page | Accepted |
 | [0017](0017-adjustable-pressure-curve.md) | An adjustable pressure curve of three numbers; a touch too light to draw hovers | Proposed |
 | [0018](0018-waiting-for-a-paired-ipad.md) | At the start and on "Connect iPad" the port opens for 10 minutes, for iPads that are already paired; when Umbrapen quits, the iPad's page keeps its key for up to 10 minutes | Proposed |
 | [0019](0019-native-app-through-testflight.md) | The native app reaches the iPad through TestFlight; WebSocket first | Proposed (TestFlight and WebSocket first are decided; who signs is open) |

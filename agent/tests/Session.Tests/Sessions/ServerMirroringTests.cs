@@ -1,5 +1,4 @@
 #if DEBUG
-using Umbrapen.Core.Keys;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
@@ -396,70 +395,6 @@ public sealed class ServerMirroringTests : IDisposable
     };
 
     [Fact]
-    public void It_ends_after_2_minutes_without_touch()
-    {
-        var (client, mirroring, iPad) = Mirrored();
-        using var owned = iPad;
-        Live(client, seconds: 100);
-        client.Send(_server, seq => Frame(seq, PenPhase.Down));
-        Live(client, seconds: 119);
-        Assert.True(_server.IsMirroring);
-
-        // What an iPad that nobody touches sends, or a finger, isn't touch.
-        client.Send(_server, seq => Frame(seq, PenPhase.Hover));
-        client.Send(_server, seq => Frame(seq, PenPhase.Leave));
-        client.Send(_server, seq => new Message.ButtonEvent(
-            seq, (ulong)_world.NowMicros, ButtonKind.TwoFingerTap, ButtonPhase.Ended));
-        client.Send(_server, seq => new Message.ToolEvent(
-            seq, (ulong)_world.NowMicros, ToolId.Undo, ButtonPhase.Ended));
-        Hello(client);
-        Assert.True(mirroring.TrySeal([2], new byte[64], pictureFromUs: null, out var _));
-        Assert.True(mirroring.TryReceive(Shown(iPad, 1), this));
-        Live(client, seconds: 1);
-
-        Assert.True(mirroring.IsEnded);
-        Assert.False(_server.IsMirroring);
-        // The pen goes on.
-        client.Send(_server, _world.PenFrame);
-        Assert.Equal("PenFrame", _world.Input[^1]);
-        Assert.Null(_server.CurrentMirroring);
-    }
-
-    [Fact]
-    public void Old_pen_input_is_no_touch()
-    {
-        var (client, mirroring, iPad) = Mirrored();
-        using var owned = iPad;
-        Live(client, seconds: 60);
-        var old = client.Seal(seq => Frame(seq, PenPhase.Move));
-        Live(client, seconds: 59);
-        _server.Receive(old, client);
-        Assert.False(mirroring.IsEnded);
-
-        Live(client, seconds: 1);
-
-        Assert.True(mirroring.IsEnded);
-    }
-
-    [Fact]
-    public void It_ends_after_30_minutes_however_much_the_pen_touches()
-    {
-        var (client, mirroring, iPad) = Mirrored();
-        using var owned = iPad;
-        for (var second = 0; second < (30 * 60) - 1; second++)
-        {
-            Live(client, seconds: 1);
-            client.Send(_server, seq => Frame(seq, PenPhase.Move));
-        }
-
-        Assert.True(_server.IsMirroring);
-        Live(client, seconds: 1);
-
-        Assert.True(mirroring.IsEnded);
-        Assert.False(_server.IsMirroring);
-    }
-
-    [Fact]
     public void Stop_ends_the_pictures_without_waiting_for_the_lock_and_leaves_the_pen()
     {
         var (client, mirroring, iPad) = Mirrored();
@@ -764,7 +699,7 @@ public sealed class ServerMirroringTests : IDisposable
 
     private void Enable() =>
         _server.EnableMirroring<NoPictures>(
-            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach);
+            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
 
     private TestClient Activate()
     {
@@ -786,20 +721,6 @@ public sealed class ServerMirroringTests : IDisposable
 
     private void Hello(TestClient client) =>
         client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
-
-    /// <summary>Counts what it is given. No key is pressed.</summary>
-    private sealed class CountingKeyboard : IKeyboard
-    {
-        public int Sent { get; private set; }
-
-        public bool IsModifierHeld() => false;
-
-        public int Send(ReadOnlySpan<KeyStroke> strokes)
-        {
-            Sent++;
-            return strokes.Length;
-        }
-    }
 
     private sealed class NoPictures : INamedPictureSource
     {

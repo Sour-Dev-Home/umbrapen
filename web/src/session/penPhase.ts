@@ -1,6 +1,13 @@
 // The pen session, opened with the device key: Hello, then pen frames and finger taps (spec-v0 §5, "Session lifetime").
 import type { Diagnostics } from "../protocol/diagnostics";
-import { ButtonPhase, ClientKind, PROTOCOL_VERSION, type Message, type ToolId } from "../protocol/message";
+import {
+  ButtonPhase,
+  ClientKind,
+  MirrorSignalKind,
+  PROTOCOL_VERSION,
+  type Message,
+  type ToolId,
+} from "../protocol/message";
 import type { Link } from "./link";
 
 const HELLO_EVERY_US = 250_000n;
@@ -90,6 +97,13 @@ export class PenPhase {
   sendTool(tool: ToolId, timeUs: bigint, buffered: number): void {
     if (!this.ready || buffered > MAX_BUFFERED_BYTES) return;
     this.link.send({ type: "ToolEvent", timeUs, tool, phase: ButtonPhase.Ended });
+  }
+
+  /** A stop goes out however much waits. A touch that would wait is dropped: the next one says the same. */
+  sendMirrorSignal(kind: MirrorSignalKind, timeUs: bigint, buffered: number): boolean {
+    if (!this.ready || (kind === MirrorSignalKind.Touch && buffered > MAX_BUFFERED_BYTES)) return false;
+    this.link.send({ type: "MirrorSignal", timeUs, kind });
+    return true;
   }
 
   /** The view that the user asks for, never behind anything else: the pen goes first. Undefined when it wasn't sent. */

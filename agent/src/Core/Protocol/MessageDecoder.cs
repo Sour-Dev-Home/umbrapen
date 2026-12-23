@@ -71,6 +71,7 @@ internal static class MessageDecoder
                 seq, reader.U32(), reader.Take(WireFormat.KeyBytes).ToArray(),
                 reader.Take(WireFormat.KeyBytes).ToArray()),
             WireFormat.PictureShown => new Message.PictureShown(seq, reader.U64()),
+            WireFormat.MirrorSignal => new Message.MirrorSignal(seq, reader.U64(), (MirrorSignalKind)reader.U8()),
             _ => null,
         };
 
@@ -106,6 +107,7 @@ internal static class MessageDecoder
             && m.View.IsWithin(m.Area)),
         // With one key for both directions, the two sides would use the same nonces.
         Message.MirrorOffer m => Require(!m.AgentKey.Span.SequenceEqual(m.ClientKey.Span)),
+        Message.MirrorSignal m => Require(m.Kind is MirrorSignalKind.Touch or MirrorSignalKind.Stop),
         _ => DecodeError.None,
     };
 

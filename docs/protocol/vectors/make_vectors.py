@@ -224,6 +224,11 @@ def valid() -> list[dict]:
     add("picture shown, none yet", message(0x41, struct.pack("<Q", 0)), {"type": "PictureShown", "shown": "0"})
     add("picture shown at the largest number", message(0x41, struct.pack("<Q", U64_MAX)),
         {"type": "PictureShown", "shown": str(U64_MAX)})
+    for title, kind in (("a touch", 1), ("stop", 2)):
+        add(f"mirror signal, {title}", message(0x42, struct.pack("<QB", SENT, kind)),
+            {"type": "MirrorSignal", "t_us": str(SENT), "kind": kind})
+    add("mirror signal with bytes appended by a newer minor version", message(0x42, struct.pack("<QBB", SENT, 1, 7)),
+        {"type": "MirrorSignal", "t_us": str(SENT), "kind": 1}, reencodes=False)
     add("pen frame drawn on view 5", message(0x10, pen([DOWN]) + b"\x05"), pen_fields([DOWN]) | {"view": 5})
     add("pen frame of 32 samples drawn on view 255", message(0x10, pen([DOWN] * 32) + b"\xff"),
         pen_fields([DOWN] * 32) | {"view": 255})
@@ -336,16 +341,18 @@ def pictures() -> list[dict]:
         add(title, data, {"error": error})
 
     add("keep-alive", b"\x02", {"picture": None})
+    add("paused", b"\x03", {"picture": None, "paused": True})
     good("a picture of part of the monitor")
     good("the whole monitor, upright", view=255, width=1, height=MAX_SIDE, area=(0.0, 0.0, 1.0, 1.0))
     good("the bottom right third, whose edges f32 rounds", width=640, height=360, area=(2 / 3, 2 / 3, 1.0, 1.0))
     good("a longer header of a newer minor version", extra=b"\x01\x02\x03")
     good("the longest header", extra=bytes(255 - PICTURE_HEADER))
     ignored("content type 0 is ignored", picture(kind=0))
-    ignored("an unknown content type is ignored", picture(kind=3))
+    ignored("an unknown content type is ignored", picture(kind=4))
     ignored("an unknown content type alone", b"\xff")
     bad("nothing", b"", "TooShort")
     bad("keep-alive with a byte after it", b"\x02\x00", "LengthMismatch")
+    bad("paused with a byte after it", b"\x03\x00", "LengthMismatch")
     bad("header one byte short", picture(jpeg=b"")[:-1], "Truncated")
     bad("picture without image bytes", picture(jpeg=b""), "Truncated")
     bad("a longer header without image bytes", picture(extra=b"\x01", jpeg=b""), "Truncated")
@@ -468,6 +475,9 @@ def invalid() -> list[dict]:
         add(f"tool event of tool {tool} and phase {phase}", message(0x14, struct.pack("<QBB", SENT, tool, phase)),
             "OutOfRange")
     add("tool event one byte short", message(0x14, bytes(9)), "Truncated")
+    for kind in (0, 3, 255):
+        add(f"mirror signal of kind {kind}", message(0x42, struct.pack("<QB", SENT, kind)), "OutOfRange")
+    add("mirror signal one byte short", message(0x42, bytes(8)), "Truncated")
     add("wanted view one byte short", message(0x15, wanted()[:-1]), "Truncated")
     for field in ("left", "top", "size"):
         add(f"wanted view with a NaN {field}", message(0x15, wanted(**{field: None})), "NotANumber")

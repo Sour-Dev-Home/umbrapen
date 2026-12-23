@@ -3,6 +3,7 @@ using System.IO;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Platform;
+using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Sessions;
 using Umbrapen.Session.Tests.Sessions;
 
@@ -29,7 +30,7 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.True(((IDeviceKeys)_store).TryAdd(Id, new byte[32], "Studio"));
         _server = new SessionServer(_store, _world, _world, _world, _world);
         _server.EnableMirroring<MadeUpPictures>(
-            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach);
+            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
         _connection = new Connection(_server, _store, _world, new TestNetwork().Parts(_server), _ => { });
         _window = new WindowModel(
             _server, _store, _world, _connection,
@@ -514,6 +515,87 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.True(_window.IsMirroring);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_sign_stays_and_says_so_while_it_is_paused_and_while_the_iPad_is_away(bool isLostPaused)
+    {
+        Agree(keepsOffer: true);
+        var offer = _client.Messages().OfType<Message.MirrorOffer>().Single();
+        using var channel = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
+        var mirroring = _server.CurrentMirroring!;
+        Assert.True(mirroring.TryReceive(Shown(0), this));
+        Assert.True(mirroring.TrySeal([1], new byte[64], _world.NowMicros, out _));
+        Assert.True(mirroring.TryReceive(Shown(1), this));
+        Assert.Equal((true, "iPad sees this screen."), (_window.IsMirroring, _window.MirrorSignText));
+
+        Later(600_000);
+        Assert.Equal(
+            (true, "Paused. A touch on the iPad shows this screen again."),
+            (_window.IsMirroring, _window.MirrorSignText));
+
+        // A touch. The pictures wait until the sign has changed, and it changes at once.
+        var posted = new List<Action>();
+        Touch();
+        Assert.False(_window.SignSaysSeen(posted.Add));
+        Assert.False(_window.SignSaysSeen(posted.Add));
+        Assert.Single(posted)();
+        Assert.Equal("iPad sees this screen.", _window.MirrorSignText);
+        Assert.True(_window.SignSaysSeen(posted.Add));
+        Assert.Single(posted);
+        Assert.True(mirroring.TrySeal([1], new byte[64], _world.NowMicros, out _));
+        Assert.True(mirroring.TryReceive(Shown(2), this));
+
+        // Again, so that catching up works more than once.
+        Later(600_000);
+        Assert.False(_window.SignSaysSeen(posted.Add));
+        posted[^1]();
+        Assert.False(_window.SignSaysSeen(posted.Add));
+        Assert.Equal((3, "Paused. A touch on the iPad shows this screen again."), (posted.Count, _window.MirrorSignText));
+
+        // Lost while the pictures run, and lost during a pause, need different things of the user.
+        if (!isLostPaused)
+        {
+            Touch();
+            _window.Refresh();
+        }
+
+        // A sign with a fault ends it now too.
+        for (var i = 0; i < 4; i++)
+            Silence();
+        Assert.Equal(
+            (true, isLostPaused
+                ? "iPad lost while paused. If it is back within a minute, a touch on it shows this screen again."
+                : "iPad lost. It sees this screen again if it is back within a minute."),
+            (_window.IsMirroring, _window.MirrorSignText));
+        // Nobody is connected, and yet there is something to stop.
+        Assert.False(_window.IsConnected);
+        _window.SignLooked(SignFault.Hidden);
+        Assert.Equal(MirrorState.None, _server.MirrorState);
+        Assert.False(_window.IsMirroring);
+        Assert.StartsWith("Mirroring stopped, because its sign was hidden.", _window.Notice!, StringComparison.Ordinal);
+
+        void Touch() => _client.Send(
+            _server, seq => new Message.MirrorSignal(seq, (ulong)_world.NowMicros, MirrorSignalKind.Touch));
+
+        void Silence()
+        {
+            _world.NowMicros += 1_000 * Ms;
+            _server.Tick();
+            _window.SignLooked(SignFault.None);
+            _window.Refresh();
+        }
+
+        byte[] Shown(ulong count)
+        {
+            Span<byte> shown = stackalloc byte[Codec.MaxMessageBytes];
+            var packet = new byte[2_000];
+            Assert.True(channel.TrySeal(
+                shown[..Codec.Encode(new Message.PictureShown((uint)count, count), shown)], packet, out var length));
+            return packet[..length];
+        }
+    }
+
     private void Ask()
     {
         _window.AskToMirror();
@@ -521,12 +603,14 @@ public sealed class MirrorWindowTests : IDisposable
         Later(2_000);
     }
 
-    private void Agree()
+    private void Agree(bool keepsOffer = false)
     {
         Ask();
+        _client.Received.Clear();
         SayYes();
         Assert.True(_window.IsMirroring);
-        _client.Received.Clear();
+        if (!keepsOffer)
+            _client.Received.Clear();
     }
 
     /// <summary>The click, and a sign that is drawn at once.</summary>

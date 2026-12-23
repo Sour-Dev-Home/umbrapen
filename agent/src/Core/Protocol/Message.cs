@@ -78,4 +78,10 @@ public abstract record Message(uint Seq)
 
     /// <summary>The iPad's answer on the picture connection: how many of the agent's packets it has dealt with.</summary>
     public sealed record PictureShown(uint Seq, ulong Shown) : Message(Seq);
+
+    /// <summary>
+    /// In the pen session: a touch on the iPad while a mirroring runs or is paused, or its end by the iPad. It starts
+    /// nothing. Only a development build acts on it.
+    /// </summary>
+    public sealed record MirrorSignal(uint Seq, ulong TimeUs, MirrorSignalKind Kind) : Message(Seq);
 }

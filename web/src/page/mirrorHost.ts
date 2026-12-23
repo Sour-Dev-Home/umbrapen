@@ -19,6 +19,8 @@ export type ToWorker =
 export type FromWorker =
   /** `edges` is the part of the monitor that it shows, in fractions of the monitor. */
   | { type: "picture"; bitmap: ImageBitmap; edges: Edges; openMs: number; decodeMs: number }
+  /** The last picture must go. It is answered with "drawn" too. */
+  | { type: "paused" }
   | { type: "ended" };
 
 export function serveMirror(
@@ -59,6 +61,11 @@ export function serveMirror(
         const shown = new Promise<void>((resolve) => (drawn = resolve));
         post({ type: "picture", bitmap, edges: { left, top, right, bottom }, openMs, decodeMs }, [bitmap]);
         await shown;
+      },
+      wipe: () => {
+        const wiped = new Promise<void>((resolve) => (drawn = resolve));
+        post({ type: "paused" });
+        return wiped;
       },
     }));
     own.onopen = () => made.open();

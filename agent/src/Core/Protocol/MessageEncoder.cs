@@ -74,6 +74,8 @@ internal static class MessageEncoder
                 return (WireFormat.MirrorOffer, WireFormat.MirrorOfferBodyBytes);
             case Message.PictureShown:
                 return (WireFormat.PictureShown, 8);
+            case Message.MirrorSignal:
+                return (WireFormat.MirrorSignal, 9);
             default:
                 throw new ArgumentException($"{message.GetType().Name} has no wire format.", nameof(message));
         }
@@ -164,6 +166,10 @@ internal static class MessageEncoder
                 break;
             case Message.PictureShown m:
                 writer.U64(m.Shown);
+                break;
+            case Message.MirrorSignal m:
+                writer.U64(m.TimeUs);
+                writer.U8((byte)m.Kind);
                 break;
         }
     }

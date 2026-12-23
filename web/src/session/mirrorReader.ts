@@ -10,6 +10,8 @@ export interface ReaderDeps {
   close(): void;
   /** Resolves once the picture is on the screen; rejects when its JPEG can't be decoded. */
   draw(picture: Picture, openMs: number): Promise<void>;
+  /** The PC paused the pictures. Resolves once the last one is gone from the screen. */
+  wipe(): Promise<void>;
   nowMs(): number;
 }
 
@@ -48,7 +50,8 @@ export class MirrorReader {
     this.handled = this.handled
       .then(async () => {
         if (this.stopped) return;
-        if (result.picture !== undefined) await this.deps.draw(result.picture, openMs);
+        if (result.paused) await this.deps.wipe();
+        else if (result.picture !== undefined) await this.deps.draw(result.picture, openMs);
         inside.fill(0);
         this.answer();
       })

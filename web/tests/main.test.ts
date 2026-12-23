@@ -92,6 +92,7 @@ async function loadPage(hash = "", storage?: unknown) {
     "#mirror-readout": { hidden: true },
     "#mirror-stop": Object.assign(new EventTarget(), { hidden: true }),
     "#mirror-ink": Object.assign(element(), { hidden: true }),
+    "#mirror-paused": element(),
     "#mirror-pictures": { textContent: "" },
     "#mirror-open": { textContent: "" },
     "#mirror-decode": { textContent: "" },
@@ -1105,6 +1106,17 @@ describe("the page's own strokes over the pictures", () => {
       workers.at(-1)!.onmessage({ data: { type: "ended" } });
       loaded.pass(100);
     };
+    const pausePictures = () => {
+      workers.at(-1)!.onmessage({ data: { type: "paused" } });
+      loaded.pass(100);
+    };
+    /** The kinds of the MirrorSignals sent since the last call: 1 is a touch, 2 a stop. */
+    let looked = 0;
+    const signals = () => {
+      const messages = loaded.frames().slice(looked) as Message[];
+      looked += messages.length;
+      return messages.flatMap((m) => (m.type === "MirrorSignal" ? [m.kind] : []));
+    };
     const toggle = loaded.mirrorParts["#mirror-ink"];
     /** Whether a new stroke appears on the page. */
     const stroke = () => {
@@ -1116,10 +1128,11 @@ describe("the page's own strokes over the pictures", () => {
     };
     const ping = (seq: number) => session.send({ type: "Ping", seq, sentUs: 5n });
     const captured: number[] = [];
-    for (const part of ["#mirror-ink", "#mirror-stop"] as const)
+    for (const part of ["#mirror-ink", "#mirror-stop", "#mirror-paused"] as const)
       Object.assign(loaded.mirrorParts[part], { setPointerCapture: (id: number) => void captured.push(id) });
     /** A pointer event at a control. The fake elements don't bubble, so the page is told after it. */
-    const contact = (part: "#mirror-ink" | "#mirror-stop", type: string, pointerType: string, buttons = 1) => {
+    type Control = "#mirror-ink" | "#mirror-stop" | "#mirror-paused";
+    const contact = (part: Control, type: string, pointerType: string, buttons = 1) => {
       for (const target of [loaded.mirrorParts[part], loaded.page]) {
         const fields = { pointerType, pointerId: 9, clientX: 10, clientY: 10, buttons };
         const event = Object.assign(new Event(type), fields);
@@ -1127,8 +1140,143 @@ describe("the page's own strokes over the pictures", () => {
         target.dispatchEvent(event);
       }
     };
-    return { ...loaded, toggle, stroke, startPictures, endPictures, ping, contact, captured };
+    const offer = () => {
+      const keys = { agentKey: new Uint8Array(32), clientKey: new Uint8Array(32).fill(1) };
+      session.send({ type: "MirrorOffer", seq: 90 + mirroring, mirroring: mirroring++, ...keys });
+    };
+    const started = () => workers.length;
+    return {
+      ...loaded, toggle, stroke, startPictures, endPictures, pausePictures, signals, offer, started, ping, contact,
+      captured,
+    };
   }
+
+  describe("while the PC pauses them", () => {
+    const paused = async () => {
+      const t = await mirrored();
+      const overlay = t.mirrorParts["#mirror-paused"];
+      t.startPictures();
+      return { ...t, isDark: () => overlay.dataset["shown"] === "true" };
+    };
+    const input = (t: Awaited<ReturnType<typeof paused>>) =>
+      (t.frames() as Message[]).filter((m) => ["PenFrame", "ButtonEvent", "ToolEvent", "WantedView"].includes(m.type));
+
+    it("show that the page is dark, with Stop still there, until the next picture", async () => {
+      const t = await paused();
+      expect(t.isDark()).toBe(false);
+
+      t.pausePictures();
+      expect(t.isDark()).toBe(true);
+      expect(t.mirrorParts["#mirror-stop"].hidden).toBe(false);
+
+      t.startPictures();
+      expect(t.isDark()).toBe(false);
+      t.pausePictures();
+      t.endPictures();
+      expect(t.isDark()).toBe(false);
+      expect(t.mirrorParts["#mirror-stop"].hidden).toBe(true);
+    });
+
+    it.each(["pen", "touch"] as const)("send a %s that wakes them as a touch, and as nothing else", async (type) => {
+      const t = await paused();
+      t.pausePictures();
+      t.signals();
+
+      t.contact("#mirror-paused", "pointerdown", type);
+      expect(t.signals()).toEqual([1]);
+      // The picture comes while the contact is still there, so the surface gets what follows.
+      t.startPictures();
+      if (type === "pen") t.pen("pointermove", 20, 9);
+      else t.finger("pointermove", 9);
+      t.pass(80);
+      t.contact("#mirror-paused", "pointerup", type);
+      if (type === "pen") t.pen("pointerup", 20, 9);
+      else t.finger("pointerup", 9);
+      t.pass(1_000);
+
+      expect(input(t)).toEqual([]);
+      expect(t.signals()).toEqual([]);
+      // The next one counts.
+      t.stroke();
+      expect(input(t).length).toBeGreaterThan(0);
+    });
+
+    it("keep a stroke that began while a picture showed", async () => {
+      const t = await paused();
+      t.pen("pointerdown", 10);
+      t.pausePictures();
+      const before = input(t).length;
+
+      t.pen("pointermove", 20);
+
+      expect(input(t).length).toBeGreaterThan(before);
+    });
+  });
+
+  it("tell the PC of each touch, by pen or finger, wherever it is but on Stop, and only while mirrored", async () => {
+    const t = await mirrored();
+    t.finger("pointerdown", 7);
+    t.finger("pointerup", 7);
+    t.stroke();
+    expect(t.signals()).toEqual([]);
+
+    t.startPictures();
+    t.finger("pointerdown", 7);
+    t.finger("pointermove", 7);
+    t.finger("pointerup", 7);
+    expect(t.signals()).toEqual([1]);
+    t.stroke();
+    expect(t.signals()).toEqual([1]);
+    t.pen("pointermove", 30, 1, true, { buttons: 0, pressure: 0 });
+    expect(t.signals()).toEqual([]);
+    t.press("#bar-clear");
+    expect(t.signals()).toEqual([1]);
+    t.contact("#mirror-ink", "pointerdown", "touch");
+    expect(t.signals()).toEqual([1]);
+    t.contact("#mirror-stop", "pointerdown", "touch");
+    expect(t.signals()).toEqual([]);
+  });
+
+  it.each(["Stop", "Stop while paused", "a hidden page"])("tell the PC that %s ends it for good", async (how) => {
+    const t = await mirrored();
+    t.startPictures();
+    if (how === "Stop while paused") t.pausePictures();
+    t.signals();
+
+    if (how === "a hidden page") {
+      t.page.visibilityState = "hidden";
+      t.page.dispatchEvent(new Event("visibilitychange"));
+      t.page.visibilityState = "visible";
+    } else {
+      t.contact("#mirror-stop", "pointerup", "touch");
+      t.mirrorParts["#mirror-stop"].dispatchEvent(new Event("click"));
+    }
+
+    expect(t.signals()).toEqual([2]);
+    // An offer that the PC sent before it heard of it.
+    const started = t.started();
+    t.offer();
+    expect(t.started()).toBe(started);
+    t.ping(300);
+    t.pass(2_000);
+    t.offer();
+    expect(t.started()).toBe(started + 1);
+  });
+
+  it("tell a stop again to the next connection", async () => {
+    const t = await connectedPage();
+    const stop = t.mirrorParts["#mirror-stop"];
+    vi.stubGlobal("Worker", class { postMessage() {} });
+    const keys = { agentKey: new Uint8Array(32), clientKey: new Uint8Array(32).fill(1) };
+    t.session.send({ type: "MirrorOffer", seq: 90, mirroring: 7, ...keys });
+    stop.dispatchEvent(new Event("pointerup"));
+    const stops = () => (t.frames() as Message[]).filter((m) => m.type === "MirrorSignal" && m.kind === 2).length;
+    expect(stops()).toBe(1);
+
+    t.reconnect().ack();
+
+    expect(stops()).toBe(2);
+  });
 
   it("aren't drawn while pictures show, and the switch shows only then", async () => {
     const t = await mirrored();
@@ -1643,7 +1791,7 @@ describe("the view on the page", () => {
     expect(t.style["clipPath"]).toBe("inset(50px 50px 50px 50px)");
     sent.length = 0;
     t.pen("pointerdown", 20);
-    expect(t.frames()[0]!.view).toBe(2);
+    expect(t.frames().find((message) => message.type === "PenFrame")!.view).toBe(2);
   });
 
   it("takes the page's own lines away when the PC's view is another part, and only then", async () => {

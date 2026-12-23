@@ -173,10 +173,24 @@ nothing comes back by itself:
 4. "Add iPad" in the window: the pictures are gone before the code shows.
 5. "Remove" and yes; and closing the page or switching Safari to another app.
 6. Quit in the tray menu.
-7. **2 minutes without touch.** Leave the pen on the table: the pictures end after 2 minutes. On a second try let it touch
-   after a minute: the 2 minutes start again. A finger, hovering or the iPad's Undo and Redo
-   buttons don't count.
-8. **30 minutes.** Keep drawing now and then: it ends all the same, 30 minutes after the yes.
+
+**The pause and a lost connection.** First set the iPad's Auto-Lock (Settings, Display & Brightness) to longer than 10
+minutes: when its screen goes off, the page is hidden, and that ends mirroring. Then, most important first:
+1. **The pause.** Use `--mirror-screen`. Leave the iPad alone for 10 minutes. It goes dark and says "Paused. Touch the
+   screen to go on."; the sign on the PC stays and says that it is paused.
+2. **The touch that wakes it.** Before the pause, put something under the pen on the PC that a click would change, such as
+   a drawing. Once it is dark, draw a stroke across the iPad with the Pencil. The picture comes back within a second, **and
+   nothing was drawn or clicked.** The next stroke draws. Do the same with one finger, and with a tap of two fingers, which must
+   not undo. Do it once with nothing at all moving on the PC: **the first picture must show the screen, not
+   black.** A black one would also release the pen, although you can't see where it lands.
+3. **A lock while it is paused.** Press Win+L during the pause, unlock and touch the iPad: no picture, and the sign is gone.
+   The same with Ctrl+Alt+P, and with "Stop mirroring" on the dark iPad.
+4. **A short drop.** Switch the iPad's Wi-Fi off in its settings app only if the page stays in front, as with Split View;
+   otherwise take the Wi-Fi away at the router. The sign says "iPad lost." Bring it back within half a minute: the pictures
+   go on without a question. On a second try wait for over a minute: the sign goes, and nothing comes back.
+5. **Stop while it is away.** Take the Wi-Fi away again, press "Stop" in the sign, and bring the Wi-Fi back: nothing comes back.
+6. **The hour.** Leave the iPad alone for 70 minutes: the sign goes, and a touch brings nothing back.
+7. **No fixed end.** Draw now and then for over 30 minutes: the pictures go on.
 
 **The two limits. Stop, and write the figures down, if either is crossed** (ADR 0016; then smaller pictures or the
 changed rectangle come first):

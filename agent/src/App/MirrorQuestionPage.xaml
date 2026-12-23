@@ -34,7 +34,7 @@
         <TextBlock Text="{Binding MirrorArea}" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="With the pen they can click anywhere on this screen, control this PC and type on it." FontWeight="SemiBold"
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="It ends after 30 minutes, after 2 minutes without the pen touching, or when you press Ctrl+Alt+P."
+        <TextBlock Text="It has no time limit while the iPad is touched. It pauses after 10 minutes without a touch on the iPad. A touch within the next hour goes on without asking you, and so does the same iPad after up to a minute without a connection. Ctrl+Alt+P ends it at once."
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="What was seen, done or installed by then stays." FontWeight="SemiBold"
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
