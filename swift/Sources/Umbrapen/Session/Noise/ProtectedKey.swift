@@ -21,6 +21,8 @@ struct ProtectedKey: Sendable, HiddenContent {
         key = SymmetricKey(data: bytes)
     }
 
+    var hasRightSize: Bool { key.bitCount == Self.byteCount * 8 }
+
     private init(copying bytes: UnsafeRawBufferPointer) {
         key = SymmetricKey(data: bytes)
     }

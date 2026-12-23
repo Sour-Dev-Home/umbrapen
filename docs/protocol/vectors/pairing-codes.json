@@ -1,0 +1,322 @@
+[
+ {
+  "name": "release",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": {
+   "address": "192.168.1.20",
+   "port": 47810,
+   "key_id": "000102030405060708090a0b0c0d0e0f",
+   "key": "6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283"
+  }
+ },
+ {
+  "name": "release, another address and port",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgwoAAAEBAA",
+  "code": {
+   "address": "10.0.0.1",
+   "port": 1,
+   "key_id": "000102030405060708090a0b0c0d0e0f",
+   "key": "6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283"
+  }
+ },
+ {
+  "name": "release, the highest address and port",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg9_______w",
+  "code": {
+   "address": "223.255.255.255",
+   "port": 65535,
+   "key_id": "000102030405060708090a0b0c0d0e0f",
+   "key": "6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283"
+  }
+ },
+ {
+  "name": "web address",
+  "text": "http://192.168.1.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": {
+   "address": "192.168.1.20",
+   "port": 47810,
+   "key_id": "000102030405060708090a0b0c0d0e0f",
+   "key": "6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283"
+  }
+ },
+ {
+  "name": "web address, another address and port",
+  "text": "http://10.0.0.1:1/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": {
+   "address": "10.0.0.1",
+   "port": 1,
+   "key_id": "000102030405060708090a0b0c0d0e0f",
+   "key": "6465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f80818283"
+  }
+ },
+ {
+  "name": "nothing",
+  "text": "",
+  "code": null
+ },
+ {
+  "name": "only the word",
+  "text": "UMBRAPEN ",
+  "code": null
+ },
+ {
+  "name": "release, version 0",
+  "text": "UMBRAPEN AAABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": null
+ },
+ {
+  "name": "release, version 2",
+  "text": "UMBRAPEN AgABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": null
+ },
+ {
+  "name": "release, one byte short",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTC",
+  "code": null
+ },
+ {
+  "name": "release, one byte long",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCugA",
+  "code": null
+ },
+ {
+  "name": "release, one character short",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCu",
+  "code": null
+ },
+ {
+  "name": "release, one character long",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCugA",
+  "code": null
+ },
+ {
+  "name": "release, padded",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug==",
+  "code": null
+ },
+ {
+  "name": "release, unused bits set in the last character",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCuh",
+  "code": null
+ },
+ {
+  "name": "release, the plain base64 alphabet",
+  "text": "UMBRAPEN AQABAgMEBQY+CAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": null
+ },
+ {
+  "name": "release, a character outside ASCII",
+  "text": "UMBRAPEN AQABAgMEBQYéCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": null
+ },
+ {
+  "name": "release, in small letters",
+  "text": "umbrapen AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": null
+ },
+ {
+  "name": "release, without the space",
+  "text": "UMBRAPENAQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": null
+ },
+ {
+  "name": "release, a space before",
+  "text": " UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": null
+ },
+ {
+  "name": "release, a line break after",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug\n",
+  "code": null
+ },
+ {
+  "name": "release, port 0",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARQAAA",
+  "code": null
+ },
+ {
+  "name": "release, 0.0.0.0",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgwAAAADCug",
+  "code": null
+ },
+ {
+  "name": "web address, 0.0.0.0",
+  "text": "http://0.0.0.0:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "release, a multicast address",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg-AAAAHCug",
+  "code": null
+ },
+ {
+  "name": "web address, a multicast address",
+  "text": "http://224.0.0.1:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "release, the broadcast address",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg______Cug",
+  "code": null
+ },
+ {
+  "name": "web address, the broadcast address",
+  "text": "http://255.255.255.255:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "the content alone",
+  "text": "AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": null
+ },
+ {
+  "name": "the web address's secret after the word",
+  "text": "UMBRAPEN AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, https",
+  "text": "https://192.168.1.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, scheme in capitals",
+  "text": "HTTP://192.168.1.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, no scheme",
+  "text": "192.168.1.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, another scheme",
+  "text": "umbrapen://192.168.1.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, a host name",
+  "text": "http://example.com:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, a user before the host",
+  "text": "http://192.168.1.20@10.0.0.1:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, three numbers",
+  "text": "http://192.168.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, five numbers",
+  "text": "http://192.168.1.20.1:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, an empty number",
+  "text": "http://192.168..20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, a number above 255",
+  "text": "http://192.168.1.256:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, a leading zero",
+  "text": "http://192.168.01.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, a number in hex",
+  "text": "http://0xc0.168.1.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, an IPv6 address",
+  "text": "http://[fe80::1]:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, no port",
+  "text": "http://192.168.1.20/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, an empty port",
+  "text": "http://192.168.1.20:/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, port 0",
+  "text": "http://192.168.1.20:0/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, port 65536",
+  "text": "http://192.168.1.20:65536/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, a port longer than any number type",
+  "text": "http://192.168.1.20:9999999999999999999999999999999999999999/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, a port with a sign",
+  "text": "http://192.168.1.20:+4781/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, a path",
+  "text": "http://192.168.1.20:47810/pen#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, a query",
+  "text": "http://192.168.1.20:47810/?a=1#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, no slash",
+  "text": "http://192.168.1.20:47810#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, no fragment",
+  "text": "http://192.168.1.20:47810/",
+  "code": null
+ },
+ {
+  "name": "web address, an empty fragment",
+  "text": "http://192.168.1.20:47810/#",
+  "code": null
+ },
+ {
+  "name": "web address, a second fragment",
+  "text": "http://192.168.1.20:47810/##AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, version 2",
+  "text": "http://192.168.1.20:47810/#AgABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw",
+  "code": null
+ },
+ {
+  "name": "web address, padded",
+  "text": "http://192.168.1.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgw==",
+  "code": null
+ },
+ {
+  "name": "web address, unused bits set in the last character",
+  "text": "http://192.168.1.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCgx",
+  "code": null
+ },
+ {
+  "name": "web address, the release's content",
+  "text": "http://192.168.1.20:47810/#AQABAgMEBQYHCAkKCwwNDg9kZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg8CoARTCug",
+  "code": null
+ }
+]

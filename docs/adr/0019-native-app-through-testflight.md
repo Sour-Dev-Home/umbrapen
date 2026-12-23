@@ -81,6 +81,22 @@ not a Swift package.
 | WebSocket library | **Apple's Network framework,** which Apple recommends for new code. It can add the `Origin` that the PC checks ([source](../raw-sources/apple-local-network-and-websocket.md)) | URLSession, whose rules against plain http would need an exception | — | — |
 | Another address of the PC | **M:** **The app says that it can't find the PC, and the user pairs again** | Bonjour now: it announces the PC to the network (open in ADR 0010) | One more code after a change of address | It happens in use |
 
+### Added on 2026-12-23, while the session was built
+
+**Decided by the maintainer that day:**
+
+- **The app keeps trying to reconnect for as long as it is open,** about every 30 s at most. Known cost: someone who watches
+  another network can recognise the iPad by its constant `key_id`.
+- **It remembers one PC,** and asks before a new code replaces it.
+- **When the PC turns down a pairing** (`Bye` 2 to 5 after the key arrived), the app deletes the new key and goes back to the
+  earlier one. This is an exception to "After every other `Bye` it stays" above.
+- **The release's code is plain text that only our app understands,** not a web address. The Camera app is tried before a
+  release shows it.
+
+**Proposed additions to "When the key goes":** a key also goes when a new pairing has replaced it, and "device removed"
+deletes only the key of its session, because the PC sends it for one key. The exact rule while two pairings are stored is in
+[`spec-v0.md`](../protocol/spec-v0.md) §5, "Two stored pairings".
+
 ### In the first version
 
 - Pair once by scanning the PC's code, then come back without a code whenever the PC's port is open

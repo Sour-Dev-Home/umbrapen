@@ -1,4 +1,5 @@
-"""Writes the shared test vectors, valid.json, invalid.json, pictures.json and views.json, next to this script.
+"""Writes the shared test vectors, valid.json, invalid.json, pictures.json, views.json and pairing-codes.json, next to
+this script.
 
 Usage: python docs/protocol/vectors/make_vectors.py [--check]
 
@@ -10,6 +11,7 @@ own mistake. Floats are values that f32 holds exactly.
 
 from __future__ import annotations
 
+import base64
 import json
 import math
 import pathlib
@@ -466,11 +468,97 @@ def invalid() -> list[dict]:
     return out
 
 
+def base64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def pairing_codes() -> list[dict]:
+    """The texts of QR codes (spec-v0 section 5, "Pairing", step 1). Made-up secrets: no PC ever showed one."""
+    out: list[dict] = []
+
+    def add(title: str, text: str, address: str | None = None, port: int = 47810) -> None:
+        code = None if address is None else {"address": address, "port": port, "key_id": KEY_ID.hex(), "key": KEY.hex()}
+        out.append({"name": title, "text": text, "code": code})
+
+    def content(version: int = 1, address: tuple = (192, 168, 1, 20), port: int = 47810) -> bytes:
+        return bytes([version]) + KEY_ID + KEY + bytes(address) + struct.pack("<H", port)
+
+    def release(data: bytes) -> str:
+        return "UMBRAPEN " + base64url(data)
+
+    good, secret = release(content()), base64url(content()[:49])
+    web = f"http://192.168.1.20:47810/#{secret}"
+    add("release", good, "192.168.1.20")
+    add("release, another address and port", release(content(address=(10, 0, 0, 1), port=1)), "10.0.0.1", 1)
+    add("release, the highest address and port", release(content(address=(223, 255, 255, 255), port=65535)),
+        "223.255.255.255", 65535)
+    add("web address", web, "192.168.1.20")
+    add("web address, another address and port", f"http://10.0.0.1:1/#{secret}", "10.0.0.1", 1)
+
+    add("nothing", "")
+    add("only the word", "UMBRAPEN ")
+    add("release, version 0", release(content(version=0)))
+    add("release, version 2", release(content(version=2)))
+    add("release, one byte short", release(content()[:-1]))
+    add("release, one byte long", release(content() + b"\x00"))
+    add("release, one character short", good[:-1])
+    add("release, one character long", good + "A")
+    add("release, padded", good + "==")
+    add("release, unused bits set in the last character", good[:-1] + chr(ord(good[-1]) + 1))
+    add("release, the plain base64 alphabet", good[:20] + "+" + good[21:])
+    add("release, a character outside ASCII", good[:20] + "\u00e9" + good[21:])
+    add("release, in small letters", "umbrapen " + good[9:])
+    add("release, without the space", "UMBRAPEN" + good[9:])
+    add("release, a space before", " " + good)
+    add("release, a line break after", good + "\n")
+    add("release, port 0", release(content(port=0)))
+    for title, address in (("0.0.0.0", (0, 0, 0, 0)), ("a multicast address", (224, 0, 0, 1)),
+                           ("the broadcast address", (255, 255, 255, 255))):
+        add(f"release, {title}", release(content(address=address)))
+        add(f"web address, {title}", f"http://{'.'.join(map(str, address))}:47810/#{secret}")
+    add("the content alone", good[9:])
+    add("the web address's secret after the word", "UMBRAPEN " + secret)
+
+    def bad_web(title: str, old: str, new: str) -> None:
+        add(f"web address, {title}", web.replace(old, new, 1))
+
+    bad_web("https", "http:", "https:")
+    bad_web("scheme in capitals", "http:", "HTTP:")
+    bad_web("no scheme", "http://", "")
+    bad_web("another scheme", "http:", "umbrapen:")
+    bad_web("a host name", "192.168.1.20", "example.com")
+    bad_web("a user before the host", "192.168.1.20", "192.168.1.20@10.0.0.1")
+    bad_web("three numbers", "192.168.1.20", "192.168.20")
+    bad_web("five numbers", "192.168.1.20", "192.168.1.20.1")
+    bad_web("an empty number", "192.168.1.20", "192.168..20")
+    bad_web("a number above 255", "192.168.1.20", "192.168.1.256")
+    bad_web("a leading zero", "192.168.1.20", "192.168.01.20")
+    bad_web("a number in hex", "192.168.1.20", "0xc0.168.1.20")
+    bad_web("an IPv6 address", "192.168.1.20", "[fe80::1]")
+    bad_web("no port", ":47810", "")
+    bad_web("an empty port", ":47810", ":")
+    bad_web("port 0", ":47810", ":0")
+    bad_web("port 65536", ":47810", ":65536")
+    bad_web("a port longer than any number type", ":47810", ":" + "9" * 40)
+    bad_web("a port with a sign", ":47810", ":+4781")
+    bad_web("a path", "/#", "/pen#")
+    bad_web("a query", "/#", "/?a=1#")
+    bad_web("no slash", "/#", "#")
+    bad_web("no fragment", "#" + secret, "")
+    bad_web("an empty fragment", secret, "")
+    bad_web("a second fragment", "/#", "/##")
+    add("web address, version 2", f"http://192.168.1.20:47810/#{base64url(content(version=2)[:49])}")
+    add("web address, padded", web + "==")
+    add("web address, unused bits set in the last character", web[:-1] + chr(ord(web[-1]) + 1))
+    add("web address, the release's content", f"http://192.168.1.20:47810/#{good[9:]}")
+    return out
+
+
 def main(check: bool) -> int:
     folder = pathlib.Path(__file__).resolve().parent
     stale = 0
     for file, vectors in (("valid.json", valid()), ("invalid.json", invalid()), ("pictures.json", pictures()),
-                          ("views.json", views())):
+                          ("views.json", views()), ("pairing-codes.json", pairing_codes())):
         names = [v["name"] for v in vectors]
         if len(names) != len(set(names)):
             sys.exit(f"{file}: two vectors share a name")
