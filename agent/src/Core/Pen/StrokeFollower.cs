@@ -83,12 +83,12 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     /// <summary>What the iPad covers now, or null before its surface is known. From any thread.</summary>
     public PenView? View => _view;
 
-    /// <summary>Moves the view, as near to the wish as the drawing area allows.</summary>
+    /// <summary>Moves the view, as near to the wish as the monitor allows.</summary>
     public void ShowView(Message.WantedView wanted, long nowUs)
     {
         Settle();
-        if (_view is { } view && _inUse.ViewFromIPad && !IsStrokeOpen(nowUs))
-            Show(PenView.Nearest(view.Area, wanted));
+        if (_surface is { } surface && _inUse.Fingers != ViewFingers.None && !IsStrokeOpen(nowUs))
+            Show(PenView.Nearest(screen, (surface.Width, surface.Height), wanted));
     }
 
     /// <summary>
@@ -107,10 +107,17 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         Settle();
         if (_surface is { } last && !SequenceNumber.IsNewer(seq, last.Seq))
             return;
-        var isSame = _surface is { } old && old.Width == width && old.Height == height;
+        var before = _surface;
         _surface = (seq, width, height);
-        if (!isSame)
-            Show(_view?.Shown ?? _inUse.Area.Within(screen), isNewSurface: true);
+        if (before is { } old && _view is { } view)
+        {
+            if (old.Width != width || old.Height != height)
+                Show(PenView.Turned(view.Shown, screen, (old.Width, old.Height), (width, height)), isNewSurface: true);
+        }
+        else
+        {
+            Show(PenView.Start(screen, (width, height)), isNewSurface: true);
+        }
     }
 
     /// <summary>
@@ -182,7 +189,7 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
                 Raise();
         }
 
-        // Here too, so that the page learns of another drawing area before the next stroke.
+        // Here too, so that the page learns which fingers may move the view before the next stroke.
         if (_stroke is null || _strokeEnded || _awaitsDown)
             Adopt();
     }
@@ -287,16 +294,15 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         }
     }
 
-    /// <summary>Lets the iPad cover this part of the area from now on. The same as before changes nothing.</summary>
+    /// <summary>Lets the iPad cover this part of the monitor from now on. The same as before changes nothing.</summary>
     private void Show(PenRegion part, bool isNewSurface = false)
     {
-        var area = _inUse.Area.Within(screen);
-        if (_surface is not { } surface || (!isNewSurface && _view is { } now && now.Area == area && now.Shown == part))
+        if (_surface is not { } surface || (!isNewSurface && _view?.Shown == part))
             return;
         // 0 means none on the wire.
         _lastViewNumber = _lastViewNumber == byte.MaxValue ? (byte)1 : (byte)(_lastViewNumber + 1);
         _mapper = new AreaMapper(part, surface.Width, surface.Height);
-        _view = new PenView(_lastViewNumber, screen, area, part);
+        _view = new PenView(_lastViewNumber, screen, part, _inUse.Fingers);
         // The same place on the surface is another pixel now, so a contact would draw a jump.
         Raise();
     }
@@ -308,8 +314,12 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         if (ReferenceEquals(chosen, _inUse))
             return;
         _inUse = chosen;
-        var area = chosen.Area.Within(screen);
-        Show(_view is { } view && view.Area == area && chosen.ViewFromIPad ? view.Shown : area);
+        // With no finger that could move it, the view would stay where it is for good.
+        if (chosen.Fingers == ViewFingers.None && _surface is { } surface)
+            Show(PenView.Start(screen, (surface.Width, surface.Height)));
+        // The number stays: the places on the iPad are the same.
+        if (_view is { } view && view.Fingers != chosen.Fingers)
+            _view = view with { Fingers = chosen.Fingers };
     }
 
     private static uint Pressure(float pressure01, in PressureCurve curve)

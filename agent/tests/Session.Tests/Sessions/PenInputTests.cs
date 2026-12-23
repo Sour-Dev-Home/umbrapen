@@ -60,7 +60,8 @@ public sealed class PenInputTests : IDisposable
 
         Send(PenPhase.Down, 0.25f);
 
-        Assert.Equal((0, 500), (_pen.States[0].X, _pen.States[0].Y));
+        // The iPad covers the middle of the square monitor, all of its width and half of its height.
+        Assert.Equal((250, 500), (_pen.States[0].X, _pen.States[0].Y));
     }
 
     [Fact]
@@ -89,7 +90,7 @@ public sealed class PenInputTests : IDisposable
     [Fact]
     public void A_choice_never_waits_for_the_pen_and_counts_from_the_next_stroke()
     {
-        var firm = new PenSettings(PenFeel.Firm, DrawingArea.Whole);
+        var firm = new PenSettings(PenFeel.Firm);
         var wasTaken = false;
         _pen.OnApply = () =>
         {

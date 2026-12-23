@@ -62,7 +62,8 @@ internal static class MessageDecoder
             WireFormat.WantedView => new Message.WantedView(
                 seq, reader.U64(), reader.F32(), reader.F32(), reader.F32()),
             WireFormat.ShownView => new Message.ShownView(
-                seq, reader.U8(), reader.U32(), reader.U16(), reader.U16(), Edges(ref reader), Edges(ref reader)),
+                seq, reader.U8(), reader.U32(), reader.U16(), reader.U16(), Edges(ref reader), Edges(ref reader),
+                (ViewFingers)reader.U8()),
             WireFormat.Ping => new Message.Ping(seq, reader.U64()),
             WireFormat.Pong => new Message.Pong(seq, reader.U64(), reader.U64(), reader.U64()),
             WireFormat.Bye => new Message.Bye(seq, reader.U8()),

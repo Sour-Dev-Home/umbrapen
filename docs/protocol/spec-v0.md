@@ -62,8 +62,8 @@ Little-endian. Every message starts with an 8-byte header:
 | 0x12 | `ButtonEvent` | client → agent | `t_us u64, kind u8 (1 double-tap, 2 squeeze, 3 two-finger tap, 4 three-finger tap), phase u8` |
 | 0x13 | `Diagnostics` | client → agent | The client's own delay figures, 224 bytes (below). Counts and durations only |
 | 0x14 | `ToolEvent` | client → agent | `t_us u64, tool u8 (1 undo, 2 redo), phase u8`: a press of a button on the iPad |
-| 0x15 | `WantedView` | client → agent | `t_us u64, left f32, top f32, size f32` (20 bytes): the part of the drawing area that two fingers ask for (§5, "The view") |
-| 0x16 | `ShownView` | agent → client | `number u8, answers u32, monitor_width u16, monitor_height u16`, then `left u16, top u16, right u16, bottom u16` of the drawing area and the same four of the view (25 bytes): the view that counts now (§5, "The view") |
+| 0x15 | `WantedView` | client → agent | `t_us u64, left f32, top f32, size f32` (20 bytes): the part of the monitor that the fingers ask for (§5, "The view") |
+| 0x16 | `ShownView` | agent → client | `number u8, answers u32, monitor_width u16, monitor_height u16`, then `left u16, top u16, right u16, bottom u16` of the area, the same four of the view, and `fingers u8` (bit 0: one finger may move the view; bit 1: two may zoom and move it) (26 bytes): the view that counts now (§5, "The view") |
 | 0x20 | `Ping` | either | `t_send_us u64` |
 | 0x21 | `Pong` | either | `t_ping_us u64, t_recv_us u64, t_send_us u64` (clock offset and RTT, NTP-style) |
 | 0x30 | `Bye` | either | `reason u8` |
@@ -96,13 +96,14 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
   mirroring ([ADR 0016](../adr/0016-live-mirroring.md)). It is one byte after the last sample. A frame that ends at its
   last sample has view 0, which means none; an encoder leaves view 0 out. The agent drops a frame with another number
   than its own view's (§4 rule 10), and so every frame with none.
-- **A `WantedView`** has `left` and `top` in fractions of the drawing area's width and height, and `size` as one fraction
-  of both, because a view has the area's proportions. NaN is `NotANumber`, an infinity `OutOfRange`. Every other value
+- **A `WantedView`** has `left` and `top` in fractions of the monitor's width and height. A `size` of 1 is the smallest
+  rectangle with the surface's shape that holds the whole monitor, and another `size` is that fraction of it (§5). NaN is `NotANumber`, an infinity `OutOfRange`. Every other value
   is valid, however far outside: the agent takes the nearest view that is allowed.
 - **A `ShownView`** counts in pixels of the monitor, from its top left corner; `right` and `bottom` are one past the last
-  pixel. `number` isn't 0. The drawing area isn't empty and lies inside the monitor, and the view isn't empty and lies
-  inside the drawing area; anything else is `OutOfRange`. `answers` is the `seq` of the newest `WantedView` of this
-  session that the agent looked at, or 0 for none.
+  pixel. `number` isn't 0. The area is what the view may move over. It isn't empty and lies inside the monitor, and the
+  view isn't empty and lies inside the area; anything else is `OutOfRange`. **The agent always sends the whole monitor as
+  the area:** the user chose a part of it until 2026-12-23. `answers` is the `seq` of the newest `WantedView` of this
+  session that the agent looked at, or 0 for none. The other bits of `fingers` are 0, and a reader ignores them.
 - **A `MirrorOffer`'s two keys differ;** equal ones are `OutOfRange`, because both sides would use the same nonces.
 
 **Diagnostics.** What the client measured about itself since the `Diagnostics` before: never positions, pressure, text
@@ -412,23 +413,33 @@ between sessions.
 
 ### The view
 
-The view is the part of the drawing area that the iPad covers
-([ADR 0014](../adr/0014-tools-on-the-ipad.md), "Two fingers: the view"). It works with and without mirroring.
+The view is the part of the main monitor that the iPad covers
+([ADR 0014](../adr/0014-tools-on-the-ipad.md), "The view: any part of the screen"). It works with and without mirroring.
 
-- **The agent decides.** The view lies inside the drawing area, has its proportions but for the rounding to pixels, and
-  is at least a tenth of its width and height. The size is brought into range first, then the place, so a view pushed
-  past an edge keeps its size.
+- **Its size.** Let `shape` be the surface's width / height, divided by the monitor's width / height. A view of size `s`
+  is `min(1, s × max(1, shape))` of the monitor's width and `min(1, s × max(1, 1/shape))` of its height. So size 1 is the
+  whole monitor, with empty strips on the surface unless the shapes are the same, and up to size `min(shape, 1/shape)`
+  the view fills the surface.
+- **The start** is the view of size `min(shape, 1/shape)` in the middle of the monitor: the largest that fills the
+  surface. Each session begins there.
+- **The agent decides.** The view lies on the monitor and its size is from 0.1 to 1. The size is brought into range
+  first, then the place, so a view pushed past an edge keeps its size. A wish that comes within a pixel of the start, in
+  place and size, is the start.
 - **The client asks with a `WantedView`,** always for a whole view and never for a change. The agent takes one only in an
   acknowledged pen session, not paused, locked or asking a question, if its `t_us` is within ±250 ms by the mapped clock,
   its `seq` is newer than the last one looked at, and the rate allows: 40 a second, with a burst of 10, shared by all
   sessions. **Such a wish is always answered with a `ShownView`,** also when nothing changed. One that isn't taken
-  isn't answered. With a stroke open (as in §4 rule 7) or the switch on the PC off, the view stays as it is.
+  isn't answered. With a stroke open (as in §4 rule 7) or both switches on the PC off, the view stays as it is.
+- **The switches on the PC** say whether one finger may move the view and whether two may zoom and move it. The client
+  learns them from `fingers` and keeps them apart: **a wish doesn't say how many fingers asked, so the agent can't.** With
+  both off the agent takes no wish, and the view goes back to the start, after an open stroke.
 - **The agent also sends a `ShownView`** after each `Hello`, before the `HelloAck`, and when the view changed for
-  another reason: another surface or another drawing area. When a fresh frame names another view, it sends the
-  present one again, at most every 100 ms: the message before may be lost, and the pen would stay silent.
-- **Each view has a number,** 1 to 255, then 1 again. It changes with the part, the drawing area and the surface, and goes
-  on counting in the next session. A new surface keeps the part; another drawing area starts with the whole of it, and so
-  does each session. The view is never saved, and a `WantedView` isn't a touch for the 2 minutes of mirroring.
+  another reason, another surface or both switches off, or when a switch changed. When a fresh frame names another view, it
+  sends the present one again, at most every 100 ms: the message before may be lost, and the pen would stay silent.
+- **Each view has a number,** 1 to 255, then 1 again. It changes with the part and the surface, not with a switch alone,
+  and goes on counting in the next session. On a new surface the start becomes that surface's start, the whole monitor
+  stays whole, and any other view keeps its middle and its scale as far as the monitor's edges allow. The view is never
+  saved, and a `WantedView` isn't a touch for the 2 minutes of mirroring.
 - **The client** may show the wished view at once, but its pen frames name the agent's last `ShownView`. It sends at most
   30 wishes a second, one unanswered at a time (for 250 ms at most), and none while its socket holds something back, so
   that the pen goes first. Without an answer for a second after the gesture it shows the agent's view again.
@@ -701,14 +712,17 @@ public protocol TransportOpener {                // Opened, received a datagram,
   points, filter parameters, timeouts, the pause hotkey, whether finger taps undo and redo (ADR 0013), and whether
   the iPad's buttons may (ADR 0014).
   Built so far (`SettingsFile`, in the local application data folder), and only these:
-  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1},"tapsUndo":true,"toolsFromIPad":true,"viewFromIPad":true}`
+  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1},"tapsUndo":true,"toolsFromIPad":true,"viewFromIPad":true,"viewByOneFinger":true}`
   (`tapsUndo`: whether finger taps undo and redo; `toolsFromIPad`: whether the buttons on the iPad do; `viewFromIPad`:
-  whether two fingers move the view (§5), never the view itself. The first two count at once, the third between
-  strokes; shown are the defaults. A file that lacks `tapsUndo` means off. One that lacks `toolsFromIPad` or
-  `viewFromIPad` means on: it is from before them, so nobody has chosen), the area in
-  fractions of the monitor, at least 0.25 wide and high and inside it. The file is replaced as a whole. A missing one
+  whether two fingers move the view (§5), and `viewByOneFinger` whether one does, never the view itself. The first two
+  count at once, the others between strokes; shown are the defaults. A file that lacks `tapsUndo` means off. One that
+  lacks `toolsFromIPad` or `viewFromIPad` means on: it is from before them, so nobody has chosen. One that lacks
+  `viewByOneFinger` takes the value of `viewFromIPad`, so that an update never undoes a "no").
+  **`drawingArea` no longer means anything** (ADR 0014, 2026-12-23): it is ignored when read, whatever it holds or if it
+  is missing, and always written as the whole monitor, because older versions refuse a file without one. The file is
+  replaced as a whole. A missing one
   means the defaults, unless an `.unreadable` lies beside it. One that is broken, over 4,096 bytes or out of range is
-  kept beside the new one as `.unreadable`, and means the defaults with all three switches off, since the user may have
+  kept beside the new one as `.unreadable`, and means the defaults with all four switches off, since the user may have
   switched them off. They stay off, also at later starts, until the user switches them on or resets; saving another
   setting keeps them off. One that couldn't be opened means the same, and is copied there before the first save; until
   that copy works, nothing is saved and the window says so. A change counts from the next stroke.
@@ -723,8 +737,8 @@ public protocol TransportOpener {                // Opened, received a datagram,
   and (1, 1), are at least 0.04 apart in `along` and 0.001 in `up`. Anything else makes the file unusable. Without
   `points`, or with `null`, the curve is the bend alone, as in files from before the points. The version before them
   skips `points`, uses the bend, keeps the switches, and drops the points when it saves.
-  No message can set it, and a paired iPad's pen can't change it directly in the PC's window: a feel button, a size
-  button, a slider, Reset, adding or removing a curve point, the start of a drag and an arrow key are ignored within 2 s of the last pen input, within the limits
+  No message can set it, and a paired iPad's pen can't change it directly in the PC's window: a feel button, a switch,
+  a slider, Reset, adding or removing a curve point, the start of a drag and an arrow key are ignored within 2 s of the last pen input, within the limits
   of threat 28. A drag that the user began may finish, also when the pen is used meanwhile.
 - **Paired devices:** a file of their own with `schema: 1` and, for each device, its key id, key, name and pairing time.
   All of it is encrypted for this Windows user with DPAPI (`raw-sources/windows-clock-timer-dpapi.md`). It is replaced
@@ -742,8 +756,9 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
   (null for a keep-alive or an unknown type) or `{ "name", "hex", "error" }`, with `"reencodes": false` as above.
 - `pairing-codes.json` holds texts of QR codes (§5, "Pairing"): `{ "name", "text", "code" }`, with a `code` of null when
   the text must be refused. The app's reader runs it.
-- `views.json` holds views and where things lie in them (§5, "The view"): the `monitor`'s size, the drawing `area`, the
-  part that was `wanted` (left, top, size), the `view` that comes of it, the `surface`'s size, and an older `picture`.
+- `views.json` holds views and where things lie in them (§5, "The view"): the sizes of the `monitor` and the `surface`,
+  the view at the `start`, the part that was `wanted` (left, top, size), the `view` that comes of it, and an older
+  `picture`.
   `points` pairs a `pixel` of the monitor with the place `at` on the surface, 0..1: the view's corners (top left, top
   right, bottom left, bottom right), its middle, and the picture's corners. Those may lie outside the surface.
 - The files are written by `docs/protocol/vectors/make_vectors.py`, which packs bytes from this document and shares no

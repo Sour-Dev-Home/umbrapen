@@ -387,9 +387,9 @@ describe("the pen session", () => {
     const session = t.connected();
     const area = { left: 0, top: 0, right: 1920, bottom: 1080 };
     const view = { left: 0, top: 0, right: 960, bottom: 540 };
-    const shown = { type: "ShownView", number: 3, answers: 9, monitorWidth: 1920, monitorHeight: 1080, area, view } as const;
+    const shown = { type: "ShownView", number: 3, answers: 9, monitorWidth: 1920, monitorHeight: 1080, area, view, fingers: 1 } as const;
     session.send(shown);
-    expect(t.views.at(-1)).toMatchObject({ number: 3, answers: 9, area, view });
+    expect(t.views.at(-1)).toMatchObject({ number: 3, answers: 9, area, view, fingers: 1 });
     t.socket().events.closed();
     expect(t.views.at(-1)).toBeUndefined();
     expect(t.views).toHaveLength(2);

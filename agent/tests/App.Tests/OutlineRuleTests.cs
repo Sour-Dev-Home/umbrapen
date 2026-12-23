@@ -1,4 +1,5 @@
 using Umbrapen.Core.Pen;
+using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.App.Tests;
 
@@ -9,7 +10,7 @@ public sealed class OutlineRuleTests
 
     // The second screen lies to the left, so the main one doesn't begin at the corner of them all.
     private static readonly PenRegion Monitor = new(1920, 0, 1000, 800);
-    private static readonly PenView Whole = new(1, Monitor, Monitor, Monitor);
+    private static readonly PenView Whole = new(1, Monitor, Monitor, ViewFingers.Two);
     private static readonly PenView Part = Whole with { Number = 2, Shown = new PenRegion(2020, 80, 500, 400) };
 
     private readonly OutlineRule _rule = new();
@@ -23,7 +24,7 @@ public sealed class OutlineRuleTests
         Assert.NotNull(_rule.Look(Part, 10 + Second - 1));
         Assert.Null(_rule.Look(Part, 10 + Second));
 
-        // Back to the whole area is a move too.
+        // Back again is a move too.
         Assert.Equal(new PenRegion(0, 0, 1000, 800), _rule.Look(Whole with { Number = 3 }, 3 * Second));
     }
 
@@ -38,12 +39,10 @@ public sealed class OutlineRuleTests
     }
 
     [Fact]
-    public void Another_number_or_another_drawing_area_shows_nothing()
+    public void Another_number_or_other_switches_show_nothing()
     {
         Assert.Null(_rule.Look(Whole, 0));
         Assert.Null(_rule.Look(Whole with { Number = 2 }, 1));
-
-        var area = new PenRegion(1920, 0, 500, 400);
-        Assert.Null(_rule.Look(new PenView(3, Monitor, area, area), 2));
+        Assert.Null(_rule.Look(Whole with { Number = 2, Fingers = ViewFingers.None }, 2));
     }
 }

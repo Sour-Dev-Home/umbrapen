@@ -34,7 +34,7 @@ public sealed class MirrorWindowTests : IDisposable
         _window = new WindowModel(
             _server, _store, _world, _connection,
             new PenModel(
-                Path.Combine(_folder, "settings.json"), new PenRegion(0, 0, 1920, 1080), _ => { },
+                Path.Combine(_folder, "settings.json"), _ => { },
                 new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save()));
         _window.SetPauseShortcut(works: true);
         _window.KeepsOutOfCaptures = () => true;
@@ -309,18 +309,17 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.False(_server.IsAskingToMirror);
     }
 
-    [Theory]
-    [InlineData(true, "The drawing area is the whole monitor: 1920 × 1080 pixels.")]
-    [InlineData(false, "The drawing area is a part of the monitor: 960 × 540 of 1920 × 1080 pixels, 480 from the left and 270 from the top.")]
-    public void The_question_names_the_area_that_a_yes_agrees_to(bool isWhole, string expected)
+    [Fact]
+    public void The_question_names_the_monitor_that_a_yes_agrees_to()
     {
         // The monitor lies to the right of another one.
         var monitor = new MonitorPlace("one", new PenRegion(2560, 0, 1920, 1080), 0);
-        _world.Reach = new MirrorScope(monitor, isWhole ? monitor.Edges : new PenRegion(3040, 270, 960, 540));
+        _world.Reach = new MirrorScope(monitor, monitor.Edges);
 
         _window.AskToMirror();
 
-        Assert.Equal(expected, _window.MirrorArea);
+        Assert.Equal(
+            "That is all of the main monitor, 1920 × 1080 pixels. No other monitor is shown.", _window.MirrorArea);
     }
 
     [Theory]

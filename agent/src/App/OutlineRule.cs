@@ -3,8 +3,8 @@ using Umbrapen.Core.Pen;
 namespace Umbrapen.App;
 
 /// <summary>
-/// When the PC shows the edge of the part that the iPad covers: while two fingers move it, and a moment longer (ADR
-/// 0014). Not when a session begins or ends, nor when the user changes the drawing area, which has a picture of its own.
+/// When the PC shows the edge of the part that the iPad covers: while it moves, and a moment longer (ADR 0014). Not when
+/// a session begins or ends.
 /// </summary>
 internal sealed class OutlineRule
 {
@@ -16,7 +16,7 @@ internal sealed class OutlineRule
     /// <summary>The part to outline now, in pixels of its monitor, or null. Called often.</summary>
     public PenRegion? Look(PenView? view, long nowUs)
     {
-        if (view is null || _last?.Area != view.Area)
+        if (view is null || _last is null)
             _untilUs = long.MinValue;
         else if (_last.Shown != view.Shown)
             _untilUs = nowUs + ShownForUs;

@@ -4,7 +4,7 @@ using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Core.Tests.Pen;
 
-/// <summary>What an agreement to show a drawing area covers (ADR 0016). The monitor lies to the right of another.</summary>
+/// <summary>What an agreement to show a monitor covers (ADR 0016). The monitor lies to the right of another.</summary>
 public sealed class MirrorScopeTests
 {
     private static readonly PenRegion Monitor = new(2560, 100, 1920, 1080);
@@ -12,18 +12,15 @@ public sealed class MirrorScopeTests
     private static readonly MirrorScope Agreed = new(Place, new PenRegion(3040, 370, 960, 540));
 
     [Fact]
-    public void It_is_the_drawing_area_in_pixels_of_a_monitor_that_is_the_pens()
-    {
-        Assert.Equal(Agreed, MirrorScope.Of(Place, Monitor, DrawingArea.Centred(0.5)));
-        Assert.Equal(new MirrorScope(Place, Monitor), MirrorScope.Of(Place, Monitor, DrawingArea.Whole));
-    }
+    public void It_is_the_whole_of_a_monitor_that_is_the_pens() =>
+        Assert.Equal(new MirrorScope(Place, Monitor), MirrorScope.Of(Place, Monitor));
 
     [Theory]
     [InlineData(90)]
     [InlineData(180)]
     [InlineData(270)]
     public void A_rotated_monitor_cannot_be_shown(int rotationDeg) =>
-        Assert.Null(MirrorScope.Of(Place with { RotationDeg = rotationDeg }, Monitor, DrawingArea.Whole));
+        Assert.Null(MirrorScope.Of(Place with { RotationDeg = rotationDeg }, Monitor));
 
     [Theory]
     [InlineData(0, 100, 1920, 1080)]
@@ -31,8 +28,7 @@ public sealed class MirrorScopeTests
     [InlineData(2560, 100, 2560, 1080)]
     [InlineData(2560, 100, 1920, 1200)]
     public void A_monitor_that_is_not_the_one_the_pen_draws_on_cannot_be_shown(int left, int top, int width, int height) =>
-        Assert.Null(MirrorScope.Of(
-            Place with { Edges = new PenRegion(left, top, width, height) }, Monitor, DrawingArea.Whole));
+        Assert.Null(MirrorScope.Of(Place with { Edges = new PenRegion(left, top, width, height) }, Monitor));
 
     [Theory]
     [InlineData(true, 3040, 370, 960, 540)] // The same.
@@ -75,8 +71,8 @@ public sealed class MirrorScopeTests
         var inside = new PenRegion(area.Left + 1, area.Top + 1, area.Width - 1, area.Height - 1);
         var outside = new PenRegion(area.Left + 1, area.Top, area.Width, area.Height);
 
-        Assert.Equal(((byte)5, inside), Agreed.Shown(new PenView(5, Place.Edges, area, inside)));
-        Assert.Equal(((byte)0, area), Agreed.Shown(new PenView(5, Place.Edges, Place.Edges, outside)));
+        Assert.Equal(((byte)5, inside), Agreed.Shown(new PenView(5, Place.Edges, inside, ViewFingers.Two)));
+        Assert.Equal(((byte)0, area), Agreed.Shown(new PenView(5, Place.Edges, outside, ViewFingers.Two)));
         Assert.Equal(((byte)0, area), Agreed.Shown(null));
     }
 

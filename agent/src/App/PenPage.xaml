@@ -67,7 +67,7 @@
                   <BeginStoryboard>
                     <Storyboard>
                       <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity"
-                                       To="{StaticResource FrameOpacity}" Duration="{StaticResource CurvePointFade}">
+                                       To="{StaticResource HaloOpacity}" Duration="{StaticResource CurvePointFade}">
                         <DoubleAnimation.EasingFunction>
                           <CubicEase EasingMode="EaseInOut" />
                         </DoubleAnimation.EasingFunction>
@@ -100,33 +100,6 @@
       <EventSetter Event="LostKeyboardFocus" Handler="OnLostFocus" />
       <EventSetter Event="KeyDown" Handler="OnCurveKeyDown" />
       <EventSetter Event="KeyUp" Handler="OnKeyUp" />
-    </Style>
-    <Style x:Key="AreaButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="Margin" Value="{StaticResource GapAround}" />
-    </Style>
-    <Style x:Key="Size" TargetType="Button" BasedOn="{StaticResource AreaButton}">
-      <EventSetter Event="Click" Handler="OnSize" />
-    </Style>
-
-    <!-- A corner of the frame. The arrow keys resize the frame itself, so these take no focus. -->
-    <Style x:Key="Corner" TargetType="Thumb">
-      <Setter Property="Width" Value="{Binding CornerRoom}" />
-      <Setter Property="Height" Value="{Binding CornerRoom}" />
-      <Setter Property="MaxWidth" Value="{StaticResource HandleSize}" />
-      <Setter Property="MaxHeight" Value="{StaticResource HandleSize}" />
-      <Setter Property="Focusable" Value="False" />
-      <Setter Property="IsTabStop" Value="False" />
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Thumb">
-            <Border Background="{DynamicResource AccentFillColorDefaultBrush}" />
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-      <EventSetter Event="DragStarted" Handler="OnDragStarted" />
-      <EventSetter Event="DragDelta" Handler="OnCornerDrag" />
-      <EventSetter Event="DragCompleted" Handler="OnDragged" />
     </Style>
   </UserControl.Resources>
 
@@ -251,73 +224,6 @@
             AutomationProperties.Name="Press that gives full pressure, in percent of the hardest press"
             AutomationProperties.HelpText="{Binding EndText}" />
 
-    <TextBlock Text="Drawing area" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
-    <Border HorizontalAlignment="Center" BorderThickness="1" Margin="{StaticResource GapBelowSmall}"
-            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{DynamicResource TextFillColorSecondaryBrush}">
-      <Canvas Width="{Binding PictureWidth}" Height="{Binding PictureHeight}">
-        <Grid x:Name="Frame" Canvas.Left="{Binding FrameLeft}" Canvas.Top="{Binding FrameTop}"
-              Width="{Binding FrameWidth}" Height="{Binding FrameHeight}">
-          <Thumb x:Name="FrameThumb" Cursor="SizeAll" Focusable="True" IsTabStop="True"
-                 DragStarted="OnDragStarted"
-                 AutomationProperties.Name="{Binding AreaText}"
-                 AutomationProperties.HelpText="Drawing area. Arrow keys move it, Shift and arrow keys resize it."
-                 DragDelta="OnDrag" DragCompleted="OnDragged" KeyDown="OnKeyDown" KeyUp="OnKeyUp"
-                 LostKeyboardFocus="OnLostFocus">
-            <Thumb.Template>
-              <ControlTemplate TargetType="Thumb">
-                <Grid>
-                  <Border Background="{DynamicResource AccentFillColorDefaultBrush}"
-                          Opacity="{StaticResource FrameOpacity}" />
-                  <Border x:Name="Edge" BorderThickness="2"
-                          BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
-                </Grid>
-                <ControlTemplate.Triggers>
-                  <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter TargetName="Edge" Property="BorderBrush"
-                            Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                  </Trigger>
-                </ControlTemplate.Triggers>
-              </ControlTemplate>
-            </Thumb.Template>
-          </Thumb>
-          <Thumb Style="{StaticResource Corner}" Tag="TopLeft" Cursor="SizeNWSE"
-                 HorizontalAlignment="Left" VerticalAlignment="Top" />
-          <Thumb Style="{StaticResource Corner}" Tag="TopRight" Cursor="SizeNESW"
-                 HorizontalAlignment="Right" VerticalAlignment="Top" />
-          <Thumb Style="{StaticResource Corner}" Tag="BottomLeft" Cursor="SizeNESW"
-                 HorizontalAlignment="Left" VerticalAlignment="Bottom" />
-          <Thumb Style="{StaticResource Corner}" Tag="BottomRight" Cursor="SizeNWSE"
-                 HorizontalAlignment="Right" VerticalAlignment="Bottom" />
-        </Grid>
-      </Canvas>
-    </Border>
-    <TextBlock Text="Drag it, or use the arrow keys. Hold Shift to resize." Style="{StaticResource Quiet}"
-               Margin="{StaticResource GapBelowSmall}" />
-    <TextBlock Text="{Binding AreaText}" Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
-    <!-- Two in a row: in four, the names are cut off. -->
-    <UniformGrid Columns="2" Margin="{StaticResource GapBelowSmall}">
-      <Button Content="Whole screen" Tag="1" Style="{StaticResource Size}" />
-      <Button Content="Half size" Tag="0.5" Style="{StaticResource Size}"
-              AutomationProperties.HelpText="Half the screen's width and height, in the middle." />
-      <Button Content="Quarter size" Tag="0.25" Style="{StaticResource Size}"
-              AutomationProperties.HelpText="A quarter of the screen's width and height, in the middle." />
-      <Button Content="Fill the iPad" Style="{StaticResource AreaButton}" Click="OnFill"
-              IsEnabled="{Binding CanFillIPad}"
-              AutomationProperties.HelpText="The iPad's shape, as large as fits in the middle, so that no part of the iPad is left empty. Parts of the screen at two edges can't be reached." />
-    </UniformGrid>
-    <!-- It keeps its room without a text, so that nothing below jumps when an iPad connects. -->
-    <TextBlock Text="{Binding FillText}" AutomationProperties.LiveSetting="Polite" Margin="{StaticResource GapBelowSmall}">
-      <TextBlock.Style>
-        <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
-          <Style.Triggers>
-            <DataTrigger Binding="{Binding FillText}" Value="{x:Null}">
-              <Setter Property="Visibility" Value="Hidden" />
-            </DataTrigger>
-          </Style.Triggers>
-        </Style>
-      </TextBlock.Style>
-    </TextBlock>
     <TextBlock Text="Finger taps" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
     <CheckBox Content="Undo and redo by finger taps" IsChecked="{Binding IsTapsOn}"
               Margin="{StaticResource GapBelowSmall}" />
@@ -328,10 +234,12 @@
               Margin="{StaticResource GapBelowSmall}" />
     <TextBlock Text="The Undo and Redo buttons on the iPad's bar. The keys go to the program in front."
                Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
-    <TextBlock Text="Two fingers" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
+    <TextBlock Text="The part of the screen on the iPad" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
+    <CheckBox Content="Move with one finger" IsChecked="{Binding IsOneFingerOn}"
+              Margin="{StaticResource GapBelowSmall}" />
     <CheckBox Content="Zoom and move with two fingers" IsChecked="{Binding IsViewOn}"
               Margin="{StaticResource GapBelowSmall}" />
-    <TextBlock Text="The iPad then covers a smaller part of your drawing area. The PC shows its edge for a moment. The button Whole area on the iPad's bar goes back."
+    <TextBlock Text="The iPad starts with the largest part in the middle that fills it, and can move to any other part. The PC shows its edge for a moment. The button Recenter on the iPad's bar goes back."
                Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
 
     <Button Content="Reset pen settings" HorizontalAlignment="Stretch" Margin="{StaticResource GapBelow}"

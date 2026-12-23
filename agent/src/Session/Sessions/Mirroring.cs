@@ -79,7 +79,7 @@ internal sealed class Mirroring
 
     public uint Number { get; }
 
-    /// <summary>The monitor and the drawing area that the user agreed to show. It never changes.</summary>
+    /// <summary>The monitor that the user agreed to show. It never changes.</summary>
     public MirrorScope Agreed { get; }
 
     /// <summary>For the thread that sends, which clears them at the end.</summary>

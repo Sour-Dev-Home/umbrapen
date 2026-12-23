@@ -15,16 +15,29 @@ public sealed class PenViewTests
 
     [Theory]
     [MemberData(nameof(Names))]
-    public void A_wish_becomes_the_documented_part_of_the_area(string name)
+    public void A_wish_becomes_the_documented_part_of_the_monitor(string name)
     {
         var vector = Vectors[name];
-        var area = Region(vector["area"]!);
         var wanted = vector["wanted"]!.AsArray().Select(value => (float)value!).ToArray();
 
-        var shown = PenView.Nearest(area, new Message.WantedView(1, 0, wanted[0], wanted[1], wanted[2]));
+        // A monitor left of and below the main one's corner: everything counts from its own.
+        var shown = PenView.Nearest(
+            Moved(new PenRegion(0, 0, (int)vector["monitor"]![0]!, (int)vector["monitor"]![1]!)),
+            Surface(vector), new Message.WantedView(1, 0, wanted[0], wanted[1], wanted[2]));
 
-        Assert.Equal(Region(vector["view"]!), shown);
-        Assert.True(area.Contains(shown));
+        Assert.Equal(Moved(Region(vector["view"]!)), shown);
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void The_start_is_the_documented_part_of_the_monitor(string name)
+    {
+        var vector = Vectors[name];
+
+        var start = PenView.Start(
+            Moved(new PenRegion(0, 0, (int)vector["monitor"]![0]!, (int)vector["monitor"]![1]!)), Surface(vector));
+
+        Assert.Equal(Moved(Region(vector["start"]!)), start);
     }
 
     [Theory]
@@ -32,8 +45,8 @@ public sealed class PenViewTests
     public void The_tip_lands_within_a_pixel_of_what_the_iPad_shows_there(string name)
     {
         var vector = Vectors[name];
-        var (view, surface) = (Region(vector["view"]!), vector["surface"]!);
-        var mapper = new AreaMapper(view, (float)surface[0]!, (float)surface[1]!);
+        var (width, height) = Surface(vector);
+        var mapper = new AreaMapper(Region(vector["view"]!), width, height);
 
         // The corners and the middle of the view. The rest of the points may lie outside it.
         foreach (var point in vector["points"]!.AsArray().Take(5))
@@ -46,22 +59,25 @@ public sealed class PenViewTests
     }
 
     [Fact]
-    public void No_wish_reaches_outside_the_area_or_gets_another_shape_or_less_than_a_tenth()
+    public void No_wish_reaches_outside_the_monitor_or_leaves_a_strip_empty_that_the_monitor_could_fill()
     {
         var random = new Random(1);
         for (var i = 0; i < 20_000; i++)
         {
-            var area = new PenRegion(
+            var monitor = new PenRegion(
                 random.Next(-500, 500), random.Next(500), random.Next(10, 4000), random.Next(10, 3000));
+            var surface = (Width: Side(), Height: Side());
 
-            var shown = PenView.Nearest(area, new Message.WantedView(1, 0, Any(), Any(), Any()));
+            var shown = PenView.Nearest(monitor, surface, new Message.WantedView(1, 0, Any(), Any(), Any()));
 
-            Assert.True(area.Contains(shown));
-            var (wide, high) = ((double)shown.Width / area.Width, (double)shown.Height / area.Height);
-            Assert.True(shown.Width >= Math.Floor(area.Width * 0.1) && shown.Height >= Math.Floor(area.Height * 0.1));
-            // Each side is rounded to a pixel.
-            Assert.InRange(wide - high, -0.5 * ((1.0 / area.Width) + (1.0 / area.Height)) - 1e-9,
-                (0.5 * ((1.0 / area.Width) + (1.0 / area.Height))) + 1e-9);
+            Assert.True(monitor.Contains(shown));
+            Assert.True(
+                shown.Width >= Math.Floor(monitor.Width * 0.1) && shown.Height >= Math.Floor(monitor.Height * 0.1));
+            // Either it has the surface's shape, each side rounded to a pixel, or the side that is too short for it is
+            // the monitor's whole one.
+            var shape = (double)surface.Width / surface.Height;
+            Assert.True(shown.Width >= ((shown.Height - 1) * shape) - 1 || shown.Width == monitor.Width);
+            Assert.True(shown.Height >= ((shown.Width - 1) / shape) - 1 || shown.Height == monitor.Height);
         }
 
         float Any() => random.Next(4) switch
@@ -70,20 +86,77 @@ public sealed class PenViewTests
             1 => float.MinValue,
             _ => (random.NextSingle() * 3) - 1,
         };
+
+        float Side() => random.Next(20) switch
+        {
+            0 => float.MaxValue,
+            1 => float.Epsilon,
+            _ => random.Next(200, 1500),
+        };
+    }
+
+    [Fact]
+    public void Every_place_on_the_monitor_can_be_reached_at_the_starts_size()
+    {
+        var monitor = new PenRegion(0, 0, 1920, 1080);
+
+        var left = PenView.Nearest(monitor, (4, 3), new Message.WantedView(1, 0, 0, 0, 0.75f));
+        var right = PenView.Nearest(monitor, (4, 3), new Message.WantedView(1, 0, 1, 1, 0.75f));
+
+        Assert.Equal((new PenRegion(0, 0, 1440, 1080), new PenRegion(480, 0, 1440, 1080)), (left, right));
+    }
+
+    [Theory]
+    [InlineData(240, 0, 1440, 1080, 555, 0, 810, 1080)] // The start turns to the other start.
+    [InlineData(400, 300, 800, 600, 500, 200, 600, 800)] // Any other keeps its middle and its scale.
+    [InlineData(0, 0, 400, 300, 50, 0, 300, 400)] // As far as the monitor's edge allows.
+    [InlineData(0, 0, 1920, 1080, 0, 0, 1920, 1080)] // The whole monitor stays whole.
+    public void A_turned_iPad_keeps_the_place_and_the_scale(
+        int left, int top, int width, int height, int newLeft, int newTop, int newWidth, int newHeight)
+    {
+        var turned = PenView.Turned(
+            new PenRegion(left, top, width, height), new PenRegion(0, 0, 1920, 1080), (4, 3), (3, 4));
+
+        Assert.Equal(new PenRegion(newLeft, newTop, newWidth, newHeight), turned);
+    }
+
+    [Fact]
+    public void Turning_the_iPad_again_and_again_does_not_move_the_view_away()
+    {
+        var monitor = new PenRegion(0, 0, 1920, 1080);
+        var before = new PenRegion(401, 303, 799, 599);
+        var shown = before;
+
+        for (var i = 0; i < 50; i++)
+        {
+            shown = PenView.Turned(shown, monitor, (1112, 834), (834, 1112));
+            shown = PenView.Turned(shown, monitor, (834, 1112), (1112, 834));
+        }
+
+        Assert.InRange(shown.Left - before.Left, -3, 3);
+        Assert.InRange(shown.Top - before.Top, -3, 3);
+        Assert.InRange(shown.Width - before.Width, -3, 3);
+        Assert.InRange(shown.Height - before.Height, -3, 3);
     }
 
     [Fact]
     public void The_message_counts_from_the_corner_of_the_monitor()
     {
         var view = new PenView(
-            7, new PenRegion(-1920, 100, 1920, 1080), new PenRegion(-1820, 200, 1000, 600),
-            new PenRegion(-1720, 260, 500, 300));
+            7, new PenRegion(-1920, 100, 1920, 1080), new PenRegion(-1720, 260, 500, 300), ViewFingers.One);
 
         Assert.Equal(
             new Message.ShownView(
-                3, 7, 9, 1920, 1080, new PixelEdges(100, 100, 1100, 700), new PixelEdges(200, 160, 700, 460)),
+                3, 7, 9, 1920, 1080, new PixelEdges(0, 0, 1920, 1080), new PixelEdges(200, 160, 700, 460),
+                ViewFingers.One),
             view.ToMessage(3, 9));
     }
+
+    private static PenRegion Moved(PenRegion region) =>
+        new(region.Left - 1920, region.Top + 100, region.Width, region.Height);
+
+    private static (float Width, float Height) Surface(JsonNode vector) =>
+        ((float)vector["surface"]![0]!, (float)vector["surface"]![1]!);
 
     private static PenRegion Region(JsonNode edges) => new(
         (int)edges[0]!, (int)edges[1]!, (int)edges[2]! - (int)edges[0]!, (int)edges[3]! - (int)edges[1]!);

@@ -29,10 +29,10 @@ internal sealed partial class SessionServer
     // What the pen can reach now. Asked without the server's lock.
     private Func<MirrorScope?> _reach = () => null;
 
-    /// <summary>Makes the source of pictures for an agreed drawing area, or null while mirroring is off.</summary>
+    /// <summary>Makes the source of pictures for an agreed monitor, or null while mirroring is off.</summary>
     public Func<MirrorScope, IPictureSource>? Pictures { get; private set; }
 
-    /// <summary>The monitor and the drawing area that the pen reaches now, or null when that can't be shown.</summary>
+    /// <summary>The monitor that the pen reaches now, or null when that can't be shown.</summary>
     public MirrorScope? Reach => _reach();
 
     public MirrorTimings? MirrorTimings { get; private set; }
@@ -52,7 +52,7 @@ internal sealed partial class SessionServer
     /// <summary>What the pictures show, in the source's own words, for the question.</summary>
     public string WhatPicturesShow { get; private set; } = "";
 
-    /// <param name="pictures">Makes a source for the agreed drawing area.</param>
+    /// <param name="pictures">Makes a source for the agreed monitor.</param>
     /// <param name="reach">What the pen can reach now, or null when that can't be shown. From any thread.</param>
     /// <param name="timings">Where the times go, or null.</param>
     /// <param name="failed">Told when a failure stopped mirroring, or null.</param>

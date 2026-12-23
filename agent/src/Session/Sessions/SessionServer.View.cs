@@ -4,7 +4,7 @@ using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Session.Sessions;
 
-/// <summary>The view that two fingers move (spec-v0 §5, "The view").</summary>
+/// <summary>The view that fingers on the iPad move (spec-v0 §5, "The view").</summary>
 internal sealed partial class SessionServer
 {
     // The page sends 30 a second at most. More only cost work, and a refused wish isn't answered.

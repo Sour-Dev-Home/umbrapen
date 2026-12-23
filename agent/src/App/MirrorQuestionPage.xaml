@@ -29,10 +29,10 @@
         <!-- From the source of the pictures, which knows. First, so that nobody has to scroll to it. -->
         <TextBlock Text="{Binding WhatPicturesShow}" FontWeight="SemiBold"
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="Whoever holds that iPad sees everything in the drawing area: messages, notifications, passwords you make visible."
+        <TextBlock Text="Whoever holds that iPad can see the whole screen, whatever part of it the iPad shows now: messages, notifications, passwords you make visible."
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="{Binding MirrorArea}" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="With the pen they can control this PC and type on it." FontWeight="SemiBold"
+        <TextBlock Text="With the pen they can click anywhere on this screen, control this PC and type on it." FontWeight="SemiBold"
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="It ends after 30 minutes, after 2 minutes without the pen touching, or when you press Ctrl+Alt+P."
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />

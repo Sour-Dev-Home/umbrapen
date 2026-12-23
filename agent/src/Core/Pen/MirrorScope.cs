@@ -4,26 +4,24 @@ using Umbrapen.Core.Protocol;
 namespace Umbrapen.Core.Pen;
 
 /// <summary>
-/// What the user agrees to when an iPad may see the screen: one drawing area on one monitor, as it is at that moment
-/// (ADR 0016, "The picture and the pen stay together"). In development builds only, as mirroring is.
+/// What the user agrees to when an iPad may see the screen: one whole monitor, as it is at that moment (ADR 0016, "The
+/// picture and the pen stay together"). In development builds only, as mirroring is.
 /// </summary>
 /// <param name="Monitor">The monitor.</param>
-/// <param name="Area">The pixels of the drawing area, counted as the monitor's edges are.</param>
+/// <param name="Area">The pixels that may be shown: all of the monitor, counted as its edges are.</param>
 public readonly record struct MirrorScope(MonitorPlace Monitor, PenRegion Area)
 {
     /// <summary>
     /// What the pen can reach now, or null when that can't be shown: a rotated monitor, or one that isn't where the
     /// pen's own monitor was when Umbrapen started.
     /// </summary>
-    public static MirrorScope? Of(MonitorPlace monitor, PenRegion penMonitor, DrawingArea area) =>
-        monitor.RotationDeg == 0 && monitor.Edges == penMonitor
-            ? new MirrorScope(monitor, area.Within(penMonitor))
-            : null;
+    public static MirrorScope? Of(MonitorPlace monitor, PenRegion penMonitor) =>
+        monitor.RotationDeg == 0 && monitor.Edges == penMonitor ? new MirrorScope(monitor, penMonitor) : null;
 
     /// <summary>
     /// Whether this agreement still covers what the pen can reach now: the same monitor in the same place, size and
-    /// rotation, and the same area. Not a smaller one inside it either, which is chosen on the PC like any other. The
-    /// view that two fingers move is no part of this: it never leaves the area. Null, when nobody knows, is a no.
+    /// rotation, and the same area. Not a smaller one inside it either. The view that fingers move is no part of this: it
+    /// never leaves the area. Null, when nobody knows, is a no.
     /// </summary>
     public bool Covers(MirrorScope? now) => now == this;
 

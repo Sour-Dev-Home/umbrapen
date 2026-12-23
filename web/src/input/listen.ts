@@ -29,8 +29,9 @@ export function listenForPen(
 
 /** Hears of the fingers on the surface: taps.ts and pinch.ts. */
 export interface TouchListener {
-  down(id: number, x: number, y: number, timeUs: bigint): void;
-  move(id: number, x: number, y: number, timeUs: bigint): void;
+  /** `contactPx` is the longer side of the touch, in CSS px, 0 or 1 when the browser doesn't say. */
+  down(id: number, x: number, y: number, timeUs: bigint, contactPx: number): void;
+  move(id: number, x: number, y: number, timeUs: bigint, contactPx: number): void;
   up(id: number, x: number, y: number, timeUs: bigint): void;
   cancel(id: number): void;
 }
@@ -52,12 +53,13 @@ export function listenForTouches(
   isElsewhere: (pointerId: number, isDown: boolean) => boolean,
 ): void {
   const handle = (event: Event) => {
-    const { type, pointerType, pointerId, clientX, clientY, timeStamp } = event as PointerEvent;
+    const { type, pointerType, pointerId, clientX, clientY, width, height, timeStamp } = event as PointerEvent;
     if (pointerType !== "touch" || isElsewhere(pointerId, type === "pointerdown")) return;
     const timeUs = timeUsOf(timeStamp, nowUs);
+    const contactPx = Math.max(width || 0, height || 0);
     for (const to of listeners) {
-      if (type === "pointerdown") to.down(pointerId, clientX, clientY, timeUs);
-      else if (type === "pointermove") to.move(pointerId, clientX, clientY, timeUs);
+      if (type === "pointerdown") to.down(pointerId, clientX, clientY, timeUs, contactPx);
+      else if (type === "pointermove") to.move(pointerId, clientX, clientY, timeUs, contactPx);
       else if (type === "pointerup") to.up(pointerId, clientX, clientY, timeUs);
       else to.cancel(pointerId);
     }

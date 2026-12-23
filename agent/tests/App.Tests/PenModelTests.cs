@@ -17,14 +17,11 @@ public sealed class PenModelTests : IDisposable
     // Only reached when something is broken: no test waits this long.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
-    private static readonly PenRegion Monitor = new(0, 0, 1920, 1080);
-
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
     private readonly string _path;
     private readonly List<PenSettings> _applied = [];
     private readonly Clock _clock = new() { NowMicros = 100 * SecondUs };
     private long? _lastPenInputUs;
-    private (float Width, float Height)? _surface;
 
     public PenModelTests() => _path = Path.Combine(_folder, "settings.json");
 
@@ -37,86 +34,15 @@ public sealed class PenModelTests : IDisposable
     [Fact]
     public void The_saved_settings_are_shown_and_given_to_the_pen_at_the_start()
     {
-        var saved = new PenSettings(PenFeel.Soft, new DrawingArea(0.25, 0, 0.5, 0.5));
+        var saved = new PenSettings(PenFeel.Soft, ViewByOneFinger: true);
         Assert.True(SettingsFile.TryWrite(_path, saved));
 
         var pen = Model();
 
         Assert.Equal([saved], _applied);
-        Assert.Equal((PenFeel.Soft, saved.Area), (pen.Feel, pen.Area));
+        Assert.Equal((PenFeel.Soft, true, false), (pen.Feel, pen.IsOneFingerOn, pen.IsViewOn));
         Assert.Equal((true, false, false), (pen.IsSoft, pen.IsNormal, pen.IsFirm));
         Assert.False(pen.WasUnreadable);
-    }
-
-    [Fact]
-    public void Filling_the_iPad_needs_one_that_is_connected_and_says_so()
-    {
-        var pen = Model();
-        Assert.Equal((false, "Connect the iPad first."), (pen.CanFillIPad, pen.FillText));
-        pen.FillIPad();
-        Assert.Equal(DrawingArea.Whole, pen.Area);
-        Assert.Single(_applied);
-        var changed = Changes(pen);
-
-        _surface = (1024, 768);
-        pen.Refresh();
-
-        Assert.Equal((true, null), (pen.CanFillIPad, pen.FillText));
-        Assert.Equal([nameof(PenModel.CanFillIPad), nameof(PenModel.FillText)], changed);
-        pen.Refresh();
-        Assert.Equal(2, changed.Count);
-
-        _surface = null;
-        pen.Refresh();
-        Assert.False(pen.CanFillIPad);
-    }
-
-    [Fact]
-    public void Filling_the_iPad_applies_and_saves_an_area_that_stays_when_the_iPad_changes()
-    {
-        var pen = Model();
-        _surface = (1024, 768);
-
-        // What is connected at the click counts, also before the page caught up with it.
-        pen.FillIPad();
-
-        var filled = new DrawingArea(0.125, 0, 0.75, 1);
-        Assert.Equal(filled, pen.Area);
-        Assert.Equal(filled, _applied[^1].Area);
-        Assert.Equal(filled, SettingsFile.Read(_path, out _).Area);
-
-        _surface = (768, 1024);
-        pen.Refresh();
-        Assert.Equal((filled, 2), (pen.Area, _applied.Count));
-    }
-
-    [Fact]
-    public void The_pen_cannot_fill_the_iPad()
-    {
-        var pen = Model();
-        _surface = (1024, 768);
-        _lastPenInputUs = _clock.NowMicros;
-
-        pen.FillIPad();
-
-        Assert.Equal(DrawingArea.Whole, pen.Area);
-        Assert.Single(_applied);
-        Assert.NotNull(pen.PenHint);
-    }
-
-    [Fact]
-    public void Filling_the_iPad_gives_up_a_drag_under_way()
-    {
-        var pen = Model();
-        pen.ChooseSize(0.5);
-        pen.BeginDrag();
-        pen.Move(0.1, 0.1);
-        _surface = (1024, 768);
-
-        pen.FillIPad();
-
-        Assert.False(pen.IsDragging);
-        Assert.Equal(new DrawingArea(0.125, 0, 0.75, 1), pen.Area);
     }
 
     [Fact]
@@ -215,6 +141,41 @@ public sealed class PenModelTests : IDisposable
     }
 
     [Fact]
+    public void One_finger_moves_the_view_until_switched_off_apart_from_two_and_reset_switches_it_on()
+    {
+        var pen = Model();
+        Assert.True(pen.IsOneFingerOn);
+        var changed = Changes(pen);
+
+        pen.IsOneFingerOn = false;
+
+        Assert.Equal((false, true), (_applied[^1].ViewByOneFinger, _applied[^1].ViewFromIPad));
+        Assert.False(SettingsFile.Read(_path, out _).ViewByOneFinger);
+        Assert.Contains(nameof(PenModel.IsOneFingerOn), changed);
+        Assert.False(Model().IsOneFingerOn);
+
+        pen.Reset();
+
+        Assert.True(pen.IsOneFingerOn);
+        Assert.True(_applied[^1].ViewByOneFinger);
+    }
+
+    [Fact]
+    public void The_pen_cannot_let_one_finger_move_the_view()
+    {
+        Assert.True(SettingsFile.TryWrite(_path, PenSettings.Default with { ViewByOneFinger = false }));
+        var pen = Model();
+        var changed = Changes(pen);
+        _lastPenInputUs = _clock.NowMicros;
+
+        pen.IsOneFingerOn = true;
+
+        Assert.False(pen.IsOneFingerOn);
+        Assert.False(_applied[^1].ViewByOneFinger);
+        Assert.Contains(nameof(PenModel.IsOneFingerOn), changed);
+    }
+
+    [Fact]
     public void The_pen_cannot_switch_the_iPads_buttons_on()
     {
         Assert.True(SettingsFile.TryWrite(_path, PenSettings.Default with { ToolsFromIPad = false }));
@@ -251,7 +212,7 @@ public sealed class PenModelTests : IDisposable
     public void A_click_that_waited_for_a_slow_save_counts_as_made_back_then()
     {
         var guard = new PenGuard(_clock, () => _lastPenInputUs);
-        var pen = new PenModel(_path, Monitor, apply: chosen =>
+        var pen = new PenModel(_path, apply: chosen =>
         {
             if (chosen.Feel != PenFeel.Firm)
                 return;
@@ -272,84 +233,17 @@ public sealed class PenModelTests : IDisposable
     }
 
     [Fact]
-    public void A_frame_under_way_is_shown_but_only_applied_when_let_go()
-    {
-        var pen = Model();
-        pen.ChooseSize(0.5);
-        _applied.Clear();
-        var changed = Changes(pen);
-
-        pen.Move(0.1, -0.1);
-        pen.PullCorner(isLeft: false, isTop: false, 0.1, 0.1);
-
-        Assert.Equal(new DrawingArea(0.35, 0.15, 0.6, 0.6), pen.Area);
-        Assert.Contains(nameof(PenModel.FrameLeft), changed);
-        Assert.Contains(nameof(PenModel.FrameWidth), changed);
-        Assert.Contains(nameof(PenModel.AreaText), changed);
-        Assert.Empty(_applied);
-
-        pen.Commit();
-        pen.Commit();
-
-        Assert.Equal([PenSettings.Default with { Area = pen.Area }], _applied);
-        Assert.Equal(pen.Area, SettingsFile.Read(_path, out _).Area);
-    }
-
-    [Theory]
-    [InlineData(1, 0)]
-    [InlineData(0.5, 0.25)]
-    [InlineData(0.25, 0.375)]
-    public void A_size_button_puts_the_area_in_the_middle_and_applies_it(double size, double from)
-    {
-        var pen = Model();
-        pen.ChooseSize(0.3);
-        pen.Move(0.2, 0.2);
-
-        pen.ChooseSize(size);
-
-        Assert.Equal(new DrawingArea(from, from, size, size), pen.Area);
-        Assert.Equal(pen.Area, _applied[^1].Area);
-    }
-
-    [Fact]
-    public void Reset_brings_back_both_as_they_came()
+    public void Reset_brings_everything_back_as_it_came()
     {
         var pen = Model();
         pen.ChooseFeel(PenFeel.Soft);
-        pen.ChooseSize(0.25);
+        pen.IsViewOn = false;
 
         pen.Reset();
 
         Assert.Equal(PenSettings.Default, _applied[^1]);
-        Assert.Equal((PenFeel.Normal, DrawingArea.Whole), (pen.Feel, pen.Area));
+        Assert.Equal((PenFeel.Normal, true), (pen.Feel, pen.IsViewOn));
         Assert.Equal(PenSettings.Default, SettingsFile.Read(_path, out _));
-    }
-
-    [Theory]
-    [InlineData(1920, 1080, 288, 162)]
-    [InlineData(1080, 1920, 91.125, 162)]
-    public void The_picture_has_the_monitors_proportions(int width, int height, double pictureWidth, double pictureHeight)
-    {
-        var pen = new PenModel(
-            _path, new PenRegion(0, 0, width, height), _applied.Add, Guard(), runSave: save => save());
-        pen.ChooseSize(0.5);
-
-        Assert.Equal((pictureWidth, pictureHeight), (pen.PictureWidth, pen.PictureHeight));
-        Assert.Equal((pictureWidth / 4, pictureHeight / 4), (pen.FrameLeft, pen.FrameTop));
-        Assert.Equal((pictureWidth / 2, pictureHeight / 2), (pen.FrameWidth, pen.FrameHeight));
-    }
-
-    [Fact]
-    public void The_area_is_said_in_words()
-    {
-        var pen = Model();
-        Assert.Equal("The iPad covers the whole screen.", pen.AreaText);
-
-        pen.ChooseSize(0.5);
-
-        Assert.Equal(
-            "The iPad covers 50% of the screen's width and 50% of its height, 25% from the left and 25% from the top.",
-            pen.AreaText);
     }
 
     [Fact]
@@ -381,107 +275,25 @@ public sealed class PenModelTests : IDisposable
     }
 
     [Theory]
-    [InlineData(Key.Left, false, 0.24, 0.25, 0.5, 0.5)]
-    [InlineData(Key.Right, false, 0.26, 0.25, 0.5, 0.5)]
-    [InlineData(Key.Up, false, 0.25, 0.24, 0.5, 0.5)]
-    [InlineData(Key.Down, false, 0.25, 0.26, 0.5, 0.5)]
-    [InlineData(Key.Left, true, 0.25, 0.25, 0.49, 0.49)]
-    [InlineData(Key.Right, true, 0.25, 0.25, 0.51, 0.51)]
-    [InlineData(Key.Up, true, 0.25, 0.25, 0.49, 0.49)]
-    [InlineData(Key.Down, true, 0.25, 0.25, 0.51, 0.51)]
-    public void The_arrow_keys_move_and_resize_the_frame(
-        Key key, bool resizes, double left, double top, double width, double height)
-    {
-        var pen = Model();
-        pen.ChooseSize(0.5);
-
-        Assert.True(pen.Nudge(key, resizes));
-
-        Assert.Equal(new DrawingArea(left, top, width, height), pen.Area);
-    }
-
-    [Fact]
-    public void Other_keys_are_left_to_the_window()
-    {
-        var pen = Model();
-
-        Assert.False(pen.Nudge(Key.Tab, resizes: false));
-        Assert.False(pen.Nudge(Key.Escape, resizes: true));
-    }
-
-    [Fact]
-    public void A_drag_that_is_given_up_changes_nothing()
-    {
-        var pen = Model();
-        pen.ChooseSize(0.5);
-        _applied.Clear();
-        pen.BeginDrag();
-        pen.Move(0.2, 0.2);
-
-        pen.EndDrag(keep: false);
-
-        Assert.False(pen.IsDragging);
-        Assert.Equal(DrawingArea.Centred(0.5), pen.Area);
-        pen.Commit();
-        Assert.Empty(_applied);
-    }
-
-    [Fact]
-    public void A_key_let_go_or_focus_lost_during_a_drag_applies_nothing_of_the_drag()
-    {
-        var pen = Model();
-        pen.ChooseSize(0.5);
-        _applied.Clear();
-        pen.BeginDrag();
-        pen.Move(0.2, 0.2);
-
-        // What the key and focus handlers call.
-        pen.Commit();
-        Assert.Empty(_applied);
-
-        // A feel chosen with the keyboard meanwhile does count.
-        pen.ChooseFeel(PenFeel.Firm);
-        Assert.Equal(
-            [PenSettings.Default with { Feel = PenFeel.Firm, Area = DrawingArea.Centred(0.5) }], _applied);
-
-        pen.EndDrag(keep: true);
-        Assert.Equal(pen.Area, _applied[^1].Area);
-        Assert.Equal(new DrawingArea(0.45, 0.45, 0.5, 0.5), pen.Area);
-    }
-
-    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Leaving_gives_up_a_drag_and_keeps_a_nudge_made_before_it(bool drags)
+    public void Leaving_gives_up_a_drag_and_keeps_a_key_pressed_before_it(bool drags)
     {
         var pen = Model();
-        pen.ChooseSize(0.5);
-        pen.Nudge(Key.Right, resizes: false);
+        pen.CurveKey(Key.Enter);
+        pen.CurveKey(Key.Up);
+        var moved = pen.Curve;
+        Assert.NotEqual(moved, _applied[^1].Curve);
         if (drags)
         {
-            pen.BeginDrag();
-            pen.Move(0.2, 0);
+            pen.HoldPoint(0);
+            pen.PullPoint(0, 0.2);
         }
 
         pen.Leave();
 
-        Assert.Equal(new DrawingArea(0.26, 0.25, 0.5, 0.5), pen.Area);
-        Assert.Equal(pen.Area, _applied[^1].Area);
-        Assert.Equal(pen.Area, SettingsFile.Read(_path, out _).Area);
-    }
-
-    [Theory]
-    [InlineData(Key.Right, 0.51, 0.3825)]
-    [InlineData(Key.Down, 0.513333, 0.385)]
-    public void Shift_and_an_arrow_key_keep_the_frames_proportions(Key key, double width, double height)
-    {
-        Assert.True(SettingsFile.TryWrite(
-            _path, PenSettings.Default with { Area = new DrawingArea(0, 0, 0.5, 0.375) }));
-        var pen = Model();
-
-        pen.Nudge(key, resizes: true);
-
-        Assert.Equal(new DrawingArea(0, 0, width, height), pen.Area);
+        Assert.Equal((moved, moved), (pen.Curve, _applied[^1].Curve));
+        Assert.Equal(moved, SettingsFile.Read(_path, out _).Curve);
     }
 
     [Theory]
@@ -505,14 +317,14 @@ public sealed class PenModelTests : IDisposable
     {
         var pen = Model();
         Directory.CreateDirectory(_path + ".new");
-        pen.ChooseSize(0.5);
+        pen.ChooseFeel(PenFeel.Firm);
         Directory.Delete(_path + ".new");
         _applied.Clear();
 
-        pen.ChooseSize(0.5);
+        pen.ChooseFeel(PenFeel.Firm);
 
         Assert.Null(pen.Problem);
-        Assert.Equal(DrawingArea.Centred(0.5), SettingsFile.Read(_path, out _).Area);
+        Assert.Equal(PenFeel.Firm, SettingsFile.Read(_path, out _).Feel);
         Assert.Empty(_applied);
     }
 
@@ -560,14 +372,10 @@ public sealed class PenModelTests : IDisposable
     [InlineData("soft")]
     [InlineData("button")]
     [InlineData("choose")]
-    [InlineData("size")]
     [InlineData("reset")]
-    [InlineData("drag")]
-    [InlineData("key")]
-    [InlineData("shift-key")]
     public void A_change_waits_until_the_pen_was_still_for_2_s(string how)
     {
-        var start = new PenSettings(PenFeel.Firm, DrawingArea.Centred(0.5));
+        var start = new PenSettings(PenFeel.Firm);
         Assert.True(SettingsFile.TryWrite(_path, start));
         var pen = Model();
         _applied.Clear();
@@ -577,8 +385,7 @@ public sealed class PenModelTests : IDisposable
 
         Change(pen, how);
 
-        Assert.Equal(start, new PenSettings(pen.Feel, pen.Area));
-        Assert.False(pen.IsDragging);
+        Assert.Equal(PenFeel.Firm, pen.Feel);
         Assert.Empty(_applied);
         Assert.Equal(start, SettingsFile.Read(_path, out _));
         Assert.Equal("The pen was just used. Put it down, wait two seconds, then try again.", pen.PenHint);
@@ -588,7 +395,7 @@ public sealed class PenModelTests : IDisposable
         Change(pen, how);
 
         Assert.Null(pen.PenHint);
-        Assert.True(pen.IsDragging || _applied.Count > 0 || pen.Area != start.Area);
+        Assert.NotEmpty(_applied);
     }
 
     [Theory]
@@ -611,42 +418,20 @@ public sealed class PenModelTests : IDisposable
         Assert.Contains(nameof(PenModel.IsFirm), changed);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_drag_begun_before_the_pen_was_used_may_finish_or_be_given_up(bool keep)
-    {
-        var pen = Model();
-        pen.ChooseSize(0.5);
-        pen.BeginDrag();
-        _lastPenInputUs = _clock.NowMicros;
-        pen.Move(0.1, 0);
-        // A size button pressed by the pen meanwhile must not end the drag either.
-        pen.ChooseSize(0.25);
-        pen.Reset();
-        Assert.True(pen.IsDragging);
-
-        pen.EndDrag(keep);
-
-        var expected = keep ? new DrawingArea(0.35, 0.25, 0.5, 0.5) : DrawingArea.Centred(0.5);
-        Assert.Equal(expected, pen.Area);
-        Assert.Equal(expected, _applied[^1].Area);
-    }
-
     [Fact]
     public void Leaving_works_while_the_pen_is_used_and_takes_the_hint_away()
     {
         var pen = Model();
-        pen.ChooseSize(0.5);
-        pen.BeginDrag();
-        pen.Move(0.2, 0);
+        pen.HoldLine(0.5);
+        pen.PullPoint(0, 0.2);
         _lastPenInputUs = _clock.NowMicros;
-        pen.ChooseSize(0.25);
+        pen.ChooseFeel(PenFeel.Firm);
+        Assert.NotNull(pen.PenHint);
 
         pen.Leave();
 
-        Assert.False(pen.IsDragging);
-        Assert.Equal(DrawingArea.Centred(0.5), pen.Area);
+        Assert.False(pen.IsDraggingCurve);
+        Assert.Equal(PenFeel.Normal, pen.Feel);
         Assert.Null(pen.PenHint);
     }
 
@@ -655,7 +440,7 @@ public sealed class PenModelTests : IDisposable
     {
         var pen = Model();
         _lastPenInputUs = _clock.NowMicros;
-        pen.ChooseSize(0.5);
+        pen.ChooseFeel(PenFeel.Firm);
         var changed = Changes(pen);
 
         _clock.NowMicros += (2 * SecondUs) - 1;
@@ -668,7 +453,6 @@ public sealed class PenModelTests : IDisposable
         Assert.Equal([nameof(PenModel.PenHint)], changed);
     }
 
-    // A refused arrow key is still taken, so that it doesn't scroll the page.
     private static void Change(PenModel pen, string how)
     {
         switch (how)
@@ -682,18 +466,8 @@ public sealed class PenModelTests : IDisposable
             case "choose":
                 pen.ChooseFeel(PenFeel.Soft);
                 break;
-            case "size":
-                pen.ChooseSize(0.25);
-                break;
-            case "reset":
-                pen.Reset();
-                break;
-            case "drag":
-                pen.BeginDrag();
-                break;
             default:
-                Assert.True(pen.Nudge(Key.Right, resizes: how == "shift-key"));
-                pen.Commit();
+                pen.Reset();
                 break;
         }
     }
@@ -725,14 +499,14 @@ public sealed class PenModelTests : IDisposable
         disk.WaitUntilAsked();
 
         pen.ChooseFeel(PenFeel.Soft);
-        pen.ChooseSize(0.5);
+        pen.IsOneFingerOn = false;
         disk.Answer();
 
         Assert.True(pen.FinishSaving(Patience));
         Assert.Equal(
             [
                 PenSettings.Default with { Feel = PenFeel.Firm },
-                PenSettings.Default with { Feel = PenFeel.Soft, Area = DrawingArea.Centred(0.5) },
+                PenSettings.Default with { Feel = PenFeel.Soft, ViewByOneFinger = false },
             ],
             disk.Written);
         Assert.Equal(1, disk.MostAtOnce);
@@ -790,7 +564,7 @@ public sealed class PenModelTests : IDisposable
     public void A_last_save_that_failed_is_not_finished()
     {
         var pen = new PenModel(
-            _path, Monitor, _applied.Add, Guard(), write: (_, _) => false, runSave: save => save());
+            _path, _applied.Add, Guard(), write: (_, _) => false, runSave: save => save());
 
         pen.ChooseFeel(PenFeel.Firm);
 
@@ -801,7 +575,7 @@ public sealed class PenModelTests : IDisposable
     public void A_thread_that_cannot_start_counts_as_a_failed_save_and_the_next_one_works()
     {
         var starts = false;
-        var pen = new PenModel(_path, Monitor, _applied.Add, Guard(), runSave: save =>
+        var pen = new PenModel(_path, _applied.Add, Guard(), runSave: save =>
         {
             if (!starts)
                 throw new InvalidOperationException("No thread");
@@ -824,7 +598,7 @@ public sealed class PenModelTests : IDisposable
     [Fact]
     public void Without_a_stand_in_the_real_file_is_written()
     {
-        var pen = new PenModel(_path, Monitor, _applied.Add, Guard());
+        var pen = new PenModel(_path, _applied.Add, Guard());
 
         pen.ChooseFeel(PenFeel.Firm);
 
@@ -833,10 +607,10 @@ public sealed class PenModelTests : IDisposable
     }
 
     private PenModel Model(Func<string, PenSettings, bool> write) =>
-        new(_path, Monitor, _applied.Add, Guard(), write);
+        new(_path, _applied.Add, Guard(), write);
 
     private PenModel Model() =>
-        new(_path, Monitor, _applied.Add, Guard(), runSave: save => save(), surface: () => _surface);
+        new(_path, _applied.Add, Guard(), runSave: save => save());
 
     /// <summary>A disk that answers only when told to.</summary>
     private sealed class HangingDisk : IDisposable

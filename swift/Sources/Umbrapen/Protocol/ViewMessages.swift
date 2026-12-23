@@ -1,12 +1,12 @@
-// The messages about the view: the part of the drawing area that the iPad covers (spec-v0 §5, "The view").
+// The messages about the view: the part of the monitor that the iPad covers (spec-v0 §5, "The view").
 
-/// The view that the iPad wants, in fractions of the drawing area: finite, but anywhere and of any size. The agent moves
-/// it inside.
+/// The view that the iPad wants, in fractions of the monitor: finite, but anywhere and of any size. The agent moves it
+/// inside.
 public struct WantedView: Sendable, Equatable {
     public var timeUs: UInt64
     public var left: Float
     public var top: Float
-    /// Of the area's width and height alike, so the view keeps the area's proportions.
+    /// 1 is the smallest view in the surface's shape that holds the whole monitor.
     public var size: Float
 
     public init(timeUs: UInt64, left: Float, top: Float, size: Float) {
@@ -25,13 +25,16 @@ public struct ShownView: Sendable, Equatable {
     public var answers: UInt32
     public var monitorWidth: UInt16
     public var monitorHeight: UInt16
-    /// The drawing area, inside the monitor.
+    /// What the view may move over, inside the monitor: now always all of it.
     public var area: PixelEdges
     /// Inside the area.
     public var view: PixelEdges
+    /// Which fingers may move the view: bit 0 = one, bit 1 = two. Others may come later.
+    public var fingers: UInt8
 
     public init(
-        number: UInt8, answers: UInt32, monitorWidth: UInt16, monitorHeight: UInt16, area: PixelEdges, view: PixelEdges
+        number: UInt8, answers: UInt32, monitorWidth: UInt16, monitorHeight: UInt16, area: PixelEdges, view: PixelEdges,
+        fingers: UInt8
     ) {
         self.number = number
         self.answers = answers
@@ -39,6 +42,7 @@ public struct ShownView: Sendable, Equatable {
         self.monitorHeight = monitorHeight
         self.area = area
         self.view = view
+        self.fingers = fingers
     }
 }
 

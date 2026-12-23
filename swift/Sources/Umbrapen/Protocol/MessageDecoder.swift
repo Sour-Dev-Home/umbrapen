@@ -131,7 +131,7 @@ enum MessageDecoder {
         let shown = try whole(&r) {
             ShownView(
                 number: $0.integer(), answers: $0.integer(), monitorWidth: $0.integer(), monitorHeight: $0.integer(),
-                area: edges(&$0), view: edges(&$0))
+                area: edges(&$0), view: edges(&$0), fingers: $0.integer())
         }
         let monitor = PixelEdges(left: 0, top: 0, right: shown.monitorWidth, bottom: shown.monitorHeight)
         try require(shown.number != 0 && shown.area.isWithin(monitor) && shown.view.isWithin(shown.area))

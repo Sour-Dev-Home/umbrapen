@@ -4,7 +4,7 @@ using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.Session.Tests.Sessions;
 
-/// <summary>The view that two fingers move, as the server hears of it and tells it (spec-v0 §5, "The view").</summary>
+/// <summary>The view that fingers move, as the server hears of it and tells it (spec-v0 §5, "The view").</summary>
 public sealed class ViewTests : IDisposable
 {
     private const long Ms = World.Ms;
@@ -121,31 +121,48 @@ public sealed class ViewTests : IDisposable
     }
 
     [Fact]
-    public void A_drawing_area_chosen_on_the_PC_is_told_within_a_tick()
+    public void The_switches_on_the_PC_are_told_with_the_view_and_within_a_tick_of_a_change()
     {
         SayHello();
         Want(0.5f, 0.5f, 0.5f);
-        _client.Messages();
+        var before = _client.Messages().OfType<Message.ShownView>().Last();
+        Assert.Equal(ViewFingers.One | ViewFingers.Two, before.Fingers);
 
-        _pen.Choose(PenSettings.Default with { Area = DrawingArea.Centred(0.5) });
+        _pen.Choose(PenSettings.Default with { ViewByOneFinger = false });
         _pen.Tick();
         _server.Tick();
         _server.Tick();
 
         var shown = Assert.Single(_client.Messages().OfType<Message.ShownView>());
-        Assert.Equal((new PixelEdges(250, 250, 750, 750), shown.Area), (shown.View, shown.Area));
+        Assert.Equal((before.Number, before.View, ViewFingers.Two), (shown.Number, shown.View, shown.Fingers));
+    }
+
+    [Fact]
+    public void An_iPad_of_another_shape_starts_in_the_middle_and_again_when_it_is_turned()
+    {
+        _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, 50, 100));
+        Assert.Equal(
+            new PixelEdges(250, 0, 750, 1000), _client.Messages().OfType<Message.ShownView>().Single().View);
+
+        _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, 100, 50));
+        Assert.Equal(
+            new PixelEdges(0, 250, 1000, 750), _client.Messages().OfType<Message.ShownView>().Single().View);
     }
 
     [Fact]
     public void A_view_that_a_frame_changed_is_told_at_once()
     {
         SayHello();
+        Want(0.5f, 0.5f, 0.5f);
         _client.Messages();
-        _pen.Choose(PenSettings.Default with { Area = DrawingArea.Centred(0.5) });
+        // No finger may move it any more, so it goes back to the start.
+        _pen.Choose(PenSettings.Default with { ViewFromIPad = false, ViewByOneFinger = false });
 
-        _client.Send(_server, seq => _world.PenFrame(seq, PenPhase.Down));
+        _client.Send(
+            _server, seq => (Message.PenFrame)_world.PenFrame(seq, PenPhase.Down) with { View = 2 });
 
-        Assert.Equal(2, Assert.IsType<Message.ShownView>(Assert.Single(_client.Messages())).Number);
+        var shown = Assert.IsType<Message.ShownView>(Assert.Single(_client.Messages()));
+        Assert.Equal((3, new PixelEdges(0, 0, 1000, 1000)), (shown.Number, shown.View));
     }
 
     // The page draws on the old view for ever when the message that told it of the new one got lost.

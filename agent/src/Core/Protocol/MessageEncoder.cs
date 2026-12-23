@@ -56,7 +56,7 @@ internal static class MessageEncoder
             case Message.WantedView:
                 return (WireFormat.WantedView, 20);
             case Message.ShownView:
-                return (WireFormat.ShownView, 25);
+                return (WireFormat.ShownView, 26);
             case Message.Diagnostics m:
                 foreach (var stage in (ReadOnlySpan<StageCounts>)[m.Event, m.Build, m.Encrypt, m.Wait])
                     Require(stage.Counts.Length == StageCounts.BucketCount, "A stage has 24 counts.");
@@ -141,6 +141,7 @@ internal static class MessageEncoder
                 writer.U16(m.MonitorHeight);
                 Edges(m.Area, ref writer);
                 Edges(m.View, ref writer);
+                writer.U8((byte)m.Fingers);
                 break;
             case Message.Diagnostics m:
                 Diagnostics(m, ref writer);

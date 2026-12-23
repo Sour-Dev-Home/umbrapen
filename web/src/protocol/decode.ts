@@ -99,6 +99,7 @@ function fixedBody(type: number, seq: number, r: Reader): Message | undefined {
         monitorHeight: r.u16(),
         area: edges(r),
         view: edges(r),
+        fingers: r.u8(),
       };
     case MessageType.Diagnostics:
       return { type: "Diagnostics", seq, ...readDiagnostics(r) };

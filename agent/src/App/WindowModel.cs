@@ -69,7 +69,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
     /// <summary>That others may see the code, because Windows wouldn't keep the window out, or nothing.</summary>
     public string? SeenByOthersText { get; private set => Set(ref field, value); }
 
-    /// <summary>Shows the pen's feel and drawing area.</summary>
+    /// <summary>Shows the pen's feel and the iPad's switches.</summary>
     public void OpenPen() => Page = WindowPage.Pen;
 
     public WindowPage Page

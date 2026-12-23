@@ -60,7 +60,7 @@ export interface ClientDeps {
   onMirrorOffer?: (offer: MirrorKeys) => void;
   /** The pen session's connection is gone, whatever the reason. */
   onMirrorEnd?: () => void;
-  /** The PC's view of the drawing area. Undefined once the session that it belongs to is over. */
+  /** The PC's view: the part of its monitor that the iPad covers. Undefined once the session that it belongs to is over. */
   onView?: (view: ShownView | undefined) => void;
   connect: Connect;
   /** Fresh secure random bytes. */

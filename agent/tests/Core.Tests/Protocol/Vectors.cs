@@ -59,6 +59,7 @@ internal static class Vectors
         [
             ("number", m.Number), ("answers", m.Answers), ("monitor_w", m.MonitorWidth),
             ("monitor_h", m.MonitorHeight), ("area", Edges(m.Area)), ("view", Edges(m.View)),
+            ("fingers", (byte)m.Fingers),
         ],
         Message.Diagnostics m =>
         [

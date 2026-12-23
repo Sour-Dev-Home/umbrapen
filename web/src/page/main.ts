@@ -19,7 +19,7 @@ import { createMirrorView, type MirrorWorker, type Placing } from "./mirrorView"
 import { startNetwork } from "./network";
 import "./styles.css";
 import { ViewMover } from "./viewMover";
-import { isWhole, placed, viewBox } from "./viewPlace";
+import { isSame, placed, viewBox } from "./viewPlace";
 
 /** Well under the 8 ms between the copies of a terminal sample. */
 const TICK_MS = 4;
@@ -70,9 +70,10 @@ document.addEventListener("visibilitychange", () => {
 
 /** The drawing surface in CSS pixels, as the PC is told it. */
 let size = { width: 0, height: 0 };
-/** The part of the drawing area that the iPad shows. The last picture goes with it at once. */
+/** The part of the PC's monitor that the iPad shows. The last picture goes with it at once. */
 const mover = new ViewMover({
   send: (part) => network.sendView(part, nowUs()),
+  surface: () => size,
   onChange: () => mirror.place(),
 });
 
@@ -88,10 +89,11 @@ let lastView: Edges | undefined;
 /** The PC's word on the view, or that the session it belonged to is over. */
 function onView(view: ShownView | undefined): void {
   mover.told(view);
+  pinch.allow(view?.fingers ?? 0);
   builder.view = mover.number;
   showViewButton();
   if (view === undefined) return;
-  const isMoved = lastView !== undefined && !isWhole(view.view, lastView);
+  const isMoved = lastView !== undefined && !isSame(view.view, lastView);
   lastView = view.view;
   // The lines lie where the pen was on the glass, and that is another place of the drawing now.
   if (isMoved) clearInk();
@@ -224,7 +226,7 @@ function show(): void {
 
 const taps = new TapRecognizer();
 const pinch = new PinchRecognizer({
-  start: (from) => mover.start(from, size, nowUs()),
+  start: (from) => mover.start(from, nowUs()),
   move: (to) => mover.move(to),
   end: () => mover.end(nowUs()),
   abort: () => mover.abort(),
@@ -291,10 +293,10 @@ function fold(): void {
   placeBar();
 }
 
-/** The button that goes back to the whole area is there only while the PC's view is a part of it. */
+/** The button that goes back to the start is there only while the PC's view is another. */
 function showViewButton(): void {
-  if (viewButton.hidden === mover.isWhole) return;
-  viewButton.hidden = mover.isWhole;
+  if (viewButton.hidden === mover.isAtStart) return;
+  viewButton.hidden = mover.isAtStart;
   // The bar's size is another now. A drag places it at its end.
   if (dragged === undefined) placeBar();
 }
@@ -336,7 +338,7 @@ const barControls = listenForBar(
       [redoButton, (timeUs) => network.sendTool(ToolId.Redo, timeUs), () => isConnected],
       [clearButton, clearInk],
       [foldButton, fold],
-      [viewButton, () => mover.whole(nowUs())],
+      [viewButton, () => mover.recenter(nowUs())],
     ],
   },
   rules,

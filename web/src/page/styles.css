@@ -313,7 +313,7 @@ body {
   }
 }
 
-/* Only while a part of the drawing area shows. It never moves the buttons before it. */
+/* Only while the view isn't where the session began. It never moves the buttons before it. */
 #bar-view {
   animation: appear var(--duration) var(--easing);
 }

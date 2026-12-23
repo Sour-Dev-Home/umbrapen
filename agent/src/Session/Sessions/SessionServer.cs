@@ -289,7 +289,7 @@ internal sealed partial class SessionServer(
     public void Removing(ReadOnlySpan<byte> keyId) => StopPicturesOf(keyId);
 
     /// <summary>
-    /// The monitor or the drawing area may have changed: ends the pictures at once if the user didn't agree to what the
+    /// The monitor may have changed: ends the pictures at once if the user didn't agree to what the
     /// pen reaches now. Never waits for the server's lock.
     /// </summary>
     public void ScreenChanged() => LookAtScreen();
@@ -589,9 +589,8 @@ internal sealed partial class SessionServer(
                 if (desktop.IsOpen)
                     taps?.Tool(tool, active.Link.IsFresh(tool.TimeUs, nowUs), pen, nowUs);
                 break;
-            case Message.Hello hello:
+            case Message.Hello:
                 pen.Handle(message, nowUs);
-                active.Say(hello);
                 // Before the answer, after which the page sends pen frames: they need the view's number.
                 TellView(active);
                 var ack = active.Link.Send(seq =>
@@ -752,15 +751,5 @@ internal sealed partial class SessionServer(
 
         /// <summary>The number of the newest <c>WantedView</c> that was looked at.</summary>
         public uint? LastWish { get; set; }
-
-        /// <summary>The surface from the newest Hello, with that message's number.</summary>
-        public (uint Seq, float Width, float Height)? Surface { get; private set; }
-
-        /// <summary>A Hello that comes late doesn't count, as for the pen.</summary>
-        public void Say(Message.Hello hello)
-        {
-            if (Surface is not { } last || SequenceNumber.IsNewer(hello.Seq, last.Seq))
-                Surface = (hello.Seq, hello.SurfaceWidthPt, hello.SurfaceHeightPt);
-        }
     }
 }
