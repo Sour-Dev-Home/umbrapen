@@ -1,4 +1,4 @@
-<!-- The edge of the part that the iPad covers, on the monitor while two fingers move it (ADR 0014). -->
+<!-- The edge of the part that the iPad covers, on the monitor while fingers move it (ADR 0014). -->
 <Window x:Class="Umbrapen.App.ViewOutline"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"

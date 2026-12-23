@@ -81,7 +81,7 @@ public sealed class ScreenPicturesTests
         desktop.Result = FakeDesktop.WaitTimeout;
         Assert.False(pictures.WaitForChange(out _));
 
-        view = new PenView(9, area, area, part);
+        view = new PenView(9, area, part, ViewFingers.Two);
         var (header, jpeg) = Take(pictures);
 
         Assert.InRange(desktop.WaitedMs, 0, 1);
@@ -99,7 +99,7 @@ public sealed class ScreenPicturesTests
     {
         var area = new PenRegion(0, 0, 200, 150);
         var (one, two) = (new PenRegion(0, 0, 100, 75), new PenRegion(100, 75, 100, 75));
-        var view = new PenView(1, area, area, one);
+        var view = new PenView(1, area, one, ViewFingers.Two);
         using var desktop = new FakeDesktop(200, 150);
         desktop.Paint(one, Inside, 0);
         var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
@@ -119,7 +119,7 @@ public sealed class ScreenPicturesTests
     public void The_same_part_under_another_number_is_sent_again()
     {
         var area = new PenRegion(0, 0, 200, 150);
-        var view = new PenView(1, area, area, area);
+        var view = new PenView(1, area, area, ViewFingers.Two);
         using var desktop = new FakeDesktop(200, 150);
         var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
         Assert.Equal(1, Take(pictures).Header.View);
@@ -135,7 +135,7 @@ public sealed class ScreenPicturesTests
     public void A_moved_view_shows_nothing_of_a_lost_screen()
     {
         var area = new PenRegion(0, 0, 200, 150);
-        var view = new PenView(1, area, area, area);
+        var view = new PenView(1, area, area, ViewFingers.Two);
         using var desktop = new FakeDesktop(200, 150);
         var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
         _ = Take(pictures);

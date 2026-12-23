@@ -44,7 +44,7 @@ public final class ClientSession {
     private var events: [PCConnection.Event] = []
 
     /// `deviceName` is what the PC's user is asked to allow. It is cut to 64 bytes. `surface` is asked at every `tick`, and
-    /// `onStatus` told of every change. `onView` gets the PC's view of the drawing area, and nil once its session is over.
+    /// `onStatus` told of every change. `onView` gets the part of the PC's monitor to show, and nil once its session is over.
     public convenience init(
         opener: any TransportOpener, clock: any SessionClock, storage: any PairingStorage, deviceName: String,
         capabilities: Capabilities, surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,

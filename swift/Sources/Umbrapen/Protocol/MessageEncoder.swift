@@ -133,6 +133,7 @@ enum MessageEncoder {
             buffer.append(m.monitorHeight)
             appendEdges(m.area, to: &buffer)
             appendEdges(m.view, to: &buffer)
+            buffer.append(m.fingers)
         case .ping(let m):
             buffer.append(m.sentUs)
         case .pong(let m):

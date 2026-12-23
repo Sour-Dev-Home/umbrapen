@@ -4,7 +4,7 @@ using Umbrapen.Core.Protocol;
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>
-/// Where a mirroring's pictures come from: made up, or the screen (ADR 0016). Made for one agreed drawing area and used
+/// Where a mirroring's pictures come from: made up, or the screen (ADR 0016). Made for one agreed monitor and used
 /// by one thread, but for <see cref="Clear"/>. In development builds only.
 /// </summary>
 internal interface IPictureSource : IDisposable

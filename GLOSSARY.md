@@ -16,8 +16,8 @@ Terms and units used in code and documents.
 | **Feel** (`PenFeel`) | Soft, Normal, Firm or Custom: the pressure curve the user chose |
 | **Pressure curve** (`PressureCurve`) | Turns the Pencil's pressure into the pen's, 0..1 in and out. Up to its **start** the pen doesn't draw, from its **end** on it gives full pressure, and its **power** bends the line between them (ADR 0017) |
 | **Curve point** (`CurvePoint`) | One of up to 6 points that the user puts on the pressure curve, which goes smoothly through them. **Along** is its place on the way from start to end, **up** the pressure the pen gives there, both 0..1 |
-| **Drawing area** (`DrawingArea`) | The part of the monitor that the iPad covers, as fractions 0..1 of the monitor's width and height |
-| **View** (`PenView`) | The part of the drawing area that the iPad covers now. Two fingers move it, the PC decides (ADR 0014). It has a number, which each pen frame names |
+| **View** (`PenView`) | The part of the main monitor that the iPad covers now. One finger or two move it, up to every edge; the PC decides (ADR 0014). It has a number, which each pen frame names. Older documents also have a "drawing area" that it stayed inside, dropped on 2026-12-23 |
+| **Start** (`PenView.Start`) | The view that each session begins with, and that "Recenter" goes back to: the largest part in the middle with the iPad's shape |
 | **Wanted view, shown view** (`WantedView`, `ShownView`) | The messages for it: what the iPad asks for, and what the PC made of it |
 
 ## Mirroring
@@ -26,8 +26,8 @@ In development builds of the agent only, with a start option ([ADR 0016](docs/ad
 
 | Term | Meaning |
 |---|---|
-| **Mirroring** (`Mirroring`) | The iPad shows the drawing area of the main monitor, live, for as long as someone at the PC agreed to |
-| **Agreed area** (`MirrorScope`) | What a yes on the PC covers: one monitor as it was then, and the pixels of the drawing area on it. Any change to either ends mirroring |
+| **Mirroring** (`Mirroring`) | The iPad shows the main monitor, or the view's part of it, live, for as long as someone at the PC agreed to |
+| **Agreed area** (`MirrorScope`) | What a yes on the PC covers: one monitor as it was then, all of it. Any change to it ends mirroring; a moved view doesn't |
 | **Source** (`IPictureSource`) | Where the pictures come from: made up (`MadeUpPictures`, `--mirror-test`) or the real screen (`ScreenPictures`, `--mirror-screen`) |
 | **Capture** (`ScreenCapture`) | Taking a picture of the real screen, with Windows' Desktop Duplication |
 | **Cut** (`MirrorScope.Cut`) | The agreed area in a picture of the monitor. The graphics card copies only that, so the agent never holds the rest of the monitor. A picture shows the view, which is cut out of that |

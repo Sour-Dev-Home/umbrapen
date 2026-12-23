@@ -36,7 +36,7 @@ public sealed class HeldLockTests : IDisposable
         _window = new WindowModel(
             _server, _store, _world, _connection,
             new PenModel(
-                Path.Combine(_folder, "settings.json"), new PenRegion(0, 0, 1920, 1080), _ => { },
+                Path.Combine(_folder, "settings.json"), _ => { },
                 new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save()));
         for (var i = 0; i < 20; i++)
             _server.Tick();

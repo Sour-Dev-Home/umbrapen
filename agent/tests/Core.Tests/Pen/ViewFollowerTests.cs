@@ -4,12 +4,14 @@ using RecordingSink = Umbrapen.Core.Tests.Pen.StrokeFollowerTests.RecordingSink;
 
 namespace Umbrapen.Core.Tests.Pen;
 
-/// <summary>The view that two fingers move, and the numbers that keep the pen on it (ADR 0014, ADR 0016).</summary>
+/// <summary>The view that fingers move, and the numbers that keep the pen on it (ADR 0014, ADR 0016).</summary>
 public sealed class ViewFollowerTests : IDisposable
 {
     private const long Now = 50_000_000;
 
     private static readonly PenRegion Screen = new(0, 0, 1000, 1000);
+
+    private static readonly PenSettings Still = PenSettings.Default with { ViewFromIPad = false, ViewByOneFinger = false };
 
     private readonly RecordingSink _pen = new();
     private readonly StrokeFollower _follower;
@@ -24,14 +26,17 @@ public sealed class ViewFollowerTests : IDisposable
     public void Dispose() => _pen.Dispose();
 
     [Fact]
-    public void The_first_view_is_the_whole_area_and_there_is_none_without_a_session()
+    public void The_first_view_is_the_start_and_there_is_none_without_a_session()
     {
-        Assert.Equal(new PenView(1, Screen, Screen, Screen), _follower.View);
+        Assert.Equal(View(1, Screen), _follower.View);
 
         _follower.End();
 
         Assert.Null(_follower.View);
         Assert.Null(new StrokeFollower(_pen, Screen).View);
+        // Half as wide as high: no strip of the iPad stays empty.
+        _follower.SetSurface(1, 50, 100);
+        Assert.Equal(View(2, new PenRegion(250, 0, 500, 1000)), _follower.View);
     }
 
     [Fact]
@@ -39,7 +44,7 @@ public sealed class ViewFollowerTests : IDisposable
     {
         Want(0.5f, 0.25f, 0.5f);
 
-        Assert.Equal(new PenView(2, Screen, Screen, new PenRegion(500, 250, 500, 500)), _follower.View);
+        Assert.Equal(View(2, new PenRegion(500, 250, 500, 500)), _follower.View);
         Frame(1, PenPhase.Down, 0.5f);
         Assert.Equal((750, 500), (_pen.Last.X, _pen.Last.Y));
     }
@@ -133,20 +138,52 @@ public sealed class ViewFollowerTests : IDisposable
     }
 
     [Fact]
-    public void A_new_surface_keeps_the_view_and_gives_it_another_number()
+    public void A_new_surface_keeps_a_moved_views_place_and_scale_and_gives_it_another_number()
     {
         Want(0.5f, 0.5f, 0.5f);
         Frame(1, PenPhase.Down, 0.5f);
 
-        _follower.SetSurface(2, 200, 100);
+        // Five pixels for one of the iPad's units, as before.
+        _follower.SetSurface(2, 60, 100);
 
-        Assert.Equal(new PenView(3, Screen, Screen, new PenRegion(500, 500, 500, 500)), _follower.View);
+        Assert.Equal(View(3, new PenRegion(600, 500, 300, 500)), _follower.View);
         Assert.Equal("hover 750", _pen.Log[^1]);
         // Sent before the page knew.
         Frame(1, PenPhase.Move, 0.9f, 2);
         Assert.Equal("hover 750", _pen.Log[^1]);
-        _follower.SetSurface(3, 200, 100);
+        _follower.SetSurface(3, 60, 100);
         Assert.Equal(3, _follower.View!.Number);
+    }
+
+    [Fact]
+    public void An_iPad_that_is_turned_at_the_start_gets_the_start_for_its_new_shape()
+    {
+        _follower.SetSurface(2, 100, 50);
+        Assert.Equal(View(2, new PenRegion(0, 250, 1000, 500)), _follower.View);
+
+        _follower.SetSurface(3, 50, 100);
+        Assert.Equal(View(3, new PenRegion(250, 0, 500, 1000)), _follower.View);
+    }
+
+    [Theory]
+    [InlineData(PenPhase.Down)]
+    [InlineData(PenPhase.Hover)]
+    public void The_view_moves_to_every_edge_of_the_monitor_also_at_the_starts_size(PenPhase phase)
+    {
+        _follower.SetSurface(2, 50, 100);
+
+        Want(0, 0, 0.5f);
+        Frame(1, phase, 0);
+        Assert.Equal((0, 500), (_pen.Last.X, _pen.Last.Y));
+        Frame(1, phase, 1);
+        Assert.Equal(499, _pen.Last.X);
+        Frame(1, PenPhase.Up, 0);
+
+        Want(1, 0, 0.5f);
+        Frame(2, phase, 0);
+        Assert.Equal(500, _pen.Last.X);
+        Frame(2, phase, 1);
+        Assert.Equal((999, 500), (_pen.Last.X, _pen.Last.Y));
     }
 
     [Fact]
@@ -172,24 +209,35 @@ public sealed class ViewFollowerTests : IDisposable
     }
 
     [Fact]
-    public void Another_drawing_area_shows_whole_before_the_next_stroke()
+    public void Switches_that_leave_one_way_to_move_keep_the_view_and_its_number_and_the_iPad_is_told()
     {
         Want(0.5f, 0.5f, 0.5f);
-        var right = new DrawingArea(0.5, 0, 0.5, 1);
-        _follower.Choose(PenSettings.Default with { Area = right });
+        var view = _follower.View!;
+        Assert.Equal(ViewFingers.One | ViewFingers.Two, view.Fingers);
+        Frame(1, PenPhase.Down, 0.5f);
+        Frame(1, PenPhase.Up, 0.5f);
+        var moves = _pen.Log.Count;
 
+        _follower.Choose(PenSettings.Default with { ViewFromIPad = false });
         _follower.Tick(Now);
+        Assert.Equal(view with { Fingers = ViewFingers.One }, _follower.View);
 
-        var area = new PenRegion(500, 0, 500, 1000);
-        Assert.Equal(new PenView(3, Screen, area, area), _follower.View);
+        _follower.Choose(PenSettings.Default with { ViewByOneFinger = false });
+        _follower.Tick(Now);
+        Assert.Equal(view with { Fingers = ViewFingers.Two }, _follower.View);
+
+        Want(0, 0, 0.5f);
+        Assert.Equal(new PenRegion(0, 0, 500, 500), _follower.View!.Shown);
+        Assert.Equal(moves, _pen.Log.Count);
     }
 
     [Fact]
-    public void A_drawing_area_chosen_during_a_stroke_waits_for_its_end()
+    public void Moving_switched_off_during_a_stroke_waits_for_its_end()
     {
+        Want(0.5f, 0.5f, 0.5f);
         Frame(1, PenPhase.Down, 0.5f);
         var before = _follower.View;
-        _follower.Choose(PenSettings.Default with { Area = DrawingArea.Centred(0.5) });
+        _follower.Choose(Still);
 
         _follower.Tick(Now);
         Frame(1, PenPhase.Move, 0.6f);
@@ -197,20 +245,21 @@ public sealed class ViewFollowerTests : IDisposable
 
         Frame(1, PenPhase.Up, 0.6f);
         _follower.Tick(Now);
-        Assert.NotSame(before, _follower.View);
+        Assert.Equal((Screen, ViewFingers.None), (_follower.View!.Shown, _follower.View.Fingers));
     }
 
     [Fact]
-    public void The_stroke_that_brings_a_new_area_is_not_drawn_with_the_old_ones_places()
+    public void The_stroke_that_brings_another_view_is_not_drawn_with_the_old_ones_places()
     {
-        _follower.Choose(PenSettings.Default with { Area = DrawingArea.Centred(0.5) });
+        Want(0.5f, 0.5f, 0.5f);
+        _follower.Choose(Still);
 
         // No tick in between: the page still believed the old view when it sent this.
         Frame(1, PenPhase.Down, 0.2f);
         Assert.Empty(_pen.Log);
 
         Frame(1, PenPhase.Move, 0.2f);
-        Assert.Equal(["touch 350 512"], _pen.Log);
+        Assert.Equal(["touch 200 512"], _pen.Log);
     }
 
     [Fact]
@@ -226,16 +275,18 @@ public sealed class ViewFollowerTests : IDisposable
     }
 
     [Fact]
-    public void Switched_off_on_the_PC_the_view_is_whole_and_stays_so()
+    public void With_both_switches_off_on_the_PC_the_view_is_the_start_and_stays_so()
     {
-        Want(0.5f, 0.5f, 0.5f);
+        _follower.SetSurface(2, 50, 100);
+        Want(0.5f, 0.5f, 0.25f);
 
-        _follower.Choose(PenSettings.Default with { ViewFromIPad = false });
+        _follower.Choose(Still);
         _follower.Tick(Now);
-        Assert.Equal(Screen, _follower.View!.Shown);
-        Want(0.5f, 0.5f, 0.5f);
+        var start = new PenRegion(250, 0, 500, 1000);
+        Assert.Equal((start, ViewFingers.None), (_follower.View!.Shown, _follower.View.Fingers));
+        Want(0.5f, 0.5f, 0.25f);
 
-        Assert.Equal(Screen, _follower.View!.Shown);
+        Assert.Equal(start, _follower.View!.Shown);
     }
 
     [Fact]
@@ -251,6 +302,9 @@ public sealed class ViewFollowerTests : IDisposable
 
         Assert.Equal("hover 500", _pen.Log[^1]);
     }
+
+    private static PenView View(byte number, PenRegion shown) =>
+        new(number, Screen, shown, ViewFingers.One | ViewFingers.Two);
 
     private void Want(float left, float top, float size) =>
         _follower.ShowView(new Message.WantedView(1, 0, left, top, size), Now);

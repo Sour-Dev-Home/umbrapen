@@ -37,7 +37,7 @@ public sealed class MirroringTests
         Assert.True(pictures.Draw(0, out _));
         Assert.False(pictures.Draw(21 * Second, out _));
 
-        view = new PenView(4, Monitor, Monitor, new PenRegion(640, 360, 1280, 720));
+        view = new PenView(4, Monitor, new PenRegion(640, 360, 1280, 720), ViewFingers.Two);
 
         Assert.True(pictures.Draw(21 * Second, out _));
         Assert.True(pictures.TryCompress(out var header, out var jpeg));
@@ -175,26 +175,15 @@ public sealed class MirroringTests
     }
 
     [Fact]
-    public void A_new_area_is_looked_at_before_the_pen_can_go_there()
+    public void The_pen_reaches_the_whole_of_its_monitor_and_nothing_known_when_Windows_does_not_say()
     {
-        var steps = new List<string>();
-        var reach = new PenReach(() => Whole.Monitor, Monitor);
-        Assert.Null(reach.Now());
-        var choose = AgentWiring.EndsPicturesFirst(
-            reach, () => steps.Add($"look at {reach.Now()?.Area.Width}"), chosen => steps.Add($"pen {chosen.Area.Width}"));
+        MonitorPlace? now = Whole.Monitor;
+        var reach = AgentWiring.PenReach(() => now, Monitor);
+        Assert.Equal(Whole, reach());
 
-        choose(PenSettings.Default with { Area = DrawingArea.Centred(0.5) });
+        now = null;
 
-        Assert.Equal(["look at 1280", "pen 0.5"], steps);
-    }
-
-    [Fact]
-    public void The_pens_reach_is_unknown_when_Windows_does_not_say()
-    {
-        var reach = new PenReach(() => null, Monitor);
-        reach.Choose(DrawingArea.Whole);
-
-        Assert.Null(reach.Now());
+        Assert.Null(reach());
     }
 
     // What Windows says about the sign's window. That it is what the user sees is checked by hand (agent/README.md).

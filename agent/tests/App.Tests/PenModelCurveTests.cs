@@ -65,7 +65,7 @@ public sealed class PenModelCurveTests : IDisposable
     [Fact]
     public void Holding_a_point_without_moving_it_changes_nothing()
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
         _applied.Clear();
 
@@ -86,7 +86,7 @@ public sealed class PenModelCurveTests : IDisposable
     [InlineData(PenFeel.Custom)]
     public void A_click_on_any_line_adds_a_point_and_leaves_the_line_where_it_is(PenFeel feel)
     {
-        Save(new PenSettings(feel, DrawingArea.Whole, Custom: Own));
+        Save(new PenSettings(feel, Custom: Own));
         var pen = Model();
         var before = pen.Curve;
 
@@ -142,7 +142,7 @@ public sealed class PenModelCurveTests : IDisposable
     [Fact]
     public void A_dragged_point_stops_at_its_neighbours()
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
 
         pen.HoldPoint(0);
@@ -183,7 +183,7 @@ public sealed class PenModelCurveTests : IDisposable
     {
         // No room between the two for a third. At 0.43 the line is near the second one's height.
         var steep = PressureCurve.Normal.WithPoints([new(0.40f, 0.1f), new(0.47f, 0.9f)]);
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: steep));
+        Save(new PenSettings(PenFeel.Custom, Custom: steep));
         var pen = Model();
         Assert.True(steep.Apply(0.434f) < 0.5f);
         Assert.True(steep.Apply(0.45f) > 0.6f);
@@ -202,7 +202,7 @@ public sealed class PenModelCurveTests : IDisposable
     [InlineData(2)]
     public void Giving_up_a_new_point_selects_what_was_selected_before(int before)
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
         pen.SelectPoint(before);
 
@@ -217,7 +217,7 @@ public sealed class PenModelCurveTests : IDisposable
     [Fact]
     public void A_point_is_removed_and_the_next_one_is_selected()
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
 
         pen.RemovePoint(1);
@@ -235,7 +235,7 @@ public sealed class PenModelCurveTests : IDisposable
     [Fact]
     public void Nothing_is_added_or_removed_during_a_drag()
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
         pen.HoldPoint(1);
 
@@ -251,7 +251,7 @@ public sealed class PenModelCurveTests : IDisposable
     [Fact]
     public void Each_point_says_where_it_is_and_keeps_its_handle()
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
         var handle = pen.Handles[1];
         Assert.Equal([0, 1, 2], pen.Handles.Select(h => h.Index));
@@ -294,7 +294,7 @@ public sealed class PenModelCurveTests : IDisposable
     [InlineData(PenFeel.Custom)]
     public void A_drag_that_is_given_up_puts_the_curve_back(PenFeel feel)
     {
-        Save(new PenSettings(feel, DrawingArea.Whole, Custom: Own));
+        Save(new PenSettings(feel, Custom: Own));
         var pen = Model();
         var before = pen.Curve;
         _applied.Clear();
@@ -394,7 +394,7 @@ public sealed class PenModelCurveTests : IDisposable
     [InlineData(Key.Left, 0.48f, 0.5f)]
     public void The_arrow_keys_move_the_selected_point(Key key, float along, float up)
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
         _applied.Clear();
         pen.SelectPoint(1);
@@ -411,7 +411,7 @@ public sealed class PenModelCurveTests : IDisposable
     [Fact]
     public void The_arrow_keys_stop_at_a_neighbour_and_other_keys_are_left_to_the_window()
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
         // Nothing is selected yet, so there is nothing to move or remove.
         Assert.False(pen.CurveKey(Key.Down));
@@ -453,7 +453,7 @@ public sealed class PenModelCurveTests : IDisposable
     [Fact]
     public void The_ends_take_the_points_along()
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
 
         pen.StartPercent = 20;
@@ -467,7 +467,7 @@ public sealed class PenModelCurveTests : IDisposable
     [Fact]
     public void An_own_curve_is_kept_while_another_feel_is_chosen_and_reset_forgets_it()
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Own));
+        Save(new PenSettings(PenFeel.Custom, Custom: Own));
         var pen = Model();
         Assert.True(pen.IsCustom);
 
@@ -520,7 +520,7 @@ public sealed class PenModelCurveTests : IDisposable
     [InlineData("end")]
     public void The_iPads_pen_cannot_change_the_curve(string how)
     {
-        Save(new PenSettings(PenFeel.Firm, DrawingArea.Whole, Custom: Own));
+        Save(new PenSettings(PenFeel.Firm, Custom: Own));
         var pen = Model();
         _applied.Clear();
         var changed = Changes(pen);
@@ -585,7 +585,7 @@ public sealed class PenModelCurveTests : IDisposable
     [InlineData("Left")]
     public void The_iPads_pen_cannot_add_move_or_remove_a_point(string how)
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
         pen.SelectPoint(1);
         _applied.Clear();
@@ -634,7 +634,7 @@ public sealed class PenModelCurveTests : IDisposable
     [Fact]
     public void A_drag_of_a_point_that_has_begun_may_finish_while_the_pen_is_used()
     {
-        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        Save(new PenSettings(PenFeel.Custom, Custom: Pointed));
         var pen = Model();
         _applied.Clear();
         pen.HoldPoint(1);
@@ -735,7 +735,7 @@ public sealed class PenModelCurveTests : IDisposable
     }
 
     private PenModel Model() => new(
-        _path, new PenRegion(0, 0, 1920, 1080), _applied.Add, new PenGuard(_clock, () => _lastPenInputUs),
+        _path, _applied.Add, new PenGuard(_clock, () => _lastPenInputUs),
         runSave: save => save(), pressing: () => _pressing);
 
     private sealed class Clock : IClock

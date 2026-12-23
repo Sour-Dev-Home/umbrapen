@@ -5,11 +5,11 @@ import type { ShownView } from "../src/protocol/message";
 
 const area = { left: 0, top: 0, right: 1000, bottom: 1000 };
 const surface = { width: 1000, height: 1000 };
-const whole: ShownView = { number: 1, answers: 0, monitorWidth: 1000, monitorHeight: 1000, area, view: area };
+const whole: ShownView = { number: 1, answers: 0, monitorWidth: 1000, monitorHeight: 1000, area, view: area, fingers: 3 };
 const half = { left: 250, top: 250, right: 750, bottom: 750 };
 const middle = { x: 500, y: 500, apart: 100 };
 
-function setup(told: ShownView | null = whole) {
+function setup(told: ShownView | null = whole, size = surface) {
   const sent: Part[] = [];
   let changes = 0;
   let nowMs = 1000;
@@ -21,6 +21,7 @@ function setup(told: ShownView | null = whole) {
       sent.push(part);
       return sent.length;
     },
+    surface: () => size,
     onChange: () => void changes++,
   });
   mover.told(told ?? undefined);
@@ -38,10 +39,11 @@ function setup(told: ShownView | null = whole) {
         mover.tick(nowUs(), isIdle);
       }
     },
-    start: () => mover.start(middle, surface, nowUs()),
+    start: (from = middle) => mover.start(from, nowUs()),
+    move: (x: number, y: number) => mover.move({ x, y, apart: 0 }),
     zoom: (apart: number) => mover.move({ ...middle, apart }),
     end: () => mover.end(nowUs()),
-    whole: () => mover.whole(nowUs()),
+    recenter: () => mover.recenter(nowUs()),
     answer: (view = half, number = 2, answers = sent.length) => mover.told({ ...whole, number, answers, view }),
   };
 }
@@ -51,18 +53,37 @@ describe("the view on the iPad", () => {
     const t = setup(null);
     expect(t.mover.shown).toBeUndefined();
     expect(t.mover.number).toBe(0);
-    expect(t.mover.isWhole).toBe(true);
+    expect(t.mover.isAtStart).toBe(true);
     t.start();
     t.zoom(200);
-    t.whole();
+    t.recenter();
     t.pass(500);
     expect(t.sent).toEqual([]);
 
     t.answer(half, 7, 0);
     expect(t.mover.shown).toEqual(half);
     expect(t.mover.number).toBe(7);
-    expect(t.mover.isWhole).toBe(false);
+    expect(t.mover.isAtStart).toBe(false);
     expect(t.mover.isPreview).toBe(false);
+  });
+
+  it("goes on from what shows when a second finger joins the first, and no later to the PC", () => {
+    const t = setup({ ...whole, view: half });
+    t.start({ x: 500, y: 500, apart: 0 });
+    t.move(300, 500);
+    const moved = { ...half, left: 350, right: 850 };
+    expect(t.mover.shown).toEqual(moved);
+    t.pass(60);
+
+    // The second lands far from the first, so the point between them lies elsewhere.
+    t.start({ x: 500, y: 700, apart: 400 });
+    expect(t.mover.shown).toEqual(moved);
+    t.mover.move({ x: 500, y: 700, apart: 400 });
+    expect(t.mover.shown).toEqual(moved);
+
+    // 100 ms after the first finger's start.
+    t.pass(48);
+    expect(t.sent).toEqual([{ left: 0.35, top: 0.25, size: 0.5 }]);
   });
 
   it("follows the fingers at once, and the PC hears of it after 100 ms", () => {
@@ -181,12 +202,12 @@ describe("the view on the iPad", () => {
     expect(t.mover.shown).toEqual({ left: 375, top: 375, right: 625, bottom: 625 });
   });
 
-  it("ends a gesture when the drawing area on the PC changes", () => {
+  it("ends a gesture when the PC's monitor changes", () => {
     const t = setup();
     t.start();
     t.zoom(200);
     const other = { ...area, right: 500 };
-    t.mover.told({ ...whole, number: 5, area: other, view: other });
+    t.mover.told({ ...whole, number: 5, monitorWidth: 500, area: other, view: other });
     expect(t.mover.shown).toEqual(other);
     t.zoom(400);
     expect(t.mover.shown).toEqual(other);
@@ -194,16 +215,21 @@ describe("the view on the iPad", () => {
     expect(t.sent).toEqual([]);
   });
 
-  it("goes back to the whole area at once by the button", () => {
-    const t = setup({ ...whole, view: half });
-    t.whole();
-    expect(t.mover.shown).toEqual(area);
+  it.each([
+    ["a part", half],
+    ["the whole monitor", area],
+  ])("goes from %s back to the start at once by the button", (_name, view) => {
+    // An iPad half as wide as high.
+    const t = setup({ ...whole, view }, { width: 500, height: 1000 });
+    t.recenter();
+    const start = { left: 250, top: 0, right: 750, bottom: 1000 };
+    expect(t.mover.shown).toEqual(start);
     // The button stays until the PC has said so.
-    expect(t.mover.isWhole).toBe(false);
+    expect(t.mover.isAtStart).toBe(false);
     t.pass(4);
-    expect(t.sent).toEqual([{ left: 0, top: 0, size: 1 }]);
-    t.answer(area, 3, 1);
-    expect(t.mover.isWhole).toBe(true);
+    expect(t.sent).toEqual([{ left: 0.25, top: 0, size: 0.5 }]);
+    t.answer(start, 3, 1);
+    expect(t.mover.isAtStart).toBe(true);
     expect(t.mover.isPreview).toBe(false);
   });
 

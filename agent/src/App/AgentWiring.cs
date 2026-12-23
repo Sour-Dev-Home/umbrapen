@@ -59,16 +59,13 @@ internal static class AgentWiring
     };
 
     /// <summary>
-    /// What the user chose on the pen page, for the pen and for mirroring: an area that nobody agreed to show ends the
-    /// pictures before the pen can go there.
+    /// What the pen can reach now, for mirroring's agreement (ADR 0016): the whole of its monitor, or null when that
+    /// can't be shown. Any thread may ask.
     /// </summary>
-    public static Action<PenSettings> EndsPicturesFirst(
-        PenReach reach, Action screenChanged, Action<PenSettings> pen) => chosen =>
-    {
-        reach.Choose(chosen.Area);
-        screenChanged();
-        pen(chosen);
-    };
+    /// <param name="monitor">The main monitor as Windows has it now, or null when it doesn't say.</param>
+    /// <param name="penMonitor">The monitor that the pen was made for, when Umbrapen started.</param>
+    public static Func<MirrorScope?> PenReach(Func<MonitorPlace?> monitor, PenRegion penMonitor) =>
+        () => monitor() is { } now ? MirrorScope.Of(now, penMonitor) : null;
 
     /// <summary>Turns mirroring on, but not when Windows might put pictures into a crash report.</summary>
     public static void TurnOnMirroring(Func<bool> leaveOutHeap, Action enable, Action<string> tell)

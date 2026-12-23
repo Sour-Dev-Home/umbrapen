@@ -7,7 +7,18 @@ public sealed class SettingsFileTests : IDisposable
 {
     private const string Area = """{"left":0.25,"top":0.5,"width":0.5,"height":0.25}""";
 
-    private static readonly PenSettings Chosen = new(PenFeel.Firm, new DrawingArea(0.25, 0.5, 0.5, 0.25));
+    // What is written for versions that had a drawing area: they refuse a file without one.
+    private const string Whole = """{"left":0,"top":0,"width":1,"height":1}""";
+
+    private static readonly PenSettings Chosen = new(PenFeel.Firm);
+
+    private static readonly PenSettings AllOff = PenSettings.Default with
+    {
+        TapsUndo = false,
+        ToolsFromIPad = false,
+        ViewFromIPad = false,
+        ViewByOneFinger = false,
+    };
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
     private readonly string _path;
@@ -26,7 +37,8 @@ public sealed class SettingsFileTests : IDisposable
         var read = SettingsFile.Read(_path, out var wasUnreadable);
 
         Assert.Equal(PenSettings.Default, read);
-        Assert.Equal((true, true, true), (read.TapsUndo, read.ToolsFromIPad, read.ViewFromIPad));
+        Assert.Equal(
+            (true, true, true, true), (read.TapsUndo, read.ToolsFromIPad, read.ViewFromIPad, read.ViewByOneFinger));
         Assert.False(wasUnreadable);
     }
 
@@ -51,10 +63,45 @@ public sealed class SettingsFileTests : IDisposable
         Assert.True(SettingsFile.TryWrite(_path, Chosen));
 
         Assert.Equal(
-            $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}},"tapsUndo":false,"toolsFromIPad":false"""
-                + ""","viewFromIPad":false}""",
+            $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Whole}},"tapsUndo":false,"toolsFromIPad":false"""
+                + ""","viewFromIPad":false,"viewByOneFinger":false}""",
             File.ReadAllText(_path));
         Assert.Equal([_path], Directory.GetFiles(Path.GetDirectoryName(_path)!));
+    }
+
+    [Theory]
+    [InlineData(Area)]
+    [InlineData("null")]
+    [InlineData("""{"left":0.9,"top":-1,"width":"a","height":1e999}""")]
+    [InlineData("7")]
+    [InlineData(null)]
+    public void An_old_drawing_area_is_ignored_and_costs_no_other_setting(string? area)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        var written = area is null ? "" : $"\"drawingArea\":{area},";
+        File.WriteAllText(
+            _path,
+            $$"""{"schema":1,"penFeel":"firm",{{written}}"tapsUndo":true,"toolsFromIPad":false,"viewFromIPad":false}""");
+
+        Assert.Equal(Chosen with { TapsUndo = true }, SettingsFile.Read(_path, out var wasUnreadable));
+        Assert.False(wasUnreadable);
+        Assert.False(File.Exists(_path + ".unreadable"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void One_finger_follows_the_choice_for_two_in_a_file_from_before_its_switch(bool isOn)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        var written = isOn ? "true" : "false";
+        File.WriteAllText(
+            _path, $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}},"viewFromIPad":{{written}}}""");
+
+        var read = SettingsFile.Read(_path, out _);
+
+        // Who said no to moving the view by finger has said no to this too.
+        Assert.Equal((isOn, isOn), (read.ViewFromIPad, read.ViewByOneFinger));
     }
 
     [Fact]
@@ -66,8 +113,22 @@ public sealed class SettingsFileTests : IDisposable
         File.WriteAllText(_path, $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}}}""");
 
         // No switch for the taps: off. None for the buttons and the view: on, as nobody ever chose.
-        Assert.Equal(Chosen with { ToolsFromIPad = true, ViewFromIPad = true }, SettingsFile.Read(_path, out var wasUnreadable));
+        Assert.Equal(
+            Chosen with { ToolsFromIPad = true, ViewFromIPad = true, ViewByOneFinger = true },
+            SettingsFile.Read(_path, out var wasUnreadable));
         Assert.False(wasUnreadable);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_switch_for_one_finger_is_saved_apart_and_a_saved_choice_stays(bool isOn)
+    {
+        var settings = Chosen with { ViewFromIPad = !isOn, ViewByOneFinger = isOn };
+
+        Assert.True(SettingsFile.TryWrite(_path, settings));
+
+        Assert.Equal(settings, SettingsFile.Read(_path, out _));
     }
 
     [Theory]
@@ -103,7 +164,7 @@ public sealed class SettingsFileTests : IDisposable
             _path, $$"""{"schema":1,"penFeel":"firm","drawingArea":{{Area}},"tapsUndo":true}""");
 
         Assert.Equal(
-            Chosen with { TapsUndo = true, ToolsFromIPad = true, ViewFromIPad = true },
+            Chosen with { TapsUndo = true, ToolsFromIPad = true, ViewFromIPad = true, ViewByOneFinger = true },
             SettingsFile.Read(_path, out var wasUnreadable));
         Assert.False(wasUnreadable);
     }
@@ -129,8 +190,9 @@ public sealed class SettingsFileTests : IDisposable
 
         // The three names are all that older versions take. They skip properties they don't know.
         Assert.Equal(
-            $$"""{"schema":1,"penFeel":"normal","drawingArea":{{Area}},"tapsUndo":false,"toolsFromIPad":false"""
-                + ""","viewFromIPad":false,"customCurve":{"start":0.05,"end":0.9,"power":1.5,"inUse":true}}""",
+            $$"""{"schema":1,"penFeel":"normal","drawingArea":{{Whole}},"tapsUndo":false,"toolsFromIPad":false"""
+                + ""","viewFromIPad":false,"viewByOneFinger":false"""
+                + ""","customCurve":{"start":0.05,"end":0.9,"power":1.5,"inUse":true}}""",
             File.ReadAllText(_path));
     }
 
@@ -166,8 +228,9 @@ public sealed class SettingsFileTests : IDisposable
 
         // The version before the points wants these four, and skips "points" as it skips any name it doesn't know.
         Assert.Equal(
-            $$"""{"schema":1,"penFeel":"normal","drawingArea":{{Area}},"tapsUndo":false,"toolsFromIPad":false"""
-                + ""","viewFromIPad":false,"customCurve":{"start":0.05,"end":0.9,"power":1.5,"inUse":true"""
+            $$"""{"schema":1,"penFeel":"normal","drawingArea":{{Whole}},"tapsUndo":false,"toolsFromIPad":false"""
+                + ""","viewFromIPad":false,"viewByOneFinger":false"""
+                + ""","customCurve":{"start":0.05,"end":0.9,"power":1.5,"inUse":true"""
                 + ""","points":[{"along":0.25,"up":0.125},{"along":0.5,"up":0.75}]}}""",
             File.ReadAllText(_path));
     }
@@ -229,7 +292,7 @@ public sealed class SettingsFileTests : IDisposable
             $$"""{"schema":1,"penFeel":"{{name}}","drawingArea":{{Area}},"tapsUndo":true,"toolsFromIPad":false}""");
 
         Assert.Equal(
-            Chosen with { Feel = feel, TapsUndo = true, Custom = null, ViewFromIPad = true },
+            Chosen with { Feel = feel, TapsUndo = true, Custom = null, ViewFromIPad = true, ViewByOneFinger = true },
             SettingsFile.Read(_path, out var wasUnreadable));
         Assert.False(wasUnreadable);
     }
@@ -264,20 +327,12 @@ public sealed class SettingsFileTests : IDisposable
     [InlineData("not json")]
     [InlineData("null")]
     [InlineData("[]")]
-    [InlineData("""{"schema":1,"penFeel":"firm"}""")]
     [InlineData("""{"schema":1,"drawingArea":AREA}""")]
     [InlineData("""{"penFeel":"firm","drawingArea":AREA}""")]
     [InlineData("""{"schema":2,"penFeel":"firm","drawingArea":AREA}""")]
     [InlineData("""{"schema":1,"penFeel":"hard","drawingArea":AREA}""")]
     [InlineData("""{"schema":1,"penFeel":2,"drawingArea":AREA}""")]
     [InlineData("""{"schema":1,"penFeel":null,"drawingArea":AREA}""")]
-    [InlineData("""{"schema":1,"penFeel":"firm","drawingArea":null}""")]
-    [InlineData("""{"schema":1,"penFeel":"firm","drawingArea":{"left":0,"top":0,"width":1}}""")]
-    [InlineData("""{"schema":1,"penFeel":"firm","drawingArea":{"left":"0","top":0,"width":1,"height":1}}""")]
-    [InlineData("""{"schema":1,"penFeel":"firm","drawingArea":{"left":0,"top":0,"width":0.1,"height":1}}""")]
-    [InlineData("""{"schema":1,"penFeel":"firm","drawingArea":{"left":0.9,"top":0,"width":0.5,"height":1}}""")]
-    [InlineData("""{"schema":1,"penFeel":"firm","drawingArea":{"left":-1,"top":0,"width":0.5,"height":1}}""")]
-    [InlineData("""{"schema":1,"penFeel":"firm","drawingArea":{"left":0,"top":0,"width":1e999,"height":1}}""")]
     [InlineData("""{"schema":1,"penFeel":"firm","drawingArea":{"left":NaN,"top":0,"width":1,"height":1}}""")]
     public void A_broken_file_means_the_defaults_and_is_kept(string content)
     {
@@ -305,9 +360,7 @@ public sealed class SettingsFileTests : IDisposable
         using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             // The user may have switched them off, so all are off when nobody can tell.
-            Assert.Equal(
-                PenSettings.Default with { TapsUndo = false, ToolsFromIPad = false, ViewFromIPad = false },
-                SettingsFile.Read(_path, out var wasUnreadable));
+            Assert.Equal(AllOff, SettingsFile.Read(_path, out var wasUnreadable));
             Assert.True(wasUnreadable);
         }
 
@@ -330,9 +383,7 @@ public sealed class SettingsFileTests : IDisposable
         File.WriteAllBytes(_path, content);
 
         // The user may have switched them off, so all are off when nobody can tell.
-        Assert.Equal(
-            PenSettings.Default with { TapsUndo = false, ToolsFromIPad = false, ViewFromIPad = false },
-            SettingsFile.Read(_path, out var wasUnreadable));
+        Assert.Equal(AllOff, SettingsFile.Read(_path, out var wasUnreadable));
 
         Assert.True(wasUnreadable);
         Assert.False(File.Exists(_path));

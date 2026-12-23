@@ -103,6 +103,7 @@ function toVector(m: Message): unknown {
         monitor_h: m.monitorHeight,
         area: edges(m.area),
         view: edges(m.view),
+        fingers: m.fingers,
       };
     case "Diagnostics": {
       const stage = (s: StageCounts) => ({ max_us: s.maxUs, counts: s.counts });

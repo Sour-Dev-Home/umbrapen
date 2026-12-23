@@ -8,7 +8,7 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.App;
 
 /// <summary>
-/// Pictures of the real screen, cut to the agreed area and then to the view that two fingers moved inside it (ADR 0016,
+/// Pictures of the real screen, cut to the agreed area and then to the view that fingers moved inside it (ADR 0016,
 /// steps 4 and 5), and made smaller where that is larger than a picture may be. The agreed area is kept whole: Windows
 /// gives nothing while the screen stands still, and a moved view shows another part of it. Nothing goes to a file, a log
 /// or an error.
@@ -39,7 +39,7 @@ internal sealed class ScreenPictures : INamedPictureSource
     private bool _isSent;
 
     public static string WhatItShows =>
-        "This is your real screen, live. The iPad sees all that shows in the drawing area: other programs' windows, "
+        "This is your real screen, live. The iPad can see all that shows on it: other programs' windows, "
         + "messages, and passwords wherever they can be read. Windows is asked to keep Umbrapen's own window out, but "
         + "promises nothing.";
 

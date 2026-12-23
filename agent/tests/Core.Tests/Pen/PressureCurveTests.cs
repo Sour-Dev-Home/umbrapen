@@ -134,10 +134,10 @@ public class PressureCurveTests
 
         Assert.Equal(PressureCurve.Normal, settings.Curve);
         Assert.Equal(own, (settings with { Feel = PenFeel.Custom }).Curve);
-        Assert.Equal(PressureCurve.Normal, new PenSettings(PenFeel.Custom, DrawingArea.Whole).Curve);
+        Assert.Equal(PressureCurve.Normal, new PenSettings(PenFeel.Custom).Curve);
     }
 
-    private static PressureCurve Of(PenFeel feel) => new PenSettings(feel, DrawingArea.Whole).Curve;
+    private static PressureCurve Of(PenFeel feel) => new PenSettings(feel).Curve;
 
     // The first eight are the corners of what is allowed.
     private static PressureCurve AnyCurve(Random random, int i) => i < 8

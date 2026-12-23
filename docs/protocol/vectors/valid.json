@@ -1826,7 +1826,7 @@
  },
  {
   "name": "shown view",
-  "hex": "0016210001000000030900000080073804f00087009006b10358021c0274044c03",
+  "hex": "0016220001000000030900000080073804f00087009006b10358021c0274044c0303",
   "message": {
    "seq": 1,
    "type": "ShownView",
@@ -1845,12 +1845,13 @@
     540,
     1140,
     844
-   ]
+   ],
+   "fingers": 3
   }
  },
  {
   "name": "shown view of one pixel at the top of every range",
-  "hex": "0016210001000000ffffffffffffffffff00000000fffffffffefffeffffffffff",
+  "hex": "0016220001000000ffffffffffffffffff00000000fffffffffefffeffffffffffff",
   "message": {
    "seq": 1,
    "type": "ShownView",
@@ -1869,11 +1870,37 @@
     65534,
     65535,
     65535
-   ]
+   ],
+   "fingers": 255
   }
  },
  {
-  "name": "shown view with bytes appended by a newer minor version",
+  "name": "shown view that no finger may move",
+  "hex": "0016220001000000030900000080073804f00087009006b10358021c0274044c0300",
+  "message": {
+   "seq": 1,
+   "type": "ShownView",
+   "number": 3,
+   "answers": 9,
+   "monitor_w": 1920,
+   "monitor_h": 1080,
+   "area": [
+    240,
+    135,
+    1680,
+    945
+   ],
+   "view": [
+    600,
+    540,
+    1140,
+    844
+   ],
+   "fingers": 0
+  }
+ },
+ {
+  "name": "shown view that one finger only may move",
   "hex": "0016220001000000030900000080073804f00087009006b10358021c0274044c0301",
   "message": {
    "seq": 1,
@@ -1893,7 +1920,58 @@
     540,
     1140,
     844
-   ]
+   ],
+   "fingers": 1
+  }
+ },
+ {
+  "name": "shown view that two fingers only may move",
+  "hex": "0016220001000000030900000080073804f00087009006b10358021c0274044c0302",
+  "message": {
+   "seq": 1,
+   "type": "ShownView",
+   "number": 3,
+   "answers": 9,
+   "monitor_w": 1920,
+   "monitor_h": 1080,
+   "area": [
+    240,
+    135,
+    1680,
+    945
+   ],
+   "view": [
+    600,
+    540,
+    1140,
+    844
+   ],
+   "fingers": 2
+  }
+ },
+ {
+  "name": "shown view with bytes appended by a newer minor version",
+  "hex": "0016230001000000030900000080073804f00087009006b10358021c0274044c030301",
+  "message": {
+   "seq": 1,
+   "type": "ShownView",
+   "number": 3,
+   "answers": 9,
+   "monitor_w": 1920,
+   "monitor_h": 1080,
+   "area": [
+    240,
+    135,
+    1680,
+    945
+   ],
+   "view": [
+    600,
+    540,
+    1140,
+    844
+   ],
+   "fingers": 3
   },
   "reencodes": false
  }

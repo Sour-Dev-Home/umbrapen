@@ -18,7 +18,7 @@ rejected, what we gave up, when to revisit). A record stays **Proposed** until t
 | [0011](0011-security-model-noise-pairing-and-limits.md) | Security model: Noise with a QR secret, a key per device, and pen input only (0013 adds undo and redo; 0015 adds remote control, agreed to each time) | Accepted |
 | [0012](0012-when-and-where-the-agent-listens.md) | The agent listens only when needed, on one address of a private network, behind its own firewall rule | Accepted |
 | [0013](0013-undo-and-redo-by-finger-taps.md) | Two- and three-finger taps undo and redo; the agent, never the iPad, chooses the keys | Accepted |
-| [0014](0014-tools-on-the-ipad.md) | Three setups; tools send ids, never keys, and depend on the program in front: eraser, undo and redo first, brush size next, held keys last; two fingers move Umbrapen's own view | Accepted |
+| [0014](0014-tools-on-the-ipad.md) | Three setups; tools send ids, never keys, and depend on the program in front: eraser, undo and redo first, brush size next, held keys last; one finger or two move Umbrapen's own view over the whole monitor | Accepted |
 | [0015](0015-remote-control.md) | Remote control is off until the user agrees on the PC, each time, for 30 minutes at most; never in a released Safari page | Accepted |
 | [0016](0016-live-mirroring.md) | Live mirroring of the monitor the pen draws on: agreed to on the PC each time, for 30 minutes at most, on a connection of its own, JPEG first; never in a released Safari page | Accepted |
 | [0017](0017-adjustable-pressure-curve.md) | An adjustable pressure curve of three numbers; a touch too light to draw hovers | Proposed |

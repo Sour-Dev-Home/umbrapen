@@ -96,20 +96,21 @@ def wanted(left: float | None = 0.25, top: float | None = 0.5, size: float | Non
     return struct.pack("<Q", SENT) + f32(left) + f32(top) + f32(size)
 
 
-# A monitor of 1920 x 1080, a drawing area on it and a view in that, all as edges in the monitor's pixels.
+# On a monitor of 1920 x 1080, an area and a view in it, both as edges in the monitor's pixels. The agent sends the whole
+# monitor as the area; the message can hold less.
 AREA = (240, 135, 1680, 945)
 VIEW = (600, 540, 1140, 844)
 
 
 def shown(number: int = 3, answers: int = 9, monitor: tuple = (1920, 1080), area: tuple = AREA,
-          view: tuple = VIEW) -> bytes:
-    return struct.pack("<BI10H", number, answers, *monitor, *area, *view)
+          view: tuple = VIEW, fingers: int = 3) -> bytes:
+    return struct.pack("<BI10HB", number, answers, *monitor, *area, *view, fingers)
 
 
 def shown_fields(number: int = 3, answers: int = 9, monitor: tuple = (1920, 1080), area: tuple = AREA,
-                 view: tuple = VIEW) -> dict:
+                 view: tuple = VIEW, fingers: int = 3) -> dict:
     return {"type": "ShownView", "number": number, "answers": answers, "monitor_w": monitor[0],
-            "monitor_h": monitor[1], "area": list(area), "view": list(view)}
+            "monitor_h": monitor[1], "area": list(area), "view": list(view), "fingers": fingers}
 
 
 STAGES = ("event", "build", "encrypt", "wait")
@@ -237,8 +238,10 @@ def valid() -> list[dict]:
         reencodes=False)
     add("shown view", message(0x16, shown()), shown_fields())
     tops = {"number": 255, "answers": 0xFFFFFFFF, "monitor": (0xFFFF, 0xFFFF), "area": (0, 0, 0xFFFF, 0xFFFF),
-            "view": (0xFFFE, 0xFFFE, 0xFFFF, 0xFFFF)}
+            "view": (0xFFFE, 0xFFFE, 0xFFFF, 0xFFFF), "fingers": 0xFF}
     add("shown view of one pixel at the top of every range", message(0x16, shown(**tops)), shown_fields(**tops))
+    for fingers, title in enumerate(("no finger", "one finger only", "two fingers only")):
+        add(f"shown view that {title} may move", message(0x16, shown(fingers=fingers)), shown_fields(fingers=fingers))
     add("shown view with bytes appended by a newer minor version", message(0x16, shown() + b"\x01"), shown_fields(),
         reencodes=False)
     return out
@@ -246,20 +249,35 @@ def valid() -> list[dict]:
 
 def views() -> list[dict]:
     """What the agent makes of a wanted view, and where a point of the monitor lies on the iPad's surface then
-    (spec-v0 section 5, "The view"). Exact fractions, rounded only at the end. `picture` is what an older picture
-    shows, and `points` holds the corners and the middle of the view, then the picture's corners."""
+    (spec-v0 section 5, "The view"). Exact fractions, rounded only at the end. `start` is where a session begins,
+    `picture` is what an older picture shows, and `points` holds the corners and the middle of the view, then the
+    picture's corners."""
     out: list[dict] = []
 
-    def add(title: str, monitor: tuple, area: tuple, wants: tuple, surface: tuple, picture: tuple) -> None:
-        left, top, size = (Fraction(as_f32(v)) for v in wants)
-        size = min(max(size, Fraction(1, 10)), 1)
-        view = []
-        for low, high, wanted_low in ((area[0], area[2], left), (area[1], area[3], top)):
-            length = high - low
-            part = max(1, round(length * size))
-            start = min(max(round(length * wanted_low), 0), length - part)
-            view.append((low + start, low + start + part))
-        (l, r), (t, b) = view
+    def add(title: str, monitor: tuple, wants: tuple, surface: tuple, picture: tuple) -> None:
+        # How many times wider than the monitor's shape the surface's is, and what of the monitor a size of 1 spans.
+        shape = Fraction(surface[0], surface[1]) / Fraction(*monitor)
+        spans = (max(shape, Fraction(1)), max(1 / shape, Fraction(1)))
+
+        def part(size: Fraction, lows: tuple | None) -> tuple:
+            """Left, top, right and bottom. Without `lows` in the middle."""
+            size = min(max(size, Fraction(1, 10)), Fraction(1))
+            sides = []
+            for axis, (span, length) in enumerate(zip(spans, monitor)):
+                side = min(span * size, Fraction(1))
+                low = (1 - side) / 2 if lows is None else lows[axis]
+                pixels = max(1, round(length * side))
+                at = min(max(round(length * low), 0), length - pixels)
+                sides.append((at, at + pixels))
+            return sides[0][0], sides[1][0], sides[0][1], sides[1][1]
+
+        left, top, wanted_size = (Fraction(as_f32(v)) for v in wants)
+        start = part(min(shape, 1 / shape), None)
+        l, t, r, b = part(wanted_size, (left, top))
+        # As good as the start is the start: its left, top, width and height are off by a pixel at most.
+        if max(abs(l - start[0]), abs(t - start[1]), abs((r - l) - (start[2] - start[0])),
+               abs((b - t) - (start[3] - start[1]))) <= 1:
+            l, t, r, b = start
         scale = min(Fraction(surface[0], r - l), Fraction(surface[1], b - t))
 
         def place(x: Fraction, y: Fraction) -> dict:
@@ -270,25 +288,29 @@ def views() -> list[dict]:
         def corners(edges: tuple) -> list[dict]:
             return [place(Fraction(x), Fraction(y)) for y in (edges[1], edges[3]) for x in (edges[0], edges[2])]
 
-        out.append({"name": title, "monitor": list(monitor), "area": list(area),
-                    "wanted": [as_f32(v) for v in wants], "view": [l, t, r, b], "surface": list(surface),
-                    "picture": list(picture),
+        out.append({"name": title, "monitor": list(monitor), "surface": list(surface), "start": list(start),
+                    "wanted": [as_f32(v) for v in wants], "view": [l, t, r, b], "picture": list(picture),
                     "points": [*corners((l, t, r, b)), place(Fraction(l + r, 2), Fraction(t + b, 2)),
                                *corners(picture)]})
 
     hd, uhd = (1920, 1080), (3840, 2160)
     across, upright = (1112, 834), (834, 1112)
-    add("the whole monitor", hd, (0, 0, *hd), (0.0, 0.0, 1.0), across, (0, 0, *hd))
-    add("half of it in the middle, under a picture of the whole", hd, (0, 0, *hd), (0.25, 0.25, 0.5), across,
-        (0, 0, *hd))
-    add("the smallest view, past the bottom right corner", hd, (0, 0, *hd), (5.0, 5.0, 0.01), across, (900, 500, 1900, 1062))
-    add("past the top left corner", hd, AREA, (-3.0, -0.001, 0.4), across, (240, 135, 1000, 562))
-    add("larger than the area", hd, AREA, (0.7, -9.0, 40.0), upright, (300, 200, 600, 369))
-    add("an area at odd pixels, upright", (2560, 1440), (313, 207, 1721, 1111), (0.3137, 0.1129, 0.377), upright,
-        (400, 300, 1101, 750))
-    add("a wide surface over a 4K monitor", uhd, (0, 0, *uhd), (0.2001, 0.6003, 0.7331), (1366, 512),
-        (11, 23, 3001, 1705))
-    add("the largest numbers", uhd, (1, 1, 3839, 2159), (3e38, -3e38, 3e38), across, (1, 1, 3839, 2159))
+    add("the whole monitor, with strips", hd, (0.0, 0.0, 1.0), across, (0, 0, *hd))
+    add("the start, asked for", hd, (0.125, 0.0, 0.75), across, (0, 0, *hd))
+    add("a pixel beside the start", hd, (0.1255, 0.0, 0.7497), across, (0, 0, *hd))
+    add("the start's size at the left edge", hd, (-1.0, 0.0, 0.75), across, (240, 0, 1680, 1080))
+    add("the start's size at the right edge", hd, (1.0, 0.0, 0.75), across, (240, 0, 1680, 1080))
+    add("between the start and the whole", hd, (0.06, 0.5, 0.875), across, (240, 0, 1680, 1080))
+    add("smaller than the start, under a picture of the whole", hd, (0.25, 0.25, 0.5), across, (0, 0, *hd))
+    add("the smallest view, past the bottom right corner", hd, (5.0, 5.0, 0.01), across, (900, 500, 1900, 1062))
+    add("past the top left corner", hd, (-3.0, -0.001, 0.4), across, (240, 135, 1000, 562))
+    add("larger than the monitor", hd, (0.7, -9.0, 40.0), upright, (300, 200, 600, 369))
+    add("odd pixels, upright", (2560, 1440), (0.3137, 0.1129, 0.377), upright, (400, 300, 1101, 750))
+    add("a wide surface over a 4K monitor", uhd, (0.2001, 0.6003, 0.3331), (1366, 512), (11, 23, 3001, 1705))
+    add("a wide surface at the bottom", uhd, (0.0, 1.0, 0.6663), (1366, 512), (11, 23, 3001, 1705))
+    add("a surface as narrow as a ruler", hd, (0.0, 0.0, 0.0), (10, 1000), (0, 0, *hd))
+    add("the monitor's own shape", hd, (0.0, 0.0, 1.0), (960, 540), (0, 0, *hd))
+    add("the largest numbers", uhd, (3e38, -3e38, 3e38), across, (1, 1, 3839, 2159))
     return out
 
 

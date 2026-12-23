@@ -7,23 +7,17 @@ opens TCP port 47810 on a private network, and so does resuming after a pause th
 paired iPad, starting Umbrapen and "Connect iPad" open it too, for 10 minutes (ADR 0018). It needs the rule of `scripts/firewall-allow.ps1` and a debug
 build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program.
 
-**Pen settings** (in the window): the feel (Soft, Normal, Firm or your own pressure curve, "Custom") and the
-drawing area (the part of the main monitor that the iPad covers). A change counts from the next stroke, without
+**Pen settings** (in the window): the feel (Soft, Normal, Firm or your own pressure curve, "Custom"). A change counts
+from the next stroke, without
 reconnecting. Two switches, "Undo and redo by finger taps" and "Tools from the iPad" (the Undo and Redo buttons on its
-bar), count at once. A third, "Zoom and move with two fingers", counts between strokes. All three are on until you turn
-them off. The choices are saved, but never the part that two fingers chose. They are
+bar), count at once. Two more, "Move with one finger" and "Zoom and move with two fingers", count between strokes. All
+four are on until you turn them off. The choices are saved, but never the part of the screen that the fingers chose. They are
 saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
 seconds.
 
-**Trying "Fill the iPad"** (by hand; not done yet). Open "Pen settings".
-1. Without an iPad the button is grey, and under it stands "Connect the iPad first."
-2. Connect the iPad, held sideways, and press the button. The frame glides to the middle and keeps empty room at two
-   edges of the monitor. On the iPad, a stroke along each of its four edges draws along an edge of the frame's part of
-   the monitor, and a circle stays a circle.
-3. Turn the iPad upright. The area stays as it was. Press the button again: the area is now higher than it is wide.
-4. Choose "Half size", start mirroring, and press "Fill the iPad": mirroring ends. Start mirroring again: the iPad shows the
-   area without empty strips.
+**The part of the screen that the iPad covers** is chosen on the iPad alone. It starts as the largest part in the middle
+with the iPad's shape and can move to any part of the main monitor: "Checking the view" below.
 
 **Trying "Connect iPad"** (ADR 0018, by hand). Done so far (2026-12-22, iPad Air 3): the first part of step 3, a Quit and
 a new start; the iPad came back without a code within about 17 s, and the pen drew. Build the page (`pnpm build` in `web/`), start a development
@@ -128,8 +122,8 @@ on the PC.
 
 **The question:**
 1. Right-click the tray icon and choose "Show the main monitor on the iPad". Umbrapen's window comes to the front and
-   asks 'Show the main monitor on "..."?'. The button for it is also in the window. The question names your drawing area
-   and the monitor's size in pixels: check both.
+   asks 'Show the main monitor on "..."?'. The button for it is also in the window. The question says that the
+   iPad can see the whole screen and click anywhere on it, and names the monitor's size in pixels: check it.
 2. "Show the monitor" is grey for the first 2 s. "Cancel" has the focus, so Enter, Space and Esc all say no.
 3. While it asks, the pen does nothing on the PC. So neither can it press "Show the monitor".
 4. Switch to another window and back: the 2 s start again. Left alone, the question goes away after a minute.
@@ -153,8 +147,7 @@ on the PC.
    unplug the main one, make the other one the main monitor, or move the second one to the left of the main one. The pictures
    and the sign go within a second. To start again, set the screen back or restart Umbrapen: otherwise the window says that
    the main monitor has changed.
-7. **Another area ends it.** In "Pen settings", choose a smaller area, say yes to the question, and then choose a larger one:
-   the pictures end. Then the other way round, a smaller one inside while it runs: they end too.
+7. **A moved view doesn't end it.** Move and zoom the part on the iPad to every edge of the monitor: the pictures go on.
 
 **Our window stays out of pictures.** With the start option, open Umbrapen's window and take a screenshot (Win+Shift+S), also
 while the QR code or the question shows: the window isn't in it, and you see what is behind it. Do the same once in the program
@@ -222,31 +215,30 @@ dotnet run --project src/App -- --mirror-screen
 5. **Minimise the terminal** that you started it from: it shows local paths. Don't close it, which would end Umbrapen.
 6. Press "Add iPad", scan the code and allow the iPad. Only Krita and Umbrapen are to be seen on the PC now.
 
-**The first picture.** In "Pen settings", choose the smallest area. In Krita, fill the document with one colour, and keep a menu
-or toolbar visible outside the area. Then "Show the main monitor on the iPad".
+**The first picture.** In Krita, fill the document with one colour. **The iPad can reach all of the main monitor,** so
+everything on it counts as shown. Then "Show the main monitor on the iPad".
 1. **Read the question.** It must say "This is your real screen, live." If it says "made-up", stop: it is the wrong option. Check
-   the area in pixels. Say yes with the mouse.
-2. The sign appears first, then a picture. If none comes, move something in the area once: a still screen may send nothing.
+   the monitor's size in pixels. Say yes with the mouse.
+2. The sign appears first, then a picture. If none comes, move something on the screen once: a still screen may send nothing.
    **If it ends by itself,** write down the words and stop for today, also when they say that you can try again.
-3. **Only the area is on the iPad,** not a pixel of what is around it, at none of the four edges. Move the mouse outside the
-   area and open a menu there: the iPad doesn't change.
+3. **Zoom in on the iPad: only that part is on it,** not a pixel of what is around it, at none of the four edges. Open a menu
+   outside that part: the iPad doesn't change.
 4. Draw. The line appears in Krita, and then on the iPad at the same place. The mouse pointer is probably missing there: that is expected.
-5. **Open Umbrapen's window over the area** (tray icon). It must not be on the iPad: you see what is behind it, or
+5. **Open Umbrapen's window over that part** (tray icon; it couldn't be read on the iPad on 2026-12-23). It must not be on the iPad: you see what is behind it, or
    a black place. The pictures go on. **Do this step again with every build that changes the capture:** nothing else shows that
    the window stays out.
 6. Stop with Ctrl+Alt+P. The picture is gone from the iPad at once.
 
-**Stop for good and write down what you saw** if the iPad shows anything from outside the area, anything readable of
+**Stop for good and write down what you saw** if the iPad shows anything from another monitor, anything readable of
 Umbrapen's window, a code, the lock screen or an administrator prompt; or if a picture still comes after an end.
 
 **Each end, with the question each time.** Write down the words in Umbrapen's window, because no one has seen them yet:
 1. Win+L while you draw. Unlock: nothing comes back by itself, and the iPad never showed the lock screen.
 2. An administrator prompt (Win+R, `regedit`, then say no).
 3. Another resolution, then back. After that a full-screen program, such as a video.
-4. A smaller drawing area, and a larger one.
-5. "Add iPad": the pictures are gone before the code shows.
+4. "Add iPad": the pictures are gone before the code shows.
 
-**The figures,** with the area on the whole monitor, after a minute of drawing: under the delay table make, compress, seal, send,
+**The figures,** zoomed out to the whole monitor, after a minute of drawing: under the delay table make, compress, seal, send,
 answered and pictures a second; "Open ms" on the iPad; and the pen's Network p95 with and without, as above. Then film the
 monitor and the iPad together in slow motion: **over 100 ms from the PC's light to the iPad's is a reason to stop** (ADR 0016).
 
@@ -323,28 +315,41 @@ taps off for all of it, so that only the buttons can act.
 5. **Palm.** While drawing, touch **Undo** with a finger of the other hand: nothing happens.
 6. **Folded.** Fold the bar: Eraser, Undo and Redo stay, at each of the four edges.
 
-**Checking two fingers** (threat 23, by hand, with a paired iPad and a new drawing in Krita). First without mirroring,
-then steps 1 to 6 again with `--mirror-screen`. Switch the taps on.
+**Checking the view** (threat 23, by hand, with a paired iPad and a new drawing in Krita). First without mirroring,
+then steps 1 to 9 again with `--mirror-screen`. Switch the taps on. **Confirmed on 2026-12-23 with the version before,**
+which moved with two fingers inside a drawing area: pinch to zoom, the palm, and no accidental undo. Everything about one
+finger, the start and "Recenter" is new.
 
-1. **Zoom in.** Spread two fingers on the iPad. A thin outline on the monitor shows the part that the iPad covers now, and
-   goes about a second after you stop. **Whole area** appears on the iPad's bar.
-2. **Draw near each corner of the iPad.** Every line lies inside the outline you saw, and larger movements of the hand
+1. **The start.** Connect the iPad, held sideways. A stroke along each of its four edges draws along an edge of one part in
+   the middle of the monitor, and a circle stays a circle: no strip of the iPad stays empty. Turn the iPad upright: the
+   part is in the middle again, now higher than it is wide. There is no **Recenter** on the bar.
+2. **One finger.** Move one finger: the part follows up to every edge of the monitor, and never beyond. **Recenter**
+   appears. While it moves, put a second finger down and pinch: nothing jumps.
+3. **Zoom in and out.** Spread two fingers. A thin outline on the monitor shows the part that the iPad covers now, and
+   goes about a second after you stop. Then pinch until it goes no further: the iPad covers the whole screen, with empty
+   strips.
+4. **Draw near each corner of the iPad.** Every line lies inside the outline you saw, and larger movements of the hand
    make smaller lines. With mirroring, the line comes out exactly under the tip, also in the corners.
-3. **Move and pinch together.** Two fingers move the part, as far as the edges of your drawing area and never beyond.
-   With mirroring, the picture stays under the fingers without a jump, and gets sharp right after.
-4. **Never an undo.** Draw three lines, then zoom and move twenty times, fast and slowly: all three lines stay. Tap with
-   two fingers: one undo. With three: one redo.
-5. **The Pencil goes first.** Rest your palm and draw for a minute, zoomed in: the outline never shows. Put the Pencil
-   down while two fingers move: the part stands still, and the line is whole. Then slide your palm over the glass for a
-   moment before the Pencil lands, ten times: that can move the part (a known gap, ADR 0014). Note how often it does.
-6. **Go back.** Press **Whole area**, once with a finger and once with the Pencil: the iPad covers the whole area and the
-   button goes. Zoom in again and drop the Wi-Fi for five seconds: when the iPad is back, it covers the whole area.
-7. **The outline is out of the way.** While it shows, click on it with the mouse, and hover and draw across it with the
-   Pencil: the program below gets everything. With mirroring, the iPad doesn't show the outline.
-8. **The switch.** Zoom in, then switch "Zoom and move with two fingers" off on the PC (with the mouse): the iPad covers
-   the whole area again and two fingers do nothing, but a tap still undoes. Switch it on again.
-9. **Another area.** Zoom in and choose another drawing area on the PC: the iPad covers all of it. Mirroring ends.
-10. **A long zoom, with mirroring only.** With the screen at its full resolution and the whole screen as the drawing area,
-    zoom in and out for a minute: the picture keeps following, and lines drawn right after come without a delay. Then
+5. **Move and pinch together.** With mirroring, the picture stays under the fingers without a jump, and gets sharp right
+   after. Moving the part doesn't end mirroring.
+6. **Never an undo.** Draw three lines, then zoom and move twenty times, with one finger and with two, fast and slowly:
+   all three lines stay. Tap with two fingers: one undo. With three: one redo. A tap with one finger does nothing.
+7. **The Pencil goes first.** Rest your palm and draw for five minutes, zoomed in, as you would write: **the outline never
+   shows. This is the step that matters most for one finger.** Put the Pencil down while one finger moves, then while two
+   do: the part stands still, and the line is whole. Then slide your palm over the glass for a moment before the Pencil
+   lands, ten times: that can move the part (a known gap, ADR 0014). Note how often it does, and again with "Move with
+   one finger" off.
+8. **Go back.** Press **Recenter**, once with a finger, once with the Pencil and once with the bar folded: the iPad covers
+   the part of step 1 and the button goes. Move the part again and drop the Wi-Fi for five seconds: when the iPad is back,
+   it covers the part of step 1.
+9. **The bar.** Put a finger on the bar and slide it off: the part doesn't move.
+10. **The outline is out of the way.** While it shows, click on it with the mouse, and hover and draw across it with the
+    Pencil: the program below gets everything. With mirroring, the iPad doesn't show the outline.
+11. **The switches** (with the mouse, in "Pen settings"). Move the part, then switch "Move with one finger" off: the part
+    stays, one finger does nothing and two still move it. Switch "Zoom and move with two fingers" off too: the iPad covers
+    the part of step 1 again and no finger moves it, but a tap still undoes. Switch only one finger on, then both.
+12. **Old settings.** The first start after the update keeps your feel, your curve and your switches, and says nothing
+    about an unreadable file.
+13. **A long zoom, with mirroring only.** With the monitor at its full resolution, zoom in and out for a minute: the picture keeps following, and lines drawn right after come without a delay. Then
     zoom so that the outline runs across the sign on the monitor, and press its Stop under the outline with the mouse
     while it shows: mirroring ends at the first click.

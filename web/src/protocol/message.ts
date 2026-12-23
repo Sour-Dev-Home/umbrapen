@@ -76,6 +76,9 @@ export interface Edges {
   bottom: number;
 }
 
+/** Bits of `ShownView.fingers`: which fingers may move the view. The user chooses on the PC. */
+export const ViewFingers = { One: 1, Two: 2 } as const;
+
 /** The view that the PC has now (spec-v0 §5, "The view"). */
 export interface ShownView {
   /** 1 to 255. A pen frame names it, and one that names another is dropped. */
@@ -84,10 +87,12 @@ export interface ShownView {
   answers: number;
   monitorWidth: number;
   monitorHeight: number;
-  /** The drawing area. */
+  /** What the view may move over: the whole monitor. */
   area: Edges;
   /** The part of the area that the iPad covers. */
   view: Edges;
+  /** Bits of ViewFingers. Others may come later. */
+  fingers: number;
 }
 
 export type Message = { seq: number } & (
@@ -109,7 +114,7 @@ export type Message = { seq: number } & (
   | { type: "EstimateUpdate"; updateIndex: number; pressure: number; altitudeRad: number; azimuthRad: number }
   | { type: "ButtonEvent"; timeUs: bigint; kind: number; phase: number }
   | { type: "ToolEvent"; timeUs: bigint; tool: number; phase: number }
-  // In fractions of the drawing area. The PC moves it inside.
+  // In fractions of the monitor; what `size` means is in page/viewPlace.ts. The PC moves it inside.
   | { type: "WantedView"; timeUs: bigint; left: number; top: number; size: number }
   | ({ type: "ShownView" } & ShownView)
   | ({ type: "Diagnostics" } & Diagnostics)

@@ -143,8 +143,8 @@ async function loadPage(hash = "", storage?: unknown) {
     });
   const phases = () => frames().flatMap((f) => f.real.map((s) => s.phase));
   /** A touch on the canvas, which fills the page (styles.css: what lies over it takes no pointer events). */
-  const finger = (type: string, pointerId: number, clientX = pointerId * 20) => {
-    const fields = { pointerType: "touch", pointerId, clientX, clientY: 50, buttons: 1 };
+  const finger = (type: string, pointerId: number, clientX = pointerId * 20, width = 1) => {
+    const fields = { pointerType: "touch", pointerId, clientX, clientY: 50, buttons: 1, width, height: 1 };
     const event = Object.assign(new Event(type, { bubbles: true }), fields);
     Object.defineProperty(event, "timeStamp", { value: performance.now() });
     canvas.dispatchEvent(event);
@@ -1562,7 +1562,7 @@ describe("the view on the page", () => {
   const area = { left: 0, top: 0, right: 1000, bottom: 1000 };
   const half = { left: 250, top: 250, right: 750, bottom: 750 };
 
-  async function connected() {
+  async function connected(waitMs?: number) {
     const workers: any[] = [];
     vi.stubGlobal(
       "Worker",
@@ -1577,10 +1577,12 @@ describe("the view on the page", () => {
     const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
     const session = pair(t.sockets, encode);
     let seq = 100;
-    const tell = (view = area, number = 1, answers = 0) =>
-      session.send({ type: "ShownView", seq: seq++, number, answers, monitorWidth: 1000, monitorHeight: 1000, area, view });
+    const tell = (view = area, number = 1, answers = 0, fingers = 3) =>
+      session.send({
+        type: "ShownView", seq: seq++, number, answers, monitorWidth: 1000, monitorHeight: 1000, area, view, fingers,
+      });
     tell();
-    session.ack();
+    session.ack(waitMs);
     session.skip();
     const got = () => {
       const messages = session.received().flatMap((r) => (r.ok ? [r.message] : []));
@@ -1683,7 +1685,67 @@ describe("the view on the page", () => {
     expect(t.wishes()).toEqual([]);
   });
 
-  it("shows the button Whole area only while the view isn't whole, also when the bar is folded", async () => {
+  it("moves with one finger, up to the monitor's edge", async () => {
+    const t = await connected();
+    t.tell(half, 2);
+    t.wishes();
+    t.finger("pointerdown", 7, 80);
+    t.finger("pointermove", 7, 50);
+    t.finger("pointermove", 7, -900);
+    t.pass(150);
+    t.finger("pointerup", 7, -900);
+    expect(t.wishes()).toEqual([expect.objectContaining({ left: 0.5, top: 0.25, size: 0.5 })]);
+  });
+
+  it("isn't moved by one finger that is wide, or that began on the bar, or once the PC says so", async () => {
+    const t = await connected();
+    t.tell(half, 2);
+    const slides = (width = 1) => {
+      t.finger("pointerdown", 7, 80, width);
+      t.finger("pointermove", 7, 40, width);
+      t.finger("pointermove", 7, 10, width);
+      t.pass(300);
+      t.finger("pointerup", 7, 10);
+      return t.wishes();
+    };
+    expect(slides(200)).toEqual([]);
+    t.point("#bar", "pointerdown", "touch", 10, 10, 7);
+    t.finger("pointermove", 7, 90);
+    t.pass(300);
+    expect(t.wishes()).toEqual([]);
+    t.point("#bar", "pointerup", "touch", 10, 10, 7);
+    t.tell(half, 2, 0, 2);
+    expect(slides()).toEqual([]);
+    t.tell(half, 2, 0, 1);
+    expect(slides()).not.toEqual([]);
+  });
+
+  it("takes neither one finger nor a finger's press on Recenter for a second after the connection changed", async () => {
+    const t = await connected(0);
+    t.tell(half, 2);
+    const slides = () => {
+      t.finger("pointerdown", 7, 80);
+      t.finger("pointermove", 7, 40);
+      t.finger("pointermove", 7, 10);
+      t.pass(200);
+      t.finger("pointerup", 7, 10);
+      return t.wishes().length;
+    };
+    expect(slides()).toBe(0);
+    t.press("#bar-view");
+    t.pass(100);
+    expect(t.wishes()).toEqual([]);
+
+    t.pass(700);
+    expect(slides()).toBeGreaterThan(0);
+    t.pass(1_500);
+    t.wishes();
+    t.press("#bar-view");
+    t.pass(100);
+    expect(t.wishes()).toEqual([expect.objectContaining({ left: 0, top: 0, size: 1 })]);
+  });
+
+  it("shows the button Recenter only while the view isn't at the start, also when the bar is folded", async () => {
     const t = await connected();
     const button = t.parts["#bar-view"];
     expect(button.hidden).toBe(true);

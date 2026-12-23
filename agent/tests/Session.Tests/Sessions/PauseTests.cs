@@ -108,45 +108,6 @@ public sealed class PauseTests : IDisposable
         Assert.Null(_server.Status.ConnectedKeyId);
     }
 
-    [Fact]
-    public void The_status_has_the_surface_that_the_device_with_the_pen_said_last()
-    {
-        _world.Activate(_server, _client);
-        Assert.Null(_server.Status.ConnectedSurface);
-
-        _client.Send(_server, _ => Hello(5, 1024, 768));
-        Assert.Equal((1024f, 768f), _server.Status.ConnectedSurface);
-        _client.Send(_server, _ => Hello(7, 768, 1024));
-        Assert.Equal((768f, 1024f), _server.Status.ConnectedSurface);
-        // An older one that comes late doesn't count, as for the pen.
-        _client.Send(_server, _ => Hello(6, 1024, 768));
-        Assert.Equal((768f, 1024f), _server.Status.ConnectedSurface);
-
-        _server.Disconnect(ByeReason.Finished);
-        Assert.Null(_server.Status.ConnectedSurface);
-
-        // The next session starts without one, whatever its number was before.
-        _world.Activate(_server, Client(Id, Key));
-        Assert.Null(_server.Status.ConnectedSurface);
-    }
-
-    [Fact]
-    public void A_device_that_does_not_have_the_pen_says_no_surface()
-    {
-        byte[] otherId = [.. Enumerable.Repeat((byte)0xB, 16)];
-        Assert.True(_world.TryAdd(otherId, Key, "Other iPad"));
-        _world.Activate(_server, _client);
-        _client.Send(_server, _ => Hello(1, 1024, 768));
-        var other = Client(otherId, Key);
-        other.Shake(_server);
-
-        other.Send(_server, _ => Hello(2, 100, 900));
-
-        Assert.Equal((1024f, 768f), _server.Status.ConnectedSurface);
-    }
-
-    private static Message.Hello Hello(uint seq, float width, float height) =>
-        new(seq, 0, 0, ClientKind.Web, 0, width, height);
 
     [Fact]
     public void The_status_follows_a_pairing()

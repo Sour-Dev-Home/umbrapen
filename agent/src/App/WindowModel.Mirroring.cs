@@ -73,7 +73,7 @@ internal sealed partial class WindowModel
     /// <summary>The question itself, with the iPad's name, which the device chose.</summary>
     public string MirrorTitle { get; private set => Set(ref field, value); } = "";
 
-    /// <summary>The drawing area that a yes agrees to, in words.</summary>
+    /// <summary>The monitor that a yes agrees to show, in words.</summary>
     public string MirrorArea { get; private set => Set(ref field, value); } = "";
 
     /// <summary>
@@ -207,11 +207,8 @@ internal sealed partial class WindowModel
 
     private static string InWords(MirrorScope agreed)
     {
-        var (all, area) = (agreed.Monitor.Edges, agreed.Area);
-        return area == all
-            ? $"The drawing area is the whole monitor: {all.Width} × {all.Height} pixels."
-            : $"The drawing area is a part of the monitor: {area.Width} × {area.Height} of {all.Width} × {all.Height} "
-                + $"pixels, {area.Left - all.Left} from the left and {area.Top - all.Top} from the top.";
+        var all = agreed.Monitor.Edges;
+        return $"That is all of the main monitor, {all.Width} × {all.Height} pixels. No other monitor is shown.";
     }
 
     private bool IsConnectedNow(DeviceRow device) => device.KeyId.Span.SequenceEqual(_server.Status.ConnectedKeyId);

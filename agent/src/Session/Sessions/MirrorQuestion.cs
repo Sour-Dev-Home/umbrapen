@@ -13,7 +13,7 @@ internal sealed class MirrorQuestion(uint sessionId, MirrorScope agreed, long un
 
     public uint SessionId { get; } = sessionId;
 
-    /// <summary>The monitor and the drawing area that a yes agrees to.</summary>
+    /// <summary>The monitor that a yes agrees to.</summary>
     public MirrorScope Agreed { get; } = agreed;
 
     public long UntilUs { get; } = untilUs;

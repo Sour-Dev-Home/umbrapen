@@ -20,7 +20,7 @@ export interface Surface {
   height: number;
 }
 
-/** A part of the drawing area, in fractions of it. */
+/** A part of the PC's monitor, as a WantedView has it (spec-v0 §3). */
 export interface WantedPart {
   left: number;
   top: number;

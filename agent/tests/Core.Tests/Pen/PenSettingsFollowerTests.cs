@@ -10,11 +10,10 @@ public sealed class PenSettingsFollowerTests : IDisposable
 {
     private const long Now = 50_000_000;
 
-    private static readonly PenSettings Firm = new(PenFeel.Firm, new DrawingArea(0.5, 0.5, 0.5, 0.5));
+    private static readonly PenSettings Firm = new(PenFeel.Firm);
 
     // Draws from a fifth of the pressure on, and is straight: 0.6 gives half.
-    private static readonly PenSettings FromAFifth =
-        new(PenFeel.Custom, DrawingArea.Whole, Custom: new PressureCurve(0.2f, 1, 1));
+    private static readonly PenSettings FromAFifth = new(PenFeel.Custom, Custom: new PressureCurve(0.2f, 1, 1));
 
     private readonly RecordingSink _pen = new();
     private readonly StrokeFollower _follower;
@@ -38,7 +37,7 @@ public sealed class PenSettingsFollowerTests : IDisposable
         Frame(2, PenPhase.Down, 0.4f, 0.5f);
 
         // 512 is half the pressure, and 294 is half the pressure on the firm curve.
-        Assert.Equal(["touch 200 512", "touch 400 512", "hover 400", "touch 700 294"], _pen.Log);
+        Assert.Equal(["touch 200 512", "touch 400 512", "hover 400", "touch 400 294"], _pen.Log);
     }
 
     [Fact]
@@ -62,7 +61,7 @@ public sealed class PenSettingsFollowerTests : IDisposable
         Frame(1, PenPhase.Hover, 0.4f, 0.5f);
         Frame(2, PenPhase.Down, 0.4f, 0.5f);
 
-        Assert.Equal(["touch 200 512", "away", "hover 700", "touch 700 294"], _pen.Log);
+        Assert.Equal(["touch 200 512", "away", "hover 400", "touch 400 294"], _pen.Log);
     }
 
     [Fact]
@@ -79,13 +78,15 @@ public sealed class PenSettingsFollowerTests : IDisposable
     [Fact]
     public void Hovering_after_a_stroke_has_the_new_choice()
     {
+        _follower.ShowView(new Message.WantedView(1, 0, 0.5f, 0.5f, 0.5f), Now);
         Frame(1, PenPhase.Down, 0.2f, 0.5f);
+        // Without a finger that may move it, the view is the start: all of the monitor here.
         _follower.Choose(Firm);
-        // In the same frame it is still the old area, which the page showed when it sent that.
+        // In the same frame it is still the old view, which the page showed when it sent that.
         _follower.Apply(Make(1, Sample(PenPhase.Up, 0.2f, 0.5f), Sample(PenPhase.Hover, 0.4f, 0.5f)), Now);
         Frame(1, PenPhase.Hover, 0.4f, 0.5f);
 
-        Assert.Equal(["touch 200 512", "hover 200", "hover 400", "hover 700"], _pen.Log);
+        Assert.Equal(["touch 600 512", "hover 600", "hover 700", "hover 400"], _pen.Log);
     }
 
     [Fact]
@@ -97,7 +98,7 @@ public sealed class PenSettingsFollowerTests : IDisposable
         _follower.SetSurface(1, 100, 100);
         Frame(1, PenPhase.Down, 0.2f, 0.5f);
 
-        Assert.Equal(["touch 600 294", "away", "touch 600 294"], _pen.Log);
+        Assert.Equal(["touch 200 294", "away", "touch 200 294"], _pen.Log);
     }
 
     [Theory]
@@ -106,7 +107,7 @@ public sealed class PenSettingsFollowerTests : IDisposable
     [InlineData(PenFeel.Firm)]
     public void A_touching_pen_with_pressure_never_gets_none(PenFeel feel)
     {
-        _follower.Choose(new PenSettings(feel, DrawingArea.Whole));
+        _follower.Choose(new PenSettings(feel));
         ushort stroke = 1;
         foreach (var pressure in new[] { float.Epsilon, 0.0001f, 0.001f, 0.01f })
             _follower.Apply(Make(stroke++, Sample(PenPhase.Down, 0.2f, pressure)), Now);

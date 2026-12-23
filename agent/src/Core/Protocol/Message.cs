@@ -37,18 +37,19 @@ public abstract record Message(uint Seq)
     public sealed record ToolEvent(uint Seq, ulong TimeUs, ToolId Tool, ButtonPhase Phase) : Message(Seq);
 
     /// <summary>
-    /// The part of the drawing area that the iPad wants to cover (ADR 0014, "Two fingers"), in fractions of the area:
-    /// finite, but anywhere and of any size. The agent moves it inside.
+    /// The part of the monitor that the iPad wants to cover (ADR 0014, "The view"): its corner in fractions of the
+    /// monitor, and its size as spec-v0 §3 has it. Finite, but anywhere and of any size. The agent moves it inside.
     /// </summary>
     public sealed record WantedView(uint Seq, ulong TimeUs, float Left, float Top, float Size) : Message(Seq);
 
     /// <summary>
     /// The view that counts now, in pixels (spec-v0 §5, "The view"). <c>Number</c> is never 0; <c>Answers</c> is the
-    /// <c>Seq</c> of the newest <see cref="WantedView"/> that was looked at, 0 for none.
+    /// <c>Seq</c> of the newest <see cref="WantedView"/> that was looked at, 0 for none. <c>Area</c> is where a view may
+    /// lie: the whole monitor.
     /// </summary>
     public sealed record ShownView(
         uint Seq, byte Number, uint Answers, ushort MonitorWidth, ushort MonitorHeight, PixelEdges Area,
-        PixelEdges View) : Message(Seq);
+        PixelEdges View, ViewFingers Fingers) : Message(Seq);
 
     /// <summary>
     /// What the page measured about its own delay since its last report: counts and durations only (spec-v0 §3,
