@@ -4,7 +4,8 @@ Turn an iPad and Apple Pencil into a real Windows pen tablet: pressure, tilt and
 mouse), with low latency. The iPad's screen can stay dark, so it works like a drawing tablet rather than a second
 display.
 
-**Status: milestone 1 has started.** Nothing usable yet; the Windows side is in [`agent/`](agent/).
+**Status: milestone 1 has started.** Nothing usable yet; the Windows side is in [`agent/`](agent/), and the first
+part of the iPad app's shared core in [`swift/`](swift/).
 - [ADRs](docs/adr/) record the decisions so far.
 - The wire protocol draft is [`docs/protocol/spec-v0.md`](docs/protocol/spec-v0.md).
 - [`docs/reference/target-apps.md`](docs/reference/target-apps.md) lists which drawing and whiteboard apps the

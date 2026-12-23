@@ -547,7 +547,8 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
 public struct PenSample: Sendable, Equatable { /* §2 fields */ }
 
 public enum Codec {
-    public static func encode(_ message: Message, into buffer: inout [UInt8])
+    // Replaces the buffer's content. Throws for a wrong size or count, a mistake in the calling code, as the others do.
+    public static func encode(_ message: Message, into buffer: inout [UInt8]) throws(EncodeError)
     public static func decode(_ bytes: some Collection<UInt8>) -> Result<Message, DecodeError>
 }
 
