@@ -8,6 +8,7 @@ Terms and units used in code and documents.
 |---|---|
 | **Feel** (`PenFeel`) | Soft, Normal, Firm or Custom: the pressure curve the user chose |
 | **Pressure curve** (`PressureCurve`) | Turns the Pencil's pressure into the pen's, 0..1 in and out. Up to its **start** the pen doesn't draw, from its **end** on it gives full pressure, and its **power** bends the line between them (ADR 0017) |
+| **Curve point** (`CurvePoint`) | One of up to 6 points that the user puts on the pressure curve, which goes smoothly through them. **Along** is its place on the way from start to end, **up** the pressure the pen gives there, both 0..1 |
 | **Drawing area** (`DrawingArea`) | The part of the monitor that the iPad covers, as fractions 0..1 of the monitor's width and height |
 
 ## Delay

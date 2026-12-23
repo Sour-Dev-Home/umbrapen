@@ -1,4 +1,3 @@
-using System.Windows.Input;
 using System.Windows.Media;
 using Umbrapen.Core.Pen;
 
@@ -15,22 +14,13 @@ internal sealed partial class PenModel
     public const double MaxStartPercent = 100 * PressureCurve.MaxStart;
     public const double MinEndPercent = 35;
 
-    // What one press of an arrow key adds in the middle of the curve.
-    private const float CurveKeyStep = 0.02f;
-
-    // The line passes through its corners whatever the bend, so near them a small pull would bend it wildly. It is held
-    // this part of its width away from them.
-    private const float HoldMargin = 0.2f;
-
     private readonly Func<float?>? _pressing;
 
     // The curve the user made, which a drag may not have applied yet.
     private PressureCurve? _custom;
 
-    // What is dragged, the curve as it was then, and where on the line it was taken hold of.
     private CurvePart? _curveDrag;
-    private PressureCurve _held;
-    private float _heldAt;
+    private bool _isShowingCurve;
 
     public bool IsCustom { get => Feel == PenFeel.Custom; set => Switch(PenFeel.Custom, value); }
 
@@ -69,8 +59,14 @@ internal sealed partial class PenModel
             nameof(EndPercent));
     }
 
-    /// <summary>Whether the line or one of its ends is being dragged.</summary>
+    /// <summary>Whether a point or one of the line's ends is being dragged.</summary>
     public bool IsDraggingCurve => _curveDrag is not null;
+
+    /// <summary>
+    /// Whether the user is moving the line itself, by a drag or step by step. It then follows without a glide, like the
+    /// frame.
+    /// </summary>
+    public bool IsCurveHeld => IsDraggingCurve || _isShowingCurve;
 
     /// <summary>How hard the Pencil presses now, 0..1, or NaN when it doesn't touch. Only shown, never saved.</summary>
     public double Pressing { get; private set; } = double.NaN;
@@ -87,26 +83,19 @@ internal sealed partial class PenModel
     }
 
     /// <summary>A drag begins. What was chosen before it counts, whatever becomes of the drag.</summary>
-    /// <param name="part">What is dragged. The ends then move through their own properties.</param>
-    /// <param name="at01">Where the line was taken hold of, from left to right.</param>
-    public void BeginCurveDrag(CurvePart part, double at01 = 0)
+    /// <param name="part">
+    /// What is dragged. The ends then move through their own properties. A point is held with <see cref="HoldLine"/> or
+    /// <see cref="HoldPoint"/>.
+    /// </param>
+    /// <returns>False when the iPad's pen may have pressed, and nothing began.</returns>
+    public bool BeginCurveDrag(CurvePart part)
     {
         if (!MayChange())
-            return;
+            return false;
         Commit();
         _curveDrag = part;
-        _held = Curve;
-        var room = HoldMargin * (_held.End - _held.Start);
-        _heldAt = Math.Clamp((float)at01, _held.Start + room, _held.End - room);
-        Changed(nameof(IsDraggingCurve));
-    }
-
-    /// <summary>Bends the line so that it follows the mouse, by how far that is above where the drag began.</summary>
-    public void PullCurve(double up01)
-    {
-        // Back at the start it is the same curve again, without the rounding of a new bend.
-        if (_curveDrag == CurvePart.Bend)
-            ShowCurve(up01 == 0 ? _held : _held.Through(_heldAt, _held.Apply(_heldAt) + (float)up01));
+        Changed(nameof(IsDraggingCurve), nameof(IsCurveHeld));
+        return true;
     }
 
     /// <summary>Applies where the drag went, or puts the curve back. Nothing without a drag.</summary>
@@ -115,37 +104,19 @@ internal sealed partial class PenModel
         if (!IsDraggingCurve)
             return;
         _curveDrag = null;
-        Changed(nameof(IsDraggingCurve));
+        Changed(nameof(IsDraggingCurve), nameof(IsCurveHeld));
+        var selectedBefore = _selectedBeforeAdding;
+        _selectedBeforeAdding = null;
         if (keep)
         {
             Commit();
             return;
         }
 
+        // The new point goes, and its number would now be another one's: Delete would remove that.
+        SelectedPoint = selectedBefore ?? SelectedPoint;
         (Feel, _custom) = (_applied.Feel, _applied.Custom);
         ShowFeel();
-    }
-
-    /// <summary>
-    /// Bends the curve for an arrow key: up and right for more pressure. False for any other key.
-    /// <see cref="Commit"/> applies it.
-    /// </summary>
-    public bool NudgeCurve(Key key)
-    {
-        var step = key switch
-        {
-            Key.Up or Key.Right => CurveKeyStep,
-            Key.Down or Key.Left => -CurveKeyStep,
-            _ => 0,
-        };
-        if (step == 0)
-            return false;
-        // Taken all the same, so that a refused arrow doesn't scroll the page.
-        if (IsDraggingCurve || !MayChange())
-            return true;
-        var middle = (Curve.Start + Curve.End) / 2;
-        ShowCurve(Curve.Through(middle, Curve.Apply(middle) + step));
-        return true;
     }
 
     // Two decimals: a float's own rounding isn't the user's.
@@ -179,6 +150,10 @@ internal sealed partial class PenModel
         if (curve == Curve)
             return;
         (Feel, _custom) = (PenFeel.Custom, curve);
+        _isShowingCurve = true;
+        Changed(nameof(IsCurveHeld));
         ShowFeel();
+        _isShowingCurve = false;
+        Changed(nameof(IsCurveHeld));
     }
 }

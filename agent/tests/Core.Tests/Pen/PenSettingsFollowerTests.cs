@@ -289,13 +289,17 @@ public sealed class PenSettingsFollowerTests : IDisposable
         Assert.Null(_follower.Pressing01);
     }
 
-    [Fact]
-    public void A_sample_allocates_nothing_whatever_the_curve()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_sample_allocates_nothing_whatever_the_curve(bool hasPoints)
     {
-        _follower.Choose(FromAFifth);
+        var chosen = hasPoints
+            ? FromAFifth with { Custom = FromAFifth.Curve.WithPoints([new(0.2f, 0.4f), new(0.5f, 0.5f), new(0.8f, 0.6f)]) }
+            : FromAFifth;
         var quiet = new StrokeFollower(new SilentSink(), new PenRegion(0, 0, 1000, 1000));
         quiet.SetSurface(1, 100, 100);
-        quiet.Choose(FromAFifth);
+        quiet.Choose(chosen);
         Message.PenFrame[] frames =
         [
             .. Enumerable.Range(0, 200).Select(i => Make(1, Sample(
@@ -310,6 +314,18 @@ public sealed class PenSettingsFollowerTests : IDisposable
             quiet.Apply(frame, Now);
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [Fact]
+    public void The_users_points_reach_the_pen_and_a_touch_below_the_start_still_hovers()
+    {
+        // Half of the way from the start to the end gives 0.75, which is 768 of 1024.
+        _follower.Choose(FromAFifth with { Custom = FromAFifth.Curve.WithPoints([new(0.5f, 0.75f)]) });
+
+        Frame(1, PenPhase.Down, 0.1f, 0.6f);
+        Assert.Equal((PenContact.Contact, 768u), (_pen.States[^1].Contact, _pen.States[^1].Pressure));
+        Frame(1, PenPhase.Move, 0.2f, 0.15f);
+        Assert.Equal(PenContact.Hover, _pen.States[^1].Contact);
     }
 
     private sealed class SilentSink : IPenSink
