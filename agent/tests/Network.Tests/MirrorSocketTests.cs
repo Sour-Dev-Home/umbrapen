@@ -285,6 +285,9 @@ public sealed class MirrorSocketTests
         using var mirror = await Mirror.StartAsync();
         mirror.Pictures.IsStill = true;
         await mirror.OpenAsync();
+        // The first keep-alive goes out at once. Unread, it would leave every later answer one packet behind.
+        Assert.Equal([2], await mirror.ReceiveAsync());
+        await mirror.AnswerAsync();
         for (var second = 1; second < 10 * 60; second++)
         {
             await mirror.BeatAsync(1_000, touches: false);
@@ -491,6 +494,8 @@ public sealed class MirrorSocketTests
         await mirror.ClosedAsync();
 
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        // The connection is cut first and the failure told after it, so the iPad can see the end before the report.
+        await Listening.Eventually(() => !mirroring.IsEmpty || !pen.IsEmpty);
         Assert.IsType<InvalidOperationException>(Assert.Single(mirroring));
         Assert.Empty(pen);
         Assert.True(mirror.Mirroring.Agreement.IsEnded);
