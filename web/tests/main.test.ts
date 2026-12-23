@@ -328,7 +328,7 @@ describe("the page with a code", () => {
         }
       },
     );
-    const { sockets, pass, mirrorParts, pen, press, strokes } = await loadPage(code);
+    const { sockets, pass, mirrorParts, pen, press, strokes, cleared } = await loadPage(code);
     const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
     const session = pair(sockets, encode);
     const stop = mirrorParts["#mirror-stop"];
@@ -350,7 +350,11 @@ describe("the page with a code", () => {
       clientKey: new Uint8Array(32).fill(1),
     });
     const bitmap = { width: 64, height: 48, close: () => {} };
+    const before = cleared();
+    // Only the first picture takes the paper's ink away, not what is drawn over the pictures.
     workers[0]!.onmessage({ data: { type: "picture", bitmap, openMs: 3, decodeMs: 9 } });
+    workers[0]!.onmessage({ data: { type: "picture", bitmap, openMs: 3, decodeMs: 9 } });
+    expect(cleared()).toBe(before + 1);
     pass(1_000);
 
     expect(stop.hidden).toBe(false);
@@ -362,6 +366,7 @@ describe("the page with a code", () => {
     stop.dispatchEvent(new Event("pointerup"));
     pass(100);
     expect(posted.at(-1)).toEqual({ type: "stop" });
+    expect(cleared()).toBe(before + 2);
     expect(stop.hidden).toBe(true);
     pass(1_000);
     press("#bar-eraser");

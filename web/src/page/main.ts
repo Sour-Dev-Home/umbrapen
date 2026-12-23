@@ -45,6 +45,9 @@ const mirror = createMirrorView(
   () => new Worker(new URL("./mirrorWorker.ts", import.meta.url), { type: "module" }) as unknown as MirrorWorker,
   () => performance.now(),
   () => document.visibilityState === "hidden",
+  // Ink has other colours over a picture than on the paper, and pictures of the monitor will show the real lines. Only
+  // the page's own trace goes: the program on the PC keeps what was drawn.
+  clearInk,
 );
 // A hidden page shows nothing, and ends it: it never starts again by itself.
 document.addEventListener("visibilitychange", () => {
@@ -130,6 +133,11 @@ function draw(segment: Segment): void {
   context.strokeStyle = style.getPropertyValue("--picture-ink-edge");
   context.lineWidth += 2 * token("--picture-ink-edge-width");
   context.stroke();
+}
+
+/** Takes the page's own lines away. Nothing is sent to the PC. */
+function clearInk(): void {
+  context.clearRect(0, 0, size.width, size.height);
 }
 
 /** Matches the backing store to the screen's pixels. It clears the drawing. */
@@ -224,7 +232,7 @@ const barControls = listenForBar(
       [eraserButton, () => setEraser(!builder.eraser)],
       [element<HTMLElement>("#bar-undo"), (timeUs) => network.sendTool(ToolId.Undo, timeUs)],
       [element<HTMLElement>("#bar-redo"), (timeUs) => network.sendTool(ToolId.Redo, timeUs)],
-      [clearButton, () => context.clearRect(0, 0, size.width, size.height)],
+      [clearButton, clearInk],
       [foldButton, fold],
     ],
   },

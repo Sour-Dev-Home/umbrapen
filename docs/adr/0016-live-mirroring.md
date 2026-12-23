@@ -208,15 +208,16 @@ Each is one pull request with its own security review; stop where the last colum
 "Open ms" on the iPad wasn't read, and the pen's transport wasn't compared with a run without pictures, so **neither of
 the two limits is checked yet.**
 
-**Step 3, still with made-up pictures and behind the start option. Not yet tried by hand** (`agent/README.md`):
+**Step 3, still with made-up pictures and behind the start option. Tried by hand in part** (`agent/README.md`):
 
 | Part | As built |
 |---|---|
 | The question | A page of Umbrapen's window, opened from there or from the tray menu; the window comes to the front. The text above, and a sentence that the source of the pictures gives about itself (now: that they are made up); a source without one doesn't compile. "Show the monitor" is off for 2 s after the question appears or comes back to the front, and after pen input. Cancel has the focus. No answer in a minute is a no, and so is whatever would end mirroring |
 | The pen | Lifted before the question opens, and away until the answer. It can't open or accept the question; it can cancel, and stop. **What this doesn't stop** (as in ADR 0015): a program that the pen started earlier and that now clicks "Show the monitor". It already runs as the user, and can see the screen without us |
 | The sign | "iPad sees this screen." and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, on top, without taking the focus, visible in screen sharing. It is placed again whenever it is drawn and when a resolution, a scaling or a monitor changes |
-| The order | A yes shows the sign, and **the iPad is offered nothing before WPF says that the sign was drawn** (`ContentRendered`). The server then asks everything once more: the question, the session, a stop or a pause meanwhile. A sign that isn't drawn within a second starts nothing. It stays until the connection is cut. **Not guaranteed:** that the user can see it. Another window that is also on top can cover it, and another virtual desktop or a full-screen program may hide it `[NEEDS VERIFICATION]` |
+| The order | A yes shows the sign, and **the iPad is offered nothing before WPF says that the sign was drawn** (`ContentRendered`). The server then asks everything once more: the question, the session, a stop or a pause meanwhile. A sign that isn't drawn within a second starts nothing. It stays until the connection is cut. **Not guaranteed:** that the user can see it. Another window that is also on top can cover it, and another virtual desktop or a full-screen program may hide it `[NEEDS VERIFICATION]`. Win+D doesn't (tried by the maintainer on 2026-12-22, one monitor) |
 | Stop on the iPad | A button "Stop mirroring" on the page. There is none to start |
+| Ink on the iPad | The page's own lines are cleared when the first picture comes and when the pictures end: their colours differ, and pictures of the monitor will show the real lines, once it is captured (step 4). Nothing is sent to the PC |
 | The limits | Counted on the PC. Only a fresh pen frame in which the Pencil touches, that the agent followed and that Windows took counts as touch, also when it is too light to draw ([ADR 0017](0017-adjustable-pressure-curve.md)): no hovering, no finger tap, no Undo or Redo button (`ToolEvent`), no keep-alive, and no Pencil that has rested on the glass since before the question |
 | Without the shortcut | If another program has Ctrl+Alt+P, mirroring doesn't start |
 | Memory | The agent's own picture buffers are cleared at the end. **WPF's encoder makes copies that nobody can clear.** If Windows refuses the crash-report flag, mirroring stays off |

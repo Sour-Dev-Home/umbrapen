@@ -26,6 +26,8 @@ export function createMirrorView(
   startWorker: () => MirrorWorker,
   nowMs: () => number,
   isHidden: () => boolean,
+  /** The first picture came, or the pictures ended. */
+  onShownChange: () => void,
 ) {
   let worker: MirrorWorker | undefined;
   let pictures = 0;
@@ -37,9 +39,15 @@ export function createMirrorView(
     values.push(value);
     if (values.length > KEPT) values.shift();
   };
+  const setShown = (value: boolean) => {
+    if (isShown === value) return;
+    isShown = value;
+    onShownChange();
+  };
   const clear = () => {
-    isShown = false;
+    // The picture first: it goes whatever the ink does.
     canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    setShown(false);
   };
   const tell = (to: MirrorWorker, message: ToWorker) => to.postMessage(message);
 
@@ -55,7 +63,7 @@ export function createMirrorView(
     keep(open, openMs);
     keep(decode, decodeMs);
     pictures++;
-    isShown = true;
+    setShown(true);
     bitmap.close();
     tell(from, { type: "drawn" });
   }
