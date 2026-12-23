@@ -54,7 +54,6 @@ internal static class AgentWiring
         PictureLoss.ModeChanged => "the screen's resolution or mode changed",
         PictureLoss.FullScreenProgram => "a program took over the whole screen",
         PictureLoss.AdministratorPrompt => "Windows asked for an administrator's permission",
-        PictureLoss.ProtectedContent => "something on the screen is protected against being copied",
         PictureLoss.NotStarted => "Windows didn't let Umbrapen read the main monitor",
         _ => "Windows took the picture away without saying why",
     };

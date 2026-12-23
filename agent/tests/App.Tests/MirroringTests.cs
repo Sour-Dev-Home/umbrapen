@@ -150,7 +150,7 @@ public sealed class MirroringTests
         foreach (var loss in Enum.GetValues<PictureLoss>())
             tell(loss);
 
-        Assert.Equal(6, told.Distinct().Count());
+        Assert.Equal(Enum.GetValues<PictureLoss>().Length, told.Distinct().Count());
         Assert.Contains("without saying why", told[0], StringComparison.Ordinal);
         Assert.All(told, notice => Assert.StartsWith("Mirroring stopped, because ", notice, StringComparison.Ordinal));
     }
