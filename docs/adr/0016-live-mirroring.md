@@ -279,7 +279,8 @@ and that the page's strokes and the real ones overlap ("Ink on the iPad" above).
 | The size | An area of more than 1920 pixels on its longer side is made smaller on the processor, by the average of the pixels that each new one covers |
 | Nothing changed | The thread waits up to 100 ms for Windows. A mouse that only moved, or a change **outside the agreed area,** sends nothing: the new pixels are compared with the last ones. So the rhythm of the packets doesn't tell about the rest of the monitor either. Such a look counts for the 60 a second too, so a change in the area up to 17 ms after one waits for the next |
 | The last look | Before each picture is sealed: the monitor, its mode, place and rotation, the area, and that the PC isn't locked. That closes the 100 ms between two ticks. It takes 0.1 ms |
-| Loss | **Every result but "yes" and "nothing new in 100 ms" ends it,** `ACCESS_LOST` and a removed or reset graphics card included, and the reason is "unknown": no error proves its cause. Two reasons are known: Windows didn't start the capture, and **protected content.** Windows then says that it may have blacked something out, and mirroring ends rather than show a picture with a hole. Nothing is opened a second time |
+| Loss | **Every result but "yes" and "nothing new in 100 ms" ends it,** `ACCESS_LOST` and a removed or reset graphics card included, and the reason is "unknown": no error proves its cause. One reason is known: Windows didn't start the capture. Nothing is opened a second time |
+| Protected content | **The pictures go on** (the maintainer's decision of 2026-12-23). Windows can say that protected content "was already blacked", a flag meant for telling the viewer ([source](../raw-sources/ms-desktop-duplication-and-direct3d-copies.md)): what it protects isn't in the picture. The first build ended mirroring there. On that day this happened in the first use of the real screen, and the only visible window on the PC that was kept out of captures was Umbrapen's own. So the flag probably comes whenever our window is open; what else sets it isn't known |
 | Memory | The whole monitor's picture stays with Windows and is given back as soon as the copy of the area is finished and before it is read, though Microsoft advises to keep it until the next one. The copy is cleared as soon as it was read. The pixels, the JPEG and the packets are in memory that is used again for each picture and never moves; all of it is cleared at the end. **While a wait for the screen hangs, another thread clears them.** A hang in copying, compressing or closing can't be helped that way: the memory is in use |
 | The mouse pointer | Left out, except where Windows draws it into the picture, as chosen above |
 | A picture too large for a packet | Compressed again at quality 50, then 25, instead of 75. Made-up noise fits |
@@ -288,9 +289,8 @@ and that the page's strokes and the real ones overlap ("Ink on the iPad" above).
 **Not verified before the first capture** `[NEEDS VERIFICATION]`:
 - Whether anything arrives: the places in the tables, the name of the output, and whether the first picture is the whole
   desktop and not black. On a still screen, nothing may come before something moves.
-- Whether Desktop Duplication respects `WDA_EXCLUDEFROMCAPTURE`: our window mustn't show, also while it asks.
-- **Whether a window of ours that is kept out counts as protected content.** Then mirroring ends whenever Umbrapen's window is
-  open, and that rule needs another look.
+- Whether Desktop Duplication respects `WDA_EXCLUDEFROMCAPTURE`: our window mustn't show, also while it asks. Now that
+  protected content no longer ends mirroring, the step by hand in `agent/README.md` is the only proof of it.
 - What `ACCESS_LOST` looks like for a lock, an administrator prompt, a change of mode and a full-screen program, and how soon it comes.
 - Whether WPF's encoder keeps up at 60 a second on its thread with real pictures, and the time from the PC's light to the
   iPad's, on film.

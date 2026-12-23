@@ -12,9 +12,6 @@ internal enum PictureLoss
     FullScreenProgram,
     AdministratorPrompt,
 
-    /// <summary>Windows says that the picture might hold content that it blacked out.</summary>
-    ProtectedContent,
-
     /// <summary>There never was access: Windows refused it, or the monitor wasn't found.</summary>
     NotStarted,
 }

@@ -532,7 +532,6 @@ public sealed class MirrorSocketTests
     [InlineData((int)PictureLoss.ModeChanged)]
     [InlineData((int)PictureLoss.FullScreenProgram)]
     [InlineData((int)PictureLoss.AdministratorPrompt)]
-    [InlineData((int)PictureLoss.ProtectedContent)]
     [InlineData((int)PictureLoss.NotStarted)]
     public async Task A_source_that_loses_its_access_ends_it_whatever_the_reason(int reason)
     {
@@ -665,13 +664,13 @@ public sealed class MirrorSocketTests
     {
         var lost = new ConcurrentQueue<PictureLoss>();
         using var mirror = await Mirror.StartAsync(lost: lost.Enqueue);
-        mirror.Pictures.WhileWaiting = () => mirror.Pictures.LosesWaiting = PictureLoss.ProtectedContent;
+        mirror.Pictures.WhileWaiting = () => mirror.Pictures.LosesWaiting = PictureLoss.ModeChanged;
 
         await mirror.OpenAsync();
 
         await mirror.ClosedAsync();
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
-        Assert.Equal([PictureLoss.ProtectedContent], lost);
+        Assert.Equal([PictureLoss.ModeChanged], lost);
         Assert.Equal(0, mirror.Pictures.Asked);
         Assert.True(mirror.Mirroring.IsEnded);
     }

@@ -217,20 +217,17 @@ or toolbar visible outside the area. Then "Show the main monitor on the iPad".
 1. **Read the question.** It must say "This is your real screen, live." If it says "made-up", stop: it is the wrong option. Check
    the area in pixels. Say yes with the mouse.
 2. The sign appears first, then a picture. If none comes, move something in the area once: a still screen may send nothing.
-   **It may also end right after the yes,** if Windows counts our own window, which is kept out of captures, as protected. The
-   window then says "Mirroring stopped, because something on the screen is protected against being copied. The pen still
-   works. To try again, choose it here again." Write that down and don't try again: it would end the same way.
-   **If it ends with any other words,** write them down and stop for today, also when they say that you can try again.
+   **If it ends by itself,** write down the words and stop for today, also when they say that you can try again.
 3. **Only the area is on the iPad,** not a pixel of what is around it, at none of the four edges. Move the mouse outside the
    area and open a menu there: the iPad doesn't change.
 4. Draw. The line appears in Krita, and then on the iPad at the same place. The mouse pointer is probably missing there: that is expected.
-5. **Open Umbrapen's window over the area** (tray icon). It must not be on the iPad: you see what is behind it. **If the
-   pictures end instead,** write down the words. "something on the screen is protected" means that Windows counts our own
-   window as protected content.
+5. **Open Umbrapen's window over the area** (tray icon). It must not be on the iPad: you see what is behind it, or
+   a black place. The pictures go on. **Do this step again with every build that changes the capture:** nothing else shows that
+   the window stays out.
 6. Stop with Ctrl+Alt+P. The picture is gone from the iPad at once.
 
-**Stop for good and write down what you saw** if the iPad shows anything from outside the area, Umbrapen's window, a code, the
-lock screen or an administrator prompt; or if a picture still comes after an end.
+**Stop for good and write down what you saw** if the iPad shows anything from outside the area, anything readable of
+Umbrapen's window, a code, the lock screen or an administrator prompt; or if a picture still comes after an end.
 
 **Each end, with the question each time.** Write down the words in Umbrapen's window, because no one has seen them yet:
 1. Win+L while you draw. Unlock: nothing comes back by itself, and the iPad never showed the lock screen.

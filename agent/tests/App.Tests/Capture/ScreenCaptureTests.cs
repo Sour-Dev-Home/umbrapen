@@ -169,17 +169,18 @@ public sealed class ScreenCaptureTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1L)]
-    [InlineData(0L)] // Also when only the mouse moved.
-    public void Protected_content_loses_the_screen_and_nothing_of_it_is_read(long presentTime)
+    [InlineData(1L, true)]
+    [InlineData(0L, false)] // Only the mouse moved.
+    public void A_picture_in_which_Windows_blacked_something_out_counts_as_any_other(long presentTime, bool isPicture)
     {
         _desktop.Info = new FrameInfo { LastPresentTime = presentTime, ProtectedContentMaskedOut = 1 };
 
-        Assert.False(_capture.WaitForChange(out var loss));
+        Assert.Equal(isPicture, _capture.WaitForChange(out var loss));
 
-        Assert.Equal(PictureLoss.ProtectedContent, loss);
+        Assert.Null(loss);
+        Assert.Equal(isPicture, _capture.Read((_, _) => { }, out loss));
+        Assert.Null(loss);
         Assert.False(_desktop.IsHeld);
-        Assert.False(_capture.Read(NothingToRead, out _));
     }
 
     [Fact]

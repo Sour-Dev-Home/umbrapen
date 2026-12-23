@@ -55,8 +55,8 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
         if (result != 0)
             return Lose(PictureLoss.Unknown, out loss);
         _frame = frame;
-        if (info.ProtectedContentMaskedOut != 0)
-            return Lose(PictureLoss.ProtectedContent, out loss);
+        // ProtectedContentMaskedOut ends nothing: by Windows' documentation that content is already black, and our own
+        // kept-out window probably sets it (ADR 0016, "Protected content").
         if (info.LastPresentTime != 0)
             return true;
         // Only the mouse pointer moved, which isn't in the picture.
