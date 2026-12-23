@@ -19,7 +19,8 @@ internal sealed class Listening : IDisposable
 
     public Listening(
         ListenerLimits? limits = null, LocalSubnet? subnet = null, IPAddress? address = null,
-        Action<Exception>? onError = null, Func<World, IClock>? listenerClock = null)
+        Action<Exception>? onError = null, Func<World, IClock>? listenerClock = null,
+        Func<World, IPenInput>? pen = null)
     {
         address ??= IPAddress.Loopback;
         if (!IPAddress.IsLoopback(address))
@@ -35,7 +36,7 @@ internal sealed class Listening : IDisposable
         File.WriteAllText(Path.Combine(PageFolder, "assets", "app.js.map"), "source map");
 
         Assert.True(World.TryAdd(Id, Key, "iPad"));
-        Server = new SessionServer(World, World, World, World, World);
+        Server = new SessionServer(World, pen?.Invoke(World) ?? World, World, World, World);
         subnet ??= new LocalSubnet([(address, address.AddressFamily == AddressFamily.InterNetwork ? 16 : 128)]);
         Listener = PageListener.Start(
             address, 0, subnet, PageFolder, Server, listenerClock?.Invoke(World) ?? World, limits, onError);

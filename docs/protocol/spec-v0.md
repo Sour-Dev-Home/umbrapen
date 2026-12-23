@@ -322,7 +322,8 @@ server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the add
 - `HelloAck` doesn't say which `Hello` it answers. That is enough on a WebSocket, which keeps the order; a client on UDP
   could take an old one for the answer to its new size.
 
-**The native app** (`swift/Sources/Umbrapen/Session`, tested against a fake agent only) stores one pairing: the PC's
+**The native app** (`swift/Sources/Umbrapen/Session`, tested against a fake agent, and its main paths
+against the real one, `SwiftCoreTests`) stores one pairing: the PC's
 address, `key_id` and key. The maintainer decided the points marked **M** on 2026-12-23; the rest is proposed.
 - **It remembers one PC (M),** and asks before a new code replaces it.
 
@@ -371,17 +372,22 @@ one.
 - **The earlier one alone stays** after `Bye` 2 to 5 in the pairing session, or after a `HelloAck` in a pen session opened
   with it, if the new one has the same address, never had a valid reply, and was silent in two tries. Otherwise both stay.
 - **A try is silent** when its handshake was sent for at least 2 s on one open connection, without a valid reply or a
-  `Refused`. That the new key once had a valid reply is stored with it at once, and the number of silent tries at a
-  `HelloAck` with the earlier one, so that both hold after a restart.
+  `Refused`. **It counts only when the next try with the earlier key reaches a `HelloAck`.** When that one gets no valid
+  reply either, it is forgotten: the PC answered nobody. So at most one counts for each `HelloAck`.
+- That the new key once had a valid reply is stored with it at once, and the number of silent tries at that `HelloAck`, so
+  that both hold after a restart.
 - **`Bye` 5 in a pen session deletes that session's key alone,** because the PC sends it for one `key_id`. The app goes on
-  with the other one. **When the user removes the PC, both go.**
+  with the other one. When none is in memory it reads the storage once more first, because that may have failed before.
+  When it still can't, it looks again once the removed key is deleted, and says "removed" only when none is left. It
+  doesn't connect by itself then if the user has left the app, or removed the PC, in between.
+  **When the user removes the PC, both go.**
 - **Silence, a `Refused` or any other unauthenticated packet alone deletes neither.** But a `HelloAck` with the earlier key
   proves only that its sender is the PC, **or whoever holds the earlier key.** Such a person can hold back the new key's
   packets, answer the earlier one, and so make the app drop the new key and stay with them. **After a suspected theft,
   remove the PC in the app before pairing again.**
-- **A paused PC answers nothing,** which looks the same as not knowing the key. When it is paused for two tries with the new
-  key and resumes before one with the earlier key, the app drops a new key that the PC may have saved, and goes on with the
-  earlier one, which the PC has just accepted.
+- **A paused PC answers nothing,** which looks the same as not knowing the key. One pause, however long, makes one try count
+  at most. Two can still cost a new key that the PC saved, when each ends between a try with the new key and the next one
+  with the earlier key. The app then goes on with the earlier one, which the PC has just accepted.
 - **This fits one stored PC only:** the same address isn't always the same PC. With several, a pairing needs a mark of its PC.
 - When storing the outcome of a `HelloAck` or a `Bye` 1 fails, both stay, and the next `HelloAck` settles it. A key that was
   refused or removed is owed to go, as above.

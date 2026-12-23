@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -155,11 +156,13 @@ class CheckCommand(unittest.TestCase):
                         f'exit {code}\n', encoding="utf-8", newline="\n")
         stub.chmod(0o755)
 
-    def set_dotnet(self, failing: str = "none") -> None:
+    def set_dotnet(self, failing: str = "none", core_tests: int = 8) -> None:
         """A stub dotnet that logs its folder and arguments, and fails for one subcommand."""
         stub = self.bin / "dotnet"
         stub.write_text('#!/usr/bin/env bash\n'
                         'echo "${PWD##*/}|$*" >> "${0%/*}/dotnet.txt"\n'
+                        '[ -z "${UMBRAPEN_CORE_CLIENT-}" ] || cp "$UMBRAPEN_CORE_CLIENT" "${0%/*}/core.txt"\n'
+                        f'[ "$1" != exec ] || echo "   Umbrapen.Network.Tests  Total: {core_tests}"\n'
                         f'[ "$1" != {failing} ]\n', encoding="utf-8", newline="\n")
         stub.chmod(0o755)
 
@@ -347,7 +350,7 @@ class CheckCommand(unittest.TestCase):
         self.make_passing_repo()
         self.write("scripts/guards/check_sources.py", "raise SystemExit(1)\n")
         self.assert_failed_step("full", "source headers")
-        self.assertEqual(len(self.dotnet_calls()), 5)
+        self.assertEqual(len(self.dotnet_calls()), 6)
 
     def test_mirroring_in_a_release_fails_the_agent_stage(self):
         self.make_passing_repo()
@@ -487,7 +490,103 @@ class CheckCommand(unittest.TestCase):
             self.assertIn(" GIT_CONFIG_VALUE_0=https://github.com/apple/ ", call)
         # Docker would make a missing folder itself, and on Linux as root.
         self.assertTrue((self.tmp / ".build").is_dir())
-        self.assertEqual(self.dotnet_calls() + self.pnpm_calls(), [])
+        self.assertEqual(self.pnpm_calls(), [])
+
+    CORE_TESTS = ("exec tests/Network.Tests/bin/Debug/net10.0/Umbrapen.Network.Tests.dll -explicit only"
+                  " -class Umbrapen.Network.Tests.SwiftCore.SwiftCoreTests")
+
+    def subcommands(self) -> list[str]:
+        return [c.split("|")[1].split()[0] for c in self.dotnet_calls()]
+
+    def test_the_swift_stage_runs_the_core_against_an_agent_that_it_built(self):
+        self.make_passing_repo()
+        code, out = self.run_check("swift")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ok    swift: the core against the agent", out)
+        calls = self.dotnet_calls()
+        self.assertEqual(self.subcommands(), ["restore", "build", "exec"])
+        self.assertIn("--locked-mode", calls[0])
+        self.assertIn(" tests/Network.Tests/", calls[1])
+        self.assertTrue(calls[2].startswith(f"agent|{self.CORE_TESTS}"), calls[2])
+
+    def test_a_full_run_builds_the_agent_once(self):
+        self.make_passing_repo()
+        self.assertEqual(self.run_check("full")[0], 0)
+        self.assertEqual(self.subcommands(), ["restore", "format", "build", "test", "build", "exec"])
+
+    def test_the_core_runs_in_a_container_that_can_change_nothing(self):
+        self.make_passing_repo()
+        self.assertEqual(self.run_check("swift")[0], 0)
+        # What the C# test starts, one argument to a line.
+        command = (self.bin / "core.txt").read_text(encoding="utf-8").splitlines()
+        line = " ".join(command)
+        self.assertEqual(command[:3], ["docker", "run", "--rm"])
+        for part in ("--interactive", "--pull never", "--network none", "--read-only", "--memory 256m",
+                     "--memory-swap 256m", "--cpus 1", "--pids-limit 64", "--cap-drop ALL",
+                     "--security-opt no-new-privileges"):
+            self.assertIn(f" {part} ", line)
+        self.assertRegex(line, r" --user \d+:\d+ ")
+        for part in ("--privileged", "--mount", "--volume", "docker.sock"):
+            self.assertNotIn(part, line)
+        self.assertEqual(command.count("-v"), 1)
+        folder, _, rest = command[command.index("-v") + 1].partition("/.build:")
+        self.assertEqual(rest, "/build:ro")
+        self.assertTrue(os.path.samefile(folder, self.tmp))
+        # It ends by itself, also when nobody is left to stop it.
+        self.assertRegex(line, r" swift@sha256:[0-9a-f]{64} timeout --signal=KILL \d+ /build/debug/CoreClient$")
+
+    def test_a_failing_core_test_or_agent_build_fails_the_swift_stage(self):
+        self.make_passing_repo()
+        for command, step in (("exec", "swift: the core against the agent"), ("build", "agent: build for the core"),
+                              ("restore", "agent: locked restore")):
+            self.set_dotnet(failing=command)
+            (self.bin / "dotnet.txt").unlink(missing_ok=True)
+            with self.subTest(command=command):
+                self.assert_failed_step("swift", step)
+                self.assertEqual(self.subcommands()[-1], command)
+        self.set_dotnet(failing="exec")
+        self.assert_failed_step("full", "swift: the core against the agent")
+
+    def test_a_renamed_core_test_is_not_a_pass(self):
+        self.make_passing_repo()
+        self.set_dotnet(core_tests=0)
+        self.assert_failed_step("swift", "swift: the core against the agent")
+
+    def test_after_a_failed_agent_build_the_core_never_meets_the_old_one(self):
+        self.make_passing_repo()
+        self.set_dotnet(failing="build")
+        code, out = self.run_check("full")
+        self.assertEqual(code, 1)
+        self.assertIn("skip  swift: the core against the agent", out)
+        self.assertNotIn("exec", self.subcommands())
+
+    def test_a_core_test_that_hangs_is_stopped_and_fails(self):
+        self.make_passing_repo()
+        stub = self.bin / "dotnet"
+        stub.write_text('#!/usr/bin/env bash\n[ "$1" != exec ] || sleep 60\n', encoding="utf-8", newline="\n")
+        self.env["UMBRAPEN_CORE_SECONDS"] = "1"
+        start = time.monotonic()
+        self.assert_failed_step("swift", "swift: the core against the agent")
+        self.assertLess(time.monotonic() - start, 50)
+
+    def test_a_container_that_is_left_is_removed_and_fails_the_step(self):
+        self.make_passing_repo()
+        self.assertEqual(self.run_check("swift")[0], 0)
+        first = self.core_container()
+        self.assertFalse([c for c in self.docker_calls() if c.startswith("rm ")])
+        stub = self.bin / "docker"
+        stub.write_text(stub.read_text(encoding="utf-8").replace("line=", '[ "$1" != ps ] || echo 1234\nline='),
+                        encoding="utf-8", newline="\n")
+        self.assert_failed_step("swift", "swift: the core against the agent")
+        name = self.core_container()
+        self.assertEqual([c for c in self.docker_calls() if c.startswith("rm ")], [f"rm --force {name}"])
+        # By chance and not by the shell's number, which another shell on the same Docker can have too.
+        for each in (first, name):
+            self.assertRegex(each, r"^umbrapen-core-client-[0-9a-f]{32}$")
+        self.assertNotEqual(first, name)
+
+    def core_container(self) -> str:
+        return re.search(r"--name\n(\S+)", (self.bin / "core.txt").read_text(encoding="utf-8"))[1]
 
     def container_runs(self) -> list[str]:
         return [c for c in self.docker_calls() if c.startswith("run ")]
