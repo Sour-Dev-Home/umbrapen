@@ -2,7 +2,8 @@
 
 One row per direct dependency and external tool: who owns it, the pinned version, why it's here and what it can touch.
 A pull request that adds or removes one changes this file too. Packages they pull in are pinned with hashes in
-`agent/tests/Core.Tests/packages.lock.json` and its siblings, and in `web/pnpm-lock.yaml`.
+`agent/tests/Core.Tests/packages.lock.json` and its siblings, and in `web/pnpm-lock.yaml`; Swift's by commit in
+`Package.resolved`.
 
 ## Shipped in the product
 
@@ -12,6 +13,7 @@ A pull request that adds or removes one changes this file too. Packages they pul
 | `QRCoder` (MIT) | Shane32/QRCoder | 1.10.0, `agent/Directory.Packages.props` | Turns the pairing link into a QR code; the app draws it itself | The pairing secret, inside the agent's process |
 | ASP.NET Core shared framework (`Microsoft.AspNetCore.App`, MIT) | Microsoft (.NET) | The installed .NET 10 runtime; `agent/global.json` pins the SDK. A `FrameworkReference`, not a package | Kestrel and WebSockets for the listener (`agent/src/Network`). The app doesn't use it yet; once it does, the PC needs this runtime too | Every packet from the network, inside the agent's process |
 | `System.Security.Cryptography.ProtectedData` (MIT) | Microsoft (.NET) | 10.0.16, `agent/Directory.Packages.props` | Windows' per-user protection (DPAPI) for the keys of paired devices (ADR 0011) | Those keys, inside the agent's process |
+| CryptoKit (part of iPadOS) | Apple | The system's own, from iPadOS 26 (`Package.swift`) | X25519, ChaCha20-Poly1305, HMAC and HKDF for the app's encrypted session (ADR 0011). The app doesn't exist yet | Every key and message, inside the app |
 
 ## Build and test
 
@@ -29,14 +31,16 @@ A pull request that adds or removes one changes this file too. Packages they pul
 | `vitest` (MIT) | vitest-dev | 5.1.2, `web/package.json` | Tests the page's code | Development only |
 | `actions/checkout` | GitHub | v7.0.1 by commit, `.github/workflows/` | Fetches the code in CI | A read-only token |
 | `actions/setup-dotnet` | GitHub | v6.1.0 by commit, `.github/workflows/agent.yml` | Installs the pinned SDK in CI | The CI machine |
-| `swift` Docker image, tag `6.3.3-noble` (Apache-2.0; Swift itself with a Runtime Library Exception; Ubuntu 24.04 packages under their own licences) | Swift project (swiftlang/swift-docker), a Docker Official Image | By digest, `scripts/check.sh` ([source](docs/raw-sources/swift-docker-image.md)) | Swift 6.3.3 and `swift format`, to build and test the Swift core. Xcode 26.6 also has Swift 6.3 | Reads `Package.swift`, `swift/` and `docs/protocol/vectors`; writes only `.build/`. No network and no extra rights |
+| `swift` Docker image, tag `6.3.3-noble` (Apache-2.0; Swift itself with a Runtime Library Exception; Ubuntu 24.04 packages under their own licences) | Swift project (swiftlang/swift-docker), a Docker Official Image | By digest, `scripts/check.sh` ([source](docs/raw-sources/swift-docker-image.md)) | Swift 6.3.3 and `swift format`, to build and test the Swift core. Xcode 26.6 also has Swift 6.3 | Reads `Package.swift`, `Package.resolved`, `swift/` and `docs/protocol/vectors`; writes only `.build/`. No network and no extra rights. Its git alone gets a network, to clone the two packages below into an empty folder |
+| `swift-crypto` (Apache-2.0; it holds a copy of BoringSSL) | Apple | 5.4.0, `Package.swift`; by commit in `Package.resolved` ([source](docs/raw-sources/swift-crypto-5.4.0-and-cryptokit.md)) | CryptoKit's API on Linux, where the Swift core is built and tested. `Package.swift` asks for it on Linux only, so none of it is in the app | Keys in tests. Its manifest runs, without a network on this PC |
+| `swift-asn1` (Apache-2.0) | Apple | 1.8.1, by commit in `Package.resolved` | swift-crypto names it for a product that isn't used, so it is fetched but not built | Its manifest runs, without a network on this PC |
 | Docker | Docker | Installed by each person, not pinned | Runs that image | The PC |
 | gitleaks | gitleaks | 8.30.1 by checksum, `.github/workflows/guards.yml` | Finds committed secrets | Reads the repository |
 | pre-commit | pre-commit | Installed by each person, not pinned | Runs the local hooks | Runs this repository's own scripts |
 
 ## Development of the iPad app
 
-Nothing is used yet. Xcode on GitHub's runner, perhaps Xcode Cloud, TestFlight and the Swift packages come with the steps of
+Nothing more is used yet. Xcode on GitHub's runner, perhaps Xcode Cloud, and TestFlight come with the steps of
 [`docs/native-app-plan.md`](docs/native-app-plan.md), and each step adds its rows here. xtool, usbipd-win, the Xcode archive
 and the anisette server were dropped on 2026-12-23; their audit is in
 [`docs/security-summary.md`](docs/security-summary.md), part 2.

@@ -16,6 +16,7 @@ from unittest import mock
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "guards"))
 import check_capture  # noqa: E402
+import check_crypto_import  # noqa: E402
 import check_files  # noqa: E402
 import check_private  # noqa: E402
 import check_release  # noqa: E402
@@ -103,6 +104,95 @@ class CaptureCase(unittest.TestCase):
             self.assertEqual(check_capture.main([str(source)]), 1)
         for name in self.NAMES:
             self.assertRegex(out.getvalue(), rf"\.cs:\d+: {name}")
+
+
+class CryptoImportCase(unittest.TestCase):
+    """The guard that keeps the crypto library in one Swift file, on made-up files."""
+
+    ALLOWED = check_crypto_import.CRYPTO_FILE
+
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        # The guard asks git, which must not look at the caller's repository.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        patched = mock.patch.dict(os.environ, env, clear=True)
+        patched.start()
+        self.addCleanup(patched.stop)
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
+
+    def test_a_manifest_for_one_swift_version_is_refused(self):
+        # SwiftPM would take it in place of Package.swift.
+        for name in ("Package@swift-6.swift", "Package@swift-6.3.swift", "package@Swift-6.3.3.swift"):
+            with self.subTest(name):
+                code, out = self.with_other("import PackageDescription\n", name)
+                self.assertEqual(code, 1)
+                self.assertIn(f"{name}: SwiftPM would take it in place of Package.swift", out)
+
+    def test_a_link_of_any_name_fails_also_when_only_git_knows_that_it_is_one(self):
+        # Git on Windows writes a link as a small text file.
+        for name in ("swift/Sources/Umbrapen/More", "swift/Sources/Umbrapen/More.swift"):
+            with self.subTest(name):
+                self.run_on({self.ALLOWED: "import Crypto\n", name: "../elsewhere"})
+                git = ["git", "-C", str(self.tmp)]
+                blob = subprocess.run([*git, "hash-object", "-w", name], check=True, capture_output=True,
+                                      text=True).stdout.strip()
+                subprocess.run([*git, "update-index", "--add", "--cacheinfo", f"120000,{blob},{name}"], check=True)
+                with contextlib.chdir(self.tmp), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(check_crypto_import.main([self.ALLOWED, name]), 1)
+                self.assertIn(f"{name}: must be a file, not a link", out.getvalue())
+
+    def test_without_an_answer_from_git_the_guard_fails(self):
+        self.run_on({self.ALLOWED: "import Crypto\n"})
+        shutil.rmtree(self.tmp / ".git", ignore_errors=True)
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(self.tmp / "none")}):
+            self.assertEqual(self.run_on({self.ALLOWED: "import Crypto\n"})[0], 1)
+
+    def run_on(self, files: dict[str, str]) -> tuple[int, str]:
+        for name, text in files.items():
+            path = self.tmp / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
+        with contextlib.chdir(self.tmp), contextlib.redirect_stdout(io.StringIO()) as out:
+            code = check_crypto_import.main(list(files))
+        return code, out.getvalue()
+
+    def with_other(self, text: str, name: str = "swift/Sources/Umbrapen/Other.swift") -> tuple[int, str]:
+        return self.run_on({self.ALLOWED: "private import Crypto\n", name: text})
+
+    def test_the_one_file_and_files_without_an_import_pass(self):
+        self.assertEqual(self.with_other("/// Crypto is elsewhere.\nlet important = 1\nlet imports = 2\n"), (0, ""))
+        self.assertEqual(self.with_other("import Foundation\nimport Testing\n@testable import Umbrapen\n",
+                                         "swift/Tests/UmbrapenTests/A.swift"), (0, ""))
+
+    def test_every_way_to_import_it_elsewhere_fails_and_is_told_with_its_line(self):
+        for text in ("import Crypto", "import CryptoKit", "private import Crypto", "@preconcurrency import Crypto",
+                     "@_exported import Crypto", "import struct Crypto.SHA256", "import `Crypto`", "import\n  Crypto",
+                     "let a = 1; import Crypto", "import /* here */ Crypto", "import // here\nCrypto",
+                     "#if canImport(CryptoKit)\nimport CryptoKit\n#endif"):
+            with self.subTest(text):
+                code, out = self.with_other(f"// one\n{text}\n")
+                self.assertEqual(code, 1)
+                self.assertRegex(out, r"Other\.swift:[23]: imports Crypto")
+
+    def test_other_crypto_libraries_and_modules_fail_too(self):
+        for module in ("_CryptoExtras", "CryptoExtras", "CCryptoBoringSSL", "CommonCrypto", "Security", "Foundation"):
+            with self.subTest(module):
+                self.assertEqual(self.with_other(f"import {module}\n")[0], 1)
+        self.assertEqual(self.with_other("import Crypto\n", "swift/Tests/UmbrapenTests/A.swift")[0], 1)
+        self.assertEqual(self.with_other("import Crypto\n", "Package.swift")[0], 1)
+
+    def test_without_the_import_in_its_file_the_guard_fails(self):
+        self.assertEqual(self.run_on({self.ALLOWED: "let a = 1\n"})[0], 1)
+        self.assertEqual(self.run_on({"swift/Sources/Umbrapen/Other.swift": ""})[0], 1)
+
+    def test_a_link_fails_and_a_deleted_file_does_not(self):
+        self.run_on({self.ALLOWED: "import Crypto\n"})
+        with contextlib.chdir(self.tmp), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(check_crypto_import.main([self.ALLOWED, "swift/Sources/Gone.swift"]), 0)
+            with mock.patch.object(pathlib.Path, "is_symlink", autospec=True,
+                                   side_effect=lambda path: path.name == "More"):
+                self.assertEqual(check_crypto_import.main([self.ALLOWED, "swift/Sources/Umbrapen/More"]), 1)
 
 
 class ReleaseCase(unittest.TestCase):

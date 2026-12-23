@@ -3,7 +3,8 @@
 #   public  needs no secrets: script tests, source headers and protocol vectors. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
 #   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
-#   swift   the Swift core only: format, build, tests, in a container without a network. Not in CI yet.
+#   swift   the Swift core only: which file imports the crypto library, then format, build and tests in a container
+#           without a network. Another one fetches the pinned packages first, when they changed. Not in CI yet.
 #   fast    public, agent and web, plus the installed hooks, personal information and signing material (needs the
 #           private list).
 #   full    fast and swift, plus gitleaks over the staged changes and the full history. Records the pass for the staged
@@ -138,18 +139,73 @@ web_steps() {
 # The official image, tag 6.3.3-noble (DEPENDENCIES.md). The digest covers amd64 and arm64.
 swift_image="swift@sha256:d537278870c89bf370127584b7953f11885b9255b64970e681f7473a7cebfbc6"
 
+# Through a link, the containers would write to a folder outside the repository.
+swift_build_folder() {
+  if [ -L .build ]; then
+    echo ".build is a link. Remove it"
+    return 1
+  fi
+  mkdir -p .build
+}
+
+swift_lock_file() {
+  if [ ! -f Package.resolved ] || ! git ls-files --error-unmatch -- Package.resolved >/dev/null 2>&1; then
+    echo "no tracked Package.resolved. swift/AGENTS.md says how to make it"
+    return 1
+  fi
+}
+
+# Docker Desktop wants a Windows path, which only Git Bash's pwd can give.
+swift_folder() { pwd -W 2>/dev/null || pwd; }
+
+# What runs inside: git alone. A tag can be moved, so its commit must be the pinned one.
+# shellcheck disable=SC2016 # the container's shell expands it
+swift_clone_pinned='while [ $# -gt 0 ]; do
+  git clone -q --bare --depth 1 --branch "$2" -- "$1"
+  if [ "$(git --git-dir "${1##*/}" rev-parse "$2^{commit}")" != "$3" ]; then
+    echo "$1: tag $2 isn'\''t the pinned commit"
+    exit 1
+  fi
+  shift 3
+done'
+
+# The one Swift step with a network, and only when the pins changed or .build/ is new. It clones the pinned packages and
+# runs neither Swift nor anything from this repository or the packages: SwiftPM runs their manifests, which are
+# programs, later and without a network. The container gets one empty folder and no other file.
+swift_fetch_packages() {
+  local pins pinned=()
+  # Named after the pins, so other pins are fetched again.
+  swift_packages=".build/packages/$(git hash-object Package.resolved)" || return 1
+  if [ ! -L .build/packages ] && [ -d "$swift_packages" ]; then return 0; fi
+  pins="$("$py" scripts/guards/swift_pins.py Package.resolved)" || return 1
+  read -r -d '' -a pinned <<< "$pins" || true
+  # First, because code in the closed container could have left a link here. And SwiftPM's own clones of the old pins,
+  # in which it doesn't find the new commits.
+  rm -rf .build/packages .build/repositories .build/checkouts .build/workspace-state.json || return 1
+  mkdir -p .build/packages/new || return 1
+  MSYS_NO_PATHCONV=1 docker run --rm --pull never --network bridge --memory 1g --memory-swap 1g --cpus 2 \
+    --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp -e GIT_TERMINAL_PROMPT=0 \
+    -v "$(swift_folder)/.build/packages/new:/packages" -w /packages \
+    "$swift_image" sh -euc "$swift_clone_pinned" sh "${pinned[@]}" || return 1
+  mv .build/packages/new "$swift_packages"
+}
+
 # Runs swift with only the files it needs, never .git, whose hooks run on this PC. It can write to .build/ alone, which
-# git ignores and nothing outside the container runs.
+# git ignores and nothing outside the container runs; but not to the fetched packages in it, which later runs trust.
 swift_in_container() {
   local folder
-  mkdir -p .build || return 1
-  # Docker Desktop wants a Windows path, which only Git Bash's pwd can give.
-  folder="$(pwd -W 2>/dev/null || pwd)"
+  folder="$(swift_folder)"
   # MSYS_NO_PATHCONV: Git Bash would turn /src into a Windows path. As this user, who owns .build/.
+  # GIT_CONFIG: SwiftPM asks git for the packages' addresses, and git takes the fetched copies. Docker Desktop shows them
+  # as another user's, which git refuses unless told otherwise.
   MSYS_NO_PATHCONV=1 docker run --rm --pull never --network none --memory 4g --memory-swap 4g --cpus 4 \
     --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp \
-    -v "$folder/Package.swift:/src/Package.swift:ro" -v "$folder/swift:/src/swift:ro" \
+    -e GIT_CONFIG_COUNT=2 -e "GIT_CONFIG_KEY_0=url./src/$swift_packages/.insteadOf" \
+    -e GIT_CONFIG_VALUE_0=https://github.com/apple/ -e GIT_CONFIG_KEY_1=safe.directory -e 'GIT_CONFIG_VALUE_1=*' \
+    -v "$folder/Package.swift:/src/Package.swift:ro" -v "$folder/Package.resolved:/src/Package.resolved:ro" \
+    -v "$folder/swift:/src/swift:ro" \
     -v "$folder/docs/protocol/vectors:/src/docs/protocol/vectors:ro" -v "$folder/.build:/src/.build" \
+    -v "$folder/.build/packages:/src/.build/packages:ro" \
     -w /src "$swift_image" swift "$@"
 }
 
@@ -167,19 +223,23 @@ swift_steps() {
     swift_skipped=1
     return
   fi
-  step "swift: image" swift_image_present
+  step "swift: lock file" swift_lock_file
+  if [ "$last_failed" -eq 0 ]; then step "swift: build folder" swift_build_folder; fi
+  if [ "$last_failed" -eq 0 ]; then step "swift: image" swift_image_present; fi
+  if [ "$last_failed" -eq 0 ]; then step "swift: packages" swift_fetch_packages; fi
   if [ "$last_failed" -ne 0 ]; then
     echo "skip  swift: format, build and tests"
     return
   fi
   step "swift: format" swift_in_container format lint --strict --recursive --configuration swift/.swift-format \
     Package.swift swift
-  step "swift: build" swift_in_container build --build-tests
+  # Exactly the versions of Package.resolved, or a failure when it doesn't fit Package.swift.
+  step "swift: build" swift_in_container build --build-tests --force-resolved-versions
   if [ "$last_failed" -ne 0 ]; then
     echo "skip  swift: tests (they would run the previous build)"
     return
   fi
-  step "swift: tests" swift_in_container test --skip-build --quiet
+  step "swift: tests" swift_in_container test --skip-build --quiet --force-resolved-versions
 }
 
 hooks_installed() {
@@ -243,6 +303,10 @@ if [ "$stage" = public ] || [ "$local_stage" -eq 1 ]; then
   fi
   step "protocol vectors" "$py" docs/protocol/vectors/make_vectors.py --check
   step "session vectors" "$py" docs/protocol/vectors/noise/make_session_vectors.py --check
+fi
+if [ "$stage" = public ] || [ "$stage" = swift ] || [ "$local_stage" -eq 1 ]; then
+  step "swift: one file imports the crypto library" guard check_crypto_import.py Package.swift \
+    ':(icase)Package@swift-*.swift' swift
 fi
 if [ "$stage" = agent ] || [ "$local_stage" -eq 1 ]; then agent_steps; fi
 if [ "$stage" = web ] || [ "$local_stage" -eq 1 ]; then web_steps; fi

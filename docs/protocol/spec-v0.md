@@ -205,6 +205,7 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 **Handshakes under attack:**
 - The agent verifies the first message's tag before it keeps any state for it.
 - The client tries each `HandshakeReply` on a copy of its handshake state, so a forged reply doesn't end the handshake.
+- A client makes at most one session from a handshake; it drops every later reply to it.
 - The client resends the identical `HandshakeInit` every 250 ms for up to 5 s. The agent answers a repeat with the same
   reply and keeps one half-open handshake for it.
 - Half-open handshakes last 5 s and are capped at 8 per `key_id`; the oldest goes first. So replays of one device's

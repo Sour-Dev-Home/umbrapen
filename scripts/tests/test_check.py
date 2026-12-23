@@ -183,8 +183,9 @@ class CheckCommand(unittest.TestCase):
         """A stub docker that logs its arguments and fails when they hold `failing`; `version` asks whether it runs."""
         stub = self.bin / "docker"
         stub.write_text('#!/usr/bin/env bash\n'
-                        'echo "$*" >> "${0%/*}/docker.txt"\n'
-                        f'[[ " $* " != *" {failing} "* ]]\n', encoding="utf-8", newline="\n")
+                        'line="$*"; echo "${line//$\'\\n\'/ }" >> "${0%/*}/docker.txt"\n'
+                        '[[ $line != *" --network bridge "* ]] || printf "%s\\0" "$@" > "${0%/*}/fetch.bin"\n'
+                        f'[[ " $line " != *" {failing} "* ]]\n', encoding="utf-8", newline="\n")
         stub.chmod(0o755)
 
     def docker_calls(self) -> list[str]:
@@ -194,8 +195,12 @@ class CheckCommand(unittest.TestCase):
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         for name in ("tests/test_guards", "tests/test_check", "guards/check_sources", "guards/check_private",
-                     "guards/check_files", "guards/check_release", "guards/check_capture"):
+                     "guards/check_files", "guards/check_release", "guards/check_capture",
+                     "guards/check_crypto_import"):
             self.write(f"scripts/{name}.py", "")
+        for name in ("scripts/guards/swift_pins.py", "Package.resolved"):
+            self.write(name, (ROOT / name).read_text(encoding="utf-8"))
+        self.write("swift/Sources/Umbrapen/A.swift", "")
         self.write("agent/tests/Core.Tests/Tests.cs", "")
         self.write("docs/raw-sources/a.md", GOOD)
         self.write("docs/protocol/vectors/make_vectors.py", "")
@@ -451,9 +456,11 @@ class CheckCommand(unittest.TestCase):
         code, out = self.run_check("swift")
         self.assertEqual(code, 0, out)
         self.assertTrue(out.rstrip().endswith("check swift: PASSED"), out)
-        calls = self.docker_calls()
-        runs = [c for c in calls if c.startswith("run ")]
+        fetch, *runs = self.container_runs()
+        self.assertIn(" --network bridge ", fetch)
         self.assertEqual([c.split(" swift ")[1].split()[0] for c in runs], ["format", "build", "test"])
+        for call in runs[1:]:
+            self.assertIn(" --force-resolved-versions", call)
         for call in runs:
             for part in ("--rm", "--pull never", "--network none", "--memory 4g", "--memory-swap 4g", "--cpus 4",
                          "--cap-drop ALL", "--security-opt no-new-privileges"):
@@ -465,13 +472,152 @@ class CheckCommand(unittest.TestCase):
             # Never .git, whose hooks run on this PC. Only the build output can be written.
             mounts = re.findall(r" -v (\S+)", call)
             root = mounts[0].partition("/Package.swift:")[0]
-            self.assertEqual(mounts, [f"{root}/Package.swift:/src/Package.swift:ro", f"{root}/swift:/src/swift:ro",
+            self.assertEqual(mounts, [f"{root}/Package.swift:/src/Package.swift:ro",
+                                      f"{root}/Package.resolved:/src/Package.resolved:ro",
+                                      f"{root}/swift:/src/swift:ro",
                                       f"{root}/docs/protocol/vectors:/src/docs/protocol/vectors:ro",
-                                      f"{root}/.build:/src/.build"])
+                                      f"{root}/.build:/src/.build",
+                                      # After .build, or it would be hidden: what was fetched can't be changed.
+                                      f"{root}/.build/packages:/src/.build/packages:ro"])
             self.assertTrue(os.path.samefile(root, self.tmp))
+            # Git reads the fetched copies instead of GitHub.
+            fetched = re.search(r" GIT_CONFIG_KEY_0=url\./src/(\S+)/\.insteadOf ", call)
+            self.assertTrue((self.tmp / fetched[1]).is_dir())
+            self.assertIn(" GIT_CONFIG_VALUE_0=https://github.com/apple/ ", call)
         # Docker would make a missing folder itself, and on Linux as root.
         self.assertTrue((self.tmp / ".build").is_dir())
         self.assertEqual(self.dotnet_calls() + self.pnpm_calls(), [])
+
+    def container_runs(self) -> list[str]:
+        return [c for c in self.docker_calls() if c.startswith("run ")]
+
+    def test_only_git_has_the_network_and_it_sees_no_file_of_the_project(self):
+        self.make_passing_repo()
+        self.assertEqual(self.run_check("swift")[0], 0)
+        fetch = self.container_runs()[0]
+        for part in ("--rm", "--pull never", "--network bridge", "--memory 1g", "--memory-swap 1g", "--cpus 2",
+                     "--cap-drop ALL", "--security-opt no-new-privileges"):
+            self.assertIn(f" {part} ", fetch)
+        self.assertRegex(fetch, r" --user \d+:\d+ ")
+        self.assertRegex(fetch, r" swift@sha256:[0-9a-f]{64} sh -euc ")
+        for part in ("--privileged", "--mount", "--volume", "docker.sock"):
+            self.assertNotIn(part, fetch)
+        mounts = re.findall(r" -v (\S+)", fetch)
+        self.assertEqual(len(mounts), 1)
+        root = mounts[0].partition("/.build/")[0]
+        self.assertEqual(mounts[0], f"{root}/.build/packages/new:/packages")
+        self.assertTrue(os.path.samefile(root, self.tmp))
+        # No Swift command: it would run the manifests.
+        self.assertNotRegex(fetch, r"[ /]swift ")
+        self.assertTrue(fetch.endswith(
+            " https://github.com/apple/swift-asn1.git 1.8.1 298eca20ac3bff311aea140d21ee221f1cc04460"
+            " https://github.com/apple/swift-crypto.git 5.4.0 df01f95c89b1e93435419ed15ffd51c9d98293db"), fetch)
+
+    def test_the_packages_are_fetched_once_and_again_after_a_new_pin(self):
+        self.make_passing_repo()
+        networks = []
+        for _ in range(2):
+            self.assertEqual(self.run_check("swift")[0], 0)
+            networks.append(sum(" --network bridge " in c for c in self.container_runs()))
+        self.assertEqual(networks, [1, 1])
+        # SwiftPM's clones of the old pins: with them it doesn't find the new commits.
+        self.write(".build/repositories/old/HEAD", "")
+        self.write(".build/checkouts/old/a.swift", "")
+        self.write(".build/workspace-state.json", "")
+        lock = self.tmp / "Package.resolved"
+        lock.write_text(lock.read_text(encoding="utf-8").replace("1.8.1", "1.8.2"), encoding="utf-8", newline="\n")
+        self.assertEqual(self.run_check("swift")[0], 0)
+        self.assertEqual(sum(" --network bridge " in c for c in self.container_runs()), 2)
+        self.assertEqual([p.name for p in (self.tmp / ".build").iterdir()], ["packages"])
+        self.assertEqual(len(list((self.tmp / ".build" / "packages").iterdir())), 1)
+
+    def test_after_a_failed_fetch_nothing_runs_and_the_next_run_fetches_again(self):
+        self.make_passing_repo()
+        self.set_docker(failing="--network bridge")
+        for _ in range(2):
+            (self.bin / "docker.txt").unlink(missing_ok=True)
+            self.assert_failed_step("swift", "swift: packages")
+            self.assertEqual(len(self.container_runs()), 1)
+
+    def test_a_swift_lock_file_that_is_missing_or_untracked_fails_before_any_container(self):
+        self.make_passing_repo()
+        self.git("rm", "-q", "--cached", "Package.resolved")
+        self.assert_failed_step("swift", "swift: lock file")
+        (self.tmp / "Package.resolved").unlink()
+        self.assert_failed_step("swift", "swift: lock file")
+        self.assertEqual(self.container_runs(), [])
+
+    def test_a_pin_to_another_host_or_without_a_commit_is_never_fetched(self):
+        self.make_passing_repo()
+        lock = self.tmp / "Package.resolved"
+        good = lock.read_text(encoding="utf-8")
+        for old, new in (("https://github.com/apple/swift-asn1", "https://github.com/someone/swift-asn1"),
+                         ("https://github.com/apple/swift-asn1", "https://github.com/apple/../someone/swift-asn1"),
+                         ("https://github.com/apple/swift-asn1", "--upload-pack=x"),
+                         ('"1.8.1"', '"main"'), ('"1.8.1"', '"1.8.1 x"'), ("298eca20", "298"),
+                         ('"version" : "1.8.1"', '"branch" : "main"'), ("remoteSourceControl", "registry"),
+                         ('"pins"', '"pin"')):
+            with self.subTest(new=new):
+                lock.write_text(good.replace(old, new), encoding="utf-8", newline="\n")
+                self.assert_failed_step("swift", "swift: packages")
+        self.assertEqual(self.container_runs(), [])
+
+    def link(self, name: str, target: pathlib.Path) -> None:
+        """A link to a folder. On Windows a junction, which needs no special right."""
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(target), str(self.tmp / name))
+        else:
+            (self.tmp / name).symlink_to(target, target_is_directory=True)
+
+    def test_a_build_folder_that_is_a_link_is_refused_before_any_container(self):
+        self.make_passing_repo()
+        elsewhere = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, elsewhere, ignore_errors=True)
+        self.link(".build", elsewhere)
+        self.addCleanup(os.rmdir if os.name == "nt" else os.unlink, self.tmp / ".build")
+        self.assert_failed_step("swift", "swift: build folder")
+        self.assertEqual(self.container_runs(), [])
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
+    def test_a_link_left_where_the_packages_go_is_not_followed(self):
+        # Code in the closed container can write to .build, and the fetch mounts a folder in it.
+        self.make_passing_repo()
+        elsewhere = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, elsewhere, ignore_errors=True)
+        # Named after the pins, as if they were fetched.
+        planted = self.git("hash-object", "Package.resolved")
+        (elsewhere / planted).mkdir()
+        (self.tmp / ".build").mkdir()
+        self.link(".build/packages", elsewhere)
+        self.assertEqual(self.run_check("swift")[0], 0)
+        self.assertEqual([p.name for p in elsewhere.iterdir()], [planted])
+        self.assertIn(" --network bridge ", self.container_runs()[0])
+        self.assertFalse(os.path.samefile(self.tmp / ".build" / "packages", elsewhere))
+
+    def test_a_tag_that_moved_to_another_commit_is_refused(self):
+        self.make_passing_repo()
+        self.assertEqual(self.run_check("swift")[0], 0)
+        args = (self.bin / "fetch.bin").read_text(encoding="utf-8").split("\0")
+        script = args[args.index("-euc") + 1]
+        # A repository of its own in place of GitHub's, and an empty folder in place of the container's.
+        source = self.tmp / "some-package.git"
+        subprocess.run(["git", "init", "-q", str(source)], check=True, env=self.env)
+        git = ["git", "-C", str(source), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+               "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "a"], check=True, env=self.env)
+        subprocess.run([*git, "tag", "1.0.0"], check=True, env=self.env)
+        commit = subprocess.run([*git, "rev-parse", "HEAD"], check=True, env=self.env, capture_output=True,
+                                text=True).stdout.strip()
+        for pinned, code in ((commit, 0), ("0" * 40, 1)):
+            with self.subTest(pinned=pinned):
+                packages = pathlib.Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, packages, ignore_errors=True)
+                done = subprocess.run([self.bash, "-euc", script, "sh", source.as_uri(), "1.0.0", pinned],
+                                      cwd=packages, env=self.env, capture_output=True, text=True)
+                self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+                self.assertTrue((packages / "some-package.git" / "HEAD").is_file())
+        self.assertIn("isn't the pinned commit", done.stdout)
 
     def test_each_failing_swift_step_fails_the_swift_and_full_stages(self):
         self.make_passing_repo()
@@ -492,7 +638,19 @@ class CheckCommand(unittest.TestCase):
         stub.write_text('#!/usr/bin/env bash\necho "$*" >> "${0%/*}/docker.txt"\n[ "$1" = version ]\n',
                         encoding="utf-8", newline="\n")
         self.assert_failed_step("swift", "swift: image")
-        self.assertEqual([c for c in self.docker_calls() if c.startswith("run ")], [])
+        self.assertEqual(self.container_runs(), [])
+
+    def test_a_second_file_that_imports_the_crypto_library_fails_the_public_and_swift_stages(self):
+        self.make_passing_repo()
+        # The stub sees the files it is given.
+        self.write("Package@swift-6.3.swift", "")
+        self.write("package@SWIFT-6.swift", "")
+        self.write("scripts/guards/check_crypto_import.py",
+                   "import sys\nsys.exit(sorted(sys.argv[1:]) == ['Package.swift', 'Package@swift-6.3.swift',\n"
+                   "    'package@SWIFT-6.swift', 'swift/Sources/Umbrapen/A.swift'])\n")
+        for stage in ("public", "swift", "full"):
+            with self.subTest(stage=stage):
+                self.assert_failed_step(stage, "swift: one file imports the crypto library")
 
     def test_without_docker_the_swift_stage_fails_and_says_that_nothing_ran(self):
         self.make_passing_repo()
