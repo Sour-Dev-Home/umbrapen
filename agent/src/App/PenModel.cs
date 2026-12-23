@@ -16,6 +16,8 @@ internal sealed partial class PenModel : INotifyPropertyChanged
     public const string NormalHelp = "Feels like the Pencil normally does.";
     public const string FirmHelp = "It takes more force to reach the same pressure.";
 
+    private const string ConnectFirst = "Connect the iPad first.";
+
     // The room the page has for the picture of the monitor.
     private const double MaxPictureWidth = 288;
     private const double MaxPictureHeight = 162;
@@ -36,6 +38,8 @@ internal sealed partial class PenModel : INotifyPropertyChanged
     private readonly string _path;
     private readonly Action<PenSettings> _apply;
     private readonly SettingsSaver _saver;
+    private readonly PenRegion _monitor;
+    private readonly Func<(float Width, float Height)?> _surface;
 
     // What the pen was told last.
     private PenSettings _applied;
@@ -53,11 +57,15 @@ internal sealed partial class PenModel : INotifyPropertyChanged
     /// <param name="write">Writes the settings file; false when it couldn't. Null means the real one.</param>
     /// <param name="runSave">Runs the writing. Null means on a thread of its own.</param>
     /// <param name="pressing">How hard the Pencil presses now, or null when it doesn't touch. It must not wait.</param>
+    /// <param name="surface">The connected iPad's surface, or null without one. It must not wait.</param>
     public PenModel(
         string path, PenRegion monitor, Action<PenSettings> apply, PenGuard guard,
-        Func<string, PenSettings, bool>? write = null, Action<Action>? runSave = null, Func<float?>? pressing = null)
+        Func<string, PenSettings, bool>? write = null, Action<Action>? runSave = null, Func<float?>? pressing = null,
+        Func<(float Width, float Height)?>? surface = null)
     {
         (_path, _apply, Guard, _pressing) = (path, apply, guard, pressing);
+        (_monitor, _surface) = (monitor, surface ?? (() => null));
+        CanFillIPad = _surface() is not null;
         var writeFile = write ?? SettingsFile.TryWrite;
         _saver = new SettingsSaver(settings => TrySave(settings, writeFile), () => guard.NowUs, runSave);
         (PictureWidth, PictureHeight) = monitor.Width * MaxPictureHeight >= monitor.Height * MaxPictureWidth
@@ -84,6 +92,7 @@ internal sealed partial class PenModel : INotifyPropertyChanged
         if (PenHint is not null && !Guard.IsPenInUse())
             Hint(null);
         ShowSaveResult();
+        ShowIPad();
     }
 
     /// <summary>Whether there was a settings file that couldn't be used.</summary>
@@ -200,6 +209,22 @@ internal sealed partial class PenModel : INotifyPropertyChanged
             return;
         EndDrag(keep: false);
         Show(DrawingArea.Centred(size));
+        Commit();
+    }
+
+    /// <summary>Whether an iPad is connected that has said its size.</summary>
+    public bool CanFillIPad { get; private set; }
+
+    /// <summary>Why the iPad can't be filled now, or nothing.</summary>
+    public string? FillText => CanFillIPad ? null : ConnectFirst;
+
+    /// <summary>The largest area in the middle with the shape of the iPad that is connected now.</summary>
+    public void FillIPad()
+    {
+        if (!MayChange() || _surface() is not { } surface)
+            return;
+        EndDrag(keep: false);
+        Show(DrawingArea.Filling(surface.Width, surface.Height, _monitor.Width, _monitor.Height));
         Commit();
     }
 
@@ -380,6 +405,15 @@ internal sealed partial class PenModel : INotifyPropertyChanged
             return;
         Problem = problem;
         Changed(nameof(Problem));
+    }
+
+    private void ShowIPad()
+    {
+        var canFill = _surface() is not null;
+        if (canFill == CanFillIPad)
+            return;
+        CanFillIPad = canFill;
+        Changed(nameof(CanFillIPad), nameof(FillText));
     }
 
     private void Switch(PenFeel feel, bool isOn)

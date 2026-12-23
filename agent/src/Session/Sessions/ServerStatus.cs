@@ -19,7 +19,11 @@ namespace Umbrapen.Session.Sessions;
 /// <param name="Withholdings">
 /// Grows with every lock, sleep, change of user, other desktop or gap in the ticks, also with one that is over again.
 /// </param>
+/// <param name="ConnectedSurface">
+/// The surface of the device that has the pen, as its latest <c>Hello</c> said: both above 0 and finite, in its own
+/// points. Its shape is what counts, and the device chose it. Null without such a device, or before its Hello.
+/// </param>
 internal sealed record ServerStatus(
     bool IsPaused, byte[]? ConnectedKeyId, PairingStep Pairing, long? LastPenInputUs = null,
     bool PairingFailed = false, bool IsDesktopClosed = false, bool IsAwaitingSleep = false, bool IsStalled = false,
-    bool IsWithheld = false, long Withholdings = 0);
+    bool IsWithheld = false, long Withholdings = 0, (float Width, float Height)? ConnectedSurface = null);

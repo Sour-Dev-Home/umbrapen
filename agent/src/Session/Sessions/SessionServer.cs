@@ -588,8 +588,9 @@ internal sealed partial class SessionServer(
                 if (desktop.IsOpen)
                     taps?.Tool(tool, active.Link.IsFresh(tool.TimeUs, nowUs), pen, nowUs);
                 break;
-            case Message.Hello:
+            case Message.Hello hello:
                 pen.Handle(message, nowUs);
+                active.Say(hello);
                 var ack = active.Link.Send(seq =>
                     new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs));
                 if (ack is not null)
@@ -729,5 +730,15 @@ internal sealed partial class SessionServer(
 
         /// <summary>Whether the device said how large its surface is.</summary>
         public bool SaidHello { get; set; }
+
+        /// <summary>The surface from the newest Hello, with that message's number.</summary>
+        public (uint Seq, float Width, float Height)? Surface { get; private set; }
+
+        /// <summary>A Hello that comes late doesn't count, as for the pen.</summary>
+        public void Say(Message.Hello hello)
+        {
+            if (Surface is not { } last || SequenceNumber.IsNewer(hello.Seq, last.Seq))
+                Surface = (hello.Seq, hello.SurfaceWidthPt, hello.SurfaceHeightPt);
+        }
     }
 }

@@ -1128,9 +1128,11 @@ public sealed partial class WindowModelTests : IDisposable
             "pen", "Pen", "Feel", "Soft", "Normal", "Firm", "Custom", PenModel.NormalHelp, "Every touch draws.",
             "Full pressure at the hardest press.", "Drawing area",
             "Drag it, or use the arrow keys. Hold Shift to resize.", "The iPad covers the whole screen.",
-            "Whole screen", "Half size", "Quarter size", "Finger taps", "Undo and redo by finger taps",
+            "Whole screen", "Half size", "Quarter size", "Fill the iPad", "Connect the iPad first.", "Finger taps",
+            "Undo and redo by finger taps",
             "Tap the iPad with two fingers to undo, with three to redo. The keys go to the program in front.",
             "Reset pen settings", "Changes to the pen start with your next stroke.", "Back");
+        FillsTheConnectedIPad();
         _window.Pen.ChooseFeel(PenFeel.Firm);
         _window.Pen.ChooseSize(0.5);
         _window.Pen.Move(0.2, -0.1);
@@ -1773,6 +1775,35 @@ public sealed partial class WindowModelTests : IDisposable
         protected override CompositionTarget GetCompositionTargetCore() => null!;
     }
 
+    /// <summary>The real button: off without an iPad, and it fills the one that said its size.</summary>
+    private void FillsTheConnectedIPad()
+    {
+        // Tall enough for the buttons, which are further down than the window shows at first.
+        var renderer = new PageRenderer(_window, height: 1300);
+        _ = renderer.Render("pen-no-ipad");
+        var fill = renderer.All<Button>().Single(b => b.Content is "Fill the iPad");
+        Assert.False(fill.IsEnabled);
+        // The iPad that was paired on the home page.
+        var client = new TestClient([.. Enumerable.Repeat((byte)7, 16)], new byte[32]);
+        _clients.Add(client);
+        _world.Activate(_server, client);
+        client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
+        Refresh();
+
+        var texts = renderer.Render("pen-ipad-connected");
+
+        Assert.True(fill.IsEnabled);
+        Assert.DoesNotContain("Connect the iPad first.", texts);
+        Click(fill);
+        Assert.Equal(new DrawingArea(0.125, 0, 0.75, 1), _window.Pen.Area);
+        _ = renderer.Render("pen-filled");
+
+        // As the test found it.
+        _server.Disconnect(ByeReason.None);
+        _window.Pen.Reset();
+        Refresh();
+    }
+
     private PenModel Pen() => new(
         Path.Combine(_folder, "settings.json"), new PenRegion(0, 0, 1920, 1080), settings =>
         {
@@ -1780,7 +1811,7 @@ public sealed partial class WindowModelTests : IDisposable
             _pausedAtApply.Add(_server.Status.IsPaused);
             _pairingAtApply.Add(_server.Status.Pairing);
         }, new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save(),
-        pressing: () => _pressing);
+        pressing: () => _pressing, surface: () => _server.Status.ConnectedSurface);
 
     /// <summary>A few tenths of a second go by in the window.</summary>
     private void Refresh()

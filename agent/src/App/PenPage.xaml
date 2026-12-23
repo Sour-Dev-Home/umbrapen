@@ -101,9 +101,11 @@
       <EventSetter Event="KeyDown" Handler="OnCurveKeyDown" />
       <EventSetter Event="KeyUp" Handler="OnKeyUp" />
     </Style>
-    <Style x:Key="Size" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Style x:Key="AreaButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="Margin" Value="{StaticResource GapBetween}" />
+      <Setter Property="Margin" Value="{StaticResource GapAround}" />
+    </Style>
+    <Style x:Key="Size" TargetType="Button" BasedOn="{StaticResource AreaButton}">
       <EventSetter Event="Click" Handler="OnSize" />
     </Style>
 
@@ -293,13 +295,29 @@
     <TextBlock Text="Drag it, or use the arrow keys. Hold Shift to resize." Style="{StaticResource Quiet}"
                Margin="{StaticResource GapBelowSmall}" />
     <TextBlock Text="{Binding AreaText}" Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
-    <UniformGrid Rows="1" Margin="{StaticResource GapBelowSmall}">
+    <!-- Two in a row: in four, the names are cut off. -->
+    <UniformGrid Columns="2" Margin="{StaticResource GapBelowSmall}">
       <Button Content="Whole screen" Tag="1" Style="{StaticResource Size}" />
       <Button Content="Half size" Tag="0.5" Style="{StaticResource Size}"
               AutomationProperties.HelpText="Half the screen's width and height, in the middle." />
       <Button Content="Quarter size" Tag="0.25" Style="{StaticResource Size}"
               AutomationProperties.HelpText="A quarter of the screen's width and height, in the middle." />
+      <Button Content="Fill the iPad" Style="{StaticResource AreaButton}" Click="OnFill"
+              IsEnabled="{Binding CanFillIPad}"
+              AutomationProperties.HelpText="The iPad's shape, as large as fits in the middle, so that no part of the iPad is left empty. Parts of the screen at two edges can't be reached." />
     </UniformGrid>
+    <!-- It keeps its room without a text, so that nothing below jumps when an iPad connects. -->
+    <TextBlock Text="{Binding FillText}" AutomationProperties.LiveSetting="Polite" Margin="{StaticResource GapBelowSmall}">
+      <TextBlock.Style>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding FillText}" Value="{x:Null}">
+              <Setter Property="Visibility" Value="Hidden" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </TextBlock.Style>
+    </TextBlock>
     <TextBlock Text="Finger taps" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
     <CheckBox Content="Undo and redo by finger taps" IsChecked="{Binding IsTapsOn}"
               Margin="{StaticResource GapBelowSmall}" />

@@ -24,6 +24,7 @@ public sealed class PenModelTests : IDisposable
     private readonly List<PenSettings> _applied = [];
     private readonly Clock _clock = new() { NowMicros = 100 * SecondUs };
     private long? _lastPenInputUs;
+    private (float Width, float Height)? _surface;
 
     public PenModelTests() => _path = Path.Combine(_folder, "settings.json");
 
@@ -45,6 +46,77 @@ public sealed class PenModelTests : IDisposable
         Assert.Equal((PenFeel.Soft, saved.Area), (pen.Feel, pen.Area));
         Assert.Equal((true, false, false), (pen.IsSoft, pen.IsNormal, pen.IsFirm));
         Assert.False(pen.WasUnreadable);
+    }
+
+    [Fact]
+    public void Filling_the_iPad_needs_one_that_is_connected_and_says_so()
+    {
+        var pen = Model();
+        Assert.Equal((false, "Connect the iPad first."), (pen.CanFillIPad, pen.FillText));
+        pen.FillIPad();
+        Assert.Equal(DrawingArea.Whole, pen.Area);
+        Assert.Single(_applied);
+        var changed = Changes(pen);
+
+        _surface = (1024, 768);
+        pen.Refresh();
+
+        Assert.Equal((true, null), (pen.CanFillIPad, pen.FillText));
+        Assert.Equal([nameof(PenModel.CanFillIPad), nameof(PenModel.FillText)], changed);
+        pen.Refresh();
+        Assert.Equal(2, changed.Count);
+
+        _surface = null;
+        pen.Refresh();
+        Assert.False(pen.CanFillIPad);
+    }
+
+    [Fact]
+    public void Filling_the_iPad_applies_and_saves_an_area_that_stays_when_the_iPad_changes()
+    {
+        var pen = Model();
+        _surface = (1024, 768);
+
+        // What is connected at the click counts, also before the page caught up with it.
+        pen.FillIPad();
+
+        var filled = new DrawingArea(0.125, 0, 0.75, 1);
+        Assert.Equal(filled, pen.Area);
+        Assert.Equal(filled, _applied[^1].Area);
+        Assert.Equal(filled, SettingsFile.Read(_path, out _).Area);
+
+        _surface = (768, 1024);
+        pen.Refresh();
+        Assert.Equal((filled, 2), (pen.Area, _applied.Count));
+    }
+
+    [Fact]
+    public void The_pen_cannot_fill_the_iPad()
+    {
+        var pen = Model();
+        _surface = (1024, 768);
+        _lastPenInputUs = _clock.NowMicros;
+
+        pen.FillIPad();
+
+        Assert.Equal(DrawingArea.Whole, pen.Area);
+        Assert.Single(_applied);
+        Assert.NotNull(pen.PenHint);
+    }
+
+    [Fact]
+    public void Filling_the_iPad_gives_up_a_drag_under_way()
+    {
+        var pen = Model();
+        pen.ChooseSize(0.5);
+        pen.BeginDrag();
+        pen.Move(0.1, 0.1);
+        _surface = (1024, 768);
+
+        pen.FillIPad();
+
+        Assert.False(pen.IsDragging);
+        Assert.Equal(new DrawingArea(0.125, 0, 0.75, 1), pen.Area);
     }
 
     [Fact]
@@ -728,7 +800,8 @@ public sealed class PenModelTests : IDisposable
     private PenModel Model(Func<string, PenSettings, bool> write) =>
         new(_path, Monitor, _applied.Add, Guard(), write);
 
-    private PenModel Model() => new(_path, Monitor, _applied.Add, Guard(), runSave: save => save());
+    private PenModel Model() =>
+        new(_path, Monitor, _applied.Add, Guard(), runSave: save => save(), surface: () => _surface);
 
     /// <summary>A disk that answers only when told to.</summary>
     private sealed class HangingDisk : IDisposable
