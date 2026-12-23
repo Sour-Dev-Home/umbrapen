@@ -13,7 +13,18 @@ import { TapRecognizer } from "../input/taps";
 import { MirrorSignalKind, PenPhase, ToolId, type Edges, type ShownView } from "../protocol/message";
 import { MirrorStops } from "../session/mirrorStops";
 import { PageDelay } from "../session/pageDelay";
-import { inside, loadPlace, position, savePlace, snap, type PlaceStore, type Point } from "./barPlace";
+import {
+  inside,
+  loadBar,
+  otherHand,
+  overlaps,
+  position,
+  saveBar,
+  snap,
+  type BarStore,
+  type Place,
+  type Point,
+} from "./barPlace";
 import { BarRules, endsEraser } from "./barRules";
 import { Ink, strokeWidth, type Segment } from "./ink";
 import { createMirrorView, type MirrorWorker, type Placing } from "./mirrorView";
@@ -28,6 +39,8 @@ const TICK_MS = 4;
 const REPORT_MS = 1_000;
 /** How often the mirroring's figures are shown anew. */
 const READOUT_MS = 100;
+/** The second tap of a double tap comes within this time, and does nothing on a bar that changed. A first guess. */
+const SECOND_TAP_US = 400_000n;
 
 function element<T extends Element>(selector: string): T {
   const found = document.querySelector<T>(selector);
@@ -277,13 +290,21 @@ const eraserButton = element<HTMLElement>("#bar-eraser");
 const undoButton = element<HTMLElement>("#bar-undo");
 const redoButton = element<HTMLElement>("#bar-redo");
 const clearButton = element<HTMLElement>("#bar-clear");
+const handButton = element<HTMLElement>("#bar-hand");
 const foldButton = element<HTMLElement>("#bar-fold");
 const viewButton = element<HTMLElement>("#bar-view");
-/** The bar's place is all that the page stores (ADR 0014). */
-const store: PlaceStore = () => window.localStorage;
-let place = loadPlace(store);
+/** The bar's place and the hand that draws are all that the page stores (ADR 0014). */
+const store: BarStore = () => window.localStorage;
+let settings = loadBar(store);
 /** While the grip is held: where the bar was, and where it is now. */
 let dragged: { from: Point; to: Point } | undefined;
+/** Where the bar is now. After a press on Hand it follows `settings` only once `settle` runs. */
+let place: Place = settings;
+let isFolded = false;
+/** The buttons that change the bar, each from its press until a second tap can't come any more. */
+const held = new Map<HTMLElement, bigint>();
+/** After a press on More: where that button was. */
+let unfolded: { spot: DOMRect; untilUs: bigint } | undefined;
 
 const barSizes = () => [barArea.getBoundingClientRect(), bar.getBoundingClientRect()] as const;
 
@@ -299,24 +320,73 @@ function placeBar(): void {
   moveBar(position(place, ...barSizes()));
 }
 
+function showHand(): void {
+  const [hand, other] = settings.hand === "right" ? ["Right", "left"] : ["Left", "right"];
+  handButton.textContent = `Hand: ${hand}`;
+  handButton.setAttribute("aria-label", `Drawing hand: ${hand}. Change to ${other}`);
+}
+
+/** Ignores this button for a while. The bar keeps its place and its buttons meanwhile, so a second tap still finds it. */
+const hold = (button: HTMLElement, timeUs: bigint) => void held.set(button, timeUs + SECOND_TAP_US);
+
+/** Gives the bar the place and the buttons that it should have, unless a second tap may still come. */
+function settle(): void {
+  if (held.size > 0) return;
+  place = settings;
+  clearButton.hidden = isFolded;
+  handButton.hidden = isFolded;
+  viewButton.hidden = mover.isAtStart;
+  // A drag places it at its end.
+  if (dragged === undefined) placeBar();
+}
+
+function endHolds(atUs: bigint): void {
+  if (held.size === 0) return;
+  for (const [button, untilUs] of held) if (atUs >= untilUs) held.delete(button);
+  settle();
+}
+
+function changeHand(timeUs: bigint): void {
+  hold(handButton, timeUs);
+  settings = otherHand(settings);
+  saveBar(store, settings);
+  showHand();
+}
+
+/** Whether a press may be the second tap on a button that changed the bar, meant for that button and not for this. */
+function isSecondTap(button: HTMLElement, timeUs: bigint): boolean {
+  if (timeUs < (held.get(button) ?? timeUs)) return true;
+  if (unfolded === undefined || timeUs >= unfolded.untilUs) return false;
+  // The two that just appeared, and whatever lies where More was.
+  return button === clearButton || button === handButton || overlaps(button.getBoundingClientRect(), unfolded.spot);
+}
+
 function setEraser(isOn: boolean): void {
   builder.eraser = isOn;
   eraserButton.setAttribute("aria-pressed", String(isOn));
 }
 
-function fold(): void {
-  clearButton.hidden = !clearButton.hidden;
-  foldButton.textContent = clearButton.hidden ? "More" : "Less";
-  foldButton.setAttribute("aria-expanded", String(!clearButton.hidden));
-  placeBar();
+function fold(timeUs: bigint): void {
+  hold(foldButton, timeUs);
+  isFolded = !isFolded;
+  foldButton.textContent = isFolded ? "More" : "Less";
+  foldButton.setAttribute("aria-expanded", String(!isFolded));
+  // Folding waits for `settle`, because the surface would lie where the button was.
+  if (isFolded) return;
+  unfolded = { spot: foldButton.getBoundingClientRect(), untilUs: timeUs + SECOND_TAP_US };
+  clearButton.hidden = false;
+  handButton.hidden = false;
+  if (dragged === undefined) placeBar();
+}
+
+function recenter(timeUs: bigint): void {
+  hold(viewButton, timeUs);
+  mover.recenter(nowUs());
 }
 
 /** The button that goes back to the start is there only while the PC's view is another. */
 function showViewButton(): void {
-  if (viewButton.hidden === mover.isAtStart) return;
-  viewButton.hidden = mover.isAtStart;
-  // The bar's size is another now. A drag places it at its end.
-  if (dragged === undefined) placeBar();
+  if (viewButton.hidden !== mover.isAtStart) settle();
 }
 
 // The PC pauses a mirroring that nobody touches (ADR 0016). It sees the pen, but not a single finger, nor what the page
@@ -362,15 +432,17 @@ const barControls = listenForBar(
       [undoButton, (timeUs) => network.sendTool(ToolId.Undo, timeUs), () => isConnected],
       [redoButton, (timeUs) => network.sendTool(ToolId.Redo, timeUs), () => isConnected],
       [clearButton, clearInk],
+      [handButton, changeHand],
       [foldButton, fold],
-      [viewButton, () => mover.recenter(nowUs())],
+      [viewButton, recenter],
     ],
+    isSecondTap,
   },
   rules,
   nowUs,
   {
     start() {
-      const at = position(place, ...barSizes());
+      const at = position(place,...barSizes());
       dragged = { from: at, to: at };
       bar.dataset["dragging"] = "true";
     },
@@ -382,8 +454,9 @@ const barControls = listenForBar(
     end(isDropped) {
       bar.dataset["dragging"] = "false";
       if (dragged !== undefined && isDropped) {
-        place = snap(dragged.to.left, dragged.to.top, ...barSizes());
-        savePlace(store, place);
+        settings = { ...snap(dragged.to.left, dragged.to.top, ...barSizes()), hand: settings.hand };
+        place = settings;
+        saveBar(store, settings);
       }
       dragged = undefined;
       placeBar();
@@ -440,9 +513,11 @@ for (const type of ["touchstart", "touchmove", "gesturestart", "dblclick", "cont
 window.addEventListener("resize", resize);
 window.addEventListener("resize", placeBar);
 resize();
+showHand();
 placeBar();
 setInterval(() => {
   builder.tick(nowUs());
+  endHolds(nowUs());
   // The bar's own contacts have no time limit.
   for (const contacts of controlContacts) contacts.tick(nowUs());
   network.tick();

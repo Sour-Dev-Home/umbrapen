@@ -101,6 +101,8 @@ export interface BarElements {
   grip: HTMLElement;
   /** Each with what one press of it does, given when the pointer lifted, and whether it can be pressed now. */
   buttons: readonly (readonly [HTMLElement, (timeUs: bigint) => void, (() => boolean)?])[];
+  /** Whether a press that begins on this button now belongs to a double tap on another state of the bar: it does nothing. */
+  isSecondTap(button: HTMLElement, timeUs: bigint): boolean;
 }
 
 /** Whether the pointer is on the element. */
@@ -212,7 +214,7 @@ export function listenForSwitch(button: HTMLElement, toggle: () => void): void {
  */
 export function listenForBar(
   page: Document,
-  { bar, grip, buttons }: BarElements,
+  { bar, grip, buttons, isSecondTap }: BarElements,
   pointers: BarPointers,
   nowUs: () => bigint,
   drag: BarDrag,
@@ -249,6 +251,7 @@ export function listenForBar(
     button.addEventListener("pointerdown", (event) => {
       // A palm that lands beside the Pencil doesn't undo the Pencil's press.
       if (!allows(event) || isAvailable?.() === false) return;
+      if (isSecondTap(button, timeUsOf(event.timeStamp, nowUs))) return;
       pressed = { pointerId: event.pointerId, isFinger: event.pointerType === "touch" };
       light(button, "down");
     });
@@ -277,7 +280,8 @@ export function listenForBar(
     // A keyboard or a screen reader clicks without a pointer, with `detail` 0 [NEEDS VERIFICATION: that VoiceOver and
     // a keyboard do so on iPadOS]. A pointer's own click was handled above.
     button.addEventListener("click", (event) => {
-      if (event.detail === 0) fire(timeUsOf(event.timeStamp, nowUs));
+      const timeUs = timeUsOf(event.timeStamp, nowUs);
+      if (event.detail === 0 && !isSecondTap(button, timeUs)) fire(timeUs);
     });
   }
 

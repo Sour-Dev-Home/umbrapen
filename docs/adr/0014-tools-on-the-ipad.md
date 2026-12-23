@@ -46,6 +46,21 @@
   surface. A finger that is already down on a button or the grip when the Pencil touches does nothing more.
 - "Settings" on the iPad holds only the bar's place, its transparency and the hand. The page may store these; it still
   never stores a key.
+- **The hand, built on 2026-12-23. Proposed: the maintainer hasn't decided these details.** That the iPad holds the hand
+  is the line above, so it needs no message to the PC.
+  - A button "Hand: Right" or "Hand: Left" on the open bar names the hand that draws, and a press changes it. It is on
+    the bar because one setting doesn't need a page of its own yet.
+  - The bar goes to the side of the other hand. **So it now starts on the left,** for the default, a right hand; it
+    started on the right before. A bar that was dragged earlier stays where it is.
+  - A dragged bar keeps its place until the hand changes. Then it goes to the new hand's side, at the same height, or to
+    the middle from the top or bottom edge.
+  - **A second tap is ignored for 400 ms,** a first guess `[NEEDS VERIFICATION: by hand, steps in web/README.md]`. Hand,
+    "More", "Less" and "Recenter" change the bar, and each ignores another press for that long. After Hand and "Less"
+    the label changes at once, but the bar moves or folds only when the time is over, and "Recenter" stays as long:
+    otherwise the second tap of the Pencil draws a dot on the PC. "More" opens the bar at once, and Clear lines, Hand
+    and any button that lies where it was are ignored too. The drawing surface's rules don't change.
+  - The order of the buttons isn't mirrored: Undo stays before Redo, and VoiceOver reads what the eye sees. Folding
+    isn't either: the bar folds towards its own middle, which is the same at each side.
 
 ## The program in front
 
@@ -82,8 +97,9 @@ error, in Debug builds either. The page's address and content are never read.
 - **Built: a stroke keeps the tool it began with.** `StrokeFollower` keeps the flag of the first contact sample it
   accepted in a stroke, and the page's `FrameBuilder` latches it when a stroke starts. The barrel flag stays per sample.
 - **Built: the button,** on a bar on the Safari page with a grip, "Clear lines" (the iPad's own picture only) and
-  folding. In order: grip, Eraser, Undo, Redo, Clear lines, and the button that folds. Folded, all but Clear lines stay.
-  The bar's place is all that the page stores. "Settings", with the transparency and the hand, isn't built.
+  folding. In order: grip, Eraser, Undo, Redo, Clear lines, Hand, and the button that folds. Folded, all but Clear lines
+  and Hand stay. The bar's place and the hand are all that the page stores. "Settings" as a place of its own, with the
+  transparency, isn't built.
 - **Built: on the iPad, the eraser takes the lines away.** It first left a wide trace close to the paper's colour. In
   the maintainer's test on 2026-12-22 that looked like another kind of line. Its width there is the page's own: the
   page can't know how wide the PC's program erases.
