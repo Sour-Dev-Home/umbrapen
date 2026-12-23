@@ -68,12 +68,14 @@ before the real app waits for it.
 
 ### 4. The core against the PC's code
 
-- **Builds:** a small test program in Swift that reads and writes datagrams on its standard input and output, and a C# test
-  that starts it and carries the datagrams to the real listener on the loopback address. The session server, the listener
-  and the pen's logic run on Linux as well (`agent/Directory.Build.props`: `net10.0`), so one CI job can do both.
+- **Builds:** a small test program in Swift that reads and writes datagrams on its standard input and output
+  (`swift/Tests/CoreClient`), and a C# test that starts it and carries the datagrams to the real listener on the loopback
+  address (`agent/tests/Network.Tests/SwiftCore`). `check.sh swift` runs them. The session server, the listener and the
+  pen's logic run on Linux as well (`agent/Directory.Build.props`: `net10.0`), so one CI job can do both.
 - **Proven by:** pair, draw a stroke, lose the connection, come back without a code, be removed: the recording pen holds
   exactly the stroke, and ends lifted each time.
 - **Doesn't prove:** the Windows parts (window, network choice, firewall, injection) and Apple's WebSocket. Steps 9 and 12 do.
+  Nor real time: both sides follow one simulated clock.
 
 ### 5. Pen frames
 

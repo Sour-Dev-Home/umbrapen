@@ -32,9 +32,9 @@ public enum SessionStatus: Sendable, Equatable {
     /// The stored key can't be read now. It is still there.
     case keyNotReadable
     /// A key was removed or refused but couldn't be deleted. That is tried again every second; then comes what happened, such
-    /// as `removed`, `notPaired` or `refused`. **When the app is closed before that, its next start uses the key again.**
+    /// as `removed`, `notPaired` or `refused`, or `connecting` when the PC removed one key and another is left. **When the app is closed before that, its next start uses the key again.**
     case keyNotDeleted
-    /// The PC removed this iPad: its key is gone.
+    /// The PC removed this iPad: its key is gone, and no other one is left.
     case removed
     /// There is no stored pairing.
     case notPaired

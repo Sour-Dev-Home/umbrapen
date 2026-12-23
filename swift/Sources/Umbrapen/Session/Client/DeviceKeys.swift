@@ -2,7 +2,7 @@
 /// stored pairings").
 struct DeviceKeys {
     /// One may be chance: a pause on the PC, or a gap in the Wi-Fi.
-    private static let silentTriesNeeded = 2
+    private static let silentTriesNeeded: UInt8 = 2
 
     struct Device {
         var address: PCAddress
@@ -10,7 +10,13 @@ struct DeviceKeys {
         /// The PC gave the key, but may not have saved it.
         var isUnproven: Bool
         var wasAnswered = false
+        /// Those that a `HelloAck` with the earlier key has confirmed.
         var silentTries: UInt8 = 0
+        /// Its last try was silent too, but the PC may have answered nobody then.
+        var hasUnconfirmedTry = false
+
+        /// Capped, because what was stored can be any number.
+        var allSilentTries: UInt8 { min(silentTries, DeviceKeys.silentTriesNeeded) + (hasUnconfirmedTry ? 1 : 0) }
     }
 
     /// The first is the one in use.
@@ -38,11 +44,21 @@ struct DeviceKeys {
     /// The new one, while there is an earlier one too.
     var onTrial: Device? { devices.count > 1 ? devices.first(where: \.isUnproven) : nil }
 
-    /// A try got no answer: the other one is next. Nothing is given up for it, because anyone can keep an answer back.
+    /// A try got no answer: the other one is next. Nothing is given up for it, because anyone can keep an answer back. When
+    /// the earlier one gets none either, as from a paused PC, the silence before it says nothing about the new one.
     mutating func unanswered(_ attempt: HandshakeAttempt) {
         guard devices.count > 1 else { return }
-        if attempt.wasSilent, devices[0].silentTries < Self.silentTriesNeeded { devices[0].silentTries += 1 }
+        let isNew = devices[0].isUnproven
+        for index in devices.indices { devices[index].hasUnconfirmedTry = isNew && index == 0 && attempt.wasSilent }
         devices.append(devices.removeFirst())
+    }
+
+    /// The PC's `HelloAck` came for the earlier one: a silent try with the new one just before it counts from now on.
+    mutating func confirmSilence() {
+        for index in devices.indices {
+            devices[index].silentTries = devices[index].allSilentTries
+            devices[index].hasUnconfirmedTry = false
+        }
     }
 
     /// The PC gave a valid reply to the current one, so it knows that key.
@@ -55,7 +71,7 @@ struct DeviceKeys {
     var settledKeyId: [UInt8]? {
         guard let current else { return nil }
         if current.isUnproven { return current.keys.keyId }
-        guard let new = onTrial, !new.wasAnswered, new.silentTries >= Self.silentTriesNeeded,
+        guard let new = onTrial, !new.wasAnswered, new.allSilentTries >= Self.silentTriesNeeded,
             new.address == current.address
         else { return nil }
         return current.keys.keyId

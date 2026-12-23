@@ -16,6 +16,9 @@ let package = Package(
             // On Apple systems CryptoKit takes its place, and nothing of the package is built.
             dependencies: [.product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux]))],
             path: "swift/Sources/Umbrapen", swiftSettings: strict),
+        // Only for the agent's SwiftCoreTests. No product names it, so an app that uses the library doesn't get it.
+        .executableTarget(
+            name: "CoreClient", dependencies: ["Umbrapen"], path: "swift/Tests/CoreClient", swiftSettings: strict),
         .testTarget(
             name: "UmbrapenTests", dependencies: ["Umbrapen"], path: "swift/Tests/UmbrapenTests",
             swiftSettings: strict),

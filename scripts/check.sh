@@ -4,7 +4,8 @@
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
 #   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
 #   swift   the Swift core only: which file imports the crypto library, then format, build and tests in a container
-#           without a network. Another one fetches the pinned packages first, when they changed. Not in CI yet.
+#           without a network. Another one fetches the pinned packages first, when they changed. Then the core against
+#           the agent, whose tests are built for it (locked restore). Not in CI yet.
 #   fast    public, agent and web, plus the installed hooks, personal information and signing material (needs the
 #           private list).
 #   full    fast and swift, plus gitleaks over the staged changes and the full history. Records the pass for the staged
@@ -42,7 +43,13 @@ step() {
 }
 
 file_list="$(mktemp)"
-trap 'rm -f "$file_list"' EXIT
+core_command="$(mktemp)"
+core_client="" # The container of the core's test program, while it may exist.
+clean_up() {
+  rm -f "$file_list" "$core_command"
+  if [ -n "$core_client" ]; then docker rm --force "$core_client" >/dev/null 2>&1 || true; fi
+}
+trap clean_up EXIT
 
 # guard SCRIPT [PATH...]: runs a guard on tracked and new files, so a file is checked before it is staged.
 # No files at all means a wrong path, not a pass.
@@ -81,18 +88,19 @@ agent_lock_files() {
 
 # Stops after a failed lock file check or restore: a package that failed its hash check must not run build code.
 # And before anything if a test names the calls that read the screen: it would capture this PC's.
-agent_steps() {
+agent_restore() {
   step "agent: no screen capture in tests" guard check_capture.py agent/tests
-  if [ "$last_failed" -ne 0 ]; then
-    echo "skip  agent: every other step"
-    return
-  fi
-  step "agent: lock files" agent_lock_files
+  if [ "$last_failed" -eq 0 ]; then step "agent: lock files" agent_lock_files; fi
   if [ "$last_failed" -eq 0 ]; then
     step "agent: locked restore" agent_dotnet restore Umbrapen.slnx --locked-mode
   fi
+}
+
+agent_built=0
+agent_steps() {
+  agent_restore
   if [ "$last_failed" -ne 0 ]; then
-    echo "skip  agent: format, build and tests"
+    echo "skip  agent: every other step"
     return
   fi
   step "agent: format" agent_dotnet format Umbrapen.slnx --no-restore --verify-no-changes
@@ -102,6 +110,7 @@ agent_steps() {
     echo "skip  agent: tests (they would run the previous build)"
     return
   fi
+  agent_built=1
   step "agent: tests" agent_dotnet test --solution Umbrapen.slnx --no-build
   # A release is built and searched: mirroring is for development builds only so far (ADR 0016).
   step "agent: release build" agent_dotnet build src/App/Umbrapen.App.csproj -c Release --no-restore -m:4 -nodeReuse:false
@@ -240,6 +249,65 @@ swift_steps() {
     return
   fi
   step "swift: tests" swift_in_container test --skip-build --quiet --force-resolved-versions
+  core_steps
+}
+
+# The container of the Swift test program, one argument to a line. The C# test starts it and is its whole network: it
+# carries what the program writes to the agent's listener on the loopback address. The program can change nothing, sees
+# the build output alone, and ends by itself after a while, also when nobody is left to stop it.
+core_client_command() {
+  printf '%s\n' docker run --rm --interactive --name "$core_client" --pull never --network none --read-only \
+    --memory 256m --memory-swap 256m --cpus 1 --pids-limit 64 --cap-drop ALL --security-opt no-new-privileges \
+    --user "$(id -u):$(id -g)" -v "$(swift_folder)/.build:/build:ro" \
+    "$swift_image" timeout --signal=KILL 180 /build/debug/CoreClient
+}
+
+core_tests() {
+  local said left chance code=0
+  # 128 random bits, so that the clean-up can only find this run's container: Git Bash and WSL can share one Docker, and
+  # their shells can have the same number. Docker's filter finds parts of a name, so never an empty or short one.
+  chance="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" || return 1
+  [ "${#chance}" -eq 32 ] || return 1
+  core_client="umbrapen-core-client-$chance"
+  core_client_command > "$core_command" || return 1
+  # Without `dotnet test`, whose child processes would outlive the time limit.
+  said="$(UMBRAPEN_CORE_CLIENT="$core_command" agent_in_time exec \
+    tests/Network.Tests/bin/Debug/net10.0/Umbrapen.Network.Tests.dll \
+    -explicit only -class Umbrapen.Network.Tests.SwiftCore.SwiftCoreTests -noLogo)" || code=1
+  printf '%s\n' "$said"
+  # Without a test of that name it says "Total: 0" and exits with 0.
+  if ! grep -q 'Total: [1-9]' <<< "$said"; then
+    echo "no test ran"
+    code=1
+  fi
+  left="$(docker ps --all --quiet --filter "name=$core_client")" || return 1
+  if [ -n "$left" ]; then
+    echo "the Swift program's container was still there"
+    docker rm --force "$core_client" >/dev/null || return 1
+    code=1
+  fi
+  core_client=""
+  return "$code"
+}
+
+# The variable is for this script's own tests.
+agent_in_time() { (cd agent && timeout --kill-after=10 "${UMBRAPEN_CORE_SECONDS:-240}" dotnet "$@"); }
+
+# The Swift core against the agent (docs/native-app-plan.md, step 4). In a full run the agent is built already.
+core_steps() {
+  if [ "$agent_built" -eq 0 ] && [ "$stage" = swift ]; then
+    agent_restore
+    if [ "$last_failed" -eq 0 ]; then
+      step "agent: build for the core" agent_dotnet build tests/Network.Tests/Umbrapen.Network.Tests.csproj \
+        --no-restore -m:4 -nodeReuse:false
+    fi
+    if [ "$last_failed" -eq 0 ]; then agent_built=1; fi
+  fi
+  if [ "$agent_built" -eq 0 ]; then
+    echo "skip  swift: the core against the agent (the agent wasn't built)"
+    return
+  fi
+  step "swift: the core against the agent" core_tests
 }
 
 hooks_installed() {

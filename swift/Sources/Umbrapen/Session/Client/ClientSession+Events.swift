@@ -192,10 +192,9 @@ extension ClientSession {
     private func removedByPC() {
         if let removed = devices.current { keeper.delete(removed.keys.keyId, clock.continuous) }
         devices.removeCurrent()
-        guard devices.current != nil else { return finish(.removed) }
-        plan = RetryPlan()
-        shake(pairing: false)
-        show(.connecting)
+        // Another one may only be missing because the storage couldn't be read before. `load` leaves out the removed one.
+        if devices.current == nil, let stored = try? keeper.load() { devices = DeviceKeys(stored) }
+        if devices.current == nil { finish(.removed) } else { goOn() }
     }
 
     private func retry(because reason: RetryPlan.Reason? = nil, hint: RefusalReason? = nil) {
@@ -228,7 +227,10 @@ extension ClientSession {
     /// The PC has proven that it knows the key in use. When storing fails, everything stays, and the next `HelloAck` tries
     /// again.
     private func settle() {
-        guard let keyId = devices.settledKeyId else { return rememberTrial() }
+        guard let keyId = devices.settledKeyId else {
+            devices.confirmSilence()
+            return rememberTrial()
+        }
         if keeper.keepOnly(keyId) { devices.settle() }
     }
 

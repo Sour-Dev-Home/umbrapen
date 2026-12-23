@@ -6,6 +6,7 @@ import contextlib
 import io
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -193,6 +194,20 @@ class CryptoImportCase(unittest.TestCase):
             with mock.patch.object(pathlib.Path, "is_symlink", autospec=True,
                                    side_effect=lambda path: path.name == "More"):
                 self.assertEqual(check_crypto_import.main([self.ALLOWED, "swift/Sources/Umbrapen/More"]), 1)
+
+
+class PackageCase(unittest.TestCase):
+    """What the iPad app gets from Package.swift: the library alone, never the program that stands in for a client."""
+
+    def test_the_app_is_offered_the_library_alone(self):
+        manifest = re.sub(r"\s+", " ", (ROOT / "Package.swift").read_text(encoding="utf-8"))
+        self.assertIn('products: [.library(name: "Umbrapen", targets: ["Umbrapen"])],', manifest)
+        library = re.search(r'\.target\( name: "Umbrapen",(.*?)swiftSettings', manifest)[1]
+        self.assertIn('path: "swift/Sources/Umbrapen"', library)
+        self.assertNotIn("CoreClient", library)
+        # The control: the program is there, beside the tests.
+        self.assertIn('.executableTarget( name: "CoreClient", dependencies: ["Umbrapen"],'
+                      ' path: "swift/Tests/CoreClient",', manifest)
 
 
 class ReleaseCase(unittest.TestCase):

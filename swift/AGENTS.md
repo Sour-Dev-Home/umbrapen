@@ -7,6 +7,11 @@ encrypted channel, `Handshake` and `SecureChannel`, stay internal. The manifest 
 
 - **Check:** `bash scripts/check.sh swift` from the repository root: format, build, tests, in the pinned Docker image,
   without a network. It needs Docker to be running, and fetches the image (1.3 GB to download) the first time.
+- **Then the core meets the real agent:** `SwiftCoreTests` in `agent/tests/Network.Tests/SwiftCore` starts
+  `Tests/CoreClient` in a container without a network that can change nothing, and carries its datagrams to the agent's
+  listener on the loopback address. For that the stage also restores, builds and runs the agent's C# tests on this PC, outside
+  any container and with its network. It needs the .NET SDK. `CoreClient` uses the public API alone. It can stand in for an
+  iPad, so no product names it.
 - **Not in CI yet,** so run the check before every hand-back.
 - **Fix the format:** by hand the `docker run` line of `swift_in_container` in `scripts/check.sh`, without the two `:ro`
   of `Package.swift` and `swift`, and with

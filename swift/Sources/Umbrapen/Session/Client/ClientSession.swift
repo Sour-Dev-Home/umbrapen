@@ -35,6 +35,8 @@ public final class ClientSession {
     var plan = RetryPlan()
     /// What to say once a deletion that failed has worked.
     private var afterDeletion = SessionStatus.notPaired
+    /// The PC removed one key, and the user still wants a connection: another key that is left then is used.
+    private var goesOnAfterDeletion = false
     private var wokenAt: Duration?
     /// The Wi-Fi may only be back now, so a wake that was put off is made up for.
     private var wakeOwed = false
@@ -95,6 +97,7 @@ public final class ClientSession {
             do {
                 devices = DeviceKeys(try keeper.load())
             } catch {
+                goesOnAfterDeletion = keeper.owesDeletion && afterDeletion == .removed
                 return show(keeper.owesDeletion ? .keyNotDeleted : .keyNotReadable)
             }
             guard devices.current != nil else { return show(keeper.owesDeletion ? .keyNotDeleted : .notPaired) }
@@ -176,7 +179,7 @@ public final class ClientSession {
         let now = clock.continuous
         if keeper.owesDeletion {
             keeper.tick(now)
-            if !keeper.owesDeletion, status == .keyNotDeleted { show(afterDeletion) }
+            if !keeper.owesDeletion, status == .keyNotDeleted { deletionWorked() }
         }
         if wakeOwed, let wokenAt, now - wokenAt >= Self.wakeGap {
             wakeOwed = false
@@ -199,6 +202,29 @@ public final class ClientSession {
             session.tick(now, surface: surface())
             state = .pen(session)
         }
+    }
+
+    /// Nothing is owed any more, so whatever is still stored may be used.
+    private func deletionWorked() {
+        guard case .off = state, afterDeletion == .removed else { return show(afterDeletion) }
+        do {
+            let left = DeviceKeys(try keeper.load())
+            guard left.current != nil else { return show(.removed) }
+            // The user has left. The next `connect` finds the key.
+            guard goesOnAfterDeletion else { return }
+            devices = left
+            goOn()
+        } catch {
+            show(.keyNotReadable)
+        }
+    }
+
+    /// With the other key, after the PC removed one.
+    func goOn() {
+        goesOnAfterDeletion = false
+        plan = RetryPlan()
+        shake(pairing: false)
+        show(.connecting)
     }
 
     private func wakeNow() {
@@ -244,6 +270,7 @@ public final class ClientSession {
     private func end() {
         if let link, !link.isOver { link.send(.bye(Bye(reason: .finished))) }
         leave()
+        goesOnAfterDeletion = false
     }
 
     /// Drops the connection and every key in memory.
@@ -264,6 +291,7 @@ public final class ClientSession {
     /// Why it has stopped. While a key that must go is still stored, that is said first, but for the warning to choose Deny.
     func showEnd(_ status: SessionStatus) {
         afterDeletion = status
+        goesOnAfterDeletion = keeper.owesDeletion && status == .removed
         show(keeper.owesDeletion && status != .codeAlreadyUsed ? .keyNotDeleted : status)
     }
 }
