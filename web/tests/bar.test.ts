@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PLACE, inside, loadPlace, position, savePlace, snap, type Place } from "../src/page/barPlace";
+import { DEFAULT_BAR, inside, loadBar, otherHand, position, saveBar, snap, type Place } from "../src/page/barPlace";
 import { BarRules, endsEraser } from "../src/page/barRules";
 import { barCases, phaseOf, us } from "./inputVectors";
 
@@ -50,26 +50,55 @@ describe("the bar's place", () => {
     return { get: () => storage, items };
   }
 
-  it("is remembered, under one key and with nothing else", () => {
+  it("is remembered with the hand, under one key and with nothing else", () => {
     const { get, items } = store();
-    savePlace(get, { edge: "top", along: 0.25 });
-    expect(loadPlace(get)).toEqual({ edge: "top", along: 0.25 });
-    expect([...items]).toEqual([["umbrapen.bar", '{"edge":"top","along":0.25}']]);
+    saveBar(get, { edge: "top", along: 0.25, hand: "left" });
+    expect(loadBar(get)).toEqual({ edge: "top", along: 0.25, hand: "left" });
+    expect([...items]).toEqual([["umbrapen.bar", '{"edge":"top","along":0.25,"hand":"left"}']]);
   });
 
-  it.each([null, "", "{", "null", '{"edge":"middle","along":0.5}', '{"edge":"left","along":"1"}', '{"edge":"left","along":2}'])(
+  it("is on the left at first, away from a right hand", () => {
+    expect(loadBar(store().get)).toEqual({ edge: "left", along: 0.5, hand: "right" });
+  });
+
+  it.each(["", "{", "null", "7", '"left"', "[]", '{"edge":"middle","along":0.5}', '{"edge":"left","along":"1"}', '{"edge":"left","along":2}'])(
     "is the default when %j is stored",
     (saved) => {
-      expect(loadPlace(store(saved).get)).toEqual(DEFAULT_PLACE);
+      expect(loadBar(store(saved).get)).toEqual(DEFAULT_BAR);
     },
   );
+
+  it.each(["", ',"hand":"both"', ',"hand":7', ',"hand":null', ',"hand":["left"]'])(
+    "is kept, with the right hand, when what is stored of the hand is '%s'",
+    (hand) => {
+      const saved = `{"edge":"right","along":0.2${hand}}`;
+      expect(loadBar(store(saved).get)).toEqual({ edge: "right", along: 0.2, hand: "right" });
+    },
+  );
+
+  it("is the left hand's own when only the stored hand can be used", () => {
+    expect(loadBar(store('{"edge":"middle","along":0.2,"hand":"left"}').get)).toEqual({
+      edge: "right",
+      along: 0.5,
+      hand: "left",
+    });
+  });
 
   it("does without storage that throws", () => {
     const broken = () => {
       throw new Error("SecurityError");
     };
-    expect(loadPlace(broken)).toEqual(DEFAULT_PLACE);
-    expect(() => savePlace(broken, DEFAULT_PLACE)).not.toThrow();
+    expect(loadBar(broken)).toEqual(DEFAULT_BAR);
+    expect(() => saveBar(broken, DEFAULT_BAR)).not.toThrow();
+  });
+
+  it.each([
+    ["keeps its height at a side", { edge: "left", along: 0.2, hand: "right" }, { edge: "right", along: 0.2, hand: "left" }],
+    ["stays when it is there already", { edge: "right", along: 0.2, hand: "right" }, { edge: "right", along: 0.2, hand: "left" }],
+    ["goes to the middle from the top", { edge: "top", along: 0.2, hand: "right" }, { edge: "right", along: 0.5, hand: "left" }],
+    ["goes to the middle from the bottom", { edge: "bottom", along: 0.9, hand: "left" }, { edge: "left", along: 0.5, hand: "right" }],
+  ] as const)("goes to the other hand's side, and %s", (_name, from, to) => {
+    expect(otherHand(from)).toEqual(to);
   });
 });
 

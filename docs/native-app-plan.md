@@ -150,7 +150,8 @@ before the real app waits for it.
 ### 10. Drawing view and bar
 
 - **Builds:** the UIKit view that takes every point between frames, the ink, the bar, finger taps, "stay awake" only while
-  connected, VoiceOver labels, design tokens with ease-in-out transitions.
+  connected, VoiceOver labels, design tokens with ease-in-out transitions. Also the setting "Hand", Right or Left, as the
+  page has it ([ADR 0014](adr/0014-tools-on-the-ipad.md), "The bar"; the cases are in `web/tests/bar.test.ts`).
 - **Watch:** `Pong` must use the clock of `UITouch.timestamp`, or the PC drops the strokes as too old
   `[NEEDS VERIFICATION: which clock call has the same zero]`.
 - **Test the wiring** of `DrawingInput`, whose first lines say what each forgotten call costs: that `statusChanged` hears

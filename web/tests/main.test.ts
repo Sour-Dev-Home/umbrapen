@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+// @ts-expect-error The project has no Node types.
+import { readFileSync } from "node:fs";
 import { decode } from "../src/protocol/decode";
 import type { encode } from "../src/protocol/encode";
 import { PenPhase, type Message } from "../src/protocol/message";
@@ -84,6 +86,7 @@ async function loadPage(hash = "", storage?: unknown) {
     "#bar-undo": element(),
     "#bar-redo": element(),
     "#bar-clear": element(),
+    "#bar-hand": element(),
     "#bar-fold": element(),
     "#bar-view": Object.assign(element(), { hidden: true }),
   };
@@ -267,9 +270,19 @@ const code = `#${btoa(String.fromCharCode(1, ...fromHex(QR_ID), ...QR_SECRET))
   .replace(/\//g, "_")
   .replace(/=/g, "")}`;
 
+/** A `localStorage` that outlives the page, with what it holds of the bar. */
+function storageWith(bar?: string) {
+  const items = new Map(bar === undefined ? [] : [["umbrapen.bar", bar]]);
+  const storage = {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+  };
+  return { items, storage };
+}
+
 /** The page with a session that takes input. */
-async function connectedPage() {
-  const loaded = await loadPage(code);
+async function connectedPage(storage?: unknown) {
+  const loaded = await loadPage(code, storage);
   const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
   const session = pair(loaded.sockets, encode);
   session.ack();
@@ -709,7 +722,15 @@ describe("the bar on the page", () => {
     expect(session.received().filter((r) => r.ok && r.message.type === "ToolEvent")).toEqual([]);
   });
 
-  const buttons = ["#bar-grip", "#bar-eraser", "#bar-undo", "#bar-redo", "#bar-clear", "#bar-fold"] as const;
+  const buttons = [
+    "#bar-grip",
+    "#bar-eraser",
+    "#bar-undo",
+    "#bar-redo",
+    "#bar-clear",
+    "#bar-hand",
+    "#bar-fold",
+  ] as const;
 
   it.each([
     ["#bar-undo", "paused", 4],
@@ -773,16 +794,20 @@ describe("the bar on the page", () => {
     expect(parts[part].dataset["press"]).not.toBe("down");
   });
 
-  it.each(["#bar-eraser", "#bar-undo", "#bar-redo", "#bar-clear", "#bar-fold"] as const)(
+  it.each(["#bar-eraser", "#bar-undo", "#bar-redo", "#bar-clear", "#bar-hand", "#bar-fold"] as const)(
     "leaves %s glowing after a press that counted",
     async (part) => {
-      const { press, parts } = await connectedPage();
+      const { press, parts, pass } = await connectedPage();
       press(part, "pen");
       expect(parts[part].dataset["press"]).toBe("done");
       // Gone when the glow is over, so that a click without a pointer glows again.
       parts[part].dispatchEvent(new Event("animationend"));
       expect(parts[part].dataset["press"]).toBeUndefined();
-      parts[part].dispatchEvent(Object.assign(new Event("click"), { detail: 0 }));
+      // Hand ignores a second tap.
+      pass(400);
+      const click = Object.assign(new Event("click"), { detail: 0 });
+      Object.defineProperty(click, "timeStamp", { value: performance.now() });
+      parts[part].dispatchEvent(click);
       expect(parts[part].dataset["press"]).toBe("done");
     },
   );
@@ -826,11 +851,11 @@ describe("the bar on the page", () => {
     const { point, parts } = await loadPage();
     const { left, top } = parts["#bar"].style;
     point("#bar-grip", "pointerdown", "touch", 0, 0);
-    point("#bar-grip", "pointermove", "touch", -500, 0);
+    point("#bar-grip", "pointermove", "touch", 500, 0);
     expect(parts["#bar-grip"].dataset["press"]).toBe("down");
     expect(parts["#bar"].style["left"]).not.toBe(left);
 
-    point("#bar-grip", type, "touch", -500, 0);
+    point("#bar-grip", type, "touch", 500, 0);
 
     expect(parts["#bar-grip"].dataset["press"]).toBeUndefined();
     expect(parts["#bar"].dataset["dragging"]).toBe("false");
@@ -860,9 +885,9 @@ describe("the bar on the page", () => {
     expect([parts["#bar-undo"].dataset["press"], parts["#bar-grip"].dataset["press"]]).toEqual([undefined, undefined]);
     // The press and the drag are over: a late lift does nothing.
     point("#bar-undo", "pointerup", type);
-    point("#bar-grip", "pointerup", type, -950, 0, 11);
+    point("#bar-grip", "pointerup", type, 950, 0, 11);
     expect(parts["#bar-undo"].dataset["press"]).toBeUndefined();
-    expect(parts["#bar"].dataset["edge"]).toBe("right");
+    expect(parts["#bar"].dataset["edge"]).toBe("left");
   });
 
   it("doesn't let a key that is held on a button press it again", async () => {
@@ -884,8 +909,9 @@ describe("the bar on the page", () => {
   });
 
   it("folds and unfolds, keeping the eraser, undo and redo", async () => {
-    const { press, parts } = await loadPage();
+    const { press, parts, pass } = await loadPage();
     press("#bar-fold");
+    pass(400);
     const kept = ["#bar-eraser", "#bar-undo", "#bar-redo"] as const;
     expect([parts["#bar-clear"].hidden, ...kept.map((part) => parts[part].hidden)]).toEqual([true, false, false, false]);
     expect(parts["#bar-fold"].attributes["aria-expanded"]).toBe("false");
@@ -899,21 +925,17 @@ describe("the bar on the page", () => {
     };
     const { point, parts, page } = await loadPage("", { getItem: broken, setItem: broken });
     const { style, dataset } = parts["#bar"];
-    expect(dataset["edge"]).toBe("right");
+    expect(dataset["edge"]).toBe("left");
     point("#bar-grip", "pointerdown", "touch", 0, 0);
-    point("#bar-grip", "pointermove", "touch", -550, 250);
+    point("#bar-grip", "pointermove", "touch", 400, 250);
     expect(style).toMatchObject({ left: "400px", top: "500px" });
-    point("#bar-grip", "pointerup", "touch", -550, 250);
+    point("#bar-grip", "pointerup", "touch", 400, 250);
     expect(dataset["edge"]).toBe("bottom");
     expect(page.body.dataset["barEdge"]).toBe("bottom");
   });
 
   it("opens at the stored place and stores a new one", async () => {
-    const items = new Map([["umbrapen.bar", '{"edge":"left","along":0.5}']]);
-    const storage = {
-      getItem: (key: string) => items.get(key) ?? null,
-      setItem: (key: string, value: string) => void items.set(key, value),
-    };
+    const { items, storage } = storageWith('{"edge":"left","along":0.5}');
     const { point, parts } = await loadPage("", storage);
     expect(parts["#bar"].style).toMatchObject({ left: "0px", top: "250px" });
     point("#bar-grip", "pointerdown", "pen", 0, 0);
@@ -925,12 +947,12 @@ describe("the bar on the page", () => {
   it("puts the bar back when the Pencil touches during a finger's drag", async () => {
     const { point, pen, parts } = await loadPage();
     point("#bar-grip", "pointerdown", "touch", 0, 0);
-    point("#bar-grip", "pointermove", "touch", -600, 0);
+    point("#bar-grip", "pointermove", "touch", 600, 0);
     pen("pointerdown", 10);
-    point("#bar-grip", "pointermove", "touch", -700, 0);
-    point("#bar-grip", "pointerup", "touch", -700, 0);
-    expect(parts["#bar"].dataset["edge"]).toBe("right");
-    expect(parts["#bar"].style["left"]).toBe("950px");
+    point("#bar-grip", "pointermove", "touch", 700, 0);
+    point("#bar-grip", "pointerup", "touch", 700, 0);
+    expect(parts["#bar"].dataset["edge"]).toBe("left");
+    expect(parts["#bar"].style["left"]).toBe("0px");
   });
 
   it("never presses or drags for a finger that was down when the Pencil touched, however late it lifts", async () => {
@@ -940,11 +962,11 @@ describe("the bar on the page", () => {
     pen("pointerdown", 10);
     pen("pointerup", 10);
     pass(600);
-    point("#bar-grip", "pointermove", "touch", -600, 0, 11);
-    point("#bar-grip", "pointerup", "touch", -600, 0, 11);
+    point("#bar-grip", "pointermove", "touch", 600, 0, 11);
+    point("#bar-grip", "pointerup", "touch", 600, 0, 11);
     point("#bar-eraser", "pointerup", "touch");
     expect(erasing()).toBe(false);
-    expect([parts["#bar"].dataset["edge"], parts["#bar"].style["left"]]).toEqual(["right", "950px"]);
+    expect([parts["#bar"].dataset["edge"], parts["#bar"].style["left"]]).toEqual(["left", "0px"]);
   });
 
   it.each(["pointerdown", "pointercancel"])("keeps the Pencil's press through a palm's %s on the same button", async (type) => {
@@ -961,8 +983,8 @@ describe("the bar on the page", () => {
     point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
     point("#bar-grip", "pointerdown", "pen", 0, 0, 2);
     point("#bar", "pointerdown", "pen", 0, 0, 2);
-    point("#bar-grip", "pointerup", "pen", -950, 0, 2);
-    expect(parts["#bar"].dataset["edge"]).toBe("left");
+    point("#bar-grip", "pointerup", "pen", 950, 0, 2);
+    expect(parts["#bar"].dataset["edge"]).toBe("right");
   });
 
   it.each(["pointerup", "pointercancel"])(
@@ -1018,7 +1040,7 @@ describe("the bar on the page", () => {
   });
 
   it("puts the bar at its place again when the screen changes", async () => {
-    const { parts, areaSize, view } = await loadPage();
+    const { parts, areaSize, view } = await loadPage("", storageWith('{"edge":"right","along":0.5}').storage);
     Object.assign(areaSize, { width: 700, height: 1000 });
     view.dispatchEvent(new Event("resize"));
     expect(parts["#bar"].style).toMatchObject({ left: "650px", top: "400px" });
@@ -1074,6 +1096,445 @@ describe("the bar on the page", () => {
     socket.onmessage!({ data: agent.channel.seal(bye)!.slice().buffer });
     expect(line.dataset["status"]).toBe("paused");
     expect(erasing()).toBe(false);
+  });
+});
+
+describe("the hand that draws", () => {
+  type Page = Awaited<ReturnType<typeof loadPage>>;
+  const RIGHT = ["Hand: Right", "Drawing hand: Right. Change to left"];
+  const LEFT = ["Hand: Left", "Drawing hand: Left. Change to right"];
+  /** How long the second tap of a double tap is ignored, and the bar waits before it glides. */
+  const WAIT_MS = 400;
+  /** One step of the page's timer. */
+  const STEP_MS = 4;
+  const said = ({ parts }: Page) => [parts["#bar-hand"].textContent, parts["#bar-hand"].attributes["aria-label"]];
+  /** Its edge, and its corner in whole pixels: a height kept as a fraction isn't exact. */
+  const at = ({ parts }: Page) => {
+    const { left, top } = parts["#bar"].style;
+    return [parts["#bar"].dataset["edge"], ...[left, top].map((length) => `${Math.round(parseFloat(length!))}px`)];
+  };
+  const click = ({ parts }: Page) => {
+    const event = Object.assign(new Event("click"), { detail: 0 });
+    Object.defineProperty(event, "timeStamp", { value: performance.now() });
+    parts["#bar-hand"].dispatchEvent(event);
+  };
+  const dragBy = ({ point }: Page, x: number, y: number) => {
+    point("#bar-grip", "pointerdown", "pen", 0, 0);
+    point("#bar-grip", "pointerup", "pen", x, y);
+  };
+  /** The page is opened again with the same storage. */
+  const reload = (storage: unknown) => {
+    vi.resetModules();
+    return loadPage("", storage);
+  };
+
+  it("is the right one at first, with the bar on the left, and stores nothing by itself", async () => {
+    const { items, storage } = storageWith();
+    const page = await loadPage("", storage);
+    expect([said(page), at(page)]).toEqual([RIGHT, ["left", "0px", "250px"]]);
+    expect(items.size).toBe(0);
+  });
+
+  it("is the same before the script runs", () => {
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf-8") as string;
+    expect(/<div id="bar"[^>]*>/.exec(html)![0]).toContain('data-edge="left"');
+    const button = /<button[^>]*id="bar-hand"[^>]*>\s*([^<]*?)\s*<\/button>/.exec(html);
+    expect(button?.[1]).toBe(RIGHT[0]);
+    expect(button?.[0]).toContain(`aria-label="${RIGHT[1]}"`);
+    expect(/<button[^>]*id="bar-fold"[^>]*>/.exec(html)![0]).toContain('aria-controls="bar-clear bar-hand"');
+  });
+
+  it.each([
+    ["a finger", (page: Page) => page.press("#bar-hand", "touch")],
+    ["the Pencil", (page: Page) => page.press("#bar-hand", "pen")],
+    ["a screen reader", click],
+  ] as const)("is changed by %s, there and back, and outlasts a reload", async (_name, change) => {
+    const { storage } = storageWith();
+    const page = await loadPage("", storage);
+    change(page);
+    page.pass(WAIT_MS);
+    expect([said(page), at(page)]).toEqual([LEFT, ["right", "950px", "250px"]]);
+    const again = await reload(storage);
+    expect([said(again), at(again)]).toEqual([LEFT, ["right", "950px", "250px"]]);
+    again.pass(1_000);
+    change(again);
+    again.pass(WAIT_MS);
+    expect([said(again), at(again)]).toEqual([RIGHT, ["left", "0px", "250px"]]);
+  });
+
+  it.each([
+    ["finger", (page: Page) => page.press("#bar-hand", "touch")],
+    ["Pencil", (page: Page) => page.press("#bar-hand", "pen")],
+    ["screen reader", click],
+  ] as const)("says the new hand at once, waits for a second tap of the %s, and only then moves", async (_name, tap) => {
+    const page = await loadPage();
+    const start = ["left", "0px", "250px"];
+    tap(page);
+    expect([said(page), at(page)]).toEqual([LEFT, start]);
+    page.pass(WAIT_MS - STEP_MS);
+    tap(page);
+    expect([said(page), at(page)]).toEqual([LEFT, start]);
+    page.pass(STEP_MS);
+    expect([said(page), at(page)]).toEqual([LEFT, ["right", "950px", "250px"]]);
+    // The Pencil's own press doesn't hold itself back, and the second tap began no wait of its own.
+    tap(page);
+    expect(said(page)).toEqual(RIGHT);
+  });
+
+  it("ignores a press that begins in the wait and lifts after it", async () => {
+    const page = await loadPage();
+    page.press("#bar-hand");
+    page.pass(WAIT_MS - STEP_MS);
+    page.point("#bar-hand", "pointerdown", "touch");
+    page.pass(100);
+    page.point("#bar-hand", "pointerup", "touch");
+    expect(said(page)).toEqual(LEFT);
+  });
+
+  it("opens on the new hand's side after a reload in the wait", async () => {
+    const { storage } = storageWith();
+    (await loadPage("", storage)).press("#bar-hand");
+    const again = await reload(storage);
+    expect([said(again), at(again)]).toEqual([LEFT, ["right", "950px", "250px"]]);
+  });
+
+  it("stays through a turn or a fold in the wait, on the screen as it is then, and goes after it", async () => {
+    const page = await loadPage();
+    page.press("#bar-hand");
+    page.pass(100);
+    Object.assign(page.areaSize, { width: 700, height: 1000 });
+    page.view.dispatchEvent(new Event("resize"));
+    expect(at(page)).toEqual(["left", "0px", "400px"]);
+    page.pass(WAIT_MS - 100);
+    expect(at(page)).toEqual(["right", "650px", "400px"]);
+
+    // Less in the wait of Hand: both happen once the later wait is over, so that neither second tap finds the surface.
+    page.press("#bar-hand");
+    page.pass(200);
+    page.press("#bar-fold");
+    page.pass(WAIT_MS - STEP_MS);
+    expect([page.parts["#bar-hand"].hidden, at(page)]).toEqual([false, ["right", "650px", "400px"]]);
+    page.pass(STEP_MS);
+    expect([page.parts["#bar-hand"].hidden, at(page)]).toEqual([true, ["left", "0px", "400px"]]);
+  });
+
+  it("stays where a drag in the wait drops it, and goes to the hand's side when that drag is broken off", async () => {
+    const dropped = await loadPage();
+    dropped.press("#bar-hand");
+    dragBy(dropped, 400, 250);
+    expect(at(dropped)).toEqual(["bottom", "400px", "500px"]);
+    dropped.pass(1_000);
+    expect([said(dropped), at(dropped)]).toEqual([LEFT, ["bottom", "400px", "500px"]]);
+
+    vi.resetModules();
+    const broken = await loadPage();
+    broken.press("#bar-hand");
+    broken.point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
+    broken.point("#bar-grip", "pointermove", "touch", 400, 250, 11);
+    broken.pass(WAIT_MS);
+    expect(broken.parts["#bar"].style["left"]).toBe("400px");
+    broken.point("#bar-grip", "pointercancel", "touch", 400, 250, 11);
+    expect(at(broken)).toEqual(["right", "950px", "250px"]);
+  });
+
+  it("can be changed without storage", async () => {
+    const page = await loadPage();
+    page.press("#bar-hand");
+    page.pass(WAIT_MS);
+    expect([said(page), at(page)]).toEqual([LEFT, ["right", "950px", "250px"]]);
+  });
+
+  it("leaves a dragged bar where it is until it changes, and a bar dragged after that too", async () => {
+    const { storage } = storageWith();
+    const page = await loadPage("", storage);
+    dragBy(page, 950, 150);
+    expect([said(page), at(page)]).toEqual([RIGHT, ["right", "950px", "400px"]]);
+    const second = await reload(storage);
+    expect([said(second), at(second)]).toEqual([RIGHT, ["right", "950px", "400px"]]);
+    const change = () => {
+      click(second);
+      second.pass(WAIT_MS);
+    };
+    change();
+    expect([said(second), at(second)]).toEqual([LEFT, ["right", "950px", "400px"]]);
+    change();
+    expect([said(second), at(second)]).toEqual([RIGHT, ["left", "0px", "400px"]]);
+    change();
+    dragBy(second, -950, -50);
+    const third = await reload(storage);
+    expect([said(third), at(third)]).toEqual([LEFT, ["left", "0px", "350px"]]);
+  });
+
+  it("brings a bar from the top to the hand's side", async () => {
+    const page = await loadPage("", storageWith('{"edge":"top","along":0.1}').storage);
+    expect(at(page)).toEqual(["top", "75px", "0px"]);
+    page.press("#bar-hand");
+    page.pass(WAIT_MS);
+    expect([at(page), page.page.body.dataset["barEdge"]]).toEqual([["right", "950px", "250px"], "right"]);
+  });
+
+  it("folds away with Clear lines, and stays as chosen", async () => {
+    const page = await loadPage();
+    const hidden = () => page.parts["#bar-hand"].hidden;
+    expect(hidden()).toBe(false);
+    page.press("#bar-hand");
+    page.pass(WAIT_MS);
+    page.press("#bar-fold");
+    page.pass(WAIT_MS);
+    expect([hidden(), page.parts["#bar-clear"].hidden, ...at(page)]).toEqual([true, true, "right", "950px", "250px"]);
+    page.press("#bar-fold");
+    expect([hidden(), said(page), at(page)]).toEqual([false, LEFT, ["right", "950px", "250px"]]);
+  });
+
+  it("puts the bar on its side in both orientations, and a turn keeps it there", async () => {
+    const page = await loadPage();
+    const turn = (width: number, height: number) => {
+      Object.assign(page.areaSize, { width, height });
+      page.view.dispatchEvent(new Event("resize"));
+    };
+    const change = () => {
+      page.press("#bar-hand");
+      page.pass(WAIT_MS);
+    };
+    change();
+    turn(700, 1000);
+    expect(at(page)).toEqual(["right", "650px", "400px"]);
+    change();
+    expect(at(page)).toEqual(["left", "0px", "400px"]);
+    change();
+    expect(at(page)).toEqual(["right", "650px", "400px"]);
+    turn(1000, 700);
+    expect(at(page)).toEqual(["right", "950px", "250px"]);
+  });
+
+  it.each(["{", "7", '{"hand":"both"}', '{"edge":"middle","along":9,"hand":[]}'])(
+    "is the right one when %s is stored, and can then be changed",
+    async (rubbish) => {
+      const { storage } = storageWith(rubbish);
+      const page = await loadPage("", storage);
+      expect([said(page), at(page)]).toEqual([RIGHT, ["left", "0px", "250px"]]);
+      page.press("#bar-hand");
+      expect(said(await reload(storage))).toEqual(LEFT);
+    },
+  );
+
+  it("neither draws, taps nor sends when the Pencil changes it", async () => {
+    const page = await connectedPage();
+    const before = [page.lines.length, page.cleared()];
+    page.session.skip();
+    page.press("#bar-hand", "pen");
+    expect(said(page)).toEqual(LEFT);
+    // The Pencil slides on over the surface, where the bar was.
+    page.point("#bar-hand", "pointerdown", "pen");
+    page.pen("pointermove", 90, 9);
+    page.pass(300);
+    page.point("#bar-hand", "pointerup", "pen", 300);
+    page.pass(700);
+    expect(said(page)).toEqual(LEFT);
+    expect([page.lines.length, page.cleared()]).toEqual(before);
+    const kinds = page.session.received().flatMap((r) => (r.ok ? [r.message.type] : []));
+    expect(kinds.filter((kind) => ["PenFrame", "ButtonEvent", "ToolEvent"].includes(kind))).toEqual([]);
+  });
+
+  it("is no part of a tap beside a finger that is on it, and doesn't spoil that tap", async () => {
+    const page = await connectedPage();
+    page.session.skip();
+    page.press("#bar-hand");
+    expect(said(page)).toEqual(LEFT);
+    page.point("#bar-hand", "pointerdown", "touch");
+    page.finger("pointermove", 9, 40);
+    page.finger("pointermove", 9, 90);
+    page.finger("pointerdown", 7);
+    page.finger("pointerdown", 8);
+    page.finger("pointermove", 9, 40);
+    page.pass(80);
+    page.finger("pointerup", 7);
+    page.finger("pointerup", 8);
+    page.pass(200);
+    page.point("#bar-hand", "pointerup", "touch", 300);
+    page.pass(700);
+    const messages = page.session.received().flatMap((r) => (r.ok ? [r.message] : []));
+    expect(messages.flatMap((m) => (m.type === "ButtonEvent" ? [m.kind] : []))).toEqual([3]);
+    expect(messages.filter((m) => m.type === "PenFrame" || m.type === "ToolEvent")).toEqual([]);
+  });
+
+  it("isn't changed by a finger while the Pencil touches or shortly after", async () => {
+    const page = await loadPage();
+    page.pen("pointerdown", 10);
+    page.press("#bar-hand");
+    page.pen("pointerup", 10);
+    page.pass(400);
+    page.press("#bar-hand");
+    expect(said(page)).toEqual(RIGHT);
+    page.pass(200);
+    page.press("#bar-hand");
+    expect(said(page)).toEqual(LEFT);
+  });
+
+  it("stays through a reconnect with the bar's place, and fingers wait a second as before", async () => {
+    const page = await connectedPage();
+    page.press("#bar-hand");
+    page.pass(WAIT_MS);
+    dragBy(page, -950, 100);
+    const place = ["left", "0px", "350px"];
+    page.reconnect().ack();
+    expect([said(page), at(page)]).toEqual([LEFT, place]);
+    page.pass(900);
+    page.press("#bar-hand");
+    expect([said(page), at(page)]).toEqual([LEFT, place]);
+    page.pass(200);
+    page.press("#bar-hand");
+    expect([said(page), at(page)]).toEqual([RIGHT, place]);
+  });
+
+  it("doesn't pull the bar from a hand that drags it", async () => {
+    const page = await loadPage();
+    page.point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
+    page.point("#bar-grip", "pointermove", "touch", 400, 250, 11);
+    click(page);
+    page.pass(WAIT_MS);
+    expect([said(page), page.parts["#bar"].style["left"]]).toEqual([LEFT, "400px"]);
+    page.point("#bar-grip", "pointerup", "touch", 400, 250, 11);
+    expect([said(page), at(page)]).toEqual([LEFT, ["bottom", "400px", "500px"]]);
+  });
+});
+
+describe("a second tap on More", () => {
+  const WAIT_MS = 400;
+  type Page = Awaited<ReturnType<typeof connectedPage>>;
+  /** Lays a button of the bar at this height, 50 px high. */
+  const lay = ({ parts }: Page, part: "#bar-undo" | "#bar-clear" | "#bar-hand" | "#bar-fold", top: number) => {
+    parts[part].getBoundingClientRect = () => ({ left: 0, top, width: 50, height: 50 });
+  };
+  const tap = (page: Page, part: "#bar-undo" | "#bar-clear" | "#bar-hand" | "#bar-fold", type = "touch") => {
+    const y = parseInt(String(page.parts[part].getBoundingClientRect().top)) + 10;
+    page.point(part, "pointerdown", type, 10, y);
+    page.point(part, "pointerup", type, 10, y);
+  };
+  /** Unfolds a bar whose More was at 200 px. Clear lines then lies there. */
+  const unfolded = async (undoTop: number) => {
+    const page = await connectedPage();
+    tap(page, "#bar-fold");
+    lay(page, "#bar-fold", 200);
+    page.pass(1_000);
+    tap(page, "#bar-fold");
+    expect(page.parts["#bar-clear"].hidden).toBe(false);
+    lay(page, "#bar-undo", undoTop);
+    lay(page, "#bar-clear", 200);
+    lay(page, "#bar-hand", 254);
+    lay(page, "#bar-fold", 308);
+    return page;
+  };
+
+  it.each(["touch", "pen"])("by a %s presses neither Clear lines nor Hand until 400 ms are over", async (type) => {
+    const page = await unfolded(100);
+    const state = () => [page.cleared(), page.parts["#bar-hand"].textContent];
+    const [cleared, hand] = state();
+    tap(page, "#bar-clear", type);
+    tap(page, "#bar-hand", type);
+    page.pass(WAIT_MS - 1);
+    tap(page, "#bar-clear", type);
+    tap(page, "#bar-hand", type);
+    expect(state()).toEqual([cleared, hand]);
+    page.pass(1);
+    tap(page, "#bar-clear", type);
+    tap(page, "#bar-hand", type);
+    expect(state()).toEqual([(cleared as number) + 1, "Hand: Left"]);
+  });
+
+  it.each([
+    ["doesn't press Undo when that lies there now", 170, 0],
+    ["leaves Undo as quick as it was when that lies elsewhere", 100, 1],
+    ["leaves Undo as quick when that only touches the place", 150, 1],
+  ])("%s", async (_name, undoTop, presses) => {
+    const page = await unfolded(undoTop);
+    page.pass(WAIT_MS - 1);
+    tap(page, "#bar-undo");
+    expect(page.tools()).toBe(presses);
+    page.pass(1);
+    tap(page, "#bar-undo");
+    expect(page.tools()).toBe(presses + 1);
+  });
+
+  it("doesn't fold the bar again when the button stays in its place, and folding holds nothing back", async () => {
+    const page = await unfolded(100);
+    lay(page, "#bar-fold", 200);
+    tap(page, "#bar-fold");
+    expect(page.parts["#bar-clear"].hidden).toBe(false);
+    page.pass(WAIT_MS);
+    tap(page, "#bar-fold");
+    lay(page, "#bar-undo", 200);
+    tap(page, "#bar-undo");
+    expect(page.tools()).toBe(1);
+    page.pass(WAIT_MS);
+    expect(page.parts["#bar-clear"].hidden).toBe(true);
+  });
+});
+
+describe("a second tap on Less", () => {
+  const WAIT_MS = 400;
+  const STEP_MS = 4;
+  type Page = Awaited<ReturnType<typeof loadPage>>;
+  /** A page whose bar is 200 px high when open and 100 when folded. */
+  const opened = async () => {
+    const page = await connectedPage();
+    const { "#bar": bar, "#bar-clear": clear } = page.parts;
+    bar.getBoundingClientRect = () => ({ left: 0, top: 0, width: 50, height: clear.hidden ? 100 : 200 });
+    return page;
+  };
+  const label = ({ parts }: Page) => [parts["#bar-fold"].textContent, parts["#bar-fold"].attributes["aria-expanded"]];
+  const shown = ({ parts }: Page) => [
+    parts["#bar-clear"].hidden,
+    parts["#bar-hand"].hidden,
+    parts["#bar"].dataset["edge"],
+    parts["#bar"].style["top"],
+  ];
+  const OPEN = [false, false, "left", "250px"];
+  const FOLDED = [true, true, "left", "300px"];
+
+  it.each(["touch", "pen"])("by a %s does nothing on a bar that keeps its size until 400 ms are over", async (type) => {
+    const page = await opened();
+    page.press("#bar-fold", type);
+    expect([label(page), shown(page)]).toEqual([["More", "false"], OPEN]);
+    page.pass(WAIT_MS - STEP_MS);
+    page.press("#bar-fold", type);
+    expect([label(page), shown(page)]).toEqual([["More", "false"], OPEN]);
+    page.pass(STEP_MS);
+    expect([label(page), shown(page)]).toEqual([["More", "false"], FOLDED]);
+    // The button works again, and opens at once.
+    page.press("#bar-fold", type);
+    expect([label(page), shown(page)]).toEqual([["Less", "true"], OPEN]);
+  });
+
+  it("doesn't undo a turn or a reconnect in the wait", async () => {
+    const page = await opened();
+    page.press("#bar-fold");
+    Object.assign(page.areaSize, { width: 700, height: 1000 });
+    page.view.dispatchEvent(new Event("resize"));
+    expect(shown(page)).toEqual([false, false, "left", "400px"]);
+    page.reconnect().ack();
+    page.pass(WAIT_MS);
+    expect(shown(page)).toEqual([true, true, "left", "450px"]);
+  });
+
+  it("folds a bar that is dragged in the wait where it was dropped, and never under the hand that drags", async () => {
+    const page = await opened();
+    page.press("#bar-fold");
+    page.point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
+    page.point("#bar-grip", "pointermove", "touch", 900, 100, 11);
+    page.pass(WAIT_MS);
+    expect([page.parts["#bar"].style["left"], page.parts["#bar"].style["top"]]).toEqual(["900px", "350px"]);
+    page.point("#bar-grip", "pointerup", "touch", 900, 100, 11);
+    expect(shown(page).slice(0, 3)).toEqual([true, true, "right"]);
+
+    page.press("#bar-fold");
+    page.pass(WAIT_MS);
+    page.press("#bar-fold");
+    page.point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
+    page.point("#bar-grip", "pointerup", "touch", -900, 0, 11);
+    expect(shown(page).slice(0, 3)).toEqual([false, false, "left"]);
+    page.pass(WAIT_MS);
+    expect(shown(page).slice(0, 3)).toEqual([true, true, "left"]);
   });
 });
 
@@ -1833,6 +2294,25 @@ describe("the view on the page", () => {
     expect(t.wishes()).toEqual([]);
   });
 
+  it("isn't moved by a finger on the button Hand, which doesn't keep another finger from moving it", async () => {
+    const t = await connected();
+    t.tell(half, 2);
+    t.wishes();
+    const slide = (pointerId: number) => {
+      t.finger("pointermove", pointerId, 40);
+      t.finger("pointermove", pointerId, 10);
+      t.pass(300);
+      return t.wishes().length;
+    };
+    t.press("#bar-hand");
+    expect(t.parts["#bar-hand"].textContent).toBe("Hand: Left");
+    t.point("#bar-hand", "pointerdown", "touch");
+    expect(slide(9)).toBe(0);
+    t.finger("pointerdown", 8, 80);
+    t.finger("pointermove", 9, 40);
+    expect(slide(8)).toBeGreaterThan(0);
+  });
+
   it("moves with one finger, up to the monitor's edge", async () => {
     const t = await connected();
     t.tell(half, 2);
@@ -1900,13 +2380,69 @@ describe("the view on the page", () => {
     t.tell(half, 2);
     expect(button.hidden).toBe(false);
     t.press("#bar-fold");
+    t.pass(400);
     expect(button.hidden).toBe(false);
 
     t.press("#bar-view");
     t.pass(8);
     expect(t.wishes()).toEqual([expect.objectContaining({ left: 0, top: 0, size: 1 })]);
     t.tell(area, 3);
+    t.pass(392);
     expect(button.hidden).toBe(true);
+  });
+
+  it.each(["touch", "pen"])("ignores a second tap of a %s on Recenter, which stays for 400 ms", async (type) => {
+    const t = await connected();
+    const button = t.parts["#bar-view"];
+    t.tell(half, 2);
+    t.press("#bar-view", type);
+    t.pass(8);
+    expect(t.wishes()).toHaveLength(1);
+    t.tell(area, 3);
+    // The PC's view moves on meanwhile, so that a press that counted would send something.
+    t.tell(half, 4);
+    t.pass(388);
+    t.press("#bar-view", type);
+    expect(button.hidden).toBe(false);
+    t.tell(area, 5);
+    expect(button.hidden).toBe(false);
+    t.pass(4);
+    expect([button.hidden, t.wishes()]).toEqual([true, []]);
+
+    // Not ignored for good.
+    t.tell(half, 6);
+    expect(button.hidden).toBe(false);
+    t.press("#bar-view", type);
+    t.pass(300);
+    expect(t.wishes()).toHaveLength(1);
+  });
+
+  it.each(["touch", "pen"])("doesn't let a second tap of a %s on Less reach Recenter", async (type) => {
+    const t = await connected();
+    t.tell(half, 2);
+    t.press("#bar-fold", type);
+    t.pass(396);
+    // Nothing has moved: Less is still under the finger.
+    expect(t.parts["#bar-clear"].hidden).toBe(false);
+    t.press("#bar-fold", type);
+    t.pass(4);
+    expect([t.parts["#bar-clear"].hidden, t.parts["#bar-fold"].textContent, t.wishes()]).toEqual([true, "More", []]);
+  });
+
+  it("takes Recenter away after the wait when the session ended in it, and opens the bar at once", async () => {
+    const t = await connected();
+    const button = t.parts["#bar-view"];
+    t.press("#bar-fold");
+    t.pass(1_000);
+    t.tell(half, 2);
+    t.press("#bar-view");
+    t.pass(100);
+    t.sockets.at(-1)!.onclose!();
+    expect(button.hidden).toBe(false);
+    t.press("#bar-fold", "pen");
+    expect([t.parts["#bar-clear"].hidden, button.hidden]).toEqual([false, false]);
+    t.pass(400);
+    expect([t.parts["#bar-clear"].hidden, button.hidden]).toEqual([false, true]);
   });
 
   it.each(["touch", "pen"])("takes a press of the button by %s", async (pointerType) => {

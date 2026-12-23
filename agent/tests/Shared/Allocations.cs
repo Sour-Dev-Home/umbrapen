@@ -5,7 +5,8 @@ namespace Umbrapen.Tests.Shared;
 /// <summary>
 /// Shows that code allocates nothing each time it runs. One measurement isn't enough: now and then a round counted a few
 /// kilobytes that the code under test didn't allocate. Likely, but only inferred: something that the runtime allocates
-/// once on this thread. An allocation of the code's own is in every round.
+/// once on this thread. An allocation of the code's own is in every round, if it happens each time the code runs. One
+/// that is rarer than once per round passes: a single round without it is enough.
 /// </summary>
 internal static class Allocations
 {
