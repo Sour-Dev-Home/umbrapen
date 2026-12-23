@@ -76,6 +76,16 @@ export interface BarPointers {
   released(pointerId: number): void;
 }
 
+/** The Pencil's contacts that began on the bar or on a control, and haven't ended as far as the page was told. */
+export interface Contacts {
+  /** Called from the page's timer: ends those without an event for a long time. */
+  tick(nowUs: bigint): void;
+  /** Ends all of them, because their own end may never come. A lift that comes after all still counts. */
+  end(nowUs: bigint): void;
+  /** The Pencil goes down anew: nothing more of the older ones counts, not even a late lift. */
+  forget(): void;
+}
+
 /** What a drag of the grip does. `dx` and `dy` are from where it began. */
 export interface BarDrag {
   start(): void;
@@ -87,8 +97,8 @@ export interface BarDrag {
 export interface BarElements {
   bar: HTMLElement;
   grip: HTMLElement;
-  /** Each with what one press of it does, given when the pointer lifted. */
-  buttons: readonly (readonly [HTMLElement, (timeUs: bigint) => void])[];
+  /** Each with what one press of it does, given when the pointer lifted, and whether it can be pressed now. */
+  buttons: readonly (readonly [HTMLElement, (timeUs: bigint) => void, (() => boolean)?])[];
 }
 
 /** Whether the pointer is on the element. */
@@ -111,8 +121,7 @@ function capture(element: Element, pointerId: number): void {
 /**
  * The contacts that begin on the bar or on a control. Such a pointer is taken, so that it never draws: not when it
  * slides off, and not when the element is hidden under it. It is let go at its lift or cancel, or by the surface at its
- * next Down. `onPen` hears of the Pencil's contact there. Returns what to call from the page's timer, which ends a
- * contact whose end never came.
+ * next Down. `onPen` hears of the Pencil's contact there, and of its lift wherever that is.
  */
 export function takeContacts(
   page: Document,
@@ -120,25 +129,31 @@ export function takeContacts(
   pointers: BarPointers,
   nowUs: () => bigint,
   onPen: (phase: PenPhase, timeUs: bigint) => void,
-): (nowUs: bigint) => void {
+): Contacts {
   /** The Pencil's pointers that went down here and haven't lifted, as far as the page was told: each's last event. */
   const pens = new Map<number, bigint>();
+  /** The Pencil's pointers that went down here, until they lift: also when their contact seemed to have ended. */
+  const taken = new Set<number>();
   const touches = (phase: PenPhase, { pointerId, timeStamp }: PointerEvent) => {
     const timeUs = timeUsOf(timeStamp, nowUs);
-    pens.set(pointerId, timeUs);
+    // First, because the page forgets every older contact at a Down.
     onPen(phase, timeUs);
+    pens.set(pointerId, timeUs);
   };
   element.addEventListener("pointerdown", (event) => {
     pointers.took(event.pointerId);
     capture((event.target as Element | null) ?? element, event.pointerId);
-    if (event.pointerType === "pen") touches(PenPhase.Down, event);
+    if (event.pointerType !== "pen") return;
+    touches(PenPhase.Down, event);
+    taken.add(event.pointerId);
   });
   // On the page, so that it comes after the surface's own handlers, wherever the pointer lifts.
   for (const type of ["pointerup", "pointercancel"])
     page.addEventListener(type, (event) => {
       const { pointerId, timeStamp } = event as PointerEvent;
       pointers.released(pointerId);
-      if (pens.delete(pointerId))
+      const isTaken = taken.delete(pointerId);
+      if (pens.delete(pointerId) || isTaken)
         onPen(type === "pointerup" ? PenPhase.Up : PenPhase.Cancel, timeUsOf(timeStamp, nowUs));
     });
   // A Pencil still resting there after its contact ended without a lift: the page lost focus, or capture was lost.
@@ -149,9 +164,20 @@ export function takeContacts(
   element.addEventListener("lostpointercapture", (event) => {
     if (pens.delete(event.pointerId)) onPen(PenPhase.Cancel, timeUsOf(event.timeStamp, nowUs));
   });
-  return (atUs) => {
-    for (const [pointerId, lastUs] of pens)
-      if (atUs - lastUs >= STALE_CONTACT_US && pens.delete(pointerId)) onPen(PenPhase.Cancel, atUs);
+  return {
+    tick(atUs) {
+      for (const [pointerId, lastUs] of pens)
+        if (atUs - lastUs >= STALE_CONTACT_US && pens.delete(pointerId)) onPen(PenPhase.Cancel, atUs);
+    },
+    end(atUs) {
+      if (pens.size === 0) return;
+      pens.clear();
+      onPen(PenPhase.Cancel, atUs);
+    },
+    forget() {
+      pens.clear();
+      taken.clear();
+    },
   };
 }
 
@@ -180,7 +206,7 @@ export function listenForSwitch(button: HTMLElement, toggle: () => void): void {
 
 /**
  * The bar's presses and drags, and `onPen` for the Pencil's contact with the bar. Returns what to call when the Pencil
- * touches anywhere, and when the page's events may have stopped arriving.
+ * touches anywhere, and when the page's events may have stopped arriving, and the Pencil's contacts with the bar.
  */
 export function listenForBar(
   page: Document,
@@ -189,10 +215,9 @@ export function listenForBar(
   nowUs: () => bigint,
   drag: BarDrag,
   onPen: (phase: PenPhase, timeUs: bigint) => void,
-): { penTouches(): void; interrupted(): void } {
+): { penTouches(): void; availabilityChanged(): void; interrupted(): void; contacts: Contacts } {
   const allows = (event: PointerEvent) => pointers.allows(event.pointerType, timeUsOf(event.timeStamp, nowUs));
-  // The bar's own contacts get no time limit here: what its timer would do isn't called.
-  takeContacts(page, bar, pointers, nowUs, onPen);
+  const contacts = takeContacts(page, bar, pointers, nowUs, onPen);
 
   // What styles.css shows of a press: "down" while one that counts is on the button, then "done" for one that counted.
   const light = (element: HTMLElement, state: "down" | "done" | undefined) => {
@@ -201,22 +226,27 @@ export function listenForBar(
   };
   /** Each forgets the press that is under way on one button: a finger's only, or anyone's. */
   const drops: ((isFingerOnly: boolean) => void)[] = [];
-  for (const [button, press] of buttons) {
+  /** Those of the buttons that can't always be pressed. */
+  const dropsOfLimited: typeof drops = [];
+  for (const [button, press, isAvailable] of buttons) {
     let pressed: { pointerId: number; isFinger: boolean } | undefined;
     const drop = () => {
       pressed = undefined;
       light(button, undefined);
     };
     const fire = (timeUs: bigint) => {
+      if (isAvailable?.() === false) return;
       light(button, "done");
       press(timeUs);
     };
-    drops.push((isFingerOnly) => {
+    const dropPress = (isFingerOnly: boolean) => {
       if (pressed !== undefined && (pressed.isFinger || !isFingerOnly)) drop();
-    });
+    };
+    drops.push(dropPress);
+    if (isAvailable !== undefined) dropsOfLimited.push(dropPress);
     button.addEventListener("pointerdown", (event) => {
       // A palm that lands beside the Pencil doesn't undo the Pencil's press.
-      if (!allows(event)) return;
+      if (!allows(event) || isAvailable?.() === false) return;
       pressed = { pointerId: event.pointerId, isFinger: event.pointerType === "touch" };
       light(button, "down");
     });
@@ -277,14 +307,21 @@ export function listenForBar(
     move(event);
     end(true);
   });
-  grip.addEventListener("pointercancel", (event) => {
-    if (event.pointerId === held?.pointerId) end(false);
-  });
+  // Capture is also lost after a lift, when nothing is held any more.
+  for (const type of ["pointercancel", "lostpointercapture"] as const)
+    grip.addEventListener(type, (event) => {
+      if (event.pointerId === held?.pointerId) end(false);
+    });
   return {
+    contacts,
     /** A finger that is down now is a resting hand: it presses and drags nothing any more. */
     penTouches() {
       for (const drop of drops) drop(true);
       if (held?.isFinger) end(false);
+    },
+    /** Some buttons can or can't be pressed from now on: a press begun before that is none. */
+    availabilityChanged() {
+      for (const drop of dropsOfLimited) drop(false);
     },
     interrupted() {
       for (const drop of drops) drop(false);

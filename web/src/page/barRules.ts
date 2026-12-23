@@ -1,4 +1,5 @@
 // Whom the bar listens to (ADR 0014, "The bar" and "Eraser"). Pure: all times in µs on the page's clock.
+import { QUIET_AFTER_INTERRUPTION_US } from "../input/taps";
 import { PenPhase } from "../protocol/message";
 import type { PageStatus } from "./status";
 
@@ -8,6 +9,7 @@ const FINGER_REST_US = 500_000n;
 export class BarRules {
   private penTouching = false;
   private penEndUs: bigint | undefined;
+  private quietUntilUs: bigint | undefined;
   private readonly fromBar = new Set<number>();
 
   /** Every sample of the Pencil on the drawing surface. */
@@ -24,9 +26,15 @@ export class BarRules {
     this.penTouching = false;
   }
 
+  /** The connection changed: a Pencil that rests on the bar may be forgotten, so no finger counts for a while. */
+  quiet(nowUs: bigint): void {
+    this.quietUntilUs = nowUs + QUIET_AFTER_INTERRUPTION_US;
+  }
+
   /** Whether a press by this pointer counts. The Pencil's always does. */
   allows(pointerType: string, timeUs: bigint): boolean {
     if (pointerType !== "touch") return true;
+    if (this.quietUntilUs !== undefined && timeUs < this.quietUntilUs) return false;
     return !this.penTouching && (this.penEndUs === undefined || timeUs - this.penEndUs >= FINGER_REST_US);
   }
 

@@ -285,6 +285,11 @@ body {
   color: var(--paper);
 }
 
+/* Undo and Redo while the PC isn't connected. */
+#bar button[aria-disabled="true"] {
+  color: var(--muted);
+}
+
 /* A press that counts (input/listen.ts): lit at once, and fading out. */
 #bar button[data-press="down"] {
   background: var(--bar-lit);

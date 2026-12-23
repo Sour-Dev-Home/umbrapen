@@ -99,6 +99,8 @@ function onView(view: ShownView | undefined): void {
 
 /** From a "paused" until the next "connected". */
 let wasPaused = false;
+/** Whether the PC takes input now, as far as the page was told. */
+let isConnected = false;
 // Before anything else happens with the page: it takes the code out of the address bar.
 const network = startNetwork(window, element<HTMLElement>("#status"), {
   nowUs,
@@ -112,11 +114,18 @@ const network = startNetwork(window, element<HTMLElement>("#status"), {
     const isBack = status === "connected" && wasPaused;
     if (status === "paused" || status === "connected") wasPaused = status === "paused";
     if (isBack || endsEraser(status)) setEraser(false);
+    // Not for the first statuses, which come before the bar below exists: index.html has the buttons unavailable.
+    if (isConnected !== (status === "connected")) {
+      isConnected = !isConnected;
+      for (const button of [undoButton, redoButton]) button.setAttribute("aria-disabled", String(!isConnected));
+      barControls.availabilityChanged();
+      endContacts();
+      // A Pencil that rests still sends nothing, so it may be forgotten now.
+      for (const fingers of [rules, taps, pinch]) fingers.quiet(nowUs());
+    }
     // A new session: a stroke begun before it doesn't go on in it.
     if (status === "connected") {
       builder.abandon();
-      taps.drop();
-      pinch.drop();
       ink.reset();
       document.body.classList.remove("drawing");
     }
@@ -230,7 +239,7 @@ listenForTouches(canvas, nowUs, [taps, pinch], (pointerId, isDown) => {
 // The page's part of "Stop on either side" (ADR 0016): the connection closes, and that ends it on the PC. There is no
 // button to start. A touch makes no click here, because its default is prevented below.
 for (const type of ["pointerup", "click"]) mirrorStop.addEventListener(type, () => mirror.stop());
-const endLostContacts = [mirrorStop, inkSwitch].map((control) =>
+const controlContacts = [mirrorStop, inkSwitch].map((control) =>
   takeContacts(document, control, rules, nowUs, penOffSurface),
 );
 
@@ -245,6 +254,8 @@ listenForSwitch(inkSwitch, () => {
 const barArea = element<HTMLElement>("#bar-area");
 const bar = element<HTMLElement>("#bar");
 const eraserButton = element<HTMLElement>("#bar-eraser");
+const undoButton = element<HTMLElement>("#bar-undo");
+const redoButton = element<HTMLElement>("#bar-redo");
 const clearButton = element<HTMLElement>("#bar-clear");
 const foldButton = element<HTMLElement>("#bar-fold");
 const viewButton = element<HTMLElement>("#bar-view");
@@ -290,6 +301,7 @@ function showViewButton(): void {
 
 /** Every contact of the Pencil, on the surface or on the bar: fingers then neither press, tap nor move the view. */
 function penContact(phase: PenPhase, timeUs: bigint): void {
+  if (phase === PenPhase.Down) for (const contacts of allContacts()) contacts.forget();
   rules.pen(phase, timeUs);
   taps.pen(phase, timeUs);
   pinch.pen(phase, timeUs);
@@ -297,6 +309,13 @@ function penContact(phase: PenPhase, timeUs: bigint): void {
   barControls.penTouches();
   // The pen draws in the PC's own view, so that is the one to see.
   mover.abort();
+}
+
+const allContacts = () => [...controlContacts, barControls.contacts];
+
+/** Ends the Pencil's contacts with the bar and the controls whose own end may never come. */
+function endContacts(): void {
+  for (const contacts of allContacts()) contacts.end(nowUs());
 }
 
 /** Ends an open stroke whose own end may never come. */
@@ -313,8 +332,8 @@ const barControls = listenForBar(
     grip: element<HTMLElement>("#bar-grip"),
     buttons: [
       [eraserButton, () => setEraser(!builder.eraser)],
-      [element<HTMLElement>("#bar-undo"), (timeUs) => network.sendTool(ToolId.Undo, timeUs)],
-      [element<HTMLElement>("#bar-redo"), (timeUs) => network.sendTool(ToolId.Redo, timeUs)],
+      [undoButton, (timeUs) => network.sendTool(ToolId.Undo, timeUs), () => isConnected],
+      [redoButton, (timeUs) => network.sendTool(ToolId.Redo, timeUs), () => isConnected],
       [clearButton, clearInk],
       [foldButton, fold],
       [viewButton, () => mover.whole(nowUs())],
@@ -357,7 +376,11 @@ listenForPen(canvas, nowUs, (sample, pointerId, isPrimary, eventAtMs, handlerAtM
   // A contact that begins on the surface isn't the bar's, whatever its number. One that began on the bar and slid
   // here draws nothing.
   if (sample.phase === PenPhase.Down) rules.released(pointerId);
-  if (rules.isFromBar(pointerId)) return;
+  if (rules.isFromBar(pointerId)) {
+    // Its control lost it, and it is still on the glass. `takeContacts` hears of its end, on the whole page.
+    if (sample.phase === PenPhase.Move) penContact(sample.phase, sample.timeUs);
+    return;
+  }
   // Before the builder can refuse the sample: any Pencil on the glass rules out a tap.
   penContact(sample.phase, sample.timeUs);
   [eventMs, handlerMs] = [eventAtMs, handlerAtMs];
@@ -372,6 +395,7 @@ listenForPen(canvas, nowUs, (sample, pointerId, isPrimary, eventAtMs, handlerAtM
 onPageInterrupted(document, window, () => {
   delay.interrupted();
   cancelStroke();
+  endContacts();
   taps.interrupted(nowUs());
   pinch.interrupted(nowUs());
   rules.interrupted(nowUs());
@@ -392,7 +416,8 @@ resize();
 placeBar();
 setInterval(() => {
   builder.tick(nowUs());
-  for (const end of endLostContacts) end(nowUs());
+  // The bar's own contacts have no time limit.
+  for (const contacts of controlContacts) contacts.tick(nowUs());
   network.tick();
   mover.tick(nowUs(), network.buffered() === 0);
   const tap = taps.poll(nowUs());
