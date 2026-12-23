@@ -1,9 +1,10 @@
-/// What the hand does on the iPad, to what the session sends: the Pencil's strokes, finger taps and the bar's buttons
-/// (ADR 0013 and 0014). It follows web/src/page/main.ts.
+/// What the hand does on the iPad, to what the session sends: the Pencil's strokes, finger taps, fingers that move the view,
+/// and the bar's buttons (ADR 0013 and 0014). It follows web/src/page/main.ts. One to a session, which tells it of the view
+/// and of the surface's size by itself.
 ///
 /// The app calls, on the session's actor:
 /// - `tick` every 4 ms while it is in front, beside the session's own. Forgotten: the PC lifts a still pen after 100 ms, no
-///   tap is sent, and an end is sent once and not three times.
+///   tap is sent, the PC never hears of a moved view, and an end is sent once and not three times.
 /// - `statusChanged` from the session's `onStatus`, every time and at once, wired before the first `connect` or `pair`.
 ///   Forgotten: undo and redo stay grey, and the eraser stays on through a pause. A new session is noticed all the same, at
 ///   the next touch or tick: no stroke goes on in it, and its quiet second counts from there.
@@ -12,6 +13,13 @@
 /// - `pencil`, `finger` and `bar` for every touch, by where it began, until it ends. An `id` is one touch's from its
 ///   beginning to its end, finger or Pencil, and another may have it later. A hover has one of its own that no touch has. A
 ///   `timestamp` is `UITouch.timestamp`, in seconds, on the clock of `SessionClock.touchUs`.
+/// - `finger` with how wide the touch is, `contactPt`. Always 0, NaN or negative: every touch counts as narrow, so a palm
+///   that slides moves the view, and nothing says so.
+///
+/// While the Pencil touches, fingers do nothing. If its end gets lost, or it lies still without an event, they can press the
+/// bar again after 10 s, but tap and move the view only after its next event, `interrupted` or a new session.
+///
+/// After each of these calls, and in the session's `onView`, it shows what "What the app shows" below says.
 public final class DrawingInput {
     private let session: ClientSession
     /// The session that the strokes so far went to. Weak, because it holds keys.
@@ -20,17 +28,27 @@ public final class DrawingInput {
     private var taps = TapRecognizer()
     private var rules = BarRules()
     private var presses = BarPresses()
-    /// Every touch that began on the bar, until it ends: it never draws or taps, wherever it slides.
+    private var view = FingerView()
+    /// The surface has another size, and the session hasn't looked at it since.
+    private var isSizeNew = false
+    /// Every touch that began on the bar, until it ends: it never draws, taps or moves the view, wherever it slides.
     private var fromBar: Set<Int> = []
-    /// The Pencil's contacts among them, and whether each still counts as touching. It doesn't after an interruption or a
-    /// change of the connection, because its end may never come; it does again once it moves.
+    /// The Pencil's contacts among them, and whether each still counts as touching. It doesn't after an interruption, a
+    /// change of the connection or a long silence, because its end may never come; it does again once it moves.
     private var penOnBar: [Int: Bool] = [:]
+    /// When the Pencil's contact, on the surface or on the bar, was last heard of. Nil while nothing touches,
+    /// and once it was silent for too long.
+    private var penHeardUs: UInt64?
+    /// The Pencil was silent for so long that the bar works again. Taps and the view are still blocked.
+    private var isPenSilent = false
     private var isConnected = false
     /// From a "paused" until the next "connected".
     private var wasPaused = false
 
     public init(session: ClientSession) {
         self.session = session
+        session.inputHearsView = { [weak self] in self?.viewTold($0) }
+        if let told = session.toldView { viewTold(told) }
     }
 
     // MARK: What the app shows
@@ -41,12 +59,22 @@ public final class DrawingInput {
     public var strokeErases: Bool { builder.strokeErases }
     /// It changes with each stroke, so that the app joins no line of one to the next.
     public var strokeNumber: UInt16 { builder.stroke }
-    /// The buttons that light up. It changes with a touch, a status, an interruption, and nothing else.
+    /// The buttons that light up. It changes with a touch, a status, a view, an interruption, and nothing else.
     public var heldButtons: Set<BarButton> { presses.held }
+    /// The part of the PC's monitor to show, at `box(on:)` of the surface and nothing beside it. While fingers move it, that is
+    /// what they ask for. A picture lies where `place(ofPixelX:y:on:)` puts its corners. Nil without a session.
+    public var shownPart: MonitorPart? { view.shownPart }
+    /// Whether the PC hasn't confirmed `shownPart` yet: the app may draw an outline around it until then. The pen still draws
+    /// in the PC's own view, so a touch of the Pencil brings that back.
+    public var isPartUnanswered: Bool { view.isUnanswered }
+    /// It changes when the PC's view is another part, or the surface has another size. The app then clears its own lines,
+    /// because they lie elsewhere on the monitor now.
+    public var linesPlace: Int { view.linesPlace }
 
-    /// False for a button to show in grey: a press of it does nothing.
+    /// False for a button to show in grey: a press of it does nothing. "Recenter" is hidden instead, also on a folded bar. It
+    /// is there while the PC's view isn't where the session began.
     public func isAvailable(_ button: BarButton) -> Bool {
-        isConnected || !button.needsConnection
+        button == .recenter ? !view.isAtStart : isConnected || !button.needsConnection
     }
 
     // MARK: What happens around it
@@ -69,27 +97,33 @@ public final class DrawingInput {
     public func interrupted() {
         endBarContacts()
         taps.interrupted(nowUs)
+        view.interrupted(nowUs)
+        penHeardUs = nil
+        isPenSilent = false
         rules.interrupted(nowUs)
         presses.dropAll()
         cancelStroke()
     }
 
-    /// Sends what is due: repeats of a still pen, copies of an end, and a tap.
+    /// Sends what is due: repeats of a still pen, copies of an end, a wish for another view, and a tap.
     public func tick() {
-        noticeSession()
+        notice()
+        freeBarFromSilentPencil()
         builder.tick(nowUs)
         sendFrames()
+        sendWish()
         if let tap = taps.poll(nowUs) { session.sendTap(tap.kind, timeUs: tap.timeUs) }
     }
 
     // MARK: Touches
 
-    /// The Pencil on the surface: a touch with what was coalesced into it, each once and oldest first, or a hover. Never
-    /// predicted ones; they are dropped. False when nothing of it was used, so the app draws no line either.
+    /// The Pencil on the surface: a touch with what was coalesced into it, all of one event in one call, each once and oldest
+    /// first, or a hover. Of several that began, the later ones count as moves. Never predicted ones; they are dropped. False
+    /// when nothing of it was used, so the app draws no line either.
     @discardableResult
     public func pencil(_ touches: [PencilTouch], id: Int) -> Bool {
-        noticeSession()
-        let touches = touches.filter { !$0.traits.contains(.predicted) }
+        notice()
+        let touches = touches.filter { !$0.traits.contains(.predicted) }.beganOnce()
         guard let first = touches.first else { return false }
         // Its end can come after the tip touched, and says nothing about the tip.
         if first.phase == .hover || first.phase == .leave, isTouching(besides: id) { return false }
@@ -111,9 +145,12 @@ public final class DrawingInput {
         return isTaken
     }
 
-    /// A finger on the surface, in points.
-    public func finger(_ phase: TouchPhase, id: Int, x: Double, y: Double, timestamp: Double) {
-        noticeSession()
+    /// A finger on the surface, in points. `contactPt` is how wide the touch is, its longer side: a wide one is a palm, and
+    /// moves no view. That is twice `UITouch.majorRadius` [NEEDS VERIFICATION]. 0, NaN or a negative width counts as narrow.
+    public func finger(
+        _ phase: TouchPhase, id: Int, x: Double, y: Double, contactPt: Double, timestamp: Double
+    ) {
+        notice()
         if phase == .began { beganOnSurface(id) }
         guard !fromBar.contains(id) else {
             if phase == .ended || phase == .cancelled { endOnBar(id, .cancel, nowUs) }
@@ -126,15 +163,17 @@ public final class DrawingInput {
         case .ended: taps.up(id, x: x, y: y, timeUs: timeUs)
         case .cancelled: taps.cancel(id)
         }
+        // The same touches as the taps hear, so that none is both.
+        view.finger(phase, id: id, x: x, y: y, contactPt: contactPt, timeUs: timeUs, nowUs: nowUs)
     }
 
     /// A touch that began on the bar. `button` is the one under it now: nil beside the buttons, on the grip and off the bar.
-    /// Gives the button that this touch has just pressed. The eraser, undo and redo are done then; the others are the app's.
+    /// Gives the button that this touch has just pressed. `clearLines` and `fold` are the app's to do; the others are done.
     @discardableResult
     public func bar(
         _ phase: TouchPhase, id: Int, kind: TouchKind, on button: BarButton?, timestamp: Double
     ) -> BarButton? {
-        noticeSession()
+        notice()
         let timeUs = touchTimeUs(timestamp, nowUs: nowUs)
         switch phase {
         case .began:
@@ -166,18 +205,45 @@ public final class DrawingInput {
     /// what `clearLines` and `fold` mean, as with `bar`.
     @discardableResult
     public func activate(_ button: BarButton, timestamp: Double) -> Bool {
-        press(button, touchTimeUs(timestamp, nowUs: nowUs))
+        notice()
+        return press(button, touchTimeUs(timestamp, nowUs: nowUs))
     }
 
     // MARK: Parts
 
     private var nowUs: UInt64 { session.clock.touchUs }
 
+    /// Before anything is made of a touch or of the time: whether the iPad was turned, and whether the session is another.
+    private func notice() {
+        noticeSize()
+        if isSizeNew {
+            isSizeNew = false
+            // At once: the PC maps what comes next with the size it knows.
+            session.tick()
+        }
+        noticeSession()
+    }
+
+    private func noticeSize() {
+        let surface = session.surface()
+        if view.resized(surface) { isSizeNew = true }
+    }
+
+    /// The session has another view, or none any more.
+    private func viewTold(_ told: ShownView?) {
+        // The start is that of the surface as it is now.
+        noticeSize()
+        view.told(told)
+        if view.isAtStart { presses.dropPress(on: .recenter) }
+    }
+
     /// A stroke begun before a new session doesn't go on in it.
     private func noticeSession() {
         guard let new = session.inputLink, new !== link else { return }
         link = new
         builder.abandon()
+        // Its end may never come. The quiet second covers one that still rests there.
+        if isPenSilent { penContact(.cancel, nowUs) }
         quiet()
     }
 
@@ -185,6 +251,7 @@ public final class DrawingInput {
     private func quiet() {
         rules.quiet(nowUs)
         taps.quiet(nowUs)
+        view.quiet(nowUs)
     }
 
     /// Whether the Pencil's tip is down with another id, on the surface or on the bar.
@@ -205,6 +272,7 @@ public final class DrawingInput {
         case .eraser: builder.eraser.toggle()
         case .undo: session.sendTool(.undo, timeUs: timeUs)
         case .redo: session.sendTool(.redo, timeUs: timeUs)
+        case .recenter: view.recenter(nowUs)
         case .clearLines, .fold: break
         }
         return true
@@ -215,18 +283,40 @@ public final class DrawingInput {
         for out in builder.takeFrames() { _ = session.send(out.frame, endsStroke: out.endsStroke) }
     }
 
+    private func sendWish() {
+        let now = nowUs
+        guard let part = view.wishDue(now) else { return }
+        let wanted = WantedView(timeUs: now, left: Float(part.left), top: Float(part.top), size: Float(part.size))
+        if let seq = session.sendView(wanted) { view.sent(seq, now) }
+    }
+
     private func cancelStroke() {
         builder.cancel(nowUs)
         sendFrames()
     }
 
-    /// Every contact of the Pencil, on the surface or on the bar: fingers then neither press nor tap.
+    /// Every contact of the Pencil, on the surface or on the bar: fingers then neither press, tap nor move the view.
     private func penContact(_ phase: PenPhase, _ timeUs: UInt64) {
+        let isTouching = phase == .down || phase == .move
         // It is down anew, so nothing more of an older contact counts, not even a late lift.
         if phase == .down { penOnBar = [:] }
+        penHeardUs = isTouching ? nowUs : nil
+        isPenSilent = false
         rules.pen(phase, timeUs: timeUs)
         taps.pen(phase, timeUs: timeUs)
-        if phase == .down || phase == .move { presses.dropFingers() }
+        view.pen(phase, timeUs: timeUs)
+        if isTouching { presses.dropFingers() }
+    }
+
+    /// The Pencil's end may have got lost, on the surface or on the bar, and the bar must not stay blocked. But it may also
+    /// lie still with a palm beside it, so taps and the view stay blocked until it is heard of again. The wait is as long as
+    /// the frame builder's before it ends the stroke.
+    private func freeBarFromSilentPencil() {
+        guard let penHeardUs, microseconds(from: penHeardUs, to: nowUs) >= FrameBuilder.staleContactUs else { return }
+        self.penHeardUs = nil
+        isPenSilent = true
+        penOnBar = penOnBar.mapValues { _ in false }
+        rules.pen(.cancel, timeUs: nowUs)
     }
 
     private func beganOnBar(_ id: Int, _ timeUs: UInt64) {
@@ -260,18 +350,5 @@ public final class DrawingInput {
         guard penOnBar.values.contains(true) else { return }
         penOnBar = penOnBar.mapValues { _ in false }
         penContact(.cancel, nowUs)
-    }
-}
-
-extension SessionStatus {
-    /// Whether it turns the eraser off: a pause, or an end after which only the user connects again. A connection that comes
-    /// back by itself keeps it, and so does one that the PC ended, because the app goes on trying.
-    fileprivate var endsEraser: Bool {
-        switch self {
-        case .paused, .refused, .noAnswer, .keyNotStored, .keyNotReadable, .keyNotDeleted, .removed, .notPaired: true
-        case .connecting, .waitingForApproval, .connected, .lost, .unreachable, .busy, .backSoon, .ended,
-            .updateRequired, .codeAlreadyUsed:
-            false
-        }
     }
 }

@@ -26,7 +26,7 @@ struct FrameBuilder {
     /// A stroke without a real sample for this long is taken as one whose end got lost, and is cancelled rather than
     /// repeated for ever. A pen held still for over 5 s must stay down, and whether a still Pencil sends anything is
     /// unknown [NEEDS VERIFICATION], so this is twice that.
-    private static let staleContactUs: Int64 = 10_000_000
+    static let staleContactUs: Int64 = 10_000_000
     /// A sample time further than this from now, either way, is taken as wrong. Touches arrive within a few frames, and
     /// `dt_us` can hold 2^31 µs.
     private static let maxTimeSkewUs: Int64 = 1_000_000

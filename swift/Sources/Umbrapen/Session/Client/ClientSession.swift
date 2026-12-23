@@ -41,7 +41,9 @@ public final class ClientSession {
     /// The Wi-Fi may only be back now, so a wake that was put off is made up for.
     private var wakeOwed = false
     private var status: SessionStatus?
-    private var toldView: ShownView?
+    private(set) var toldView: ShownView?
+    /// `DrawingInput` hears of a view before the app does, so the app has nothing to pass on.
+    var inputHearsView: (ShownView?) -> Void = { _ in }
     private var isRunning = false
     private var events: [PCConnection.Event] = []
 
@@ -164,6 +166,7 @@ public final class ClientSession {
         let view: ShownView? = if case .pen(let session) = state { session.view } else { nil }
         guard view != toldView else { return }
         toldView = view
+        inputHearsView(view)
         onView(view)
     }
 

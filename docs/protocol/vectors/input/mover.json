@@ -1,0 +1,236 @@
+[
+  {
+    "name": "without a session there is no view, and then it is the PC's",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "expect", "shown": [], "number": 0, "isAtStart": true },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "recenter" },
+      { "do": "run", "to": 1500 },
+      { "do": "expect", "sent": [] },
+      { "do": "told", "view": [250, 250, 750, 750], "number": 7, "answers": 0 },
+      { "do": "expect", "shown": [250, 250, 750, 750], "number": 7, "isAtStart": false, "isPreview": false }
+    ]
+  },
+  {
+    "name": "it goes on from what shows when a second finger joins the first, and no later to the PC",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [250, 250, 750, 750], "number": 1, "answers": 0 },
+      { "do": "start", "x": 500, "y": 500, "apart": 0 },
+      { "do": "move", "x": 300, "y": 500, "apart": 0 },
+      { "do": "expect", "shown": [350, 250, 850, 750] },
+      { "do": "run", "to": 1060 },
+      { "do": "start", "x": 500, "y": 700, "apart": 400 },
+      { "do": "expect", "shown": [350, 250, 850, 750] },
+      { "do": "move", "x": 500, "y": 700, "apart": 400 },
+      { "do": "expect", "shown": [350, 250, 850, 750] },
+      { "do": "run", "to": 1108 },
+      { "do": "expect", "sent": [[0.35, 0.25, 0.5]] }
+    ]
+  },
+  {
+    "name": "it follows the fingers at once, and the PC hears of it after 100 ms",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "expect", "shown": [250, 250, 750, 750], "isPreview": true, "number": 1 },
+      { "do": "run", "to": 1096 },
+      { "do": "expect", "sent": [] },
+      { "do": "run", "to": 1104 },
+      { "do": "expect", "sent": [[0.25, 0.25, 0.5]] }
+    ]
+  },
+  {
+    "name": "the PC gets 30 a second at most, one at a time, and only the newest",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "run", "to": 1104 },
+      { "do": "spread", "x": 500, "y": 500, "from": 101, "to": 200, "view": [250, 250, 750, 750], "number": 2 },
+      { "do": "expect", "count": 12 },
+      { "do": "move", "x": 500, "y": 500, "apart": 300 },
+      { "do": "run", "to": 1544 },
+      { "do": "move", "x": 500, "y": 500, "apart": 400 },
+      { "do": "move", "x": 500, "y": 500, "apart": 500 },
+      { "do": "expect", "count": 13 },
+      { "do": "run", "to": 1744 },
+      { "do": "expect", "count": 13 },
+      { "do": "run", "to": 1804 },
+      { "do": "expect", "count": 14, "last": [0.4, 0.4, 0.2] }
+    ]
+  },
+  {
+    "name": "it waits while the socket holds something back: the pen goes first",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "idle", "on": false },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "run", "to": 1500 },
+      { "do": "expect", "sent": [] },
+      { "do": "idle", "on": true },
+      { "do": "run", "to": 1504 },
+      { "do": "expect", "count": 1 }
+    ]
+  },
+  {
+    "name": "what the fingers did stays until the PC answers the last of it, and then its word counts",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "run", "to": 1104 },
+      { "do": "move", "x": 500, "y": 500, "apart": 400 },
+      { "do": "end" },
+      { "do": "told", "view": [250, 250, 750, 750], "number": 2, "answers": 1 },
+      { "do": "expect", "shown": [375, 375, 625, 625] },
+      { "do": "run", "to": 1144 },
+      { "do": "expect", "count": 2 },
+      { "do": "told", "view": [374, 375, 625, 625], "number": 3, "answers": 2 },
+      { "do": "expect", "shown": [374, 375, 625, 625], "isPreview": false },
+      { "do": "run", "to": 1644 },
+      { "do": "expect", "count": 2 }
+    ]
+  },
+  {
+    "name": "it goes back to the PC's view when no answer comes for a second",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "run", "to": 1104 },
+      { "do": "end" },
+      { "do": "run", "to": 2004 },
+      { "do": "expect", "shown": [250, 250, 750, 750] },
+      { "do": "run", "to": 2116 },
+      { "do": "expect", "shown": [0, 0, 1000, 1000], "count": 1 },
+      { "do": "run", "to": 3116 },
+      { "do": "expect", "count": 1 }
+    ]
+  },
+  {
+    "name": "nothing is sent of a gesture that the Pencil breaks off early, and what the hand still does counts for nothing",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "run", "to": 1080 },
+      { "do": "abort" },
+      { "do": "expect", "shown": [0, 0, 1000, 1000] },
+      { "do": "run", "to": 2080 },
+      { "do": "expect", "sent": [] },
+      { "do": "move", "x": 500, "y": 500, "apart": 400 },
+      { "do": "expect", "shown": [0, 0, 1000, 1000] }
+    ]
+  },
+  {
+    "name": "the next gesture starts where the last one ended, also before the answer",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "end" },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "expect", "shown": [375, 375, 625, 625] }
+    ]
+  },
+  {
+    "name": "a gesture ends when the PC's monitor changes",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "told", "monitor": [500, 1000], "view": [0, 0, 500, 1000], "number": 5, "answers": 0 },
+      { "do": "expect", "shown": [0, 0, 500, 1000] },
+      { "do": "move", "x": 500, "y": 500, "apart": 400 },
+      { "do": "expect", "shown": [0, 0, 500, 1000] },
+      { "do": "run", "to": 1500 },
+      { "do": "expect", "sent": [] }
+    ]
+  },
+  {
+    "name": "the button goes from a part back to the start at once, and stays until the PC has said so",
+    "surface": [500, 1000],
+    "steps": [
+      { "do": "told", "view": [250, 250, 750, 750], "number": 1, "answers": 0 },
+      { "do": "recenter" },
+      { "do": "expect", "shown": [250, 0, 750, 1000], "isAtStart": false },
+      { "do": "run", "to": 1004 },
+      { "do": "expect", "sent": [[0.25, 0, 0.5]] },
+      { "do": "told", "view": [250, 0, 750, 1000], "number": 3, "answers": 1 },
+      { "do": "expect", "isAtStart": true, "isPreview": false }
+    ]
+  },
+  {
+    "name": "the button goes from the whole monitor back to the start at once, and stays until the PC has said so",
+    "surface": [500, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "recenter" },
+      { "do": "expect", "shown": [250, 0, 750, 1000], "isAtStart": false },
+      { "do": "run", "to": 1004 },
+      { "do": "expect", "sent": [[0.25, 0, 0.5]] },
+      { "do": "told", "view": [250, 0, 750, 1000], "number": 3, "answers": 1 },
+      { "do": "expect", "isAtStart": true, "isPreview": false }
+    ]
+  },
+  {
+    "name": "everything is forgotten with the session",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "over" },
+      { "do": "expect", "shown": [] },
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "move", "x": 500, "y": 500, "apart": 300 },
+      { "do": "run", "to": 1500 },
+      { "do": "expect", "shown": [0, 0, 1000, 1000], "sent": [] }
+    ]
+  },
+  {
+    "name": "a wish that couldn't be sent is tried again",
+    "surface": [1000, 1000],
+    "steps": [
+      { "do": "told", "view": [0, 0, 1000, 1000], "number": 1, "answers": 0 },
+      { "do": "ready", "on": false },
+      { "do": "start", "x": 500, "y": 500, "apart": 100 },
+      { "do": "move", "x": 500, "y": 500, "apart": 200 },
+      { "do": "run", "to": 1200 },
+      { "do": "ready", "on": true },
+      { "do": "run", "to": 1240 },
+      { "do": "expect", "count": 1 }
+    ]
+  },
+  {
+    "name": "turning the iPad in a gesture breaks it off, and the PC's word on the new surface counts",
+    "surface": [500, 1000],
+    "steps": [
+      { "do": "told", "view": [250, 0, 750, 1000], "number": 1, "answers": 0 },
+      { "do": "expect", "isAtStart": true },
+      { "do": "start", "x": 250, "y": 500, "apart": 100 },
+      { "do": "move", "x": 250, "y": 500, "apart": 200 },
+      { "do": "expect", "shown": [375, 250, 625, 750] },
+      { "do": "turn", "surface": [1000, 500] },
+      { "do": "expect", "shown": [250, 0, 750, 1000], "isPreview": false },
+      { "do": "move", "x": 250, "y": 500, "apart": 400 },
+      { "do": "run", "to": 1500 },
+      { "do": "expect", "shown": [250, 0, 750, 1000], "sent": [] },
+      { "do": "told", "view": [0, 250, 1000, 750], "number": 2, "answers": 0 },
+      { "do": "expect", "shown": [0, 250, 1000, 750], "isAtStart": true }
+    ]
+  }
+]

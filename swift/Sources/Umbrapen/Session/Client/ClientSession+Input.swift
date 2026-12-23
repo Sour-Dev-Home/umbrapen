@@ -29,8 +29,8 @@ extension ClientSession {
     }
 
     /// Asks for another view. Gives the number that the PC's answer names in `answers`, or nil when nothing was sent, as
-    /// while anything at all is waiting. The app sends at most 30 a second, and one unanswered at a time (spec-v0 §5, "The
-    /// view").
+    /// while anything at all is waiting. `DrawingInput` calls it, at most 30 times a second and with one unanswered at a time
+    /// (spec-v0 §5, "The view"). An app that has one doesn't.
     public func sendView(_ wanted: WantedView) -> UInt32? {
         inPenSession { $0.sendIfNothingWaits(.wantedView(wanted)) } ?? nil
     }

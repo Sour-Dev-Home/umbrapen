@@ -15,7 +15,7 @@ A development tool, never released, to be replaced by the native app (ADR 0001).
 - **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §2 to §5; the code rules are in
   [`code-design.md`](../docs/agents/code-design.md). The codec runs every vector in `docs/protocol/vectors/`, and the
   handshake both files in `docs/protocol/vectors/noise/`.
-- **A change to `frameBuilder.ts`, `taps.ts` or `barRules.ts` begins in `docs/protocol/vectors/input/`:** the iPad app
-  runs the same cases, so its rules change with it.
+- **A change to `frameBuilder.ts`, `taps.ts`, `barRules.ts`, `pinch.ts`, `viewMover.ts` or `viewPlace.ts` begins in
+  `docs/protocol/vectors/input/`:** the iPad app runs the same cases, so its rules change with it.
 - **Vitest** runs once, with `--maxWorkers=2`, never in watch mode.
 - **A new package** needs a row in `DEPENDENCIES.md`, an exact version, and no install script.
