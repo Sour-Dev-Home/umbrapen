@@ -2,6 +2,8 @@
 
 - Status: **Accepted** (2026-12-21, by the maintainer)
 - Deciders: the maintainer
+- Changed by: [0019](0019-native-app-through-testflight.md) : xtool is dropped (decided 2026-12-23), so the app can be an
+  Xcode project (Proposed). The shared core stays a Swift package
 
 ## Context
 

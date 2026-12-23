@@ -77,6 +77,27 @@ To build before the tools, each with its own security review:
   while nothing uses it. **Answered in part (2026-12-22):** the 2 minutes stay, and "Connect iPad" opens the port again
   for 10 minutes (ADR 0018).
 
+**The native app, 2026-12-23:** the maintainer decided on the paid Apple Developer Program with their normal account and
+TestFlight, and wants the app built now ([ADR 0019](adr/0019-native-app-through-testflight.md),
+[`native-app-plan.md`](native-app-plan.md)). What it settles here once the app is in use:
+- **32:** surviving a reload needs no key in Safari: the app keeps it in the Keychain. The button that clears the lines stays
+  open for the page.
+- **36:** the 2 minutes stay for the app too. It comes back by "Connect iPad" or a new start (ADR 0018).
+- **8:** staying awake and coming back after sleep are in the app's first version.
+
+**Decided that day:**
+- **37:** WebSocket first, UDP only if the measurements ask for it (changes ADR 0010).
+- **39:** when the PC's address changes, the first version asks for a new pairing.
+- **40:** an empty app goes to TestFlight before the real one.
+
+**Open, for the maintainer:**
+- **38:** Who signs: Xcode Cloud, or GitHub with a third private repository? Recommended: Xcode Cloud if a trusted Mac can be
+  used once, otherwise GitHub (ADR 0019, "Who signs"). Due before step 7.
+- **41:** Which answer does Apple's encryption question get? Only the maintainer can give it, perhaps with a lawyer (ADR 0004).
+- **42:** Is part 1 of `security-summary.md` accepted, including a GitHub identity of their own for agents (condition 2)?
+- **43:** Before plan step 6, the security reviewer's instructions (`.claude/agents/security-reviewer.md`) need the
+  conditions of `security-summary.md`, part 1. That is a change of its own, which the maintainer approves.
+
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).
    Recommended: pick the name after a trademark and App Store search. **Owner decided 2026-12-21: `Sour-Dev-Home`.**

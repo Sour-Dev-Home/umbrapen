@@ -4,6 +4,9 @@
 - Deciders: the maintainer
 - Depends on: [0004](0004-release-through-the-stores-open-core-licence.md) (open core: everything public except the
   iPad app shell)
+- Changed by: [0019](0019-native-app-through-testflight.md) (Proposed): the "protected environment with required reviewers"
+  below doesn't exist for a private repository on our GitHub plan. So the app's repository would hold no signing secrets: Apple
+  would keep them, or a third private repository would
 
 ## Context
 
@@ -31,7 +34,7 @@ somewhere that never leaks the private part, keeps the shared contracts in one p
 | Layout | **Two repos, private depends on public by tag** | **One private monorepo with a filtered public mirror** (subtree split or Copybara-style export): one bad filter or rewrite publishes private history. **Public monorepo with a private submodule**: exposes the private repo's name, breaks clones and CI for outsiders | Atomic cross-repo changes: a protocol change lands in public first (tagged), then a bump PR in private | Cross-repo PR pairs become frequent (more than about 1 in 5 app PRs) |
 | Signing secrets | **Only in the private repo**, in a protected environment with required reviewers | Secrets in the public repo's CI | — | — |
 | Security benefit | Pull requests from forks of the public repo can never reach Apple signing material, because the public repo has none | — | — | — |
-| Version flow | Public release tag → Dependabot (or a scheduled job) opens a bump PR in private `[NEEDS VERIFICATION: Dependabot SwiftPM support]` → the private CI runs the vectors and the app build | Tracking public `main` from the private repo | The app lags public `main` by one bump PR | — |
+| Version flow | Public release tag → Dependabot (or a scheduled job) opens a bump PR in private (Dependabot supports Swift packages: `github-environments-secrets-and-prices.md`) → the private CI runs the vectors and the app build | Tracking public `main` from the private repo | The app lags public `main` by one bump PR | — |
 | Issues | Public issues for public code; private issues for the app; **vulnerabilities only through private advisories** (`SECURITY.md`) | One shared tracker | Some double bookkeeping | — |
 | Harness | Source of truth in public; private vendors it at a tag | A third "harness" repo | One more sync step | The harness diverges between repos |
 
