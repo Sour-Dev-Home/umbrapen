@@ -187,7 +187,7 @@ public sealed class StrokeFollowerTests : IDisposable
     public void Predicted_samples_never_move_the_pen()
     {
         var predicted = new[] { Sample(PenPhase.Move, 0.9f, 1) };
-        var frame = new Message.PenFrame(1, 1, 0, new[] { Sample(PenPhase.Down, 0.1f, 1) }, predicted);
+        var frame = Make(1, 1, Sample(PenPhase.Down, 0.1f, 1)) with { Predicted = predicted };
 
         _follower.Apply(frame, Now);
 
@@ -641,8 +641,9 @@ public sealed class StrokeFollowerTests : IDisposable
     private static PenSample Sample(PenPhase phase, float x, float pressure) =>
         new(0, x, 0.5f, pressure, float.NaN, float.NaN, float.NaN, phase, SampleTraits.None, 0);
 
-    private static Message.PenFrame Make(uint seq, ushort stroke, params PenSample[] samples) =>
-        new(seq, stroke, 0, samples, ReadOnlyMemory<PenSample>.Empty);
+    // With the view that the page would have been told of. ViewFollowerTests has the frames that name another.
+    private Message.PenFrame Make(uint seq, ushort stroke, params PenSample[] samples) =>
+        new(seq, stroke, 0, samples, ReadOnlyMemory<PenSample>.Empty, _follower.View?.Number ?? 0);
 
     private void Frame(ushort stroke, params PenSample[] samples) =>
         _follower.Apply(Make(_seq++, stroke, samples), Now);

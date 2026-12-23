@@ -54,8 +54,9 @@ public sealed class PictureShrinker
     /// <summary>True when the new picture differs from what the buffer held.</summary>
     /// <param name="source">The old picture.</param>
     /// <param name="sourceStride">Bytes from one of its rows to the next.</param>
-    /// <param name="destination">The new picture, without space between its rows.</param>
-    public bool Write(ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination)
+    /// <param name="destination">The new picture.</param>
+    /// <param name="destinationStride">Bytes from one of its rows to the next. What lies between them stays.</param>
+    public bool Write(ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride)
     {
         var isNew = false;
         var rowBytes = Width * BytesPerPixel;
@@ -75,7 +76,7 @@ public sealed class PictureShrinker
                 row = MemoryMarshal.AsBytes(_row.AsSpan());
             }
 
-            var place = destination.Slice(y * rowBytes, rowBytes);
+            var place = destination.Slice(y * destinationStride, rowBytes);
             if (row.SequenceEqual(place))
                 continue;
             row.CopyTo(place);

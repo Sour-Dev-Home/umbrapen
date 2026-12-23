@@ -1,9 +1,9 @@
 // Joins the browser to the client session: the address bar, the randomness, the socket and the status line.
 import type { Diagnostics } from "../protocol/diagnostics";
-import type { ToolId } from "../protocol/message";
+import type { ShownView, ToolId } from "../protocol/message";
 import { Client, type MirrorKeys } from "../session/client";
 import { takePairingLink, type AddressBar, type PairingLink } from "../session/pairingLink";
-import type { Surface } from "../session/penPhase";
+import type { Surface, WantedPart } from "../session/penPhase";
 import { mirrorUrl, penUrl, webSocketConnect } from "../session/transport";
 import { statusText, type PageStatus } from "./status";
 
@@ -30,6 +30,7 @@ export interface PageSources {
   /** An offer of a picture connection, and where to open it. The keys are cleared when this returns. */
   onMirrorOffer?: (offer: MirrorKeys, url: string) => void;
   onMirrorEnd?: () => void;
+  onView?: (view: ShownView | undefined) => void;
 }
 
 export interface Network {
@@ -39,6 +40,7 @@ export interface Network {
   sendFrame(frame: Uint8Array, endsStroke: boolean): boolean;
   sendTap(kind: number, timeUs: bigint): void;
   sendTool(tool: ToolId, timeUs: bigint): void;
+  sendView(part: WantedPart, timeUs: bigint): number | undefined;
   sendDiagnostics(figures: Diagnostics): void;
   buffered(): number;
   sentBytes(): number;
@@ -68,6 +70,7 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
       onStatus: show,
       onMirrorOffer: (offer) => page.onMirrorOffer?.(offer, mirrorUrl(view.location)),
       onMirrorEnd: () => page.onMirrorEnd?.(),
+      onView: (view) => page.onView?.(view),
     });
     client.start(link.keys);
   };
@@ -90,6 +93,7 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
     sendFrame: (frame, endsStroke) => client?.sendFrame(frame, endsStroke) ?? false,
     sendTap: (kind, timeUs) => client?.sendTap(kind, timeUs),
     sendTool: (tool, timeUs) => client?.sendTool(tool, timeUs),
+    sendView: (part, timeUs) => client?.sendView(part, timeUs),
     sendDiagnostics: (figures) => client?.sendDiagnostics(figures),
     buffered: () => client?.buffered() ?? 0,
     sentBytes: () => client?.sentBytes() ?? 0,

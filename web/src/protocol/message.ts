@@ -27,6 +27,8 @@ export const MessageType = {
   ButtonEvent: 0x12,
   Diagnostics: 0x13,
   ToolEvent: 0x14,
+  WantedView: 0x15,
+  ShownView: 0x16,
   Ping: 0x20,
   Pong: 0x21,
   Bye: 0x30,
@@ -66,6 +68,28 @@ export interface PenSample {
   updateIndex: number;
 }
 
+/** A part of the monitor by its edges, in the monitor's pixels. Right and bottom are outside it. */
+export interface Edges {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** The view that the PC has now (spec-v0 §5, "The view"). */
+export interface ShownView {
+  /** 1 to 255. A pen frame names it, and one that names another is dropped. */
+  number: number;
+  /** The `seq` of the newest `WantedView` that this answers, 0 for none. */
+  answers: number;
+  monitorWidth: number;
+  monitorHeight: number;
+  /** The drawing area. */
+  area: Edges;
+  /** The part of the area that the iPad covers. */
+  view: Edges;
+}
+
 export type Message = { seq: number } & (
   | {
       type: "Hello";
@@ -80,11 +104,14 @@ export type Message = { seq: number } & (
   | { type: "PairingKey"; keyId: Uint8Array; key: Uint8Array }
   | { type: "PairingKeyAck"; keyId: Uint8Array }
   | { type: "DeviceName"; name: string }
-  // `view` is the number of the mirrored view the pen was drawn on; left out means 0, none. Nothing sets it yet.
+  // `view` is the number of the view the pen was drawn on; left out means 0, none, which the PC drops.
   | { type: "PenFrame"; stroke: number; sentUs: bigint; real: PenSample[]; predicted: PenSample[]; view?: number }
   | { type: "EstimateUpdate"; updateIndex: number; pressure: number; altitudeRad: number; azimuthRad: number }
   | { type: "ButtonEvent"; timeUs: bigint; kind: number; phase: number }
   | { type: "ToolEvent"; timeUs: bigint; tool: number; phase: number }
+  // In fractions of the drawing area. The PC moves it inside.
+  | { type: "WantedView"; timeUs: bigint; left: number; top: number; size: number }
+  | ({ type: "ShownView" } & ShownView)
   | ({ type: "Diagnostics" } & Diagnostics)
   | { type: "Ping"; sentUs: bigint }
   | { type: "Pong"; pingUs: bigint; receivedUs: bigint; sentUs: bigint }

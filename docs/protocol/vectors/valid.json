@@ -1786,5 +1786,115 @@
    "view": 5
   },
   "reencodes": false
+ },
+ {
+  "name": "wanted view",
+  "hex": "00151c000100000040420f00000000000000803e0000003f0000c03e",
+  "message": {
+   "seq": 1,
+   "type": "WantedView",
+   "t_us": "1000000",
+   "left": 0.25,
+   "top": 0.5,
+   "size": 0.375
+  }
+ },
+ {
+  "name": "wanted view far outside the area, which the agent moves inside",
+  "hex": "00151c000100000040420f0000000000caf249f100008040000000c0",
+  "message": {
+   "seq": 1,
+   "type": "WantedView",
+   "t_us": "1000000",
+   "left": -1.0000000150474662e+30,
+   "top": 4.0,
+   "size": -2.0
+  }
+ },
+ {
+  "name": "wanted view with bytes appended by a newer minor version",
+  "hex": "00151d000100000040420f00000000000000803e0000003f0000c03e01",
+  "message": {
+   "seq": 1,
+   "type": "WantedView",
+   "t_us": "1000000",
+   "left": 0.25,
+   "top": 0.5,
+   "size": 0.375
+  },
+  "reencodes": false
+ },
+ {
+  "name": "shown view",
+  "hex": "0016210001000000030900000080073804f00087009006b10358021c0274044c03",
+  "message": {
+   "seq": 1,
+   "type": "ShownView",
+   "number": 3,
+   "answers": 9,
+   "monitor_w": 1920,
+   "monitor_h": 1080,
+   "area": [
+    240,
+    135,
+    1680,
+    945
+   ],
+   "view": [
+    600,
+    540,
+    1140,
+    844
+   ]
+  }
+ },
+ {
+  "name": "shown view of one pixel at the top of every range",
+  "hex": "0016210001000000ffffffffffffffffff00000000fffffffffefffeffffffffff",
+  "message": {
+   "seq": 1,
+   "type": "ShownView",
+   "number": 255,
+   "answers": 4294967295,
+   "monitor_w": 65535,
+   "monitor_h": 65535,
+   "area": [
+    0,
+    0,
+    65535,
+    65535
+   ],
+   "view": [
+    65534,
+    65534,
+    65535,
+    65535
+   ]
+  }
+ },
+ {
+  "name": "shown view with bytes appended by a newer minor version",
+  "hex": "0016220001000000030900000080073804f00087009006b10358021c0274044c0301",
+  "message": {
+   "seq": 1,
+   "type": "ShownView",
+   "number": 3,
+   "answers": 9,
+   "monitor_w": 1920,
+   "monitor_h": 1080,
+   "area": [
+    240,
+    135,
+    1680,
+    945
+   ],
+   "view": [
+    600,
+    540,
+    1140,
+    844
+   ]
+  },
+  "reencodes": false
  }
 ]

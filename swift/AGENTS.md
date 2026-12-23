@@ -21,7 +21,7 @@ internal until the session (step 3 of the plan) uses them. The manifest is [`Pac
 - **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §2, §3, §5 and §7; the code rules are in
   [`code-design.md`](../docs/agents/code-design.md). The codec runs `valid.json` and `invalid.json` of
   `docs/protocol/vectors/`, the handshake and channel `noise/cacophony-nnpsk0.json` and `noise/session.json`;
-  `pictures.json` and `noise/mirroring.json` wait for mirroring.
+  `pictures.json` and `noise/mirroring.json` wait for mirroring, `views.json` for the view.
 
 ## Cryptography
 

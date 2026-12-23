@@ -1,5 +1,6 @@
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Protocol;
+using Umbrapen.Tests.Shared;
 
 namespace Umbrapen.Core.Tests.Delay;
 
@@ -96,13 +97,14 @@ public sealed class DelayStageTests
     public void Adding_a_report_allocates_nothing()
     {
         var report = Report(event_: Stage((uint)Ms, (4, 1)));
-        _stats.Add(report);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1_000; i++)
-            _stats.Add(report);
 
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
-        Assert.Equal(1_001, _stats.Summarise().Event.Count);
+        var rounds = Allocations.AssertNone(_ => () =>
+        {
+            for (var i = 0; i < 1_000; i++)
+                _stats.Add(report);
+        });
+
+        Assert.Equal(rounds * 1_000, _stats.Summarise().Event.Count);
     }
 
     private static StageCounts Stage(uint maxUs, params (int Bucket, ushort Count)[] filled)

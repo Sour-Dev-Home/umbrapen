@@ -17,6 +17,7 @@ import {
   ClientKind,
   type DecodeError,
   type DecodeResult,
+  type Edges,
   type Message,
   type PenSample,
 } from "./message";
@@ -86,6 +87,19 @@ function fixedBody(type: number, seq: number, r: Reader): Message | undefined {
       return { type: "ButtonEvent", seq, timeUs: r.u64(), kind: r.u8(), phase: r.u8() };
     case MessageType.ToolEvent:
       return { type: "ToolEvent", seq, timeUs: r.u64(), tool: r.u8(), phase: r.u8() };
+    case MessageType.WantedView:
+      return { type: "WantedView", seq, timeUs: r.u64(), left: r.f32(), top: r.f32(), size: r.f32() };
+    case MessageType.ShownView:
+      return {
+        type: "ShownView",
+        seq,
+        number: r.u8(),
+        answers: r.u32(),
+        monitorWidth: r.u16(),
+        monitorHeight: r.u16(),
+        area: edges(r),
+        view: edges(r),
+      };
     case MessageType.Diagnostics:
       return { type: "Diagnostics", seq, ...readDiagnostics(r) };
     case MessageType.Ping:
@@ -106,6 +120,8 @@ function fixedBody(type: number, seq: number, r: Reader): Message | undefined {
       return undefined;
   }
 }
+
+const edges = (r: Reader): Edges => ({ left: r.u16(), top: r.u16(), right: r.u16(), bottom: r.u16() });
 
 /** The field rules of the message types that have any. */
 function check(m: Message): DecodeError | undefined {
@@ -132,6 +148,12 @@ function check(m: Message): DecodeError | undefined {
     case "ToolEvent":
       // Undo and redo are pressed once: neither is held, so they have no beginning.
       return holds(Object.values<number>(ToolId).includes(m.tool)) ?? holds(m.phase === ButtonPhase.Ended);
+    case "WantedView":
+      return finite(m.left) ?? finite(m.top) ?? finite(m.size);
+    case "ShownView": {
+      const monitor = { left: 0, top: 0, right: m.monitorWidth, bottom: m.monitorHeight };
+      return holds(m.number !== 0 && isWithin(m.area, monitor) && isWithin(m.view, m.area));
+    }
     case "Diagnostics":
       return holds(isInRange(m));
     case "MirrorOffer":
@@ -214,6 +236,18 @@ const inRange = (value: number, max: number): DecodeError | undefined =>
 
 const optionalInRange = (value: number, max: number): DecodeError | undefined =>
   Number.isNaN(value) ? undefined : inRange(value, max);
+
+/** Whether it holds at least one pixel and none from outside the other. */
+const isWithin = (inner: Edges, outer: Edges): boolean =>
+  inner.left >= outer.left &&
+  inner.left < inner.right &&
+  inner.right <= outer.right &&
+  inner.top >= outer.top &&
+  inner.top < inner.bottom &&
+  inner.bottom <= outer.bottom;
+
+const finite = (value: number): DecodeError | undefined =>
+  Number.isNaN(value) ? "NotANumber" : holds(Number.isFinite(value));
 
 const size = (value: number): DecodeError | undefined =>
   Number.isNaN(value) ? "NotANumber" : holds(value > 0 && Number.isFinite(value));

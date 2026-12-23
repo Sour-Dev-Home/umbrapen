@@ -79,7 +79,7 @@ public struct PenFrame: Sendable, Equatable {
     /// Oldest first.
     public var real: [PenSample]
     public var predicted: [PenSample]
-    /// The number of the mirrored view the pen was drawn on; 0 = none (ADR 0016).
+    /// The number of the view the pen was drawn on; 0 = none. The agent drops a frame that names another than its own.
     public var view: UInt8
 
     public init(stroke: UInt16, sentUs: UInt64, real: [PenSample], predicted: [PenSample] = [], view: UInt8 = 0) {

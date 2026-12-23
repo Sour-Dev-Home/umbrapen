@@ -24,6 +24,7 @@ internal sealed class Agent : IDisposable
 
     private readonly DeviceStore _store;
     private readonly SyntheticPointerSink _sink;
+    private readonly PenInput _pen;
     private readonly SessionServer _server;
     private readonly Connection _connection;
     private readonly Action<Action> _post;
@@ -51,7 +52,7 @@ internal sealed class Agent : IDisposable
 #else
         DelayStats? delay = null;
 #endif
-        var pen = new PenInput(_sink, monitor, clock, delay);
+        var pen = _pen = new PenInput(_sink, monitor, clock, delay);
         Action<PenSettings> choose = pen.Choose;
         var prompt = new PostedPrompt(post);
         var taps = new TapKeys(new SyntheticKeyboard(), clock);
@@ -72,9 +73,9 @@ internal sealed class Agent : IDisposable
                 () =>
                 {
                     if (isScreen)
-                        Enable(agreed => new ScreenPictures(agreed, DuplicatedMonitor.Open));
+                        Enable(agreed => new ScreenPictures(agreed, DuplicatedMonitor.Open, () => pen.View));
                     else
-                        Enable(agreed => new MadeUpPictures(agreed));
+                        Enable(agreed => new MadeUpPictures(agreed, () => pen.View));
                 },
                 tell);
 
@@ -117,6 +118,9 @@ internal sealed class Agent : IDisposable
     }
 
     public WindowModel Window { get; }
+
+    /// <summary>What the iPad covers now, or null without a session. It never waits.</summary>
+    public PenView? View => _pen.View;
 
     /// <summary>Starts to listen for the pause shortcut. False when another program already uses it.</summary>
     public bool RegisterPauseKey()

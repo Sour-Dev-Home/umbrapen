@@ -1,7 +1,7 @@
 // A fake socket, clock and agent around the client session.
 import { decode } from "../src/protocol/decode";
 import { encode } from "../src/protocol/encode";
-import type { Message } from "../src/protocol/message";
+import type { Message, ShownView } from "../src/protocol/message";
 import type { Channel } from "../src/session/channel";
 import { Client, type MirrorKeys, type Status } from "../src/session/client";
 import type { SocketEvents } from "../src/session/transport";
@@ -82,7 +82,9 @@ export function setup() {
   let draws = 0;
   let offered: (offer: MirrorKeys) => void = () => {};
   let mirrorEnds = 0;
+  const views: (ShownView | undefined)[] = [];
   const client = new Client({
+    onView: (view) => void views.push(view),
     onMirrorOffer: (offer) => offered(offer),
     onMirrorEnd: () => void mirrorEnds++,
     connect: (events) => {
@@ -150,7 +152,7 @@ export function setup() {
   const onOffer = (listener: (offer: MirrorKeys) => void) => void (offered = listener);
   return {
     client, sockets, socket, statuses, status, surface, pass, sleep, start, answer, paired, connected, keyIdOf,
-    onOffer, sleepWithStoppedClock,
+    onOffer, sleepWithStoppedClock, views,
     mirrorEnds: () => mirrorEnds,
   };
 }

@@ -53,6 +53,10 @@ internal static class MessageEncoder
                 return (WireFormat.ButtonEvent, 10);
             case Message.ToolEvent:
                 return (WireFormat.ToolEvent, 10);
+            case Message.WantedView:
+                return (WireFormat.WantedView, 20);
+            case Message.ShownView:
+                return (WireFormat.ShownView, 25);
             case Message.Diagnostics m:
                 foreach (var stage in (ReadOnlySpan<StageCounts>)[m.Event, m.Build, m.Encrypt, m.Wait])
                     Require(stage.Counts.Length == StageCounts.BucketCount, "A stage has 24 counts.");
@@ -124,6 +128,20 @@ internal static class MessageEncoder
                 writer.U8((byte)m.Tool);
                 writer.U8((byte)m.Phase);
                 break;
+            case Message.WantedView m:
+                writer.U64(m.TimeUs);
+                writer.F32(m.Left);
+                writer.F32(m.Top);
+                writer.F32(m.Size);
+                break;
+            case Message.ShownView m:
+                writer.U8(m.Number);
+                writer.U32(m.Answers);
+                writer.U16(m.MonitorWidth);
+                writer.U16(m.MonitorHeight);
+                Edges(m.Area, ref writer);
+                Edges(m.View, ref writer);
+                break;
             case Message.Diagnostics m:
                 Diagnostics(m, ref writer);
                 break;
@@ -147,6 +165,14 @@ internal static class MessageEncoder
                 writer.U64(m.Shown);
                 break;
         }
+    }
+
+    private static void Edges(in PixelEdges edges, ref BodyWriter writer)
+    {
+        writer.U16(edges.Left);
+        writer.U16(edges.Top);
+        writer.U16(edges.Right);
+        writer.U16(edges.Bottom);
     }
 
     private static void Diagnostics(Message.Diagnostics m, ref BodyWriter writer)

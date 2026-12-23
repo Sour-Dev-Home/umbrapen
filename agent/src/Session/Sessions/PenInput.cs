@@ -52,6 +52,8 @@ internal sealed class PenInput : IPenInput
     /// </summary>
     public float? Pressing01 => _follower.Pressing01;
 
+    public PenView? View => _follower.View;
+
     public bool IsStrokeOpen
     {
         get
@@ -79,6 +81,9 @@ internal sealed class PenInput : IPenInput
             {
                 case Message.Hello hello:
                     _follower.SetSurface(hello.Seq, hello.SurfaceWidthPt, hello.SurfaceHeightPt);
+                    break;
+                case Message.WantedView wanted:
+                    _follower.ShowView(wanted, nowUs);
                     break;
                 case Message.PenFrame frame when _delay is not null:
                     Measure(frame, nowUs, ageUs, arrival);

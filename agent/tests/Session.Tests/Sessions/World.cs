@@ -1,8 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Umbrapen.Core;
-#if DEBUG
 using Umbrapen.Core.Pen;
-#endif
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
@@ -13,6 +11,9 @@ namespace Umbrapen.Session.Tests.Sessions;
 internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, IDesktop
 {
     public const long Ms = 1_000;
+
+    /// <summary>The number of a new pen's first view.</summary>
+    public const byte FirstView = 1;
 
     private volatile bool _inPen;
 
@@ -66,6 +67,9 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
 
     /// <summary>How often the pen was taken away without the end of its session.</summary>
     public int Interruptions { get; private set; }
+
+    /// <summary>Null by default, so the server tells nothing of a view. <c>PenInputTests</c> has the real pen's.</summary>
+    public PenView? View { get; set; }
 
     public long? LastInputUs { get; set; }
 
@@ -170,7 +174,8 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     {
         var now = (ulong)NowMicros;
         var sample = new PenSample(now, 0.5f, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, phase, default, 0);
-        return new Message.PenFrame(seq, 1, now, new[] { sample }, ReadOnlyMemory<PenSample>.Empty);
+        return new Message.PenFrame(
+            seq, 1, now, new[] { sample }, ReadOnlyMemory<PenSample>.Empty, FirstView);
     }
 
     /// <summary>Opens a session and lets the server learn the client's clock.</summary>

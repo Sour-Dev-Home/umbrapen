@@ -24,6 +24,12 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     private PenSettings _inUse = PenSettings.Default;
 
     private AreaMapper? _mapper;
+
+    // Volatile, so that the pictures and the window read it without a lock. Its last number outlives the session, so that
+    // nothing from an earlier one passes for this one's.
+    private volatile PenView? _view;
+    private byte _lastViewNumber;
+
     private (uint Seq, float Width, float Height)? _surface;
     private uint? _lastSeq;
     private ushort? _stroke;
@@ -74,6 +80,17 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     /// </summary>
     public float? Pressing01 => _pressing01 is var pressing && float.IsNaN(pressing) ? null : pressing;
 
+    /// <summary>What the iPad covers now, or null before its surface is known. From any thread.</summary>
+    public PenView? View => _view;
+
+    /// <summary>Moves the view, as near to the wish as the drawing area allows.</summary>
+    public void ShowView(Message.WantedView wanted, long nowUs)
+    {
+        Settle();
+        if (_view is { } view && _inUse.ViewFromIPad && !IsStrokeOpen(nowUs))
+            Show(PenView.Nearest(view.Area, wanted));
+    }
+
     /// <summary>
     /// Whether a finger tap must be ignored (spec-v0 §4.7): the pen touches, a raise is owed, or a contact was last
     /// heard of less than 250 ms ago, followed or not yet followable. When a stroke can go on is decided elsewhere.
@@ -92,14 +109,13 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
             return;
         var isSame = _surface is { } old && old.Width == width && old.Height == height;
         _surface = (seq, width, height);
-        if (isSame)
-            return;
-        _mapper = MapperFor(width, height);
-        // The same place on the surface is another pixel now, so a contact would draw a jump.
-        Raise();
+        if (!isSame)
+            Show(_view?.Shown ?? _inUse.Area.Within(screen), isNewSurface: true);
     }
 
-    /// <summary>Applies a frame, unless a newer one was applied before or the samples come too fast.</summary>
+    /// <summary>
+    /// Applies a frame, unless a newer one was applied before, it was drawn on another view or the samples come too fast.
+    /// </summary>
     /// <param name="frame">The frame.</param>
     /// <param name="nowUs">When the agent took it.</param>
     /// <param name="injected">
@@ -109,14 +125,15 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     public void Apply(Message.PenFrame frame, long nowUs, Action<ulong, bool>? injected = null)
     {
         Settle();
-        if (_mapper is null)
+        if (_lastSeq is { } last && !SequenceNumber.IsNewer(frame.Seq, last))
+            return;
+        // Its places are other pixels than the page showed there. The watchdog raises a pen that was left touching.
+        if (_mapper is null || frame.View != _lastViewNumber)
         {
             NoteForTaps(frame, nowUs);
             return;
         }
 
-        if (_lastSeq is { } last && !SequenceNumber.IsNewer(frame.Seq, last))
-            return;
         if (!TryPay(frame.Real.Length, nowUs))
             return;
         _lastSeq = frame.Seq;
@@ -130,13 +147,15 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
             _strokeEnded = false;
             _tool = null;
             Adopt();
+            if (frame.View != _lastViewNumber)
+            {
+                NoteForTaps(frame, nowUs);
+                return;
+            }
         }
 
         foreach (var sample in frame.Real.Span)
         {
-            // What hovers after a stroke belongs to the next one.
-            if (_strokeEnded)
-                Adopt();
             if (Follow(sample, _mapper, out var unchanged))
                 injected?.Invoke(sample.TimeUs, unchanged);
         }
@@ -155,12 +174,17 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         {
             // Before a raise that is still owed: when that keeps failing, this may work.
             Leave();
-            return;
+        }
+        else
+        {
+            Settle();
+            if (silentUs >= ContactTimeoutUs)
+                Raise();
         }
 
-        Settle();
-        if (silentUs >= ContactTimeoutUs)
-            Raise();
+        // Here too, so that the page learns of another drawing area before the next stroke.
+        if (_stroke is null || _strokeEnded || _awaitsDown)
+            Adopt();
     }
 
     /// <summary>
@@ -180,6 +204,7 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     {
         // Forgotten first, so that a lift that fails is tried again at the next tick and no frame gets in between.
         _mapper = null;
+        _view = null;
         _surface = null;
         _lastSeq = null;
         _stroke = null;
@@ -262,8 +287,19 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         }
     }
 
-    private AreaMapper MapperFor(float surfaceWidth, float surfaceHeight) =>
-        new(_inUse.Area.Within(screen), surfaceWidth, surfaceHeight);
+    /// <summary>Lets the iPad cover this part of the area from now on. The same as before changes nothing.</summary>
+    private void Show(PenRegion part, bool isNewSurface = false)
+    {
+        var area = _inUse.Area.Within(screen);
+        if (_surface is not { } surface || (!isNewSurface && _view is { } now && now.Area == area && now.Shown == part))
+            return;
+        // 0 means none on the wire.
+        _lastViewNumber = _lastViewNumber == byte.MaxValue ? (byte)1 : (byte)(_lastViewNumber + 1);
+        _mapper = new AreaMapper(part, surface.Width, surface.Height);
+        _view = new PenView(_lastViewNumber, screen, area, part);
+        // The same place on the surface is another pixel now, so a contact would draw a jump.
+        Raise();
+    }
 
     /// <summary>Takes up what the user chose. Only ever between strokes.</summary>
     private void Adopt()
@@ -272,8 +308,8 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         if (ReferenceEquals(chosen, _inUse))
             return;
         _inUse = chosen;
-        if (_surface is { } surface)
-            _mapper = MapperFor(surface.Width, surface.Height);
+        var area = chosen.Area.Within(screen);
+        Show(_view is { } view && view.Area == area && chosen.ViewFromIPad ? view.Shown : area);
     }
 
     private static uint Pressure(float pressure01, in PressureCurve curve)

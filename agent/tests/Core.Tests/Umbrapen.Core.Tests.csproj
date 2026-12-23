@@ -12,6 +12,9 @@
     <None Include="../../../docs/protocol/vectors/*.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Allocations.cs" Link="Allocations.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Core/Umbrapen.Core.csproj" />
   </ItemGroup>
 </Project>

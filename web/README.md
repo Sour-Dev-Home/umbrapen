@@ -56,6 +56,11 @@ while "Tools from the iPad" is on in the PC's window, as it is by default; the m
 from the next stroke on, and takes away the lines on the iPad that it crosses. Clear lines clears only the picture on the iPad. The page stores the bar's place in
 `localStorage`, and nothing else.
 
+**Two fingers** zoom and move the part of the drawing area that the iPad covers
+([ADR 0014](../docs/adr/0014-tools-on-the-ipad.md), "Two fingers: the view"). While that isn't the whole area, the bar
+has one more button, **Whole area**, which goes back; it stays when the bar is folded. Hand test:
+[`agent/README.md`](../agent/README.md), "Checking two fingers".
+
 **Checking it** (by hand, on the iPad, paired; the tests use a fake browser):
 
 1. In Krita, draw, turn Eraser on and rub over the line: it goes. Turn it off and draw again. Change between strokes

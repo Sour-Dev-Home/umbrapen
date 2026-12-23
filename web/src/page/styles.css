@@ -86,7 +86,8 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Mirroring's pictures, under the ink: the pen and the fingers go to the surface above. */
+/* Mirroring's pictures, under the ink: the pen and the fingers go to the surface above. Once the PC has told its view,
+   page/mirrorView.ts places each one, without a transition: it must stay under the fingers and the tip. */
 #mirror {
   position: fixed;
   inset: 0;
@@ -304,6 +305,17 @@ body {
   from,
   50% {
     background-color: var(--bar-lit);
+  }
+}
+
+/* Only while a part of the drawing area shows. It never moves the buttons before it. */
+#bar-view {
+  animation: appear var(--duration) var(--easing);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
   }
 }
 

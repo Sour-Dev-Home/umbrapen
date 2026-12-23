@@ -2,12 +2,12 @@
 // and keep the pen session going. Pure: the socket, the clock and the randomness are passed in. Keys live in memory
 // only.
 import type { Diagnostics } from "../protocol/diagnostics";
-import type { Message, ToolId } from "../protocol/message";
+import type { Message, ShownView, ToolId } from "../protocol/message";
 import { Attempt } from "./attempt";
 import type { PairingKeys } from "./envelope";
 import { Link } from "./link";
 import { PairingPhase } from "./pairingPhase";
-import { PenPhase, type Surface } from "./penPhase";
+import { PenPhase, type Surface, type WantedPart } from "./penPhase";
 import type { Connect, Socket } from "./transport";
 
 export type Status =
@@ -60,6 +60,8 @@ export interface ClientDeps {
   onMirrorOffer?: (offer: MirrorKeys) => void;
   /** The pen session's connection is gone, whatever the reason. */
   onMirrorEnd?: () => void;
+  /** The PC's view of the drawing area. Undefined once the session that it belongs to is over. */
+  onView?: (view: ShownView | undefined) => void;
   connect: Connect;
   /** Fresh secure random bytes. */
   random: (length: number) => Uint8Array;
@@ -98,6 +100,8 @@ export class Client {
   private backSoonAt: { us: bigint; ms: number } | undefined;
   /** The date of the pen session's last valid message, or of its start. */
   private heardMs = 0;
+  /** Whether the PC has told its view in this session. */
+  private hasView = false;
 
   constructor(private readonly deps: ClientDeps) {}
 
@@ -197,6 +201,11 @@ export class Client {
     if (this.state.at === "pen") this.state.phase.sendTool(tool, timeUs, this.socket?.buffered() ?? 0);
   }
 
+  /** Asks for another view. Gives the message's number, which the answer names, or undefined when it wasn't sent. */
+  sendView(part: WantedPart, timeUs: bigint): number | undefined {
+    return this.state.at === "pen" ? this.state.phase.sendView(part, timeUs, this.buffered()) : undefined;
+  }
+
   /**
    * Forgets the key when the PC wasn't back in time. Asked before anything else happens, because a page that slept
    * runs its timers, its events and its messages in any order. The clock that moved further counts.
@@ -251,6 +260,9 @@ export class Client {
     this.socketOpen = false;
     socket?.close();
     this.deps.onMirrorEnd?.();
+    if (!this.hasView) return;
+    this.hasView = false;
+    this.deps.onView?.(undefined);
   }
 
   private opened(): void {
@@ -282,6 +294,10 @@ export class Client {
     this.heardMs = this.deps.dateMs();
     if (message.type === "Bye") return this.bye(message.reason);
     if (message.type === "MirrorOffer") return this.offered(message);
+    if (message.type === "ShownView" && state.at === "pen") {
+      this.hasView = true;
+      this.deps.onView?.(message);
+    }
     state.phase.receive(message);
     if (state.phase instanceof PairingPhase) {
       if (message.type === "Ping" && state.phase.device === undefined) this.show("waiting");

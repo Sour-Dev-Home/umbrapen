@@ -589,7 +589,7 @@ public sealed class MirrorSocketTests
         var monitor = new PenRegion(0, 0, 1920, 1080);
         var agreed = new MirrorScope(new MonitorPlace("one", monitor, 0), new PenRegion(480, 270, 960, 540));
         using var mirror = await Mirror.StartAsync(failed: failed.Enqueue, agreed: agreed);
-        mirror.Pictures.Header = agreed.Header(0, 64, 48);
+        mirror.Pictures.Header = agreed.Header(0, agreed.Area, 64, 48);
         await mirror.OpenAsync();
         Assert.True(PictureCodec.TryDecode(await mirror.ReceiveAsync(), out var picture, out _, out _));
         Assert.Equal(new PictureHeader(0, 64, 48, 0.25f, 0.25f, 0.75f, 0.75f), picture);

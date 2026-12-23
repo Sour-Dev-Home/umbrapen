@@ -1,5 +1,6 @@
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
+using Umbrapen.Tests.Shared;
 using RecordingSink = Umbrapen.Core.Tests.Pen.StrokeFollowerTests.RecordingSink;
 
 namespace Umbrapen.Core.Tests.Pen;
@@ -52,7 +53,7 @@ public sealed class PenSettingsFollowerTests : IDisposable
     }
 
     [Fact]
-    public void A_stroke_that_was_interrupted_takes_no_new_choice_halfway()
+    public void The_rest_of_an_interrupted_stroke_draws_nothing_with_the_new_choice()
     {
         Frame(1, PenPhase.Down, 0.2f, 0.5f);
         _follower.Interrupt();
@@ -61,7 +62,7 @@ public sealed class PenSettingsFollowerTests : IDisposable
         Frame(1, PenPhase.Hover, 0.4f, 0.5f);
         Frame(2, PenPhase.Down, 0.4f, 0.5f);
 
-        Assert.Equal(["touch 200 512", "away", "hover 400", "touch 700 294"], _pen.Log);
+        Assert.Equal(["touch 200 512", "away", "hover 700", "touch 700 294"], _pen.Log);
     }
 
     [Fact]
@@ -80,9 +81,11 @@ public sealed class PenSettingsFollowerTests : IDisposable
     {
         Frame(1, PenPhase.Down, 0.2f, 0.5f);
         _follower.Choose(Firm);
+        // In the same frame it is still the old area, which the page showed when it sent that.
         _follower.Apply(Make(1, Sample(PenPhase.Up, 0.2f, 0.5f), Sample(PenPhase.Hover, 0.4f, 0.5f)), Now);
+        Frame(1, PenPhase.Hover, 0.4f, 0.5f);
 
-        Assert.Equal(["touch 200 512", "hover 200", "hover 700"], _pen.Log);
+        Assert.Equal(["touch 200 512", "hover 200", "hover 400", "hover 700"], _pen.Log);
     }
 
     [Fact]
@@ -300,20 +303,25 @@ public sealed class PenSettingsFollowerTests : IDisposable
         var quiet = new StrokeFollower(new SilentSink(), new PenRegion(0, 0, 1000, 1000));
         quiet.SetSurface(1, 100, 100);
         quiet.Choose(chosen);
-        Message.PenFrame[] frames =
-        [
-            .. Enumerable.Range(0, 200).Select(i => Make(1, Sample(
-                i == 0 ? PenPhase.Down : PenPhase.Move, 0.1f, i % 2 == 0 ? 0.1f : 0.6f))),
-        ];
-        quiet.Apply(frames[0], Now);
-        quiet.Apply(frames[1], Now);
-        quiet.Apply(frames[2], Now);
+        // Far enough apart for the rate limit, which would drop the frames of a later round.
+        static long At(int round) => Now + (round * 1_000_000L);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        foreach (var frame in frames.AsSpan(3))
-            quiet.Apply(frame, Now);
+        var rounds = Allocations.AssertNone(round =>
+        {
+            Message.PenFrame[] frames =
+            [
+                .. Enumerable.Range(0, 200).Select(i => Make((ushort)round, Sample(
+                    i == 0 ? PenPhase.Down : PenPhase.Move, 0.1f, i % 2 == 0 ? 0.1f : 0.6f))),
+            ];
+            return () =>
+            {
+                foreach (var frame in frames)
+                    quiet.Apply(frame, At(round));
+            };
+        });
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        // The frames were followed, so it is their way that allocates nothing.
+        Assert.Equal(At(rounds - 1), quiet.LastContactUs);
     }
 
     [Fact]
@@ -343,8 +351,12 @@ public sealed class PenSettingsFollowerTests : IDisposable
         new(0, x, 0.5f, pressure, MathF.PI / 2, 0, float.NaN, phase, SampleTraits.None, 0);
 
     private Message.PenFrame Make(ushort stroke, params PenSample[] samples) =>
-        new(_seq++, stroke, 0, samples, ReadOnlyMemory<PenSample>.Empty);
+        new(_seq++, stroke, 0, samples, ReadOnlyMemory<PenSample>.Empty, _follower.View?.Number ?? 0);
 
-    private void Frame(ushort stroke, PenPhase phase, float x, float pressure) =>
+    // The agent ticks far more often than frames arrive, so the page knows the view by then.
+    private void Frame(ushort stroke, PenPhase phase, float x, float pressure)
+    {
+        _follower.Tick(Now);
         _follower.Apply(Make(stroke, Sample(phase, x, pressure)), Now);
+    }
 }

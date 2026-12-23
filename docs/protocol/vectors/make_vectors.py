@@ -1,4 +1,4 @@
-"""Writes the shared test vectors, valid.json and invalid.json, next to this script.
+"""Writes the shared test vectors, valid.json, invalid.json, pictures.json and views.json, next to this script.
 
 Usage: python docs/protocol/vectors/make_vectors.py [--check]
 
@@ -15,6 +15,7 @@ import math
 import pathlib
 import struct
 import sys
+from fractions import Fraction
 
 NAN = b"\x00\x00\xc0\x7f"
 # The f32 values nearest to the limits. Both are slightly above the real numbers, and still allowed.
@@ -87,6 +88,26 @@ def picture(kind: int = 1, view: int = 3, width: int = 1920, height: int = 1080,
 
 def as_f32(value: float) -> float:
     return struct.unpack("<f", struct.pack("<f", value))[0]
+
+
+def wanted(left: float | None = 0.25, top: float | None = 0.5, size: float | None = 0.375) -> bytes:
+    return struct.pack("<Q", SENT) + f32(left) + f32(top) + f32(size)
+
+
+# A monitor of 1920 x 1080, a drawing area on it and a view in that, all as edges in the monitor's pixels.
+AREA = (240, 135, 1680, 945)
+VIEW = (600, 540, 1140, 844)
+
+
+def shown(number: int = 3, answers: int = 9, monitor: tuple = (1920, 1080), area: tuple = AREA,
+          view: tuple = VIEW) -> bytes:
+    return struct.pack("<BI10H", number, answers, *monitor, *area, *view)
+
+
+def shown_fields(number: int = 3, answers: int = 9, monitor: tuple = (1920, 1080), area: tuple = AREA,
+                 view: tuple = VIEW) -> dict:
+    return {"type": "ShownView", "number": number, "answers": answers, "monitor_w": monitor[0],
+            "monitor_h": monitor[1], "area": list(area), "view": list(view)}
 
 
 STAGES = ("event", "build", "encrypt", "wait")
@@ -206,6 +227,66 @@ def valid() -> list[dict]:
     add("pen frame that names view 0", message(0x10, pen([DOWN]) + b"\x00"), pen_fields([DOWN]), reencodes=False)
     add("pen frame with a view and bytes of a newer minor version", message(0x10, pen([DOWN]) + b"\x05\x01"),
         pen_fields([DOWN]) | {"view": 5}, reencodes=False)
+    wanted_fields = {"type": "WantedView", "t_us": str(SENT), "left": 0.25, "top": 0.5, "size": 0.375}
+    add("wanted view", message(0x15, wanted()), wanted_fields)
+    add("wanted view far outside the area, which the agent moves inside", message(0x15, wanted(-1e30, 4.0, -2.0)),
+        wanted_fields | {"left": as_f32(-1e30), "top": 4.0, "size": -2.0})
+    add("wanted view with bytes appended by a newer minor version", message(0x15, wanted() + b"\x01"), wanted_fields,
+        reencodes=False)
+    add("shown view", message(0x16, shown()), shown_fields())
+    tops = {"number": 255, "answers": 0xFFFFFFFF, "monitor": (0xFFFF, 0xFFFF), "area": (0, 0, 0xFFFF, 0xFFFF),
+            "view": (0xFFFE, 0xFFFE, 0xFFFF, 0xFFFF)}
+    add("shown view of one pixel at the top of every range", message(0x16, shown(**tops)), shown_fields(**tops))
+    add("shown view with bytes appended by a newer minor version", message(0x16, shown() + b"\x01"), shown_fields(),
+        reencodes=False)
+    return out
+
+
+def views() -> list[dict]:
+    """What the agent makes of a wanted view, and where a point of the monitor lies on the iPad's surface then
+    (spec-v0 section 5, "The view"). Exact fractions, rounded only at the end. `picture` is what an older picture
+    shows, and `points` holds the corners and the middle of the view, then the picture's corners."""
+    out: list[dict] = []
+
+    def add(title: str, monitor: tuple, area: tuple, wants: tuple, surface: tuple, picture: tuple) -> None:
+        left, top, size = (Fraction(as_f32(v)) for v in wants)
+        size = min(max(size, Fraction(1, 10)), 1)
+        view = []
+        for low, high, wanted_low in ((area[0], area[2], left), (area[1], area[3], top)):
+            length = high - low
+            part = max(1, round(length * size))
+            start = min(max(round(length * wanted_low), 0), length - part)
+            view.append((low + start, low + start + part))
+        (l, r), (t, b) = view
+        scale = min(Fraction(surface[0], r - l), Fraction(surface[1], b - t))
+
+        def place(x: Fraction, y: Fraction) -> dict:
+            at = [float(((p - Fraction(low + high, 2)) * scale / full) + Fraction(1, 2))
+                  for p, low, high, full in ((x, l, r, surface[0]), (y, t, b, surface[1]))]
+            return {"pixel": [float(x), float(y)], "at": at}
+
+        def corners(edges: tuple) -> list[dict]:
+            return [place(Fraction(x), Fraction(y)) for y in (edges[1], edges[3]) for x in (edges[0], edges[2])]
+
+        out.append({"name": title, "monitor": list(monitor), "area": list(area),
+                    "wanted": [as_f32(v) for v in wants], "view": [l, t, r, b], "surface": list(surface),
+                    "picture": list(picture),
+                    "points": [*corners((l, t, r, b)), place(Fraction(l + r, 2), Fraction(t + b, 2)),
+                               *corners(picture)]})
+
+    hd, uhd = (1920, 1080), (3840, 2160)
+    across, upright = (1112, 834), (834, 1112)
+    add("the whole monitor", hd, (0, 0, *hd), (0.0, 0.0, 1.0), across, (0, 0, *hd))
+    add("half of it in the middle, under a picture of the whole", hd, (0, 0, *hd), (0.25, 0.25, 0.5), across,
+        (0, 0, *hd))
+    add("the smallest view, past the bottom right corner", hd, (0, 0, *hd), (5.0, 5.0, 0.01), across, (900, 500, 1900, 1062))
+    add("past the top left corner", hd, AREA, (-3.0, -0.001, 0.4), across, (240, 135, 1000, 562))
+    add("larger than the area", hd, AREA, (0.7, -9.0, 40.0), upright, (300, 200, 600, 369))
+    add("an area at odd pixels, upright", (2560, 1440), (313, 207, 1721, 1111), (0.3137, 0.1129, 0.377), upright,
+        (400, 300, 1101, 750))
+    add("a wide surface over a 4K monitor", uhd, (0, 0, *uhd), (0.2001, 0.6003, 0.7331), (1366, 512),
+        (11, 23, 3001, 1705))
+    add("the largest numbers", uhd, (1, 1, 3839, 2159), (3e38, -3e38, 3e38), across, (1, 1, 3839, 2159))
     return out
 
 
@@ -363,13 +444,33 @@ def invalid() -> list[dict]:
         add(f"tool event of tool {tool} and phase {phase}", message(0x14, struct.pack("<QBB", SENT, tool, phase)),
             "OutOfRange")
     add("tool event one byte short", message(0x14, bytes(9)), "Truncated")
+    add("wanted view one byte short", message(0x15, wanted()[:-1]), "Truncated")
+    for field in ("left", "top", "size"):
+        add(f"wanted view with a NaN {field}", message(0x15, wanted(**{field: None})), "NotANumber")
+        add(f"wanted view with an infinite {field}", message(0x15, wanted(**{field: math.inf})), "OutOfRange")
+        add(f"wanted view with a {field} of minus infinity", message(0x15, wanted(**{field: -math.inf})), "OutOfRange")
+    add("shown view one byte short", message(0x16, shown()[:-1]), "Truncated")
+    for title, change in (("number 0", {"number": 0}), ("no monitor width", {"monitor": (0, 1080)}),
+                          ("no monitor height", {"monitor": (1920, 0)}),
+                          ("an area past the monitor's right edge", {"area": (240, 135, 1921, 945)}),
+                          ("an area past the monitor's bottom", {"area": (240, 135, 1680, 1081)}),
+                          ("an area without width", {"area": (600, 135, 600, 945), "view": (600, 540, 600, 844)}),
+                          ("an area upside down", {"area": (240, 945, 1680, 135)}),
+                          ("a view left of its area", {"view": (239, 540, 1140, 844)}),
+                          ("a view above its area", {"view": (600, 134, 1140, 844)}),
+                          ("a view past its area's right edge", {"view": (600, 540, 1681, 844)}),
+                          ("a view past its area's bottom", {"view": (600, 540, 1140, 946)}),
+                          ("a view without width", {"view": (600, 540, 600, 844)}),
+                          ("a view without height", {"view": (600, 540, 1140, 540)})):
+        add(f"shown view with {title}", message(0x16, shown(**change)), "OutOfRange")
     return out
 
 
 def main(check: bool) -> int:
     folder = pathlib.Path(__file__).resolve().parent
     stale = 0
-    for file, vectors in (("valid.json", valid()), ("invalid.json", invalid()), ("pictures.json", pictures())):
+    for file, vectors in (("valid.json", valid()), ("invalid.json", invalid()), ("pictures.json", pictures()),
+                          ("views.json", views())):
         names = [v["name"] for v in vectors]
         if len(names) != len(set(names)):
             sys.exit(f"{file}: two vectors share a name")

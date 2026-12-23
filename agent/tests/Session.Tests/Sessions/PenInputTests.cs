@@ -5,6 +5,7 @@ using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Sessions;
+using Umbrapen.Tests.Shared;
 
 namespace Umbrapen.Session.Tests.Sessions;
 
@@ -241,7 +242,7 @@ public sealed class PenInputTests : IDisposable
         late.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, 100, 100));
         late.Send(_server, seq => new Message.PenFrame(
             seq, 1, (ulong)_world.NowMicros, new[] { Sample(PenPhase.Down, 0.5f, (ulong)_world.NowMicros) },
-            ReadOnlyMemory<PenSample>.Empty));
+            ReadOnlyMemory<PenSample>.Empty, View));
 
         Assert.Equal(3 * Ms, _delay.Summarise().ClockErrorUs);
     }
@@ -334,7 +335,7 @@ public sealed class PenInputTests : IDisposable
             var first = Sample(PenPhase.Down, 0.25f, now - (4 * Ms));
             return new Message.PenFrame(
                 seq, 1, now, new[] { first, Sample(PenPhase.Move, 0.5f, now - (1 * Ms)) },
-                ReadOnlyMemory<PenSample>.Empty);
+                ReadOnlyMemory<PenSample>.Empty, View);
         });
 
         var summary = _delay.Summarise();
@@ -388,17 +389,20 @@ public sealed class PenInputTests : IDisposable
         _input.Handle(new Message.Hello(1, 0, 0, ClientKind.Web, 0, 100, 100), _world.NowMicros);
         _pen.IsSilent = true;
         var now = _world.NowMicros;
-        Message[] frames = [.. Enumerable.Range(0, 101).Select(i => new Message.PenFrame(
-            (uint)i + 2, 1, (ulong)now, new[] { Sample(PenPhase.Move, i % 2 * 0.5f, (ulong)now) },
-            ReadOnlyMemory<PenSample>.Empty))];
-        _input.Handle(frames[0], now, 0);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 1; i < frames.Length; i++)
-            _input.Handle(frames[i], now + (i * 10 * Ms), 0);
+        var rounds = Allocations.AssertNone(round =>
+        {
+            Message[] frames = [.. Enumerable.Range(round * 100, 100).Select(i => new Message.PenFrame(
+                (uint)i + 2, 1, (ulong)now, new[] { Sample(PenPhase.Move, i % 2 * 0.5f, (ulong)now) },
+                ReadOnlyMemory<PenSample>.Empty, View))];
+            return () =>
+            {
+                for (var i = 0; i < frames.Length; i++)
+                    _input.Handle(frames[i], now + (((round * 100) + i) * 10 * Ms), 0);
+            };
+        });
 
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
-        Assert.Equal(101, _delay.Summarise().Injected);
+        Assert.Equal(rounds * 100, _delay.Summarise().Injected);
     }
 
     [Fact]
@@ -532,12 +536,16 @@ public sealed class PenInputTests : IDisposable
     private PenSample Sample(PenPhase phase, float x, ulong timeUs) =>
         new(timeUs, x, 0.5f, _pressure01, float.NaN, float.NaN, float.NaN, phase, default, 0);
 
-    private byte[] Seal(PenPhase phase, float x, int samples = 1, long ageUs = 0, ushort stroke = 1) => _client.Seal(seq =>
+    private byte[] Seal(
+        PenPhase phase, float x, int samples = 1, long ageUs = 0, ushort stroke = 1, byte? view = null) => _client.Seal(seq =>
     {
         var now = (ulong)_world.NowMicros;
         var real = Enumerable.Repeat(Sample(phase, x, now - (ulong)ageUs), samples).ToArray();
-        return new Message.PenFrame(seq, stroke, now, real, ReadOnlyMemory<PenSample>.Empty);
+        return new Message.PenFrame(seq, stroke, now, real, ReadOnlyMemory<PenSample>.Empty, view ?? View);
     });
+
+    // As the page would have been told.
+    private byte View => _input.View?.Number ?? 0;
 
 #if DEBUG
     // ADR 0016: a Pencil that lies on the glass since before the question must not keep the pictures going. The pen
@@ -547,6 +555,8 @@ public sealed class PenInputTests : IDisposable
     [InlineData("refused", true)]
     [InlineData("a new stroke", false)]
     [InlineData("too light to draw", false)]
+    [InlineData("two fingers on the view", true)]
+    [InlineData("on another view", true)]
     public void Only_a_touch_that_the_pen_follows_keeps_mirroring_on(string touch, bool isEnded)
     {
         if (touch == "too light to draw")
@@ -581,6 +591,10 @@ public sealed class PenInputTests : IDisposable
             _server.SignSeen();
             if (touch == "resting")
                 Send(PenPhase.Move, 0.1f);
+            else if (touch == "two fingers on the view")
+                _client.Send(_server, seq => new Message.WantedView(seq, now, second % 2 * 0.5f, 0, 0.5f));
+            else if (touch == "on another view")
+                _server.Receive(Seal(PenPhase.Down, 0.1f, stroke: 2, view: (byte)(View + 1)), _client);
             else
                 Send(PenPhase.Down, 0.1f, stroke: 2);
             Assert.Equal((second, second == 2 * 60 && isEnded), (second, mirroring.IsEnded));

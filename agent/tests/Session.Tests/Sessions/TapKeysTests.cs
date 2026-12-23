@@ -434,7 +434,8 @@ public sealed class TapKeysTests : IDisposable
             var now = (ulong)_world.NowMicros;
             var sample = new PenSample(
                 now, 0.5f, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, phase, default, 0);
-            return new Message.PenFrame(seq, 1, now, new[] { sample }, ReadOnlyMemory<PenSample>.Empty);
+            return new Message.PenFrame(
+                seq, 1, now, new[] { sample }, ReadOnlyMemory<PenSample>.Empty, pen.View?.Number ?? 0);
         });
 
         void TapHere() => client.Send(server, _ => new Message.ButtonEvent(

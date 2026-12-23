@@ -10,7 +10,8 @@ build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an
 **Pen settings** (in the window): the feel (Soft, Normal, Firm or your own pressure curve, "Custom") and the
 drawing area (the part of the main monitor that the iPad covers). A change counts from the next stroke, without
 reconnecting. Two switches, "Undo and redo by finger taps" and "Tools from the iPad" (the Undo and Redo buttons on its
-bar), count at once. Both are on until you turn them off. All are
+bar), count at once. A third, "Zoom and move with two fingers", counts between strokes. All three are on until you turn
+them off. The choices are saved, but never the part that two fingers chose. They are
 saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
 seconds.
@@ -321,3 +322,29 @@ taps off for all of it, so that only the buttons can act.
    later.
 5. **Palm.** While drawing, touch **Undo** with a finger of the other hand: nothing happens.
 6. **Folded.** Fold the bar: Eraser, Undo and Redo stay, at each of the four edges.
+
+**Checking two fingers** (threat 23, by hand, with a paired iPad and a new drawing in Krita). First without mirroring,
+then steps 1 to 6 again with `--mirror-screen`. Switch the taps on.
+
+1. **Zoom in.** Spread two fingers on the iPad. A thin outline on the monitor shows the part that the iPad covers now, and
+   goes about a second after you stop. **Whole area** appears on the iPad's bar.
+2. **Draw near each corner of the iPad.** Every line lies inside the outline you saw, and larger movements of the hand
+   make smaller lines. With mirroring, the line comes out exactly under the tip, also in the corners.
+3. **Move and pinch together.** Two fingers move the part, as far as the edges of your drawing area and never beyond.
+   With mirroring, the picture stays under the fingers without a jump, and gets sharp right after.
+4. **Never an undo.** Draw three lines, then zoom and move twenty times, fast and slowly: all three lines stay. Tap with
+   two fingers: one undo. With three: one redo.
+5. **The Pencil goes first.** Rest your palm and draw for a minute, zoomed in: the outline never shows. Put the Pencil
+   down while two fingers move: the part stands still, and the line is whole. Then slide your palm over the glass for a
+   moment before the Pencil lands, ten times: that can move the part (a known gap, ADR 0014). Note how often it does.
+6. **Go back.** Press **Whole area**, once with a finger and once with the Pencil: the iPad covers the whole area and the
+   button goes. Zoom in again and drop the Wi-Fi for five seconds: when the iPad is back, it covers the whole area.
+7. **The outline is out of the way.** While it shows, click on it with the mouse, and hover and draw across it with the
+   Pencil: the program below gets everything. With mirroring, the iPad doesn't show the outline.
+8. **The switch.** Zoom in, then switch "Zoom and move with two fingers" off on the PC (with the mouse): the iPad covers
+   the whole area again and two fingers do nothing, but a tap still undoes. Switch it on again.
+9. **Another area.** Zoom in and choose another drawing area on the PC: the iPad covers all of it. Mirroring ends.
+10. **A long zoom, with mirroring only.** With the screen at its full resolution and the whole screen as the drawing area,
+    zoom in and out for a minute: the picture keeps following, and lines drawn right after come without a delay. Then
+    zoom so that the outline runs across the sign on the monitor, and press its Stop under the outline with the mouse
+    while it shows: mirroring ends at the first click.

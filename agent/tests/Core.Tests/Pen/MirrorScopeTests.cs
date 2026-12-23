@@ -66,7 +66,19 @@ public sealed class MirrorScopeTests
 
     [Fact]
     public void The_header_of_its_pictures_gives_the_part_of_the_monitor() =>
-        Assert.Equal(new PictureHeader(3, 960, 540, 0.25f, 0.25f, 0.75f, 0.75f), Agreed.Header(3, 960, 540));
+        Assert.Equal(new PictureHeader(3, 960, 540, 0.25f, 0.25f, 0.75f, 0.75f), Agreed.Header(3, Agreed.Area, 960, 540));
+
+    [Fact]
+    public void A_picture_shows_the_view_and_never_one_that_leaves_the_area()
+    {
+        var area = Agreed.Area;
+        var inside = new PenRegion(area.Left + 1, area.Top + 1, area.Width - 1, area.Height - 1);
+        var outside = new PenRegion(area.Left + 1, area.Top, area.Width, area.Height);
+
+        Assert.Equal(((byte)5, inside), Agreed.Shown(new PenView(5, Place.Edges, area, inside)));
+        Assert.Equal(((byte)0, area), Agreed.Shown(new PenView(5, Place.Edges, Place.Edges, outside)));
+        Assert.Equal(((byte)0, area), Agreed.Shown(null));
+    }
 
     [Fact]
     public void Its_own_header_fits_and_a_pixel_more_on_any_side_does_not()
@@ -77,7 +89,7 @@ public sealed class MirrorScopeTests
             var monitor = new PenRegion(0, 0, 3840, 2160);
             var area = new PenRegion(pixels, 1, 3839 - pixels, 1079);
             var agreed = new MirrorScope(Place with { Edges = monitor }, area);
-            Assert.True(agreed.Holds(agreed.Header(0, 64, 48)));
+            Assert.True(agreed.Holds(agreed.Header(0, area, 64, 48)));
 
             foreach (var over in new[]
             {
@@ -87,7 +99,7 @@ public sealed class MirrorScopeTests
                 new PenRegion(area.Left, area.Top, area.Width, area.Height + 1),
             })
             {
-                Assert.False(agreed.Holds((agreed with { Area = over }).Header(0, 64, 48)));
+                Assert.False(agreed.Holds(agreed.Header(0, over, 64, 48)));
             }
         }
     }
@@ -95,7 +107,7 @@ public sealed class MirrorScopeTests
     [Fact]
     public void A_header_with_a_number_that_is_none_does_not_fit()
     {
-        var header = Agreed.Header(0, 64, 48);
+        var header = Agreed.Header(0, Agreed.Area, 64, 48);
 
         Assert.False(Agreed.Holds(header with { Left = float.NaN }));
         Assert.False(Agreed.Holds(header with { Top = float.NaN }));

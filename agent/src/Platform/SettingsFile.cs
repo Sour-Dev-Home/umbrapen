@@ -87,7 +87,7 @@ public static class SettingsFile
             // A version from before the curve refuses a feel it doesn't know, and would switch the taps off with it.
             Schema, Name(isCustom ? PenFeel.Normal : settings.Feel),
             new AreaContent(area.Left, area.Top, area.Width, area.Height), settings.TapsUndo, settings.ToolsFromIPad,
-            settings.Custom is { } curve ? Written(curve, isCustom) : null);
+            settings.ViewFromIPad, settings.Custom is { } curve ? Written(curve, isCustom) : null);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
@@ -129,10 +129,11 @@ public static class SettingsFile
             var area = new DrawingArea(left, top, width, height);
             if (feels.Count != 1 || !area.IsValid || !TryCurve(read.CustomCurve, out var custom, out var isCustom))
                 return false;
-            // A file from before a switch has none. The taps are off then. The buttons are on: there was no version with
-            // them that didn't save their switch, so nobody has chosen.
+            // A file from before a switch has none. The taps are off then. The buttons and the view are on: there was no
+            // version with them that didn't save their switch, so nobody has chosen.
             settings = new PenSettings(
-                isCustom ? PenFeel.Custom : feels[0], area, read.TapsUndo ?? false, read.ToolsFromIPad ?? true, custom);
+                isCustom ? PenFeel.Custom : feels[0], area, read.TapsUndo ?? false, read.ToolsFromIPad ?? true, custom,
+                read.ViewFromIPad ?? true);
             return true;
         }
         catch (JsonException)
@@ -187,7 +188,7 @@ public static class SettingsFile
 
     // The file can lack any of these, or hold null.
     private sealed record Content(int? Schema, string? PenFeel, AreaContent? DrawingArea, bool? TapsUndo,
-        bool? ToolsFromIPad,
+        bool? ToolsFromIPad, bool? ViewFromIPad,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CurveContent? CustomCurve);
 
     // The version before the points skips them, and wants the other four: without one it would give the file up, and the

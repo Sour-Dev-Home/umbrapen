@@ -18,6 +18,7 @@ internal sealed partial class App : Application
     private ShowSignal? _signal;
     private MainWindow? _window;
     private DispatcherTimer? _refresh;
+    private DispatcherTimer? _outline;
     private int _isOpening;
     private bool _isStopping;
 
@@ -74,6 +75,7 @@ internal sealed partial class App : Application
         };
         _refresh = new DispatcherTimer(RefreshPeriod, DispatcherPriority.Normal, (_, _) => model.Refresh(), Dispatcher);
         _refresh.Start();
+        _outline = ViewOutline.Follow(() => agent.View, new SystemClock());
     }
 
     // On another thread. One request at a time, however often another program asks.
@@ -132,6 +134,7 @@ internal sealed partial class App : Application
             return;
         _isStopping = true;
         _refresh?.Stop();
+        _outline?.Stop();
         _window?.IsQuitting = true;
         try
         {

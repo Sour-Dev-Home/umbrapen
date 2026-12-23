@@ -85,9 +85,10 @@ async function loadPage(hash = "", storage?: unknown) {
     "#bar-redo": element(),
     "#bar-clear": element(),
     "#bar-fold": element(),
+    "#bar-view": Object.assign(element(), { hidden: true }),
   };
   const mirrorParts = {
-    "#mirror": { width: 0, height: 0, getContext: () => ({ drawImage: () => {}, clearRect: () => {} }) },
+    "#mirror": { width: 0, height: 0, style: {} as Record<string, string>, getContext: () => ({ drawImage: () => {}, clearRect: () => {} }) },
     "#mirror-readout": { hidden: true },
     "#mirror-stop": Object.assign(new EventTarget(), { hidden: true }),
     "#mirror-ink": Object.assign(element(), { hidden: true }),
@@ -142,8 +143,8 @@ async function loadPage(hash = "", storage?: unknown) {
     });
   const phases = () => frames().flatMap((f) => f.real.map((s) => s.phase));
   /** A touch on the canvas, which fills the page (styles.css: what lies over it takes no pointer events). */
-  const finger = (type: string, pointerId: number) => {
-    const fields = { pointerType: "touch", pointerId, clientX: pointerId * 20, clientY: 50, buttons: 1 };
+  const finger = (type: string, pointerId: number, clientX = pointerId * 20) => {
+    const fields = { pointerType: "touch", pointerId, clientX, clientY: 50, buttons: 1 };
     const event = Object.assign(new Event(type, { bubbles: true }), fields);
     Object.defineProperty(event, "timeStamp", { value: performance.now() });
     canvas.dispatchEvent(event);
@@ -1350,6 +1351,175 @@ describe("the page's own strokes over the pictures", () => {
 
     expect(t.cleared()).toBe(cleared);
     expect(t.toggle.attributes["aria-pressed"]).toBe("true");
+  });
+});
+
+describe("the view on the page", () => {
+  const area = { left: 0, top: 0, right: 1000, bottom: 1000 };
+  const half = { left: 250, top: 250, right: 750, bottom: 750 };
+
+  async function connected() {
+    const workers: any[] = [];
+    vi.stubGlobal(
+      "Worker",
+      class {
+        constructor() {
+          workers.push(this);
+        }
+        postMessage() {}
+      },
+    );
+    const t = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(t.sockets, encode);
+    let seq = 100;
+    const tell = (view = area, number = 1, answers = 0) =>
+      session.send({ type: "ShownView", seq: seq++, number, answers, monitorWidth: 1000, monitorHeight: 1000, area, view });
+    tell();
+    session.ack();
+    session.skip();
+    const got = () => {
+      const messages = session.received().flatMap((r) => (r.ok ? [r.message] : []));
+      session.skip();
+      return messages;
+    };
+    const wishes = () => got().flatMap((m) => (m.type === "WantedView" ? [m] : []));
+    /** Pictures of the whole monitor. */
+    const mirror = () => {
+      const keys = { agentKey: new Uint8Array(32), clientKey: new Uint8Array(32).fill(1) };
+      session.send({ type: "MirrorOffer", seq: seq++, mirroring: 7, ...keys });
+      const bitmap = { width: 64, height: 64, close: () => {} };
+      const edges = { left: 0, top: 0, right: 1, bottom: 1 };
+      workers[0]!.onmessage({ data: { type: "picture", bitmap, edges, openMs: 3, decodeMs: 9 } });
+    };
+    /** Two fingers around the middle of the page, 50 px apart when the gesture begins, then twice that. */
+    const spread = () => {
+      t.finger("pointerdown", 7, 50);
+      t.finger("pointerdown", 8, 50);
+      t.finger("pointermove", 7, 25);
+      t.finger("pointermove", 8, 75);
+      t.finger("pointermove", 7, 0);
+      t.finger("pointermove", 8, 100);
+    };
+    const lift = () => {
+      t.finger("pointerup", 7, 0);
+      t.finger("pointerup", 8, 100);
+    };
+    return { ...t, tell, got, wishes, mirror, spread, lift, style: t.mirrorParts["#mirror"].style };
+  }
+
+  it("moves the picture under two fingers at once, tells the PC, and never sends undo", async () => {
+    const t = await connected();
+    t.mirror();
+    expect(t.style).toMatchObject({ left: "0px", width: "100px" });
+
+    t.spread();
+    const width = parseFloat(t.style["width"]!);
+    expect(width).toBeGreaterThan(150);
+    t.pass(150);
+    t.lift();
+    t.pass(20);
+
+    const messages = t.got();
+    const wish = messages.flatMap((m) => (m.type === "WantedView" ? [m] : []))[0]!;
+    expect(wish.size).toBeCloseTo(100 / width, 3);
+    t.pass(1_500);
+    expect([...messages, ...t.got()].filter((m) => m.type === "ButtonEvent" || m.type === "ToolEvent")).toEqual([]);
+    // Nobody answered, so the PC's own view shows again.
+    expect(t.style).toMatchObject({ left: "0px", width: "100px" });
+  });
+
+  it("puts an old picture where it belongs in a new view, and names that view in the pen's frames", async () => {
+    const t = await connected();
+    t.mirror();
+    t.tell(half, 2);
+    expect(t.style).toMatchObject({ left: "-50px", top: "-50px", width: "200px", height: "200px" });
+    expect(t.style["clipPath"]).toBe("inset(50px 50px 50px 50px)");
+    sent.length = 0;
+    t.pen("pointerdown", 20);
+    expect(t.frames()[0]!.view).toBe(2);
+  });
+
+  it("takes the page's own lines away when the PC's view is another part, and only then", async () => {
+    const t = await connected();
+    const before = t.cleared();
+    t.tell(area, 2);
+    expect(t.cleared()).toBe(before);
+    t.tell(half, 3);
+    expect(t.cleared()).toBe(before + 1);
+    t.tell(half, 4);
+    expect(t.cleared()).toBe(before + 1);
+  });
+
+  it("moves nothing while the Pencil touches, and a touch breaks the gesture off", async () => {
+    const t = await connected();
+    t.mirror();
+    t.pen("pointerdown", 20);
+    t.spread();
+    t.lift();
+    expect(t.style["width"]).toBe("100px");
+    t.pen("pointerup", 20);
+    t.pass(400);
+    t.spread();
+    expect(t.style["width"]).not.toBe("100px");
+    t.pass(50);
+    t.pen("pointerdown", 20);
+    expect(t.style["width"]).toBe("100px");
+    t.pass(300);
+    expect(t.wishes()).toEqual([]);
+  });
+
+  it("isn't moved by a finger that began on the bar", async () => {
+    const t = await connected();
+    t.point("#bar", "pointerdown", "touch", 10, 10, 7);
+    t.finger("pointerdown", 8, 50);
+    t.finger("pointermove", 7, 10);
+    t.finger("pointermove", 8, 100);
+    t.pass(300);
+    expect(t.wishes()).toEqual([]);
+  });
+
+  it("shows the button Whole area only while the view isn't whole, also when the bar is folded", async () => {
+    const t = await connected();
+    const button = t.parts["#bar-view"];
+    expect(button.hidden).toBe(true);
+    t.tell(half, 2);
+    expect(button.hidden).toBe(false);
+    t.press("#bar-fold");
+    expect(button.hidden).toBe(false);
+
+    t.press("#bar-view");
+    t.pass(8);
+    expect(t.wishes()).toEqual([expect.objectContaining({ left: 0, top: 0, size: 1 })]);
+    t.tell(area, 3);
+    expect(button.hidden).toBe(true);
+  });
+
+  it.each(["touch", "pen"])("takes a press of the button by %s", async (pointerType) => {
+    const t = await connected();
+    t.tell(half, 2);
+    t.press("#bar-view", pointerType);
+    t.pass(8);
+    expect(t.wishes()).toHaveLength(1);
+  });
+
+  it("forgets the view with the session", async () => {
+    const t = await connected();
+    t.tell(half, 2);
+    t.sockets.at(-1)!.onclose!();
+    expect(t.parts["#bar-view"].hidden).toBe(true);
+    sent.length = 0;
+    t.pen("pointerdown", 20);
+    expect(t.frames().filter((f) => f.type === "PenFrame")[0]!.view).toBeUndefined();
+  });
+
+  it("breaks the gesture off when the page's size changes", async () => {
+    const t = await connected();
+    t.spread();
+    t.resizeTo(200);
+    t.finger("pointermove", 8, 60);
+    t.pass(300);
+    expect(t.wishes()).toEqual([]);
   });
 });
 

@@ -425,6 +425,19 @@ describe("FrameBuilder", () => {
     expect(frames[1]!.stroke).toBe(1);
   });
 
+  it("names the view that the pen draws in, also when it changes in mid-stroke", () => {
+    const { builder, frames, add, run } = harness();
+    add(sample(Hover));
+    builder.view = 4;
+    add(sample(Down));
+    builder.view = 5;
+    add(sample(Up));
+    run(100);
+    expect(frames.slice(0, 3).map((frame) => frame.view)).toEqual([undefined, 4, 5]);
+    // The copies of the end too: the PC drops what names another view.
+    expect(frames.slice(3).every((frame) => frame.view === 5)).toBe(true);
+  });
+
   it.each([
     ["open", false],
     ["already cancelled", true],

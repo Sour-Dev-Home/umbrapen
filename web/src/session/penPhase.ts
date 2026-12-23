@@ -8,7 +8,7 @@ const HELLO_EVERY_US = 250_000n;
 const CAPABILITIES = 0b11;
 /**
  * Pen movement is dropped, not queued, while the socket holds more than this many bytes back: one datagram of the
- * largest size, which is 14 frames of one sample (83 bytes each), about 60 ms at 240 frames a second. That is under
+ * largest size, which is 14 frames of one sample (84 bytes each), about 60 ms at 240 frames a second. That is under
  * the 100 ms after which the PC lifts a silent pen, and well under the 250 ms after which it drops a frame as old. The
  * end of a stroke is always sent: it must arrive, however late. `bufferedAmount` doesn't count what the operating
  * system has buffered [NEEDS VERIFICATION: in Safari].
@@ -18,6 +18,13 @@ export const MAX_BUFFERED_BYTES = 1_200;
 export interface Surface {
   width: number;
   height: number;
+}
+
+/** A part of the drawing area, in fractions of it. */
+export interface WantedPart {
+  left: number;
+  top: number;
+  size: number;
 }
 
 export class PenPhase {
@@ -83,5 +90,11 @@ export class PenPhase {
   sendTool(tool: ToolId, timeUs: bigint, buffered: number): void {
     if (!this.ready || buffered > MAX_BUFFERED_BYTES) return;
     this.link.send({ type: "ToolEvent", timeUs, tool, phase: ButtonPhase.Ended });
+  }
+
+  /** The view that the user asks for, never behind anything else: the pen goes first. Undefined when it wasn't sent. */
+  sendView({ left, top, size }: WantedPart, timeUs: bigint, buffered: number): number | undefined {
+    if (!this.ready || buffered > 0) return undefined;
+    return this.link.send({ type: "WantedView", timeUs, left, top, size });
   }
 }

@@ -46,6 +46,7 @@ internal sealed partial class PenModel : INotifyPropertyChanged
 
     private bool _isTapsOn;
     private bool _isToolsOn;
+    private bool _isViewOn;
 
     // The file couldn't be read, and may still be there to lose.
     private bool _keepsOldFile;
@@ -74,7 +75,7 @@ internal sealed partial class PenModel : INotifyPropertyChanged
         _applied = SettingsFile.Read(path, out var wasUnreadable);
         WasUnreadable = _keepsOldFile = wasUnreadable;
         (Feel, Area, _custom) = (_applied.Feel, _applied.Area, _applied.Custom);
-        (_isTapsOn, _isToolsOn) = (_applied.TapsUndo, _applied.ToolsFromIPad);
+        (_isTapsOn, _isToolsOn, _isViewOn) = (_applied.TapsUndo, _applied.ToolsFromIPad, _applied.ViewFromIPad);
         ShowHandles();
         apply(_applied);
     }
@@ -154,6 +155,27 @@ internal sealed partial class PenModel : INotifyPropertyChanged
             {
                 // The box that was pressed ticked itself, so it is read again.
                 Changed(nameof(IsToolsOn));
+            }
+        }
+    }
+
+    /// <summary>Whether two fingers move the view (ADR 0014).</summary>
+    public bool IsViewOn
+    {
+        get => _isViewOn;
+        set
+        {
+            if (value == _isViewOn)
+                return;
+            if (MayChange())
+            {
+                SetView(value);
+                Commit();
+            }
+            else
+            {
+                // The box that was pressed ticked itself, so it is read again.
+                Changed(nameof(IsViewOn));
             }
         }
     }
@@ -238,6 +260,7 @@ internal sealed partial class PenModel : INotifyPropertyChanged
         Show(PenSettings.Default.Area);
         SetTaps(PenSettings.Default.TapsUndo);
         SetTools(PenSettings.Default.ToolsFromIPad);
+        SetView(PenSettings.Default.ViewFromIPad);
         SetFeel(PenSettings.Default.Feel);
     }
 
@@ -341,7 +364,7 @@ internal sealed partial class PenModel : INotifyPropertyChanged
     }
 
     // What the page shows, with drags that may not have been applied yet.
-    private PenSettings Shown => new(Feel, Area, IsTapsOn, IsToolsOn, _custom);
+    private PenSettings Shown => new(Feel, Area, IsTapsOn, IsToolsOn, _custom, IsViewOn);
 
     private static int Percent(double fraction) => (int)Math.Round(fraction * 100);
 
@@ -377,6 +400,12 @@ internal sealed partial class PenModel : INotifyPropertyChanged
     {
         _isToolsOn = isOn;
         Changed(nameof(IsToolsOn));
+    }
+
+    private void SetView(bool isOn)
+    {
+        _isViewOn = isOn;
+        Changed(nameof(IsViewOn));
     }
 
     private void ShowFeel()

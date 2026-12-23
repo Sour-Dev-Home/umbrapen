@@ -11,6 +11,8 @@
   <Thickness x:Key="GapLeft">8,0,0,0</Thickness>
   <Thickness x:Key="GapRight">0,0,12,0</Thickness>
   <Thickness x:Key="SignEdge">2</Thickness>
+  <Thickness x:Key="OutlineEdge">3</Thickness>
+  <Duration x:Key="OutlineFade">0:0:0.2</Duration>
   <Thickness x:Key="GapLeftHalf">4,0,0,0</Thickness>
   <Thickness x:Key="GapRightHalf">0,0,4,0</Thickness>
   <Thickness x:Key="GapBetween">2,0</Thickness>

@@ -6,14 +6,14 @@ import { ButtonKind, PenPhase } from "../protocol/message";
 /** From the first finger down to the last one up. */
 const TAP_MAX_US = 250_000n;
 /** How far a finger may get from where it landed. A real tap was lost at 12, having moved 15; the rest is margin. */
-const TAP_MAX_MOVE_PX = 24;
+export const TAP_MAX_MOVE_PX = 24;
 /** A tap may not start sooner than this after the Pencil's contact ended. */
-const AFTER_PEN_US = 300_000n;
+export const AFTER_PEN_US = 300_000n;
 /**
  * No tap starts this soon after an interruption: the Pencil or a palm may be on the glass, and forgotten. One that
  * stays completely still sends no event, so after this long it goes unnoticed: that stays open.
  */
-const QUIET_AFTER_INTERRUPTION_US = 1_000_000n;
+export const QUIET_AFTER_INTERRUPTION_US = 1_000_000n;
 /**
  * A tap is held back this long, and dropped if the Pencil touches meanwhile. Much shorter than AFTER_PEN_US because
  * the agent drops a tap more than 250 ms old (spec-v0 §5).
@@ -30,7 +30,7 @@ const MAX_AHEAD_US = 50_000n;
  * A finger without an event for this long counts as gone: its end was lost. A palm that is really still there, sends
  * nothing and doesn't lift goes unnoticed: that stays open.
  */
-const FINGER_LOST_US = 5_000_000n;
+export const FINGER_LOST_US = 5_000_000n;
 
 export interface Tap {
   kind: typeof ButtonKind.TwoFingerTap | typeof ButtonKind.ThreeFingerTap;

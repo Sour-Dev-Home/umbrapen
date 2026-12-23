@@ -82,7 +82,25 @@ public sealed class PictureShrinkerTests
         Assert.False(Write());
 
         bool Write() => shrinker.Write(
-            MemoryMarshal.AsBytes<uint>(source), width * 4, MemoryMarshal.AsBytes(destination.AsSpan()));
+            MemoryMarshal.AsBytes<uint>(source), width * 4, MemoryMarshal.AsBytes(destination.AsSpan()),
+            shrinker.Width * 4);
+    }
+
+    [Theory]
+    [InlineData(4, 4)] // As it is.
+    [InlineData(8, 4)] // Shrunk.
+    public void What_lies_between_the_new_rows_stays(int width, int maxSide)
+    {
+        var shrinker = new PictureShrinker(width, width, maxSide);
+        var source = new uint[width * width];
+        Array.Fill(source, 0xFF80_8080);
+        var destination = new uint[(3 * 6) + 6 + 4];
+        Array.Fill(destination, 7u);
+
+        shrinker.Write(MemoryMarshal.AsBytes<uint>(source), width * 4, MemoryMarshal.AsBytes(destination.AsSpan()), 6 * 4);
+
+        for (var i = 0; i < destination.Length; i++)
+            Assert.Equal(i / 6 < 4 && i % 6 < 4 ? 0xFF80_8080 : 7u, destination[i]);
     }
 
     [Fact]
@@ -103,7 +121,7 @@ public sealed class PictureShrinkerTests
     {
         var pixels = new uint[count];
         var isNew = shrinker.Write(
-            MemoryMarshal.AsBytes<uint>(source), stride * 4, MemoryMarshal.AsBytes(pixels.AsSpan()));
+            MemoryMarshal.AsBytes<uint>(source), stride * 4, MemoryMarshal.AsBytes(pixels.AsSpan()), shrinker.Width * 4);
         return (isNew, pixels);
     }
 
