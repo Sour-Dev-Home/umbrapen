@@ -1048,6 +1048,7 @@ public sealed partial class WindowModelTests : IDisposable
         }
 
         Shows("home-empty", "Not connected", "None yet. Choose Add iPad to pair yours.", "Pause");
+        WaitsOnTheHomePage(Shows);
         using (var release = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => { })))
         {

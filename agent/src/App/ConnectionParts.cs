@@ -19,14 +19,22 @@ internal sealed record ConnectionParts(
     /// <summary>The port that <c>scripts/firewall-allow.ps1</c> opens.</summary>
     public const int Port = 47810;
 
+    /// <summary>Whether this build can listen at all. Without that, the start doesn't try to (ADR 0018).</summary>
+    public bool HasListener { get; init; } = true;
+
     /// <summary>The PC's own network and firewall.</summary>
     /// <param name="onError">Told when handling a packet threw, on another thread.</param>
     public static ConnectionParts Real(SessionServer server, IClock clock, Action<Exception> onError) => new(
         () => HomeNetwork.Choose(NetworkReader.Read()),
         () => Firewall.Check(Firewall.Read(), Environment.ProcessPath!, Port),
-        adapter => Start(adapter, server, clock, onError));
+        adapter => Start(adapter, server, clock, onError))
+    {
+        HasListener = IsDevelopmentBuild,
+    };
 
 #if DEBUG
+    private const bool IsDevelopmentBuild = true;
+
     private static OpenPort Start(
         NetworkAdapter adapter, SessionServer server, IClock clock, Action<Exception> onError)
     {
@@ -36,6 +44,8 @@ internal sealed record ConnectionParts(
         return new OpenPort(new Uri(listener.Origin + "/"), listener);
     }
 #else
+    private const bool IsDevelopmentBuild = false;
+
     // The page is for development only (threat 14), even when somebody puts its files beside a released program.
     private static OpenPort Start(
         NetworkAdapter adapter, SessionServer server, IClock clock, Action<Exception> onError) =>

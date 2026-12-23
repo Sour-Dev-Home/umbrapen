@@ -10,17 +10,17 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.App;
 
 /// <summary>
-/// Opens the agent's port for "Add iPad", or for the iPad that a pause sent away, and closes it as soon as nothing
-/// needs it (ADR 0012). Any thread may use it.
+/// Opens the agent's port for "Add iPad", for the iPad that a pause sent away, or for 10 minutes for the iPads that are
+/// already paired, and closes it as soon as nothing needs it (ADR 0012 and 0018). Any thread may use it.
 /// </summary>
 /// <param name="server">The session server.</param>
 /// <param name="store">The paired devices.</param>
 /// <param name="clock">The server's clock.</param>
 /// <param name="parts">The network, the firewall and the listener.</param>
 /// <param name="onLost">
-/// Told when the port closed while it was needed, or couldn't open again after a pause. It must not wait.
+/// Told when the port closed while it was needed, or couldn't open after a pause or at the start. It must not wait.
 /// </param>
-internal sealed class Connection(
+internal sealed partial class Connection(
     SessionServer server, DeviceStore store, IClock clock, ConnectionParts parts, Action<ConnectionProblem> onLost)
     : IDisposable
 {
@@ -60,6 +60,8 @@ internal sealed class Connection(
             if (returning is not null)
                 WaitOnlyFor(returning);
             _knownKeys = Keys();
+            // From here on it is about the new iPad, and the port closes as it always did for one.
+            _waiting = null;
             // Under the same lock, so that no Tick finds the port open and without a code.
             return new PairingStart.Ready(PairingLink.Create(_port!.Page, server.ShowPairingCode()));
         }
@@ -79,7 +81,13 @@ internal sealed class Connection(
             if (isStopAsked)
                 Close();
             if (returning is not null)
+            {
+                // Also after a pause so short that the port stayed open.
+                _waiting = null;
                 LetReturn(returning);
+            }
+
+            FollowWaiting();
             if (_port is null)
                 return;
             if (!IsNeeded())
@@ -99,9 +107,10 @@ internal sealed class Connection(
                 // Also when Windows fails in a way that nobody expected: the caller hears about that error.
                 if (!isSame)
                 {
+                    var hasWaited = _waiting is not null;
                     Close();
                     _pauses.Forget();
-                    onLost(ConnectionProblem.NetworkChanged);
+                    onLost(hasWaited ? ConnectionProblem.NetworkChangedWhileWaiting : ConnectionProblem.NetworkChanged);
                 }
             }
         }
@@ -173,10 +182,12 @@ internal sealed class Connection(
         {
             _lastSeenUs[Convert.ToHexString(connected)] = nowUs;
             _pauses.Forget();
+            _waiting = null;
         }
 
         // A removed device can't come back, so nothing waits for it.
         return status.Pairing != PairingStep.None
+            || (keys.Count > 0 && nowUs < WaitsUntilUs)
             || _lastSeenUs.Any(seen => keys.Contains(seen.Key) && nowUs - seen.Value < PatienceUs);
     }
 
@@ -262,6 +273,7 @@ internal sealed class Connection(
     {
         var port = _port;
         _port = null;
+        _waiting = null;
         _lastSeenUs.Clear();
         port?.Listener.Dispose();
     }

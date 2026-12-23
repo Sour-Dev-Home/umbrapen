@@ -89,6 +89,7 @@ internal sealed class Agent : IDisposable
         // A notice of its own, so that it doesn't use up the one report of a later error.
         _desktopWatch = _messages.Run(
             () => new DesktopWatch(_server, OnError, AgentWiring.Notices(post, () => Window!)));
+        AgentWiring.WaitFromTheStart(_server, _connection);
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);
         // Its own thread, because closing the port can take 2 s.

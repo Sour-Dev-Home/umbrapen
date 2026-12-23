@@ -34,6 +34,23 @@ public sealed class PageCloseTests
     }
 
     [Fact]
+    public async Task Quitting_sends_back_soon_before_the_port_closes()
+    {
+        using var listening = new Listening();
+        var (socket, client) = await listening.ActivateAsync();
+        var reading = Listening.DrainAsync(socket);
+
+        // The app's order.
+        listening.Server.Dispose();
+        listening.Listener.Dispose();
+
+        foreach (var packet in await reading)
+            client.Send(packet);
+        var bye = Assert.Single(client.Messages().OfType<Message.Bye>());
+        Assert.Equal((byte)ByeReason.BackSoon, bye.Reason);
+    }
+
+    [Fact]
     public async Task Closing_does_not_wait_for_clients_that_do_not_answer()
     {
         // A loopback address of its own, so that no parallel test can take the port once it is free again.

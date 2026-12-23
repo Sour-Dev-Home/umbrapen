@@ -84,7 +84,10 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
   `program u8` after `phase` (rule 6 below lets this version ignore it), 0 or absent meaning none. A tool that depends on
   it must get a new `tool` id, so that an agent that doesn't read `program` refuses the whole message.
 - **A sample's place in the frame decides whether it is predicted,** not its `flags` bit 0, which a receiver ignores.
-- `Bye.reason`: 1 finished, 2 busy, 3 pairing denied, 4 paused, 5 device removed. A receiver treats any other value as 1.
+- `Bye.reason`: 1 finished, 2 busy, 3 pairing denied, 4 paused, 5 device removed, 6 back soon. A receiver treats any
+  other value as 1. **6 is sent only when the agent's program quits,** and only in a pen session
+  ([ADR 0018](../adr/0018-waiting-for-a-paired-ipad.md)); in a pairing session it counts as 1. A client that doesn't
+  know 6 therefore ends as after 1 and forgets its key.
 - **A `PenFrame` holds 1 to 32 samples, at least one of them real.** That keeps a sealed frame under 1,200 bytes, so
   one frame fits in one datagram.
 - **`PenFrame.view`** is the number of the mirrored view the frame was drawn on
@@ -268,8 +271,14 @@ server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the add
 - It opens one WebSocket, to its own host on the path `/pen`. Each binary message is one datagram.
 - A lost connection is tried again with the device key, after 0.5 s and then ever longer waits, 8 times in all. After
   `Bye` (busy or paused) it doesn't give up: when busy it goes on every 30 s, and when paused it never waits longer than
-  2 s between tries, so that it is back soon after the user resumes. After every other `Bye` it stops and forgets its
-  keys.
+  2 s between tries, so that it is back soon after the user resumes. After every other `Bye`, except the next one, it
+  stops and forgets its keys.
+- After `Bye` (back soon) it keeps the device key for at most 10 minutes, and tries again 10 s after each try. The time
+  runs from the arrival of that `Bye`, by the page's clock and by the date, whichever moved further, and is checked before
+  anything else on waking. Only a session that reached `HelloAck` ends it: until then another `Bye` (back soon) doesn't
+  start it again, and `Bye` (busy or paused) doesn't lengthen it. A page that sleeps can wipe its key only when it wakes.
+- By the date too, a pen session is over after 3 s without a valid message, so that a `Bye` (back soon) that waited while
+  the iPad slept isn't taken for a new one. The page then goes on as after a lost connection.
 - It also tries at once when the page becomes visible or the browser fires `online` (that iPadOS fires these events
   here is `[NEEDS VERIFICATION]`). Such a try isn't one of the 8. One that follows another within 1 s is ignored.
 - While more than 1,200 bytes wait in the socket it drops pen movement, because late movement is worth nothing. The
@@ -474,7 +483,11 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   pen is paused, when the network is another one, and when no pairing is open and no device was connected or newly
   paired in the last 2 minutes. Resuming opens it again for up to 2 minutes, on the same address and after the same
   checks, when an iPad was connected at the pause and is still paired. A resume within the same second leaves the port
-  open, because closing it would tell the iPad to forget its key. Not noticed: a move to another private network that gives the PC the same address, and
+  open, because closing it would tell the iPad to forget its key. **Waiting for a paired iPad** (ADR 0018): at the start
+  and on "Connect iPad" the port opens after the same checks for 10 minutes, when a device is paired. The pairing code is
+  deleted first, also a used one, so only a saved key gets an answer. It ends when a device connects (the 2 minutes above
+  then apply), and for good with a pause, a lock, a sleep, a gap in the server's ticks, "Add iPad", "Stop waiting" or the
+  removal of the last device. While the PC is locked it doesn't start. Not noticed: a move to another private network that gives the PC the same address, and
   firewall rules for all programs. The listener's own subnet check holds in both cases.
 - **Pause** (built: `SessionServer.Pause`): lifts the pen, ends every session and the pairing code, and ignores all
   packets until the user resumes.

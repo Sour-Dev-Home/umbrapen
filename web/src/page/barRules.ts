@@ -49,4 +49,8 @@ export class BarRules {
  * connection that comes back by itself keeps it, and a reload starts without it.
  */
 export const endsEraser = (status: PageStatus): boolean =>
-  status === "paused" || status === "ended" || status === "gave-up" || status === "removed";
+  status === "paused" ||
+  status === "ended" ||
+  status === "gave-up" ||
+  status === "not-back" ||
+  status === "removed";

@@ -3,7 +3,8 @@
 Receives pen samples from the iPad and gives them to Windows as a real pen. So far it can read and write the
 protocol's messages, move a simulated pen, encrypt a session's packets, pair a device, store its
 key and decide which one has the pen. Its window and tray icon (`src/App`) work. "Add iPad"
-opens TCP port 47810 on a private network, and so does resuming after a pause that sent an iPad away (ADR 0012). It needs the rule of `scripts/firewall-allow.ps1` and a debug
+opens TCP port 47810 on a private network, and so does resuming after a pause that sent an iPad away (ADR 0012). With a
+paired iPad, starting Umbrapen and "Connect iPad" open it too, for 10 minutes (ADR 0018). It needs the rule of `scripts/firewall-allow.ps1` and a debug
 build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program.
 
 **Pen settings** (in the window): the feel (Soft, Normal, Firm or your own pressure curve, "Custom") and the
@@ -13,6 +14,29 @@ bar), count at once. Both are on until you turn them off. All are
 saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
 seconds.
+
+**Trying "Connect iPad"** (ADR 0018, by hand; not done yet). Build the page (`pnpm build` in `web/`), start a development
+build and pair the iPad with "Add iPad" once. The page keeps its key only while it stays loaded, so never reload it here.
+1. **Away and back.** Press the iPad's side button and wait until the window says "Not connected" (a little over 2
+   minutes). Press "Connect iPad": the window counts down from 10:00. Wake the iPad: it connects without a code.
+2. **A restart with the iPad asleep.** Let the iPad sleep until the window no longer says "Connected", then quit Umbrapen (tray icon, Quit) and start it again.
+   Within about 2 seconds the window says that it waits. Wake the iPad: it connects without a code. If the page asks for
+   one, write down how long the iPad slept: Safari may have dropped the page. Do it once more with a restart of the PC.
+3. **A restart with the iPad connected.** Scan a new code first if the page was loaded before this build, because an older
+   page forgets its key here. Quit Umbrapen while the page says "Connected": the page says "Umbrapen was closed on your
+   PC" and keeps trying. Start Umbrapen again: within about 15 seconds the iPad connects without a code. Then:
+   - Quit, start it again, and put the iPad to sleep for a minute in between: it connects when you wake it.
+   - Quit and leave Umbrapen closed for over 10 minutes, once with the iPad awake and once with it asleep: the page says
+     that it couldn't connect again within 10 minutes, asleep as soon as you wake it. Starting Umbrapen doesn't bring it back.
+   - Quit and reload the page: it asks for a new code.
+   - Quit, start it, and remove the iPad in the window before it connects: it doesn't come back.
+   - Restart Windows with the iPad connected. Write down what the page says while the PC goes down: "closed on your PC"
+     means that the goodbye got out. Sign in and start Umbrapen within 10 minutes: it connects without a code.
+4. **Every end.** Start the wait again for each: "Stop waiting"; Ctrl+Alt+P, then again to resume; Win+L and unlock; an
+   administrator prompt, answered with No; "Add iPad", then "Cancel". Within about a second the window no longer waits, and
+   it doesn't start again by itself.
+5. **Ten minutes.** Leave it alone: it ends at 0:00, and the window says "Not connected".
+6. **Without an iPad.** Remove every iPad: "Connect iPad" is gone, and after a restart the window says "Not connected".
 
 **Trying the pressure curve** (ADR 0017, by hand, with a paired iPad and a drawing program that shows pressure as line
 width). Press "Pen settings" and keep the window beside the drawing:

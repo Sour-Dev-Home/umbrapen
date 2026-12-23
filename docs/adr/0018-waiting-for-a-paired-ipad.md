@@ -1,0 +1,89 @@
+# 0018. Waiting 10 minutes for an iPad that is already paired
+
+- Status: **Proposed** (2026-12-22). The maintainer decided the goal the same day: Umbrapen may open its port for 10
+  minutes at the start, or on "Connect iPad", without a new code, for paired iPads only; and it says "back soon" when it
+  quits, so that the iPad's page keeps its key for up to 10 more minutes. The details below are the implementation's, and
+  they need a security review
+- Deciders: the maintainer
+- Extends: [0012](0012-when-and-where-the-agent-listens.md), whose other conditions all still apply, and
+  [0011](0011-security-model-noise-pairing-and-limits.md)
+
+## Context
+
+The PC keeps the key of a paired iPad, but only "Add iPad" and resuming after a pause open the port. So after Umbrapen
+or the PC started again, or once the iPad was away for over 2 minutes, a paired iPad had nobody to talk to.
+
+## Decisions
+
+| Decision | Chosen | Rejected | What we gave up | Revisit when |
+|---|---|---|---|---|
+| When | **At the start and on "Connect iPad",** for 10 minutes, and only with a paired iPad in the list. Pressing again when it is over, or during the 2 minutes after a lost connection, starts a full 10 minutes | The whole time Umbrapen runs | One click after 10 minutes | The native app |
+| Who gets an answer | **Only a saved key ID gets an answer, and only its key gets a session.** The last pairing code is deleted before the port opens, also a used one, so nobody can pair and nobody hears that a code was used | Leaving a used code its answer "already used" until its 2 minutes are over | An iPad that was late with a code gets silence instead of a reason, if "Connect iPad" is pressed within those 2 minutes | — |
+| Once an iPad connects | **The 10 minutes are over** and ADR 0012 applies: the port closes when the iPad has been gone for 2 minutes | Keeping what is left of the 10 minutes | — | — |
+| "Add iPad" | **Ends the 10 minutes.** The port then closes with the code, as always | Going on afterwards | After "Cancel", one more click on "Connect iPad" | — |
+| A pause | **Ends it for good.** Resuming brings back only the iPad that was connected at a pause, for 2 minutes (ADR 0012) | Going on after resuming | One click | — |
+| A lock, a sleep, another user, or an administrator prompt on the secure desktop | **Ends it for good,** by the rule that ends a pairing code (threat 30), also when it was over before anyone looked. More than 1 s without the server's tick counts as a sleep, as it does there. The 2 minutes after a lost connection go on as before | Going on after unlocking: nobody may be at the PC any more | One click after unlocking or after an administrator prompt | It is annoying in use |
+| A start while the PC is locked | **Opens nothing,** also not after unlocking | Waiting for the unlock | One click | Umbrapen starts with Windows by itself |
+| Removing iPads | **The last one ends it.** With others left it goes on for those | — | — | — |
+| The network or the firewall says no | **As for "Add iPad":** nothing opens and the window says why, also at the start. A change of network ends the wait | Saying nothing at the start | A notice at each start on a public network | — |
+| An error that nobody expected | **Ends the wait and closes the port,** so that no later look opens it after all | Trying again: the port could open hours later | One click | — |
+| "Stop waiting", or a lock before the port is open | **Also forgets an iPad from an earlier pause,** so that the next pause and resume don't open the port for it. Not from a pause within the last second: the next resume then opens it for up to 2 minutes, as after any pause (ADR 0012) | — | — | — |
+| "Stop waiting" | **Closes the port at once,** but leaves an iPad alone that has connected in that moment | Closing then too: the goodbye would make the page forget its key | — | — |
+| The pen | "Connect iPad" ignores clicks within 2 s of pen input, as "Add iPad" does (threat 28). "Stop waiting" doesn't: it only takes access away | — | — | — |
+
+The connection looks once a second, so the end of the 10 minutes, a pause, a lock and a removal close the port within
+about a second. A paused server answers nothing in that second, a removed key gets no answer, and a locked PC takes no
+pen input. On waking, a paired iPad can get an answer until that first look.
+
+## "Back soon"
+
+| Decision | Chosen | Rejected | What we gave up | Revisit when |
+|---|---|---|---|---|
+| What is said | **A new `Bye` reason, 6** (`spec-v0.md` §3), sealed like every other. An older page takes it for "finished" and forgets its key; a newer page with an older Umbrapen hears "finished", as before | A message of its own: an older page would ignore it, and the same goodbye would follow | — | — |
+| When | **Only when the program quits,** to the iPad with the open pen session: Quit, Windows shutting down or signing out, and a stop after an unexpected error. Everything else says what it said: a pause, a removal, a refused or unfinished pairing, a session that is replaced, "Add iPad" and every other closing of the port | Every closing of the port: an iPad would wait although nothing brings the port back | — | — |
+| How long the page keeps its key | **10 minutes from the goodbye's arrival,** by the page's clock and by the date, whichever moved further, looked at before anything else on waking. Then it wipes the key as always | One clock: it may stand still in a sleep `[NEEDS VERIFICATION: in Safari]` | A date that is set forward ends it early | The native app |
+| What starts the time again | **Only a session that worked** (`HelloAck`). A second "back soon", "busy" or "paused" before that doesn't lengthen it | Every authentic answer of the PC | If another iPad has the pen for the whole 10 minutes, this one needs a new code | — |
+| How often it tries | **10 s after each try,** and at once when the page is visible again. A try lasts 5 s, so it finds a PC that is back within about 15 s | The growing waits after a lost connection: they end after 8 tries | — | — |
+| Where the key is | **In the page's memory only,** as before (ADR 0011). A reload deletes it | Browser storage | It doesn't survive a reload | The native app |
+
+**A page that sleeps can't wipe anything until it wakes.** The key then stays in the sleeping page's memory for longer than
+10 minutes, but it is wiped before it is used. **One exception:** when the page's clock stood still in the sleep and
+someone also set the iPad's date back meanwhile, the page can't tell that the time is over. That needs the iPad in hand,
+and removing it on the PC still ends its access. What someone on the network could gain is in threat 39: a little time.
+
+## Does the iPad come back?
+
+What the page does is in `web/src/session/client.ts` and tested against a fake agent (`client.test.ts`,
+`backSoon.test.ts`). It keeps its key **in memory only**. What iPadOS does with a page in the background is
+`[NEEDS VERIFICATION]`. "Yes" needs the same address and a port that is open: after a start that is 10 minutes, and later
+"Connect iPad" opens it. Umbrapen doesn't start with Windows by itself.
+
+| What happened | Does it connect without a code? |
+|---|---|
+| The iPad slept, or Safari was in the background, while Umbrapen was closed and started again | **Yes, if Safari kept the page** `[NEEDS VERIFICATION: for how long it does]`. The session was over before Umbrapen closed (3 s of silence), so no goodbye was said. The page tries when it is visible again |
+| The iPad was away for over 2 minutes and Umbrapen kept running | The same: "Connect iPad", then wake the iPad |
+| Umbrapen crashed or was killed, or the PC lost power, with the page open | **Only within about 2 minutes:** 8 tries with waits of 91.5 s in all and up to 5 s each. Then the page gives up and forgets its key. Waking the page during that time costs no try |
+| **Umbrapen was closed normally while the iPad was connected** | **Yes, within 10 minutes** of closing it, also when the iPad slept in the meantime ("Back soon"). Later: no |
+| **The PC was shut down or restarted, or the user signed out, while the iPad was connected** | **Yes, within 10 minutes, if the goodbye gets out** `[NEEDS VERIFICATION: that Windows leaves Umbrapen the time and the network for it]`. If not, it is as after a crash: about 2 minutes |
+| Umbrapen was closed while it was paused, or while another iPad had the pen, with the page open and trying | **Yes, without a limit:** the page was told "paused" or "busy" before, and keeps its key while it stays loaded. This was so before |
+| An iPad whose page was loaded before this change | **No.** It takes "back soon" for "finished". A new code loads the new page |
+| The page was loaded again, or Safari dropped it | **No.** The key is gone |
+| The PC has another address | **No.** The page only tries the address it came from |
+| The iPad was removed on the PC | **No.** Its key gets no answer |
+
+What is left needs **the native app,** with the key in the Keychain and a way to find the PC's new address (ADR 0011).
+Storing the key in Safari would survive a reload too, but stays rejected: a page that was altered on the way could read
+it, and threat 14 has no control over plain http.
+
+## Consequences
+
+- **"Add iPad" is no longer the only thing that opens the port without a pause:** starting Umbrapen does too. For 10
+  minutes anyone on the local subnet can reach the listener: they get the page's files, which hold no secret, and the
+  limits of threats 6 and 20 apply. Only a saved key ID gets an answer, and only its key gets a session.
+- **A lost or stolen iPad that is still paired can connect in that time** without anyone at the PC doing anything but
+  starting Umbrapen. Removing it is still what ends its access (threat 11), and the tray icon shows the connection (threat
+  12).
+- Someone who claims the PC's address or floods the port can keep the iPad out, as before (`spec-v0.md` §6).
+- **A release opens nothing:** it has no listener yet, because the only one serves the Safari page (threat 14). It
+  doesn't try at the start either, so that nobody is told to run the firewall script or to build a page. "Add iPad" and
+  "Connect iPad" still say why they can't.

@@ -21,6 +21,8 @@ internal static class ProblemTexts
             "This copy of Umbrapen has no page for your iPad. Build the page, then Umbrapen, and try again.",
         ConnectionProblem.NetworkChanged =>
             "The network changed, so your iPad was disconnected. Choose Add iPad to connect it again.",
+        ConnectionProblem.NetworkChangedWhileWaiting =>
+            "The network changed, so Umbrapen stopped waiting for your iPad. Choose Connect iPad to wait again.",
         _ => throw new ArgumentOutOfRangeException(nameof(problem)),
     };
 }

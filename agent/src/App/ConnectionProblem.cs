@@ -26,4 +26,7 @@ internal enum ConnectionProblem
 
     /// <summary>The network changed while the agent listened.</summary>
     NetworkChanged,
+
+    /// <summary>The network changed while the agent waited for a paired iPad.</summary>
+    NetworkChangedWhileWaiting,
 }

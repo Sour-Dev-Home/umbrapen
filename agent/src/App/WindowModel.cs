@@ -171,6 +171,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
             : "Not connected";
         if (!rows.SequenceEqual(Devices))
             Devices = rows;
+        FollowWaiting();
         if (PenHint is not null && !Pen.Guard.IsPenInUse())
             PenHint = null;
         Pen.Refresh();

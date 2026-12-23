@@ -22,6 +22,8 @@ export type Status =
   | "lost"
   | "unreachable"
   | "gave-up"
+  | "back-soon"
+  | "not-back"
   | "removed"
   | "ended";
 
@@ -37,8 +39,14 @@ const PATIENT_DELAY_US = 30_000_000n;
 const PAUSED_DELAY_US = 2_000_000n;
 /** A wake this soon after one that made a try is ignored. */
 const WAKE_GAP_US = 1_000_000n;
+/** How long the key is kept once the PC said that it is back soon (ADR 0018). */
+const BACK_SOON_KEPT_MS = 600_000;
+/** The wait before each try in that time. A try lasts 5 s, so a PC that is back is found within about 15 s. */
+const BACK_SOON_DELAY_US = 10_000_000n;
+/** The session's idle limit (link.ts), by the date. */
+const MAX_SILENCE_MS = 3_000;
 const EPHEMERAL_BYTES = 32;
-const ByeReason = { Busy: 2, PairingDenied: 3, Paused: 4, DeviceRemoved: 5 } as const;
+const ByeReason = { Busy: 2, PairingDenied: 3, Paused: 4, DeviceRemoved: 5, BackSoon: 6 } as const;
 
 /** What opens one picture connection. */
 export interface MirrorKeys {
@@ -56,6 +64,8 @@ export interface ClientDeps {
   /** Fresh secure random bytes. */
   random: (length: number) => Uint8Array;
   nowUs: () => bigint;
+  /** The date, in milliseconds. `nowUs` may stand still while the iPad sleeps [NEEDS VERIFICATION: in Safari]. */
+  dateMs: () => number;
   surface: () => Surface;
   deviceName: string;
   onStatus: (status: Status) => void;
@@ -84,6 +94,10 @@ export class Client {
   private wokenUs: bigint | undefined;
   /** A wake came too soon after the last. It is made up for once the gap is over: the Wi-Fi may only be back now. */
   private wakesAgain = false;
+  /** When the PC said that it is back soon, by both clocks. Kept until a session works again. */
+  private backSoonAt: { us: bigint; ms: number } | undefined;
+  /** The date of the pen session's last valid message, or of its start. */
+  private heardMs = 0;
 
   constructor(private readonly deps: ClientDeps) {}
 
@@ -98,6 +112,7 @@ export class Client {
   stop(): void {
     this.state = { at: "off" };
     this.wakesAgain = false;
+    this.backSoonAt = undefined;
     this.drop();
     this.forgetCode();
     this.forgetDevice();
@@ -108,6 +123,7 @@ export class Client {
    * the waits, so switching between apps can't use them up.
    */
   wake(): void {
+    if (this.waitedTooLong()) return;
     const nowUs = this.deps.nowUs();
     // Both can come at once, and a try that has only begun must not be thrown away.
     this.wakesAgain = this.wokenUs !== undefined && nowUs - this.wokenUs < WAKE_GAP_US;
@@ -133,6 +149,7 @@ export class Client {
 
   /** Sends what is due and applies the limits. Called every few milliseconds. */
   tick(): void {
+    if (this.waitedTooLong()) return;
     const nowUs = this.deps.nowUs();
     if (this.wakesAgain && nowUs - this.wokenUs! >= WAKE_GAP_US) {
       this.wakesAgain = false;
@@ -178,6 +195,19 @@ export class Client {
   /** One press of a button on the bar, dropped as a tap is. */
   sendTool(tool: ToolId, timeUs: bigint): void {
     if (this.state.at === "pen") this.state.phase.sendTool(tool, timeUs, this.socket?.buffered() ?? 0);
+  }
+
+  /**
+   * Forgets the key when the PC wasn't back in time. Asked before anything else happens, because a page that slept
+   * runs its timers, its events and its messages in any order. The clock that moved further counts.
+   */
+  private waitedTooLong(): boolean {
+    if (this.backSoonAt === undefined) return false;
+    const byClockMs = Number(this.deps.nowUs() - this.backSoonAt.us) / 1000;
+    const byDateMs = this.deps.dateMs() - this.backSoonAt.ms;
+    if (Math.max(byClockMs, byDateMs) < BACK_SOON_KEPT_MS) return false;
+    this.finish("not-back");
+    return true;
   }
 
   private tickHandshake(attempt: Attempt, nowUs: bigint): void {
@@ -239,12 +269,17 @@ export class Client {
   }
 
   private received(datagram: Uint8Array): void {
+    if (this.waitedTooLong()) return;
     const nowUs = this.deps.nowUs();
     const state = this.state;
     if (state.at === "handshake") return this.receivedReply(state.attempt, datagram, nowUs);
     if (state.at !== "pairing" && state.at !== "pen") return;
+    // What waited while the iPad slept belongs to a session that the PC ended long ago. A "back soon" among it would
+    // count its 10 minutes from now.
+    if (state.at === "pen" && this.deps.dateMs() - this.heardMs > MAX_SILENCE_MS) return this.lost();
     const message = state.phase.link.receive(datagram, nowUs);
     if (message === undefined) return void (state.phase.link.isOver(nowUs) && this.lost());
+    this.heardMs = this.deps.dateMs();
     if (message.type === "Bye") return this.bye(message.reason);
     if (message.type === "MirrorOffer") return this.offered(message);
     state.phase.receive(message);
@@ -253,6 +288,7 @@ export class Client {
     } else if (state.phase.ready) {
       this.retries = 0;
       this.trouble = "lost";
+      this.backSoonAt = undefined;
       this.show("connected");
     }
   }
@@ -260,6 +296,7 @@ export class Client {
   private receivedReply(attempt: Attempt, datagram: Uint8Array, nowUs: bigint): void {
     const channel = attempt.receive(datagram);
     if (channel === undefined) return void (attempt.hint !== undefined && this.show(attempt.hint));
+    this.heardMs = this.deps.dateMs();
     const link = new Link(channel, (bytes) => this.socket?.send(bytes), nowUs);
     const phase = attempt.pairing
       ? new PairingPhase(link, this.deps.deviceName)
@@ -303,7 +340,12 @@ export class Client {
     if (reason === ByeReason.DeviceRemoved) return this.finish("removed");
     if (reason === ByeReason.Busy) return pairing ? this.finish("busy") : this.retry("busy");
     if (reason === ByeReason.Paused) return pairing ? this.finish("paused") : this.retry("paused");
-    // Every other value counts as "finished" (spec-v0 §3).
+    if (reason === ByeReason.BackSoon && !pairing) {
+      // A second one without a session that worked in between doesn't start the time again.
+      this.backSoonAt ??= { us: this.deps.nowUs(), ms: this.deps.dateMs() };
+      return this.retry("back-soon");
+    }
+    // Every other value counts as "finished" (spec-v0 §3), and in a pairing "back soon" does too.
     if (pairing === undefined) return this.finish("ended");
     if (pairing.device === undefined) return this.finish("refused");
     this.keep(pairing);
@@ -320,6 +362,8 @@ export class Client {
   private retry(trouble: Status): void {
     const patient = trouble === "paused" || trouble === "busy";
     let delay = RETRY_DELAYS_US[this.retries++] ?? (patient ? PATIENT_DELAY_US : undefined);
+    // The 10 minutes end these tries, not their number.
+    if (this.backSoonAt !== undefined && !patient) delay = BACK_SOON_DELAY_US;
     if (delay === undefined) return this.finish("gave-up");
     if (trouble === "paused" && delay > PAUSED_DELAY_US) delay = PAUSED_DELAY_US;
     this.trouble = trouble;

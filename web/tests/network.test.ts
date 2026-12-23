@@ -4,8 +4,10 @@ import { readFileSync } from "node:fs";
 import { startNetwork, type View } from "../src/page/network";
 import { statusText } from "../src/page/status";
 import { decode } from "../src/protocol/decode";
+import { encode } from "../src/protocol/encode";
+import type { Message } from "../src/protocol/message";
 import { fromHex, respond } from "./fakeAgent";
-import { QR_ID, QR_SECRET } from "./harness";
+import { DEVICE_SECRET, QR_ID, QR_SECRET } from "./harness";
 
 const code = `#${btoa(String.fromCharCode(1, ...fromHex(QR_ID), ...QR_SECRET))
   .replace(/\+/g, "-")
@@ -146,6 +148,8 @@ describe("the page's connection", () => {
     "removed",
     "ended",
     "unreachable",
+    "back-soon",
+    "not-back",
     "no-code",
     "bad-link",
     "no-random",
@@ -163,8 +167,50 @@ describe("the page's connection", () => {
     expect(statusText(status)).toMatch(/Add iPad.*scan the new code/);
   });
 
+  it("needs no new code while it still has its key: Connect iPad comes first (ADR 0018)", () => {
+    expect(statusText("unreachable")).toMatch(/After that, choose Connect iPad there.*choose Add iPad/);
+    // It has forgotten its key by then.
+    expect(statusText("gave-up")).not.toContain("Connect iPad");
+  });
+
+  it("says what to do, and for how long, when Umbrapen was closed on the PC", () => {
+    expect(statusText("back-soon")).toMatch(/closed on your PC.*10 minutes.*Open it there again.*Don't reload/);
+    expect(statusText("back-soon")).toContain("choose Connect iPad there");
+    // The key is still there, so nothing sends the user to a new code.
+    expect(statusText("back-soon")).not.toContain("Add iPad");
+    expect(statusText("not-back")).toMatch(/10 minutes.*Add iPad.*scan the new code/);
+  });
+
+  it("measures the 10 minutes by the date too", async () => {
+    vi.useFakeTimers();
+    try {
+      let nowUs = 0n;
+      const network = startNetwork(fakeView(code), line, { nowUs: () => nowUs, surface: () => ({ width: 10, height: 10 }) });
+      const open = (psk: Uint8Array) => {
+        const socket = FakeWebSocket.all.at(-1)!;
+        socket.onopen!();
+        const agent = respond(socket.sent[0]!, psk, { sessionId: FakeWebSocket.all.length });
+        socket.onmessage!({ data: agent.reply.slice().buffer });
+        let seq = 0;
+        return (message: Record<string, unknown>) =>
+          socket.onmessage!({ data: agent.channel.seal(encode({ ...message, seq: seq++ } as Message))!.slice().buffer });
+      };
+      const pairing = open(QR_SECRET);
+      pairing({ type: "PairingKey", keyId: new Uint8Array(16).fill(1), key: DEVICE_SECRET.slice() });
+      pairing({ type: "Bye", reason: 1 });
+      open(DEVICE_SECRET)({ type: "Bye", reason: 6 });
+      expect(line.dataset["status"]).toBe("back-soon");
+      // The page's own clock stands still.
+      vi.setSystemTime(Date.now() + 600_000);
+      network.tick();
+      expect(line.dataset["status"]).toBe("not-back");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says what to do when the PC was resumed long ago", () => {
-    expect(statusText("paused")).toMatch(/If it is already resumed.*choose Add iPad.*scan the new code/);
+    expect(statusText("paused")).toMatch(/If it is already resumed.*choose Connect iPad/);
   });
 
   it("names something that can be done when another device has the pen", () => {
@@ -175,10 +221,18 @@ describe("the page's connection", () => {
     expect(statusText("update")).toMatch(/Close this tab first.*scan the new code/);
   });
 
-  it("gives unreachable the dot of the other busy states", () => {
+  it.each(["unreachable", "back-soon"])("gives %s the dot of the other busy states", (status) => {
     const css = readFileSync(new URL("../src/page/styles.css", import.meta.url), "utf-8") as string;
     const busy = /#status:is\(([^)]*)\)::before \{\s*background: var\(--busy\)/.exec(css);
-    expect(busy?.[1]).toContain('[data-status="unreachable"]');
+    expect(busy?.[1]).toContain(`[data-status="${status}"]`);
+  });
+
+  it("gives not-back the dot of the other ends", () => {
+    const css = readFileSync(new URL("../src/page/styles.css", import.meta.url), "utf-8") as string;
+    const groups = [...css.matchAll(/#status:is\(([^)]*)\)::before/g)].map((m) => m[1]!);
+    expect(groups.filter((g) => g.includes('[data-status="not-back"]'))).toEqual(
+      groups.filter((g) => g.includes('[data-status="gave-up"]')),
+    );
   });
 
   it("puts text over the pictures on an opaque ground in both themes, also while drawing", () => {

@@ -100,6 +100,10 @@ internal sealed partial class MainWindow : Window
 
     private void OnAdd(object sender, RoutedEventArgs e) => _model.AddDevice();
 
+    private void OnConnect(object sender, RoutedEventArgs e) => _model.ConnectDevice();
+
+    private void OnStopWaiting(object sender, RoutedEventArgs e) => _model.StopWaiting();
+
     // A fixed address of Windows' own settings app.
     private void OnNetworkSettings(object sender, RoutedEventArgs e) =>
         Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true })?.Dispose();

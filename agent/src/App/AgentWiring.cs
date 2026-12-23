@@ -1,3 +1,5 @@
+using Umbrapen.Session.Sessions;
+
 namespace Umbrapen.App;
 
 /// <summary>The parts of <see cref="Agent"/>'s wiring that can be tried without a pen, a port or a window.</summary>
@@ -10,6 +12,14 @@ internal static class AgentWiring
     /// <summary>Shows a notice from the window's thread, later: the window may not be there yet.</summary>
     public static Action<string> Notices(Action<Action> post, Func<WindowModel> window) =>
         notice => post(() => window().Report(notice));
+
+    /// <summary>What the start of Umbrapen does for an iPad that is already paired (ADR 0018).</summary>
+    public static void WaitFromTheStart(SessionServer server, Connection connection)
+    {
+        // First, so that a start that took over a second doesn't count as a sleep, which would end the wait.
+        server.Tick();
+        connection.StartWaitingSoon();
+    }
 
     /// <summary>
     /// What the pause shortcut does, on the thread for messages: ends the pictures there, also when that means nothing

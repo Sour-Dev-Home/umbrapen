@@ -2,6 +2,13 @@
 
 Terms and units used in code and documents.
 
+## Connection
+
+| Term | Meaning |
+|---|---|
+| **Waiting for a paired iPad** (`Connection.StartWaiting`, "Connect iPad") | Up to 10 minutes, at the start or when the user asks, in which the port is open for iPads that are already paired. No new one can be paired (ADR 0018). Not the 2 minutes after a lost connection or a pause (ADR 0012) |
+| **Back soon** (`ByeReason.BackSoon`, status `back-soon`) | What Umbrapen says to a connected iPad when it quits. The page then keeps its key for up to 10 minutes and goes on trying (ADR 0018); after that its status is `not-back`. Not "ended" (`Finished`), after which the key is gone at once |
+
 ## Pen settings
 
 | Term | Meaning |

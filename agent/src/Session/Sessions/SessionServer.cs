@@ -47,6 +47,7 @@ internal sealed partial class SessionServer(
 
     // For how many more ticks the desktop must be open before the pen may draw. The user's pause is separate.
     private int _withheldTurns = desktop.IsOpen ? 0 : WithheldFromTheStart(pen);
+    private long _withholdings;
     private long _lastTickUs = clock.NowMicros;
 
     // How many ticks in a row found the desktop closed, counted up to SettleTurns.
@@ -150,6 +151,16 @@ internal sealed partial class SessionServer(
     {
         if (_published.Value is { CodeUntilUs: null, Pairing: PairingStep.None })
             return;
+        using (TakeTurn())
+            DropCode();
+    }
+
+    /// <summary>
+    /// Forgets the code also when it was used: a handshake made with it then gets no answer, not even that it was used.
+    /// A pairing that is under way ends.
+    /// </summary>
+    public void ForgetPairingCode()
+    {
         using (TakeTurn())
             DropCode();
     }
@@ -277,6 +288,10 @@ internal sealed partial class SessionServer(
         }
     }
 
+    /// <summary>
+    /// The program quits. A connected device hears that the PC is back soon, so that it keeps its key for a while; a
+    /// pairing that isn't finished is refused (ADR 0018).
+    /// </summary>
     public void Dispose()
     {
         StopPicturesNow();
@@ -286,7 +301,7 @@ internal sealed partial class SessionServer(
             _disposed = true;
             try
             {
-                End(ByeReason.Finished);
+                End(ByeReason.BackSoon);
             }
             finally
             {
@@ -348,6 +363,7 @@ internal sealed partial class SessionServer(
     {
         // First, so that it holds even when the lift fails. The pen then tries again by itself.
         _withheldTurns = turns;
+        _withholdings++;
         MarkMirroringEnded();
         try
         {
