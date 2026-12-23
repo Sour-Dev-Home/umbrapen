@@ -118,6 +118,17 @@ public sealed class MirroringTests
     public void Mirroring_is_on_only_with_its_start_option(bool expected, params string[] arguments) =>
         Assert.Equal(expected, MirrorOption.IsAsked(arguments));
 
+    [Theory]
+    [InlineData(true, "Umbrapen.exe", "--mirror-screen")]
+    [InlineData(false, "Umbrapen.exe")]
+    [InlineData(false, "Umbrapen.exe", "--mirror")]
+    [InlineData(false, "Umbrapen.exe", "--Mirror-Screen")]
+    [InlineData(false, "Umbrapen.exe", "--mirror-test")]
+    [InlineData(false, "Umbrapen.exe", "--mirror-screen", "--mirror-test")] // Asked for both: the harmless one.
+    [InlineData(false, "--mirror-screen")]
+    public void The_real_screen_is_captured_only_with_an_option_of_its_own(bool expected, params string[] arguments) =>
+        Assert.Equal(expected, MirrorOption.IsScreenAsked(arguments));
+
     [Fact]
     public void A_failure_of_mirroring_has_a_notice_of_its_own()
     {
@@ -139,7 +150,7 @@ public sealed class MirroringTests
         foreach (var loss in Enum.GetValues<PictureLoss>())
             tell(loss);
 
-        Assert.Equal(4, told.Distinct().Count());
+        Assert.Equal(6, told.Distinct().Count());
         Assert.Contains("without saying why", told[0], StringComparison.Ordinal);
         Assert.All(told, notice => Assert.StartsWith("Mirroring stopped, because ", notice, StringComparison.Ordinal));
     }

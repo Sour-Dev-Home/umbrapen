@@ -36,16 +36,24 @@ public sealed class MirrorScopeTests
 
     [Theory]
     [InlineData(true, 3040, 370, 960, 540)] // The same.
-    [InlineData(true, 3040, 370, 1, 1)]
-    [InlineData(true, 3999, 909, 1, 1)]
+    [InlineData(false, 3040, 370, 1, 1)] // Smaller ones inside: the picture would still show the agreed one.
+    [InlineData(false, 3999, 909, 1, 1)]
+    [InlineData(false, 3040, 370, 959, 540)]
     [InlineData(false, 3039, 370, 960, 540)] // One pixel over each edge.
     [InlineData(false, 3040, 369, 960, 540)]
     [InlineData(false, 3040, 370, 961, 540)]
     [InlineData(false, 3040, 370, 960, 541)]
     [InlineData(false, 4000, 370, 1, 1)]
     [InlineData(false, 3040, 370, int.MaxValue, 540)]
-    public void It_covers_only_an_area_wholly_inside(bool expected, int left, int top, int width, int height) =>
+    public void It_covers_only_the_very_same_area(bool expected, int left, int top, int width, int height) =>
         Assert.Equal(expected, Agreed.Covers(Agreed with { Area = new PenRegion(left, top, width, height) }));
+
+    [Fact]
+    public void Its_place_in_a_picture_of_the_monitor_counts_from_that_monitors_own_corner()
+    {
+        Assert.Equal(new PenRegion(480, 270, 960, 540), Agreed.Cut);
+        Assert.Equal(new PenRegion(0, 0, 1920, 1080), (Agreed with { Area = Monitor }).Cut);
+    }
 
     [Fact]
     public void It_covers_no_other_monitor_and_nothing_unknown()

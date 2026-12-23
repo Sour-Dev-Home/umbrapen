@@ -1,4 +1,4 @@
-"""Release guard: a released Umbrapen holds no mirroring yet, so no `/mirror` (ADR 0016, step 3).
+"""Release guard: a released Umbrapen holds no mirroring yet, so no `/mirror` and no capture (ADR 0016, step 4).
 
 Usage: check_release.py [DEBUG_DIR RELEASE_DIR]  (the defaults are the app's build folders)
 
@@ -40,6 +40,17 @@ MARKS = {
     "the agreement": b"MirrorScope\0",
     "the monitor's place": b"MonitorPlace\0",
     "the lost picture": b"PictureLoss\0",
+    # The capture of the real screen (step 4).
+    "the start option for the screen": "--mirror-screen".encode("utf-16-le"),
+    "the screen's pictures": b"ScreenPictures\0",
+    "the screen's JPEG": b"PictureJpeg\0",
+    "the capture": b"ScreenCapture\0",
+    "the calls that capture": b"DuplicatedMonitor\0",
+    "the call that starts a capture": b"DuplicateOutput\0",
+    "the call that takes a picture": b"AcquireNextFrame\0",
+    "the graphics card": b"GraphicsDevice\0",
+    "the graphics card's own call": b"D3D11CreateDevice\0",
+    "the picture made smaller": b"PictureShrinker\0",
 }
 
 

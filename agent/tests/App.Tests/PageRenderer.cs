@@ -17,21 +17,21 @@ internal sealed class PageRenderer
 
     private readonly Border _page;
 
-    public PageRenderer(WindowModel model)
+    public PageRenderer(WindowModel model, int width = PageWidth, int height = PageHeight)
     {
         var window = new MainWindow(model);
         var content = (UIElement)window.Content;
         window.Content = null;
-        _page = Page(content);
+        _page = Page(content, width, height);
         _page.DataContext = model;
     }
 
     /// <summary>Draws something else that belongs to a window.</summary>
-    public PageRenderer(UIElement content) => _page = Page(content);
+    public PageRenderer(UIElement content) => _page = Page(content, PageWidth, PageHeight);
 
-    private static Border Page(UIElement content)
+    private static Border Page(UIElement content, int width, int height)
     {
-        var page = new Border { Child = content, Width = PageWidth, Height = PageHeight };
+        var page = new Border { Child = content, Width = width, Height = height };
         page.SetResourceReference(Border.BackgroundProperty, "ApplicationBackgroundBrush");
         return page;
     }
@@ -42,14 +42,15 @@ internal sealed class PageRenderer
     /// <summary>Saves the page as a PNG beside the tests, and gives the texts on it.</summary>
     public IReadOnlyList<string> Render(string name)
     {
-        _page.Measure(new Size(PageWidth, PageHeight));
-        _page.Arrange(new Rect(0, 0, PageWidth, PageHeight));
+        var size = new Size(_page.Width, _page.Height);
+        _page.Measure(size);
+        _page.Arrange(new Rect(size));
         // Bindings and templates finish their work here.
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         _page.UpdateLayout();
 
         var picture = new RenderTargetBitmap(
-            (int)(PageWidth * Dpi / 96), (int)(PageHeight * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32);
+            (int)(size.Width * Dpi / 96), (int)(size.Height * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32);
         picture.Render(_page);
         var corner = new byte[4];
         picture.CopyPixels(new Int32Rect(0, 0, 1, 1), corner, corner.Length, 0);

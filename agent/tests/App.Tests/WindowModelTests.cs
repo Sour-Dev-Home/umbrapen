@@ -1192,6 +1192,8 @@ public sealed partial class WindowModelTests : IDisposable
         var other = new PageRenderer(_window).Render("mirror-question-other");
         Assert.Contains(OtherPictures.WhatItShows, other);
         Assert.DoesNotContain(other, text => text.Contains("made-up", StringComparison.Ordinal));
+        Enable<ScreenPictures>();
+        TheQuestionSaysFirstWhatIsShown();
         Enable<MadeUpPictures>();
         var page = new PageRenderer(_window);
         _ = page.Render("mirror-question-early");
@@ -1398,6 +1400,34 @@ public sealed partial class WindowModelTests : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Edges(int Left, int Top, int Right, int Bottom);
 
+    /// <summary>That it is the real screen has to be seen without scrolling, also in the smallest window.</summary>
+    private void TheQuestionSaysFirstWhatIsShown()
+    {
+        // MinWidth and MinHeight of the window, less Windows' own frame and title bar.
+        var page = new PageRenderer(_window, width: 344, height: 480);
+        _ = page.Render("mirror-question-smallest");
+        var texts = page.All<TextBlock>().Where(text => text.Text.Length > 0).ToList();
+        var title = texts.FindIndex(text => text.Text == _window.MirrorTitle);
+        var shown = texts[title + 1];
+        Assert.Equal(ScreenPictures.WhatItShows, shown.Text);
+        Assert.Equal(FontWeights.SemiBold, shown.FontWeight);
+        // Not in the muted colour.
+        Assert.Equal(((SolidColorBrush)texts[title].Foreground).Color, ((SolidColorBrush)shown.Foreground).Color);
+        AssertInView();
+
+        // The longest name that an iPad may give itself (spec-v0: 64 bytes).
+        texts[title].Text = $"Show the main monitor on \"{new string('W', 64)}\"?";
+        _ = page.Render("mirror-question-smallest-long-name");
+        AssertInView();
+
+        void AssertInView()
+        {
+            var scroller = page.All<ScrollViewer>().Single(viewer => shown.IsDescendantOf(viewer));
+            Assert.Equal(0, scroller.VerticalOffset);
+            Assert.InRange(page.BottomOf(shown), 1, page.BottomOf(scroller));
+        }
+    }
+
     /// <summary>A source that shows something else, as the real screen will.</summary>
     private sealed class OtherPictures : INamedPictureSource
     {
@@ -1411,6 +1441,10 @@ public sealed partial class WindowModelTests : IDisposable
 
         public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
             throw new InvalidOperationException("No pictures here.");
+
+        public void Clear()
+        {
+        }
 
         public void Dispose()
         {

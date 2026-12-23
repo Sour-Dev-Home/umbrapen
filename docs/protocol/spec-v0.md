@@ -313,8 +313,9 @@ between sessions.
 
 ### Mirroring
 
-The wire format of [ADR 0016](../adr/0016-live-mirroring.md). **Built so far (step 3): development builds only, behind
-the agent's start option `--mirror-test`, with made-up pictures.** There is no capture; a release has no `/mirror`.
+The wire format of [ADR 0016](../adr/0016-live-mirroring.md). **Built so far (step 4): development builds only, behind
+a start option of the agent: `--mirror-test` for made-up pictures, `--mirror-screen` for the real screen, which has never
+run.** A release has no `/mirror`.
 A `PictureShown` that arrives in a pen session, and a `MirrorOffer`
 that reaches the agent, are dropped, like a message that can't be read. The agreement, the limits in time and every end
 of a mirroring are in the ADR.

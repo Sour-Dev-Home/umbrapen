@@ -172,8 +172,9 @@ class CheckCommand(unittest.TestCase):
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         for name in ("tests/test_guards", "tests/test_check", "guards/check_sources", "guards/check_private",
-                     "guards/check_files", "guards/check_release"):
+                     "guards/check_files", "guards/check_release", "guards/check_capture"):
             self.write(f"scripts/{name}.py", "")
+        self.write("agent/tests/Core.Tests/Tests.cs", "")
         self.write("docs/raw-sources/a.md", GOOD)
         self.write("docs/protocol/vectors/make_vectors.py", "")
         self.write("docs/protocol/vectors/noise/make_session_vectors.py", "")
@@ -213,6 +214,16 @@ class CheckCommand(unittest.TestCase):
         self.make_passing_repo()
         self.write("scripts/guards/check_sources.py", "raise SystemExit(1)\n")
         self.assert_failed_step("public", "source headers")
+
+    def test_a_test_that_names_the_capture_fails_the_public_and_agent_stages(self):
+        self.make_passing_repo()
+        self.write("scripts/guards/check_capture.py",
+                   "import sys\nraise SystemExit('agent/tests/Core.Tests/Tests.cs' in sys.argv)\n")
+        for stage in ("public", "agent"):
+            with self.subTest(stage):
+                self.assert_failed_step(stage, "agent: no screen capture in tests")
+        # The tests that might capture don't run.
+        self.assertEqual(self.dotnet_calls(), [])
 
     def test_a_guard_that_sees_no_files_fails(self):
         self.make_passing_repo()

@@ -15,6 +15,7 @@ from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "guards"))
+import check_capture  # noqa: E402
 import check_files  # noqa: E402
 import check_private  # noqa: E402
 import check_release  # noqa: E402
@@ -39,6 +40,69 @@ def make_worktree(tmp: pathlib.Path) -> pathlib.Path:
     wt = tmp / "wt"
     subprocess.run(git + ["-C", str(repo), "worktree", "add", "-q", str(wt)], check=True, env=env)
     return wt
+
+
+class CaptureCase(unittest.TestCase):
+    """The guard that keeps the calls that read the screen out of the tests, on made-up files."""
+
+    NAMES = ("DuplicatedMonitor", "DuplicateOutput", "AcquireNextFrame")
+
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def run_on(self, content: bytes, name: str = "Tests.cs") -> tuple[int, str]:
+        path = self.tmp / name
+        path.write_bytes(content)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = check_capture.main([str(path)])
+        return code, out.getvalue()
+
+    def test_a_test_with_a_fake_passes(self):
+        self.assertEqual(self.run_on(b"new ScreenCapture(agreed, _ => new FakeDesktop(64, 48));\n"), (0, ""))
+
+    def test_each_name_fails_and_is_told_with_its_line(self):
+        for name in self.NAMES:
+            with self.subTest(name):
+                code, out = self.run_on(f"// one\nnew ScreenCapture(agreed, {name}.Open);\n".encode())
+                self.assertEqual(code, 1)
+                self.assertIn(f"Tests.cs:2: {name}", out)
+
+    def test_the_other_ways_to_the_screen_fail_too(self):
+        for text in ("g.CopyFromScreen(0, 0, 0, 0, size)", "BitBlt(to, 0, 0)", "PrintWindow(window, to, 0)",
+                     "new GraphicsCaptureItem()", "app.StartAgent()", "using var agent = new Agent(options);"):
+            with self.subTest(text):
+                self.assertEqual(self.run_on(text.encode())[0], 1)
+
+    def test_a_word_about_the_agent_passes(self):
+        self.assertEqual(self.run_on(b"Assert.False(model.HasAgent); // a new agent\n"), (0, ""))
+
+    def test_a_longer_name_or_other_letters_fail_too(self):
+        for text in ("IDXGIOutput5::DuplicateOutput1", "acquirenextframe"):
+            with self.subTest(text):
+                self.assertEqual(self.run_on(text.encode())[0], 1)
+
+    def test_a_file_in_utf_16_fails_too(self):
+        for encoding in ("utf-16", "utf-16-be"):
+            with self.subTest(encoding):
+                self.assertEqual(self.run_on("DuplicateOutput".encode(encoding))[0], 1)
+
+    def test_a_file_named_after_one_fails(self):
+        self.assertEqual(self.run_on(b"", "DuplicatedMonitorTests.cs")[0], 1)
+
+    def test_a_link_fails_and_a_deleted_file_does_not(self):
+        with mock.patch.object(pathlib.Path, "is_symlink", return_value=True):
+            self.assertEqual(self.run_on(b"")[0], 1)
+        self.assertEqual(check_capture.main([str(self.tmp / "gone.cs")]), 0)
+
+    def test_the_names_are_those_of_the_real_calls(self):
+        # The control: a renamed class would leave the guard looking for nothing.
+        source = ROOT / "agent" / "src" / "Platform" / "Capture" / "DuplicatedMonitor.cs"
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(check_capture.main([str(source)]), 1)
+        for name in self.NAMES:
+            self.assertRegex(out.getvalue(), rf"\.cs:\d+: {name}")
 
 
 class ReleaseCase(unittest.TestCase):
@@ -66,7 +130,8 @@ class ReleaseCase(unittest.TestCase):
     def test_each_mirroring_type_in_the_release_is_found(self):
         for name in (b"MayMakePicture", b"IPictureSource", b"MirrorTimings", b"MirrorStage", b"MirrorOption",
                      b"MirrorSocket", b"MadeUpPictures", b"MirrorQuestionPage", b"MirrorSign", b"AskToMirror",
-                     b"LeaveOutHeap"):
+                     b"LeaveOutHeap", b"ScreenPictures", b"ScreenCapture", b"DuplicatedMonitor", b"DuplicateOutput",
+                     b"AcquireNextFrame", b"GraphicsDevice"):
             with self.subTest(name):
                 (self.release / "Umbrapen.Network.dll").write_bytes(b"\0" + name + b"\0")
                 self.assertNotEqual(check_release.check(self.debug, self.release), [])

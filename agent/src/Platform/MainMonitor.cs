@@ -34,11 +34,17 @@ public static partial class MainMonitor
         var name = new string(end < 0 ? characters : characters[..end]);
         if (!EnumDisplaySettings(name, CurrentMode, ref mode))
             return null;
+        var (left, top) = CornerOfAll();
         var edges = new PenRegion(
-            info.Left - GetSystemMetrics(AllLeft), info.Top - GetSystemMetrics(AllTop),
-            info.Right - info.Left, info.Bottom - info.Top);
+            info.Left - left, info.Top - top, info.Right - info.Left, info.Bottom - info.Top);
         return new MonitorPlace(name, edges, (int)mode.Orientation * QuarterTurnDeg);
     }
+
+    /// <summary>
+    /// The upper left corner of all monitors together, in Windows' desktop coordinates, which count from the main
+    /// monitor's corner: 0 or less.
+    /// </summary>
+    internal static (int Left, int Top) CornerOfAll() => (GetSystemMetrics(AllLeft), GetSystemMetrics(AllTop));
 
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

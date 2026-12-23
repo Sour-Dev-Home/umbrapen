@@ -241,7 +241,7 @@ public sealed class ServerMirroringTests : IDisposable
     public static TheoryData<string> OtherScreens =>
     [
         "another monitor", "another place", "another resolution", "a rotation", "unknown", "an area half outside",
-        "a larger area",
+        "a larger area", "a smaller area inside",
     ];
 
     [Theory]
@@ -332,24 +332,6 @@ public sealed class ServerMirroringTests : IDisposable
     }
 
     [Fact]
-    public void A_smaller_area_inside_the_agreed_one_goes_on_and_the_agreement_stays_as_it_was()
-    {
-        _world.Reach = Agreed;
-        var (_, mirroring, iPad) = Mirrored();
-        using var owned = iPad;
-
-        _world.Reach = Agreed with { Area = new PenRegion(480, 270, 480, 270) };
-        _server.Tick();
-        Assert.False(mirroring.IsEnded);
-
-        // Back to all that was agreed to, but not beyond.
-        _world.Reach = Agreed;
-        _server.Tick();
-        Assert.False(mirroring.IsEnded);
-        Assert.Equal(Agreed, mirroring.Agreed);
-    }
-
-    [Fact]
     public void Without_a_known_screen_there_is_no_question()
     {
         Enable();
@@ -389,6 +371,7 @@ public sealed class ServerMirroringTests : IDisposable
         "a rotation" => Agreed with { Monitor = Agreed.Monitor with { RotationDeg = 180 } },
         "an area half outside" => Agreed with { Area = new PenRegion(481, 270, 960, 540) },
         "a larger area" => Agreed with { Area = Agreed.Monitor.Edges },
+        "a smaller area inside" => Agreed with { Area = new PenRegion(480, 270, 480, 270) },
         _ => null,
     };
 
@@ -810,6 +793,10 @@ public sealed class ServerMirroringTests : IDisposable
 
         public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
             throw new InvalidOperationException("No pictures here.");
+
+        public void Clear()
+        {
+        }
 
         public void Dispose()
         {

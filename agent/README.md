@@ -144,7 +144,7 @@ on the PC.
    and the sign go within a second. To start again, set the screen back or restart Umbrapen: otherwise the window says that
    the main monitor has changed.
 7. **Another area ends it.** In "Pen settings", choose a smaller area, say yes to the question, and then choose a larger one:
-   the pictures end. Then the other way round, a smaller one inside while it runs: they go on.
+   the pictures end. Then the other way round, a smaller one inside while it runs: they end too.
 
 **Our window stays out of pictures.** With the start option, open Umbrapen's window and take a screenshot (Win+Shift+S), also
 while the QR code or the question shows: the window isn't in it, and you see what is behind it. Do the same once in the program
@@ -192,6 +192,61 @@ changed rectangle come first):
 
   The limit is crossed if the second figure is more than 5 ms above the first. "Pictures a second" under the table says
   how fast the pictures went.
+
+**The first capture of the real screen** (ADR 0016, step 4, by hand). **This sends your real screen to the iPad. Nobody but the
+maintainer starts it, and not before saying yes to it on that day.** The capture has never run: the tests use a made-up
+monitor. The pictures are encrypted, but the page itself travels over plain http, so do it only on your own network at home.
+
+**Before you start:**
+1. Try the made-up pictures once with this build (above): the question, the sign and Ctrl+Alt+P work.
+2. **Close everything except an empty document in Krita.** Look at the taskbar and the tray too: browser, mail, chat, password
+   manager, notes. Turn on "Do not disturb" in Windows. With a second monitor, unplug it.
+3. No remote control or screen sharing runs, and nobody else has the iPad.
+4. Quit Umbrapen (tray icon, Quit). Build the page (`pnpm build` in `web/`), then in this folder:
+
+```bash
+dotnet run --project src/App -- --mirror-screen
+```
+
+5. **Minimise the terminal** that you started it from: it shows local paths. Don't close it, which would end Umbrapen.
+6. Press "Add iPad", scan the code and allow the iPad. Only Krita and Umbrapen are to be seen on the PC now.
+
+**The first picture.** In "Pen settings", choose the smallest area. In Krita, fill the document with one colour, and keep a menu
+or toolbar visible outside the area. Then "Show the main monitor on the iPad".
+1. **Read the question.** It must say "This is your real screen, live." If it says "made-up", stop: it is the wrong option. Check
+   the area in pixels. Say yes with the mouse.
+2. The sign appears first, then a picture. If none comes, move something in the area once: a still screen may send nothing.
+   **It may also end right after the yes,** if Windows counts our own window, which is kept out of captures, as protected. The
+   window then says "Mirroring stopped, because something on the screen is protected against being copied. The pen still
+   works. To try again, choose it here again." Write that down and don't try again: it would end the same way.
+   **If it ends with any other words,** write them down and stop for today, also when they say that you can try again.
+3. **Only the area is on the iPad,** not a pixel of what is around it, at none of the four edges. Move the mouse outside the
+   area and open a menu there: the iPad doesn't change.
+4. Draw. The line appears in Krita, and then on the iPad at the same place. The mouse pointer is probably missing there: that is expected.
+5. **Open Umbrapen's window over the area** (tray icon). It must not be on the iPad: you see what is behind it. **If the
+   pictures end instead,** write down the words. "something on the screen is protected" means that Windows counts our own
+   window as protected content.
+6. Stop with Ctrl+Alt+P. The picture is gone from the iPad at once.
+
+**Stop for good and write down what you saw** if the iPad shows anything from outside the area, Umbrapen's window, a code, the
+lock screen or an administrator prompt; or if a picture still comes after an end.
+
+**Each end, with the question each time.** Write down the words in Umbrapen's window, because no one has seen them yet:
+1. Win+L while you draw. Unlock: nothing comes back by itself, and the iPad never showed the lock screen.
+2. An administrator prompt (Win+R, `regedit`, then say no).
+3. Another resolution, then back. After that a full-screen program, such as a video.
+4. A smaller drawing area, and a larger one.
+5. "Add iPad": the pictures are gone before the code shows.
+
+**The figures,** with the area on the whole monitor, after a minute of drawing: under the delay table make, compress, seal, send,
+answered and pictures a second; "Open ms" on the iPad; and the pen's Network p95 with and without, as above. Then film the
+monitor and the iPad together in slow motion: **over 100 ms from the PC's light to the iPad's is a reason to stop** (ADR 0016).
+
+**Afterwards:**
+1. Quit Umbrapen, and start it without the option.
+2. Close the page in Safari on the iPad.
+3. Once the figures are written down, delete the film, and every screenshot on the iPad that shows the screen. Also from
+   "Recently Deleted" in Photos.
 
 **Checking the lock** (threat 30, by hand, with a paired iPad and a new empty drawing in Krita). The tests only simulate
 Windows. In steps 1, 2 and 4, **while the PC is locked or shows the other screen, keep making new strokes for 10 s:** put
