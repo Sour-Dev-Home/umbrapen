@@ -321,9 +321,9 @@ of a mirroring are in the ADR.
 
 **What is built of the connection** (`Mirroring`, `MirrorSocket`, the page's worker):
 - The agent offers **once for each yes to its question on the PC,** after its sign was drawn
-  there, to the pen session that was open when it asked, after that session's `Hello`, and only while the pen may draw and no code or pairing is open. **No message asks for an
-  offer, answers the question or adds time.** While the question is open, for a minute at most, the pen is lifted and
-  its input dropped.
+  there, to the pen session that was open when it asked, after that session's `Hello`, and only while the pen may draw
+  and no code or pairing is open. **No message asks for an offer, answers the question or adds time.** While the question
+  is open, for a minute at most, the pen is lifted and its input dropped.
 - `/mirror` on the listener's own port, with the checks of `/pen`, answers 404 unless an offer waits for its
   connection. A connection's first packet is charged to the budgets of the unproven; one that isn't accepted, or none
   within the proof time (§6), closes it. An offer that nobody takes ends after 10 s.

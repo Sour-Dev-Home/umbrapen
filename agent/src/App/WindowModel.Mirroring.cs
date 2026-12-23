@@ -1,4 +1,5 @@
 #if DEBUG
+using Umbrapen.Core.Pen;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App;
@@ -20,13 +21,33 @@ internal sealed partial class WindowModel
 
     private const string NoSign = "Mirroring didn't start, because its sign didn't appear in time. Please try again.";
 
+    private const string NotKeptOut =
+        "Mirroring can't start, because Windows wouldn't keep this window out of the pictures. A pairing code could be seen in them.";
+
+    private const string NoReach =
+        "Mirroring can't start, because the main monitor is rotated or has changed since Umbrapen started. "
+        + "It works after a restart of Umbrapen, on a monitor that isn't rotated.";
+
     // How long the sign may take to appear after the yes: a yes from long ago isn't meant any more.
     private const long SignWithinUs = SecondUs;
+
+    // Windows may take the sign off the screen in passing, as when it changes between virtual desktops
+    // [NEEDS VERIFICATION]. Longer than this doesn't count as passing. MirrorSign looks every quarter of a second.
+    private const long SignPassesWithinUs = 500_000;
 
     private MirrorQuestion? _mirrorQuestion;
 
     // When the user said yes, while the sign hasn't appeared yet.
     private long? _yesUs;
+
+    // Since when the sign has had a fault that may pass, or null.
+    private long? _signFaultUs;
+
+    /// <summary>
+    /// Keeps the window out of pictures of the screen; false when Windows refused. The window sets it. Without it
+    /// mirroring doesn't start, because the window shows the pairing code and the questions.
+    /// </summary>
+    public Func<bool> KeepsOutOfCaptures { private get; set; } = () => false;
 
     /// <summary>The question must be seen: the window comes to the front, wherever it was.</summary>
     public event Action? NeedsAttention;
@@ -52,6 +73,9 @@ internal sealed partial class WindowModel
     /// <summary>The question itself, with the iPad's name, which the device chose.</summary>
     public string MirrorTitle { get; private set => Set(ref field, value); } = "";
 
+    /// <summary>The drawing area that a yes agrees to, in words.</summary>
+    public string MirrorArea { get; private set => Set(ref field, value); } = "";
+
     /// <summary>
     /// Brings the window to the front and asks. Only the user at the PC gets here: no message of an iPad does, and the
     /// pen is refused.
@@ -68,7 +92,10 @@ internal sealed partial class WindowModel
         var fromUs = _clock.NowMicros;
         if (!CanAskToMirror || !MayChangeAccess(PenGuard.PutItDown))
             return;
-        Notice = PauseShortcut is null ? NeedsShortcut : null;
+        Notice = PauseShortcut is null ? NeedsShortcut
+            : !KeepsOutOfCaptures() ? NotKeptOut
+            : _server.Reach is null ? NoReach
+            : null;
         if (Notice is not null)
             return;
         EndSession(() => _mirrorQuestion = _server.AskToMirror());
@@ -80,13 +107,14 @@ internal sealed partial class WindowModel
         }
 
         MirrorTitle = $"Show the main monitor on \"{Devices.FirstOrDefault(IsConnectedNow)?.Name}\"?";
+        MirrorArea = InWords(_mirrorQuestion.Agreed);
         Reappeared();
         Page = WindowPage.MirrorQuestion;
     }
 
     /// <summary>
     /// The user's answer. A yes needs two seconds since the question appeared or came back to the front, and a pen that
-    /// was still for as long. It only shows the sign: the iPad is offered nothing before <see cref="SignAppeared"/>.
+    /// was still for as long. It only shows the sign: the iPad is offered nothing before <see cref="SignLooked"/> finds it.
     /// </summary>
     public void AnswerMirroring(bool show)
     {
@@ -104,14 +132,43 @@ internal sealed partial class WindowModel
     }
 
     /// <summary>
-    /// The sign has been drawn: now the yes counts, if it still stands. The server asks once more whether the question,
-    /// the session and everything else are as they were.
+    /// Somebody looked at the sign, which had been drawn by then. The first time that nothing is wrong, the yes counts.
+    /// After that, whatever is wrong ends the pictures: at once, or after half a second when it may pass by itself.
     /// </summary>
-    public void SignAppeared()
+    public void SignLooked(SignFault fault)
     {
         // Closes a question that is over, and drops a yes that waited too long.
         FollowMirroring();
-        if (_yesUs is null || _mirrorQuestion is not { } question)
+        if (_yesUs is not null)
+        {
+            if (fault == SignFault.None)
+                SignAppeared();
+            return;
+        }
+
+        if (_server.CurrentMirroring is not { IsEnded: false })
+            return;
+        if (fault == SignFault.None)
+        {
+            _signFaultUs = null;
+            _server.SignSeen();
+            return;
+        }
+
+        var nowUs = _clock.NowMicros;
+        _signFaultUs ??= nowUs;
+        if (fault is SignFault.NotOnTop or SignFault.Cloaked && nowUs - _signFaultUs < SignPassesWithinUs)
+            return;
+        StopMirroring();
+        Report($"Mirroring stopped, because its sign {InWords(fault)}. The pen still works.");
+    }
+
+    // The yes counts now, if it still stands. The server asks once more whether the question, the session, the monitor
+    // and everything else are as they were.
+    private void SignAppeared()
+    {
+        _signFaultUs = null;
+        if (_mirrorQuestion is not { } question)
             return;
         var fromUs = _clock.NowMicros;
         (_yesUs, _mirrorQuestion) = (null, null);
@@ -133,6 +190,28 @@ internal sealed partial class WindowModel
         if (_yesUs is not null)
             GoHome();
         FollowMirroring();
+    }
+
+    /// <summary>Windows changed something about its monitors. Never waits for the server.</summary>
+    public void ScreenChanged() => _server.ScreenChanged();
+
+    private static string InWords(SignFault fault) => fault switch
+    {
+        SignFault.Hidden => "was hidden",
+        SignFault.Minimised => "was minimised",
+        SignFault.OffTheMonitor => "wasn't on the main monitor",
+        SignFault.NotOnTop => "didn't stay on top of other windows",
+        SignFault.Cloaked => "was kept off the screen by Windows",
+        _ => "couldn't be checked",
+    };
+
+    private static string InWords(MirrorScope agreed)
+    {
+        var (all, area) = (agreed.Monitor.Edges, agreed.Area);
+        return area == all
+            ? $"The drawing area is the whole monitor: {all.Width} × {all.Height} pixels."
+            : $"The drawing area is a part of the monitor: {area.Width} × {area.Height} of {all.Width} × {all.Height} "
+                + $"pixels, {area.Left - all.Left} from the left and {area.Top - all.Top} from the top.";
     }
 
     private bool IsConnectedNow(DeviceRow device) => device.KeyId.Span.SequenceEqual(_server.Status.ConnectedKeyId);

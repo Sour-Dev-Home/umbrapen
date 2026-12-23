@@ -1,5 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 using Umbrapen.Core;
+#if DEBUG
+using Umbrapen.Core.Pen;
+#endif
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
@@ -29,6 +32,17 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     /// <summary>Runs when somebody asks whether the desktop is open.</summary>
     public Action? OnLook { get; set; }
 
+#if DEBUG
+    /// <summary>What the pen can reach, for mirroring: all of one monitor.</summary>
+    public MirrorScope? Reach
+    {
+        get => ReachFails ? throw new InvalidOperationException("The monitor can't be read.") : field;
+        set;
+    } = new MirrorScope(new MonitorPlace("one", new PenRegion(0, 0, 1920, 1080), 0), new PenRegion(0, 0, 1920, 1080));
+
+    public bool ReachFails { get; set; }
+
+#endif
     public bool StorageFails { get; set; }
 
     public bool PenFails { get; set; }

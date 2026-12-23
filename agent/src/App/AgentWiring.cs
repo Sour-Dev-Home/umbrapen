@@ -1,3 +1,4 @@
+using Umbrapen.Core.Pen;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App;
@@ -43,6 +44,30 @@ internal static class AgentWiring
     /// </summary>
     public static Action<Exception> MirrorFailures(Action<string> tell) => failure => tell(
         $"Mirroring stopped ({failure.GetType().Name}). The pen still works. To try again, choose it here again.");
+
+    /// <summary>A notice for a source of pictures that lost its access to the screen.</summary>
+    public static Action<PictureLoss> MirrorLosses(Action<string> tell) => loss => tell(
+        $"Mirroring stopped, because {Cause(loss)}. The pen still works. To try again, choose it here again.");
+
+    private static string Cause(PictureLoss loss) => loss switch
+    {
+        PictureLoss.ModeChanged => "the screen's resolution or mode changed",
+        PictureLoss.FullScreenProgram => "a program took over the whole screen",
+        PictureLoss.AdministratorPrompt => "Windows asked for an administrator's permission",
+        _ => "Windows took the picture away without saying why",
+    };
+
+    /// <summary>
+    /// What the user chose on the pen page, for the pen and for mirroring: an area that nobody agreed to show ends the
+    /// pictures before the pen can go there.
+    /// </summary>
+    public static Action<PenSettings> EndsPicturesFirst(
+        PenReach reach, Action screenChanged, Action<PenSettings> pen) => chosen =>
+    {
+        reach.Choose(chosen.Area);
+        screenChanged();
+        pen(chosen);
+    };
 
     /// <summary>Turns mirroring on, but not when Windows might put pictures into a crash report.</summary>
     public static void TurnOnMirroring(Func<bool> leaveOutHeap, Action enable, Action<string> tell)

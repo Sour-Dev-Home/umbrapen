@@ -291,12 +291,18 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
 
     /// <summary>
     /// Whether a click may take a device's access away now. Otherwise <see cref="PenHint"/> says why not, and what that
-    /// device is shown ends all the same: a pen that never rests, or that hangs, can't keep the pictures going.
+    /// device is shown ends all the same: a pen that never rests, or that hangs, can't keep the pictures going. A yes
+    /// ends them whoever is removed, because the confirmation is a window of Windows' own, which can't be kept out of
+    /// them.
     /// </summary>
     public bool MayRemove(DeviceRow? device = null)
     {
         if (MayChangeAccess(PauseFirst))
+        {
+            _server.StopPictures();
             return true;
+        }
+
         StopPicturesOf(device);
         return false;
     }

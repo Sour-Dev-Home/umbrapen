@@ -21,7 +21,7 @@ public sealed class MirroringTests : IDisposable
 
     public MirroringTests()
     {
-        _mirroring = Mirroring.Create(_world, _timings, out var agentKey, out var clientKey);
+        _mirroring = Mirroring.Create(_world, _timings, _world.Reach!.Value, out var agentKey, out var clientKey);
         _client = PictureChannel.ForClient(_mirroring.Number, agentKey, clientKey);
     }
 
@@ -219,16 +219,18 @@ public sealed class MirroringTests : IDisposable
             Assert.True(_mirroring.TryReceive(Shown(shown), _connection));
         }
 
-        Assert.False(_mirroring.IsOver(_world.NowMicros + (60_000 * Ms)));
+        Later(60_000);
+        Assert.False(_mirroring.IsOver(_world.NowMicros));
     }
 
     [Fact]
     public void An_offer_nobody_takes_is_over_after_ten_seconds()
     {
-        Assert.False(_mirroring.IsOver(_world.NowMicros + (10_000 * Ms)));
-        Assert.True(_mirroring.IsOver(_world.NowMicros + (10_001 * Ms)));
+        Later(10_000);
+        Assert.False(_mirroring.IsOver(_world.NowMicros));
 
-        Later(10_001);
+        Later(1);
+        Assert.True(_mirroring.IsOver(_world.NowMicros));
         Assert.False(_mirroring.TryReceive(Shown(0), _connection));
     }
 
@@ -246,6 +248,24 @@ public sealed class MirroringTests : IDisposable
         Assert.False(_mirroring.TryReceive(Shown(1), _connection));
 
         Assert.True(_mirroring.IsEnded);
+    }
+
+    // The sender's own look, so that a window that hangs can't leave pictures without a sign.
+    [Fact]
+    public void Nothing_is_sealed_after_three_seconds_without_a_look_at_the_sign_and_a_late_look_changes_nothing()
+    {
+        Bind();
+        Assert.True(Send());
+        _world.NowMicros += 3_000 * Ms;
+        _mirroring.Ticked(_world.NowMicros);
+        Assert.False(_mirroring.MustStop(_world.NowMicros));
+        Assert.True(_mirroring.TryReceive(Shown(1), _connection));
+        _world.NowMicros += 1;
+
+        _mirroring.SignSeen(_world.NowMicros);
+
+        Assert.True(_mirroring.MustStop(_world.NowMicros));
+        Assert.False(Send());
     }
 
     [Fact]
@@ -294,11 +314,15 @@ public sealed class MirroringTests : IDisposable
             await Task.Delay(10, patience.Token);
     }
 
-    /// <summary>Time passes, and the server's ticks go on.</summary>
+    /// <summary>Time passes, the server's ticks go on, and the sign is seen.</summary>
     private void Later(long ms)
     {
-        _world.NowMicros += ms * Ms;
-        _mirroring.Ticked(_world.NowMicros);
+        for (var left = ms; left > 0; left -= 1_000)
+        {
+            _world.NowMicros += Math.Min(left, 1_000) * Ms;
+            _mirroring.Ticked(_world.NowMicros);
+            _mirroring.SignSeen(_world.NowMicros);
+        }
     }
 
     private void Bind() => Assert.True(_mirroring.TryReceive(Shown(0), _connection));

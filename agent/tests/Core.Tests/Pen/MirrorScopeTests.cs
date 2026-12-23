@@ -1,0 +1,98 @@
+#if DEBUG
+using Umbrapen.Core.Pen;
+using Umbrapen.Core.Protocol;
+
+namespace Umbrapen.Core.Tests.Pen;
+
+/// <summary>What an agreement to show a drawing area covers (ADR 0016). The monitor lies to the right of another.</summary>
+public sealed class MirrorScopeTests
+{
+    private static readonly PenRegion Monitor = new(2560, 100, 1920, 1080);
+    private static readonly MonitorPlace Place = new("one", Monitor, 0);
+    private static readonly MirrorScope Agreed = new(Place, new PenRegion(3040, 370, 960, 540));
+
+    [Fact]
+    public void It_is_the_drawing_area_in_pixels_of_a_monitor_that_is_the_pens()
+    {
+        Assert.Equal(Agreed, MirrorScope.Of(Place, Monitor, DrawingArea.Centred(0.5)));
+        Assert.Equal(new MirrorScope(Place, Monitor), MirrorScope.Of(Place, Monitor, DrawingArea.Whole));
+    }
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public void A_rotated_monitor_cannot_be_shown(int rotationDeg) =>
+        Assert.Null(MirrorScope.Of(Place with { RotationDeg = rotationDeg }, Monitor, DrawingArea.Whole));
+
+    [Theory]
+    [InlineData(0, 100, 1920, 1080)]
+    [InlineData(2560, 0, 1920, 1080)]
+    [InlineData(2560, 100, 2560, 1080)]
+    [InlineData(2560, 100, 1920, 1200)]
+    public void A_monitor_that_is_not_the_one_the_pen_draws_on_cannot_be_shown(int left, int top, int width, int height) =>
+        Assert.Null(MirrorScope.Of(
+            Place with { Edges = new PenRegion(left, top, width, height) }, Monitor, DrawingArea.Whole));
+
+    [Theory]
+    [InlineData(true, 3040, 370, 960, 540)] // The same.
+    [InlineData(true, 3040, 370, 1, 1)]
+    [InlineData(true, 3999, 909, 1, 1)]
+    [InlineData(false, 3039, 370, 960, 540)] // One pixel over each edge.
+    [InlineData(false, 3040, 369, 960, 540)]
+    [InlineData(false, 3040, 370, 961, 540)]
+    [InlineData(false, 3040, 370, 960, 541)]
+    [InlineData(false, 4000, 370, 1, 1)]
+    [InlineData(false, 3040, 370, int.MaxValue, 540)]
+    public void It_covers_only_an_area_wholly_inside(bool expected, int left, int top, int width, int height) =>
+        Assert.Equal(expected, Agreed.Covers(Agreed with { Area = new PenRegion(left, top, width, height) }));
+
+    [Fact]
+    public void It_covers_no_other_monitor_and_nothing_unknown()
+    {
+        Assert.False(Agreed.Covers(Agreed with { Monitor = Place with { Device = "two" } }));
+        Assert.False(Agreed.Covers(Agreed with { Monitor = Place with { RotationDeg = 180 } }));
+        Assert.False(Agreed.Covers(Agreed with { Monitor = Place with { Edges = new PenRegion(0, 0, 1920, 1080) } }));
+        Assert.False(Agreed.Covers(null));
+    }
+
+    [Fact]
+    public void The_header_of_its_pictures_gives_the_part_of_the_monitor() =>
+        Assert.Equal(new PictureHeader(3, 960, 540, 0.25f, 0.25f, 0.75f, 0.75f), Agreed.Header(3, 960, 540));
+
+    [Fact]
+    public void Its_own_header_fits_and_a_pixel_more_on_any_side_does_not()
+    {
+        // Every size of a wide monitor whose fractions 32 bits can't hold exactly.
+        for (var pixels = 1; pixels < 3839; pixels++)
+        {
+            var monitor = new PenRegion(0, 0, 3840, 2160);
+            var area = new PenRegion(pixels, 1, 3839 - pixels, 1079);
+            var agreed = new MirrorScope(Place with { Edges = monitor }, area);
+            Assert.True(agreed.Holds(agreed.Header(0, 64, 48)));
+
+            foreach (var over in new[]
+            {
+                new PenRegion(area.Left - 1, area.Top, area.Width + 1, area.Height),
+                new PenRegion(area.Left, area.Top - 1, area.Width, area.Height + 1),
+                new PenRegion(area.Left, area.Top, area.Width + 1, area.Height),
+                new PenRegion(area.Left, area.Top, area.Width, area.Height + 1),
+            })
+            {
+                Assert.False(agreed.Holds((agreed with { Area = over }).Header(0, 64, 48)));
+            }
+        }
+    }
+
+    [Fact]
+    public void A_header_with_a_number_that_is_none_does_not_fit()
+    {
+        var header = Agreed.Header(0, 64, 48);
+
+        Assert.False(Agreed.Holds(header with { Left = float.NaN }));
+        Assert.False(Agreed.Holds(header with { Top = float.NaN }));
+        Assert.False(Agreed.Holds(header with { Right = float.NaN }));
+        Assert.False(Agreed.Holds(header with { Bottom = float.NaN }));
+    }
+}
+#endif

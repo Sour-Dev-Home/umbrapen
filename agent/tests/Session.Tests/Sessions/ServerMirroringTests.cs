@@ -1,5 +1,6 @@
 #if DEBUG
 using Umbrapen.Core.Keys;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Sessions;
@@ -236,6 +237,160 @@ public sealed class ServerMirroringTests : IDisposable
 
         Assert.Null(_server.CurrentMirroring);
     }
+
+    public static TheoryData<string> OtherScreens =>
+    [
+        "another monitor", "another place", "another resolution", "a rotation", "unknown", "an area half outside",
+        "a larger area",
+    ];
+
+    [Theory]
+    [MemberData(nameof(OtherScreens))]
+    public void What_the_question_did_not_name_ends_it_and_the_pen_goes_on(string change)
+    {
+        _world.Reach = Agreed;
+        var (client, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+        Assert.Equal(Agreed, mirroring.Agreed);
+        Live(client, seconds: 1);
+        Assert.False(mirroring.IsEnded);
+
+        _world.Reach = Other(change);
+        _server.Tick();
+
+        Assert.True(mirroring.IsEnded);
+        Assert.Null(_server.CurrentMirroring);
+        Assert.Equal(0, _world.Ends);
+        // The old screen doesn't bring it back.
+        _world.Reach = Agreed;
+        _server.Tick();
+        Assert.False(_server.IsMirroring);
+    }
+
+    [Theory]
+    [MemberData(nameof(OtherScreens))]
+    public void A_change_that_is_told_ends_it_without_a_tick(string change)
+    {
+        _world.Reach = Agreed;
+        var (_, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+        _server.ScreenChanged();
+        Assert.False(mirroring.IsEnded);
+
+        _world.Reach = Other(change);
+        _server.ScreenChanged();
+
+        Assert.True(mirroring.IsEnded);
+    }
+
+    [Fact]
+    public void A_screen_that_cannot_be_read_ends_it_and_the_desktop_is_still_looked_at()
+    {
+        var (_, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+        var looks = 0;
+        _world.OnLook = () => looks++;
+        _world.ReachFails = true;
+
+        Assert.Throws<InvalidOperationException>(_server.Tick);
+
+        Assert.True(mirroring.IsEnded);
+        Assert.NotEqual(0, looks);
+        Assert.Null(_server.CurrentMirroring);
+    }
+
+    [Theory]
+    [MemberData(nameof(OtherScreens))]
+    public void A_yes_is_worth_nothing_once_the_screen_is_another(string change)
+    {
+        Enable();
+        Hello(Activate());
+        _world.Reach = Agreed;
+        var question = Ask();
+        Assert.Equal(Agreed, question.Agreed);
+
+        _world.Reach = Other(change);
+
+        Assert.False(_server.AnswerMirroring(question, show: true));
+        Assert.Null(_server.CurrentMirroring);
+    }
+
+    [Fact]
+    public void The_question_closes_when_the_screen_changes_and_going_back_does_not_revive_it()
+    {
+        Enable();
+        Hello(Activate());
+        var question = Ask();
+        var before = _world.Reach;
+
+        _world.Reach = Agreed with { Monitor = Agreed.Monitor with { Device = "two" } };
+        _server.Tick();
+
+        Assert.False(_server.IsAskingToMirror);
+        _world.Reach = before;
+        Assert.False(_server.AnswerMirroring(question, show: true));
+    }
+
+    [Fact]
+    public void A_smaller_area_inside_the_agreed_one_goes_on_and_the_agreement_stays_as_it_was()
+    {
+        _world.Reach = Agreed;
+        var (_, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+
+        _world.Reach = Agreed with { Area = new PenRegion(480, 270, 480, 270) };
+        _server.Tick();
+        Assert.False(mirroring.IsEnded);
+
+        // Back to all that was agreed to, but not beyond.
+        _world.Reach = Agreed;
+        _server.Tick();
+        Assert.False(mirroring.IsEnded);
+        Assert.Equal(Agreed, mirroring.Agreed);
+    }
+
+    [Fact]
+    public void Without_a_known_screen_there_is_no_question()
+    {
+        Enable();
+        Hello(Activate());
+        _world.Reach = null;
+
+        Assert.Null(_server.AskToMirror());
+
+        Assert.False(_server.IsAskingToMirror);
+    }
+
+    [Fact]
+    public void It_ends_when_nobody_has_seen_the_sign_for_three_seconds()
+    {
+        var (client, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+        Live(client, seconds: 10);
+        Live(client, seconds: 3, seesSign: false);
+        Assert.False(mirroring.IsEnded);
+
+        Live(client, seconds: 1, seesSign: false);
+
+        Assert.True(mirroring.IsEnded);
+        Assert.False(_server.IsMirroring);
+    }
+
+    /// <summary>A quarter of a monitor, in its middle.</summary>
+    private static readonly MirrorScope Agreed =
+        new(new MonitorPlace("one", new PenRegion(0, 0, 1920, 1080), 0), new PenRegion(480, 270, 960, 540));
+
+    private static MirrorScope? Other(string change) => change switch
+    {
+        "another monitor" => Agreed with { Monitor = Agreed.Monitor with { Device = "two" } },
+        "another place" => Agreed with { Monitor = Agreed.Monitor with { Edges = new PenRegion(1, 0, 1920, 1080) } },
+        "another resolution" =>
+            Agreed with { Monitor = Agreed.Monitor with { Edges = new PenRegion(0, 0, 2560, 1440) } },
+        "a rotation" => Agreed with { Monitor = Agreed.Monitor with { RotationDeg = 180 } },
+        "an area half outside" => Agreed with { Area = new PenRegion(481, 270, 960, 540) },
+        "a larger area" => Agreed with { Area = Agreed.Monitor.Edges },
+        _ => null,
+    };
 
     [Fact]
     public void It_ends_after_2_minutes_without_touch()
@@ -521,7 +676,7 @@ public sealed class ServerMirroringTests : IDisposable
     private Message Frame(uint seq, PenPhase phase) => _world.PenFrame(seq, phase);
 
     /// <summary>Time passes with the app's ticks, and the pen session stays alive.</summary>
-    private void Live(TestClient client, int seconds)
+    private void Live(TestClient client, int seconds, bool seesSign = true)
     {
         for (var i = 0; i < seconds; i++)
         {
@@ -529,6 +684,8 @@ public sealed class ServerMirroringTests : IDisposable
             var now = (ulong)_world.NowMicros;
             client.Send(_server, seq => new Message.Pong(seq, now, now, now));
             _server.Tick();
+            if (seesSign)
+                _server.SignSeen();
         }
     }
 
@@ -603,7 +760,8 @@ public sealed class ServerMirroringTests : IDisposable
     }
 
     private void Enable() =>
-        _server.EnableMirroring<NoPictures>(() => throw new InvalidOperationException("No pictures here."));
+        _server.EnableMirroring<NoPictures>(
+            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach);
 
     private TestClient Activate()
     {
@@ -644,7 +802,11 @@ public sealed class ServerMirroringTests : IDisposable
     {
         public static string WhatItShows => "Nothing.";
 
-        public bool Draw(long nowUs) => false;
+        public bool Draw(long nowUs, out PictureLoss? loss)
+        {
+            loss = null;
+            return false;
+        }
 
         public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
             throw new InvalidOperationException("No pictures here.");

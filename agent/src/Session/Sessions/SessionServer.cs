@@ -95,6 +95,19 @@ internal sealed partial class SessionServer(
     /// </summary>
     public void Tick()
     {
+        try
+        {
+            LookAtScreen();
+        }
+        finally
+        {
+            // Whatever failed above: the pen still needs its look at the desktop.
+            TickInTurn();
+        }
+    }
+
+    private void TickInTurn()
+    {
         using (TakeTurn())
         {
             try
@@ -273,6 +286,12 @@ internal sealed partial class SessionServer(
     /// wait for the disk, and <see cref="Remove"/> after that.
     /// </summary>
     public void Removing(ReadOnlySpan<byte> keyId) => StopPicturesOf(keyId);
+
+    /// <summary>
+    /// The monitor or the drawing area may have changed: ends the pictures at once if the user didn't agree to what the
+    /// pen reaches now. Never waits for the server's lock.
+    /// </summary>
+    public void ScreenChanged() => LookAtScreen();
 
     /// <summary>
     /// Ends whatever a removed device has open. The caller deletes its key first, so that it can't come back.
@@ -683,6 +702,9 @@ internal sealed partial class SessionServer(
     partial void PicturesStopHasTheLock();
 
     partial void StopPicturesOf(ReadOnlySpan<byte> keyId);
+
+    // Before the server's lock is taken: Windows may be slow to say how its monitors are.
+    partial void LookAtScreen();
 
     partial void EndMirroring();
 

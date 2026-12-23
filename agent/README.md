@@ -15,7 +15,8 @@ saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves 
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
 seconds.
 
-**Trying "Connect iPad"** (ADR 0018, by hand; not done yet). Build the page (`pnpm build` in `web/`), start a development
+**Trying "Connect iPad"** (ADR 0018, by hand). Done so far (2026-12-22, iPad Air 3): the first part of step 3, a Quit and
+a new start; the iPad came back without a code within about 17 s, and the pen drew. Build the page (`pnpm build` in `web/`), start a development
 build and pair the iPad with "Add iPad" once. The page keeps its key only while it stays loaded, so never reload it here.
 1. **Away and back.** Press the iPad's side button and wait until the window says "Not connected" (a little over 2
    minutes). Press "Connect iPad": the window counts down from 10:00. Wake the iPad: it connects without a code.
@@ -78,7 +79,7 @@ leftmost and topmost one.
 `dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.
 `timer minimised` does the same while a window of its own is minimised, as Umbrapen's is after a new iPad connects.
 
-**Trying mirroring** (ADR 0016, steps 2 and 3, by hand, with a paired iPad). A development build can send
+**Trying mirroring** (ADR 0016, steps 2 and 3 and what must hold before step 4, by hand, with a paired iPad). A development build can send
 made-up, moving pictures to the page: a page of fake writing with a grey square that moves for 20 s and stands still
 for 5 s. **Nothing looks at your screen.** It is behind a start option that is off by default, and a release has none of
 it.
@@ -95,7 +96,8 @@ on the PC.
 
 **The question:**
 1. Right-click the tray icon and choose "Show the main monitor on the iPad". Umbrapen's window comes to the front and
-   asks 'Show the main monitor on "..."?'. The button for it is also in the window.
+   asks 'Show the main monitor on "..."?'. The button for it is also in the window. The question names your drawing area
+   and the monitor's size in pixels: check both.
 2. "Show the monitor" is grey for the first 2 s. "Cancel" has the focus, so Enter, Space and Esc all say no.
 3. While it asks, the pen does nothing on the PC. So neither can it press "Show the monitor".
 4. Switch to another window and back: the 2 s start again. Left alone, the question goes away after a minute.
@@ -107,11 +109,25 @@ on the PC.
 1. It is there before the first picture, and goes when the pictures go.
 2. Type in another program and click "Stop" in the sign: the pictures end, the pen still draws, and typing goes on in that
    program without a click.
-3. It stays on top of other windows, and shows in a screenshot. Look whether a full-screen program covers it.
-4. While it shows, press Win+D, then go to another virtual desktop (Win+Ctrl+Right). Write down for each whether the sign
-   is still there. If it isn't while the pictures go on, that is a finding for step 4.
-5. While it shows, change the resolution, then the scaling, and with a second monitor unplug one or make the other one the
-   main monitor. The sign is back in the middle of the main monitor's top edge within a second.
+3. It stays on top of other windows, and shows in a screenshot.
+4. **No false alarm.** While it shows, press Win+D twice; go to another virtual desktop and back (Win+Ctrl+Right, Win+Ctrl+Left),
+   slowly and several times fast; play a video on the full screen; start a full-screen program; open the Start menu and
+   Win+Tab. The sign stays visible and **the pictures go on.** If they stop, the window says why ("because its sign ..."):
+   write down the words and what you did. On 2026-12-22 the sign stayed visible after Win+D, on another virtual desktop and over a
+   full-screen video (one monitor, iPad Air 3), but Umbrapen didn't check it yet.
+5. **Scaling.** Change only the scaling: the pictures go on, and the sign is back in the middle of the main monitor's top
+   edge within a second.
+6. **Another screen ends it.** Start again for each: change the resolution; rotate the monitor; with a second monitor
+   unplug the main one, make the other one the main monitor, or move the second one to the left of the main one. The pictures
+   and the sign go within a second. To start again, set the screen back or restart Umbrapen: otherwise the window says that
+   the main monitor has changed.
+7. **Another area ends it.** In "Pen settings", choose a smaller area, say yes to the question, and then choose a larger one:
+   the pictures end. Then the other way round, a smaller one inside while it runs: they go on.
+
+**Our window stays out of pictures.** With the start option, open Umbrapen's window and take a screenshot (Win+Shift+S), also
+while the QR code or the question shows: the window isn't in it, and you see what is behind it. Do the same once in the program
+you share your screen with. Press "Remove" while the pictures run: they end as the confirmation opens, also if you say no.
+Without the start option, the window is in screenshots as always.
 
 **The pictures:**
 1. The square moves smoothly, and for 5 s of every 25 it stands still; the picture stays through that.

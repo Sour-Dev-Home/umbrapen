@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.WebSockets;
 using Umbrapen.Core.Delay;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Sessions;
@@ -32,7 +33,7 @@ public sealed class MirrorSocketTests
     public async Task With_no_offer_open_the_upgrade_is_refused()
     {
         using var listening = new Listening();
-        listening.Server.EnableMirroring(() => new FakePictures());
+        listening.Server.EnableMirroring(_ => new FakePictures(), () => listening.World.Reach);
 
         var (_, head) = await listening.UpgradeAsync(path: "/mirror");
 
@@ -459,6 +460,82 @@ public sealed class MirrorSocketTests
         await Listening.Eventually(() => turns.SafeWaitHandle.IsClosed);
     }
 
+    [Theory]
+    [InlineData((int)PictureLoss.Unknown)]
+    [InlineData((int)PictureLoss.ModeChanged)]
+    [InlineData((int)PictureLoss.FullScreenProgram)]
+    [InlineData((int)PictureLoss.AdministratorPrompt)]
+    public async Task A_source_that_loses_its_access_ends_it_whatever_the_reason(int reason)
+    {
+        var lost = new ConcurrentQueue<PictureLoss>();
+        var failed = new ConcurrentQueue<Exception>();
+        using var mirror = await Mirror.StartAsync(failed: failed.Enqueue, lost: lost.Enqueue);
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        await mirror.AnswerAsync();
+        var made = mirror.Pictures.Made;
+
+        mirror.Pictures.Loses = (PictureLoss)reason;
+        mirror.Later(20);
+
+        await mirror.ClosedAsync();
+        await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        Assert.True(mirror.Mirroring.IsEnded);
+        Assert.InRange(mirror.Pictures.Made, made, made + 1);
+        Assert.Equal([(PictureLoss)reason], lost);
+        Assert.Empty(failed);
+        // It isn't asked again, and access that comes back starts nothing. The pen goes on.
+        var asked = mirror.Pictures.Asked;
+        mirror.Pictures.Loses = null;
+        mirror.Later(1_000);
+        Assert.Equal(asked, mirror.Pictures.Asked);
+        Assert.Null(mirror.Listening.Server.CurrentMirroring);
+        await mirror.DrawAsync();
+    }
+
+    [Fact]
+    public async Task A_loss_after_another_end_is_no_news()
+    {
+        var lost = new ConcurrentQueue<PictureLoss>();
+        using var mirror = await Mirror.StartAsync(lost: lost.Enqueue);
+        mirror.Pictures.WhileDrawing = () =>
+        {
+            mirror.Listening.Server.StopPictures();
+            mirror.Pictures.Loses = PictureLoss.Unknown;
+        };
+
+        await mirror.OpenAsync();
+
+        await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        Assert.Empty(lost);
+    }
+
+    [Theory]
+    [InlineData(0f, 0f, 1f, 1f)]
+    [InlineData(0.2f, 0.25f, 0.75f, 0.75f)]
+    [InlineData(0.25f, 0.25f, 0.75f, 0.76f)]
+    public async Task A_picture_from_outside_the_agreed_area_is_never_sent(
+        float left, float top, float right, float bottom)
+    {
+        var failed = new ConcurrentQueue<Exception>();
+        var monitor = new PenRegion(0, 0, 1920, 1080);
+        var agreed = new MirrorScope(new MonitorPlace("one", monitor, 0), new PenRegion(480, 270, 960, 540));
+        using var mirror = await Mirror.StartAsync(failed: failed.Enqueue, agreed: agreed);
+        mirror.Pictures.Header = agreed.Header(0, 64, 48);
+        await mirror.OpenAsync();
+        Assert.True(PictureCodec.TryDecode(await mirror.ReceiveAsync(), out var picture, out _, out _));
+        Assert.Equal(new PictureHeader(0, 64, 48, 0.25f, 0.25f, 0.75f, 0.75f), picture);
+        Assert.Equal(agreed, mirror.Pictures.Agreed);
+
+        mirror.Pictures.Header = new PictureHeader(0, 64, 48, left, top, right, bottom);
+        await mirror.AnswerAsync();
+        mirror.Later(20);
+
+        Assert.Equal(0, await mirror.PicturesUntilClosedAsync());
+        await Listening.Eventually(() => !failed.IsEmpty);
+        Assert.True(mirror.Mirroring.IsEnded);
+    }
+
     /// <summary>Pictures without a screen or a drawing: eight bytes that stand for a JPEG.</summary>
     private sealed class FakePictures : INamedPictureSource
     {
@@ -469,6 +546,7 @@ public sealed class MirrorSocketTests
         private volatile bool _isStill;
         private volatile bool _isDisposed;
         private int _made;
+        private int _asked;
 
         public bool IsStill
         {
@@ -486,7 +564,26 @@ public sealed class MirrorSocketTests
 
         public Action? WhileMaking { get; set; }
 
-        public bool Draw(long nowUs) => !IsStill;
+        /// <summary>What the source was made for.</summary>
+        public MirrorScope? Agreed { get; set; }
+
+        /// <summary>What the pictures claim to be, or null for one of the whole monitor.</summary>
+        public PictureHeader? Header { get; set; }
+
+        /// <summary>Why the source has lost its access, or null while it has it.</summary>
+        public PictureLoss? Loses { get; set; }
+
+        public Action? WhileDrawing { get; set; }
+
+        public int Asked => Volatile.Read(ref _asked);
+
+        public bool Draw(long nowUs, out PictureLoss? loss)
+        {
+            Interlocked.Increment(ref _asked);
+            WhileDrawing?.Invoke();
+            loss = Loses;
+            return loss is null && !IsStill;
+        }
 
         public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg)
         {
@@ -494,7 +591,7 @@ public sealed class MirrorSocketTests
                 throw new InvalidOperationException("No encoder.");
             WhileMaking?.Invoke();
             Interlocked.Increment(ref _made);
-            picture = new PictureHeader(0, 64, 48, 0, 0, 1, 1);
+            picture = Header ?? new PictureHeader(0, 64, 48, 0, 0, 1, 1);
             jpeg = IsLarge ? new byte[PictureCodec.MaxBytes - PictureCodec.HeaderBytes] : Jpeg;
             return true;
         }
@@ -533,12 +630,19 @@ public sealed class MirrorSocketTests
 
         public static async Task<Mirror> StartAsync(
             ListenerLimits? limits = null, Action<Exception>? onError = null, Action<Exception>? failed = null,
-            Func<WaitHandle>? turns = null)
+            Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null, MirrorScope? agreed = null)
         {
             var listening = new Listening(limits, onError: onError);
             var pictures = new FakePictures();
             var timings = new MirrorTimings();
-            listening.Server.EnableMirroring(() => pictures, timings, failed, turns);
+            listening.World.Reach = agreed ?? listening.World.Reach;
+            listening.Server.EnableMirroring(
+                scope =>
+                {
+                    pictures.Agreed = scope;
+                    return pictures;
+                },
+                () => listening.World.Reach, timings, failed, turns, lost);
             // Past the first second, during which the pen is withheld and nothing is offered.
             for (var i = 0; i < 20; i++)
                 listening.Server.Tick();
@@ -603,6 +707,24 @@ public sealed class MirrorSocketTests
             return inside[..insideLength];
         }
 
+        /// <summary>Reads until the connection is gone, and counts the pictures that still came.</summary>
+        public async Task<int> PicturesUntilClosedAsync()
+        {
+            var pictures = 0;
+            try
+            {
+                while (true)
+                {
+                    Assert.True(PictureCodec.TryDecode(await ReceiveAsync(), out var picture, out _, out _));
+                    pictures += picture is null ? 0 : 1;
+                }
+            }
+            catch (WebSocketException)
+            {
+                return pictures;
+            }
+        }
+
         /// <summary>Reads until the connection is gone.</summary>
         public async Task ClosedAsync()
         {
@@ -626,6 +748,7 @@ public sealed class MirrorSocketTests
             {
                 Listening.World.NowMicros += Math.Min(left, 100) * Ms;
                 Listening.Server.Tick();
+                Listening.Server.SignSeen();
             }
         }
 

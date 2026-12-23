@@ -40,14 +40,16 @@ internal sealed class Agent : IDisposable
     {
         (_store, _post) = (store, post);
         var clock = new SystemClock();
-        _sink = new SyntheticPointerSink(MainScreen());
+        var monitor = MainScreen();
+        _sink = new SyntheticPointerSink(monitor);
 #if DEBUG
         var delay = new DelayStats(
             () => new GcPauses(GC.CollectionCount(0), (long)GC.GetTotalPauseDuration().TotalMicroseconds));
 #else
         DelayStats? delay = null;
 #endif
-        var pen = new PenInput(_sink, MainScreen(), clock, delay);
+        var pen = new PenInput(_sink, monitor, clock, delay);
+        Action<PenSettings> choose = pen.Choose;
         var prompt = new PostedPrompt(post);
         var taps = new TapKeys(new SyntheticKeyboard(), clock);
         _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay, taps);
@@ -58,11 +60,14 @@ internal sealed class Agent : IDisposable
             var timings = new MirrorTimings();
             mirrorTimes = timings.Text;
             var tell = AgentWiring.Notices(post, () => Window!);
+            var reach = new PenReach(MainMonitor.Read, monitor);
+            choose = AgentWiring.EndsPicturesFirst(reach, _server.ScreenChanged, choose);
             // 1 ms turns: a picture is due every 16.7 ms.
             AgentWiring.TurnOnMirroring(
                 CrashReports.LeaveOutHeap,
                 () => _server.EnableMirroring(
-                    () => new MadeUpPictures(), timings, AgentWiring.MirrorFailures(tell), () => new WaitableTimer(1)),
+                    agreed => new MadeUpPictures(agreed), reach.Now, timings, AgentWiring.MirrorFailures(tell),
+                    () => new WaitableTimer(1), AgentWiring.MirrorLosses(tell)),
                 tell);
         }
 #endif
@@ -79,8 +84,8 @@ internal sealed class Agent : IDisposable
         Window = new WindowModel(
             _server, store, clock, _connection,
             new PenModel(
-                settingsPath, MainScreen(),
-                ChosenSettings.For(pen.Choose, taps),
+                settingsPath, monitor,
+                ChosenSettings.For(choose, taps),
                 new PenGuard(clock, () => _server.Status.LastPenInputUs), pressing: () => pen.Pressing01),
             delay is null
                 ? null

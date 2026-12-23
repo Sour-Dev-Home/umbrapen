@@ -126,7 +126,8 @@ public sealed class HeldLockTests : IDisposable
 
     private Mirroring Mirror()
     {
-        _server.EnableMirroring<MadeUpPictures>(() => throw new InvalidOperationException("No pictures here."));
+        _server.EnableMirroring<MadeUpPictures>(
+            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach);
         _world.Activate(_server, _client);
         _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
         Assert.True(_server.AnswerMirroring(_server.AskToMirror()!, show: true));
