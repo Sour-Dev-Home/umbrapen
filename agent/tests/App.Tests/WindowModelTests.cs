@@ -789,6 +789,7 @@ public sealed class WindowModelTests : IDisposable
         var window = new WindowModel(_server, _store, _world, _connection, Pen());
 
         Assert.Contains("pen settings", window.Notice, StringComparison.Ordinal);
+        Assert.Contains("with finger taps and the iPad's buttons off", window.Notice, StringComparison.Ordinal);
     }
 
     [Fact]

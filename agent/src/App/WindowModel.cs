@@ -43,7 +43,11 @@ internal sealed class WindowModel : INotifyPropertyChanged
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
         if (pen.WasUnreadable)
-            Report("The pen settings couldn't be read, so Umbrapen is using the standard ones, with finger taps off.");
+        {
+            Report("The pen settings couldn't be read, so Umbrapen is using the standard ones, "
+                + "with finger taps and the iPad's buttons off.");
+        }
+
         Refresh();
     }
 

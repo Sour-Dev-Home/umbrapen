@@ -154,7 +154,7 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
    dropped by §5 (age, pause, pairing, lock) is never kept for later, and one dropped while pairing, paused or locked
    doesn't count for the rate limit. The keys are the agent's own: Ctrl+Z and
    Ctrl+Shift+Z.
-8. **A `ToolEvent` follows rule 7,** with its own switch on the PC (off by default) in place of the taps' switch. The
+8. **A `ToolEvent` follows rule 7,** with its own switch on the PC (on by default) in place of the taps' switch. The
    two rate limits are shared by taps and tools, and the `seq` must be newer than that of the last tap or tool
    ([ADR 0014](../adr/0014-tools-on-the-ipad.md)).
 
@@ -540,14 +540,16 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
   points, filter parameters, timeouts, the pause hotkey, whether finger taps undo and redo (ADR 0013), and whether
   the iPad's buttons may (ADR 0014).
   Built so far (`SettingsFile`, in the local application data folder), and only these:
-  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1},"tapsUndo":true,"toolsFromIPad":false}`
-  (`tapsUndo`: whether finger taps undo and redo; `toolsFromIPad`: whether the buttons on the iPad do. Each is off when
-  the file lacks it, and counts at once; shown are the defaults, but after a file that couldn't be used, `tapsUndo` is
-  off until something is saved, also at later starts, since the user may have switched it off), the area in
+  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1},"tapsUndo":true,"toolsFromIPad":true}`
+  (`tapsUndo`: whether finger taps undo and redo; `toolsFromIPad`: whether the buttons on the iPad do. Each counts at
+  once; shown are the defaults. A file that lacks `tapsUndo` means off. One that lacks `toolsFromIPad` means on: it is
+  from before the buttons, so nobody has chosen), the area in
   fractions of the monitor, at least 0.25 wide and high and inside it. The file is replaced as a whole. A missing one
-  means the defaults. One that is broken, over 4,096 bytes or out of range also means the defaults, and is kept beside
-  the new one as `.unreadable`. One that couldn't be opened means the defaults too, and is copied there before the
-  first save; until that copy works, nothing is saved and the window says so. A change counts from the next stroke.
+  means the defaults, unless an `.unreadable` lies beside it. One that is broken, over 4,096 bytes or out of range is
+  kept beside the new one as `.unreadable`, and means the defaults with both switches off, since the user may have
+  switched them off. They stay off, also at later starts, until the user switches them on or resets; saving another
+  setting keeps them off. One that couldn't be opened means the same, and is copied there before the first save; until
+  that copy works, nothing is saved and the window says so. A change counts from the next stroke.
   No message can set it, and a paired iPad's pen can't change it directly in the PC's window: a feel button, a size
   button, Reset, the start of a drag and an arrow key are ignored within 2 s of the last pen input, within the limits
   of threat 28. A drag that the user began may finish, also when the pen is used meanwhile.

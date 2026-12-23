@@ -34,7 +34,7 @@ public sealed class ChosenSettingsTests
         apply(PenSettings.Default with { TapsUndo = false, ToolsFromIPad = true });
         Assert.True(taps.AreToolsOn);
         Assert.False(taps.IsOn);
-        apply(PenSettings.Default);
+        apply(PenSettings.Unknown);
 
         Assert.False(taps.AreToolsOn);
     }

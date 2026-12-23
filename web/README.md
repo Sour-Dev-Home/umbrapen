@@ -45,7 +45,9 @@ before the page could do this has to be closed once by hand.
 ## The bar
 
 A small bar holds a grip, **Eraser**, **Undo**, **Redo**, **Clear lines** and a button that folds it; folded, only
-Clear lines goes. Undo and Redo work once "Tools from the iPad" is on in the PC's window (hand test:
+Clear lines goes. A button lights up while it is pressed, and Undo and Redo for a moment longer. Undo and Redo work
+while "Tools from the iPad" is on in the PC's window, as it is by default; the maintainer tried both in Krita on
+2026-12-22 and found that they work well (hand test:
 [`agent/README.md`](../agent/README.md), "Checking the buttons on the iPad"). Eraser makes the PC's pen an eraser
 from the next stroke on, and takes away the lines on the iPad that it crosses. Clear lines clears only the picture on the iPad. The page stores the bar's place in
 `localStorage`, and nothing else.

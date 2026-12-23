@@ -127,27 +127,56 @@ export function listenForBar(
     if (pens.delete(event.pointerId)) onPen(PenPhase.Cancel, timeUsOf(event.timeStamp, nowUs));
   });
 
-  /** Each forgets a finger's press that is under way, on one button. */
-  const dropFingerPresses: (() => void)[] = [];
+  // What styles.css shows of a press: "down" while one that counts is on the button, then "done" for one that counted.
+  const light = (element: HTMLElement, state: "down" | "done" | undefined) => {
+    if (state === undefined) delete element.dataset["press"];
+    else element.dataset["press"] = state;
+  };
+  const isOn = (element: HTMLElement, { clientX, clientY }: PointerEvent) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const x = clientX - left;
+    const y = clientY - top;
+    return x >= 0 && x <= width && y >= 0 && y <= height;
+  };
+
+  /** Each forgets the press that is under way on one button: a finger's only, or anyone's. */
+  const drops: ((isFingerOnly: boolean) => void)[] = [];
   for (const [button, press] of buttons) {
     let pressed: { pointerId: number; isFinger: boolean } | undefined;
-    dropFingerPresses.push(() => {
-      if (pressed?.isFinger) pressed = undefined;
+    const drop = () => {
+      pressed = undefined;
+      light(button, undefined);
+    };
+    const fire = (timeUs: bigint) => {
+      light(button, "done");
+      press(timeUs);
+    };
+    drops.push((isFingerOnly) => {
+      if (pressed !== undefined && (pressed.isFinger || !isFingerOnly)) drop();
     });
     button.addEventListener("pointerdown", (event) => {
       // A palm that lands beside the Pencil doesn't undo the Pencil's press.
-      if (allows(event)) pressed = { pointerId: event.pointerId, isFinger: event.pointerType === "touch" };
+      if (!allows(event)) return;
+      pressed = { pointerId: event.pointerId, isFinger: event.pointerType === "touch" };
+      light(button, "down");
     });
-    button.addEventListener("pointercancel", (event) => {
-      if (event.pointerId === pressed?.pointerId) pressed = undefined;
+    // It goes out while the pointer is off the button, where a lift presses nothing.
+    button.addEventListener("pointermove", (event) => {
+      if (event.pointerId === pressed?.pointerId) light(button, isOn(button, event) ? "down" : undefined);
     });
+    // Capture is also lost after a lift, when nothing is pressed any more.
+    for (const type of ["pointercancel", "lostpointercapture"] as const)
+      button.addEventListener(type, (event) => {
+        if (event.pointerId === pressed?.pointerId) drop();
+      });
     button.addEventListener("pointerup", (event) => {
       if (event.pointerId !== pressed?.pointerId) return;
-      pressed = undefined;
-      const { left, top, width, height } = button.getBoundingClientRect();
-      const x = event.clientX - left;
-      const y = event.clientY - top;
-      if (allows(event) && x >= 0 && x <= width && y >= 0 && y <= height) press(timeUsOf(event.timeStamp, nowUs));
+      drop();
+      if (allows(event) && isOn(button, event)) fire(timeUsOf(event.timeStamp, nowUs));
+    });
+    // So that the same glow can start again.
+    button.addEventListener("animationend", () => {
+      if (button.dataset["press"] === "done") light(button, undefined);
     });
     // A key that is held would click again and again.
     button.addEventListener("keydown", (event) => {
@@ -156,7 +185,7 @@ export function listenForBar(
     // A keyboard or a screen reader clicks without a pointer, with `detail` 0 [NEEDS VERIFICATION: that VoiceOver and
     // a keyboard do so on iPadOS]. A pointer's own click was handled above.
     button.addEventListener("click", (event) => {
-      if (event.detail === 0) press(timeUsOf(event.timeStamp, nowUs));
+      if (event.detail === 0) fire(timeUsOf(event.timeStamp, nowUs));
     });
   }
 
@@ -164,6 +193,7 @@ export function listenForBar(
   const end = (isDropped: boolean) => {
     if (held === undefined) return;
     held = undefined;
+    light(grip, undefined);
     drag.end(isDropped);
   };
   const move = (event: PointerEvent) => {
@@ -178,6 +208,7 @@ export function listenForBar(
     if (held !== undefined || !allows(event)) return;
     held = { pointerId: event.pointerId, isFinger, x: event.clientX, y: event.clientY };
     capture(grip, event.pointerId);
+    light(grip, "down");
     drag.start();
   });
   grip.addEventListener("pointermove", move);
@@ -192,10 +223,11 @@ export function listenForBar(
   return {
     /** A finger that is down now is a resting hand: it presses and drags nothing any more. */
     penTouches() {
-      for (const drop of dropFingerPresses) drop();
+      for (const drop of drops) drop(true);
       if (held?.isFinger) end(false);
     },
     interrupted() {
+      for (const drop of drops) drop(false);
       end(false);
     },
   };

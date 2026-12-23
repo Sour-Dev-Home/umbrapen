@@ -25,9 +25,12 @@
   /* In px: the root font is small, so that rem would fall short of a finger's 44 px. */
   --bar-target: 44px;
   --bar-button: 4.5rem;
+  --bar-lit: rgb(0 0 0 / 22%);
+  --press-glow: 600ms;
 
   --duration: 200ms;
   --easing: ease-in-out;
+  --glow-easing: ease-in-out;
   --status-dimmed: 0.4;
 }
 
@@ -42,12 +45,15 @@
     --bad: #f0857c;
     --bar-paper: #2c2a28;
     --bar-line: rgb(255 255 255 / 24%);
+    --bar-lit: rgb(255 255 255 / 26%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
     --duration: 0ms;
+    /* The glow stays lit for its time and goes out at once. */
+    --glow-easing: step-end;
   }
 }
 
@@ -228,6 +234,29 @@ body {
 #bar button[aria-pressed="true"] {
   background: var(--ink);
   color: var(--paper);
+}
+
+/* A press that counts (input/listen.ts): lit at once, and fading out. */
+#bar button[data-press="down"] {
+  background: var(--bar-lit);
+  transition: none;
+}
+
+/* On a button that is on, a shade of its own, so that on and off still differ. */
+#bar button[aria-pressed="true"][data-press="down"] {
+  background: var(--muted);
+}
+
+/* Long enough to be seen after a quick tap: these two change nothing on the iPad. */
+#bar :is(#bar-undo, #bar-redo)[data-press="done"] {
+  animation: press-glow var(--press-glow) var(--glow-easing);
+}
+
+@keyframes press-glow {
+  from,
+  50% {
+    background-color: var(--bar-lit);
+  }
 }
 
 /* At once: a button that fades out would still be there when the folded bar is measured. */
