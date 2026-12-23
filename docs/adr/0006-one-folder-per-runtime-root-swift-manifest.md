@@ -3,6 +3,8 @@
 - Status: **Accepted** (2026-12-21, by the maintainer)
 - Deciders: the maintainer
 - Depends on: [0005](0005-public-repo-and-private-app-repo.md)
+- Would be changed by: [0019](0019-native-app-through-testflight.md) (Proposed): the private repository has an Xcode project
+  in place of its `Package.swift`
 
 ## Context
 

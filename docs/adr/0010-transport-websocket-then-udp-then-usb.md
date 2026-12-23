@@ -3,6 +3,9 @@
 - Status: **Accepted** (2026-12-21, by the maintainer, grilling rounds 2 and 3)
 - Deciders: the maintainer
 - Settles: [0003](0003-contracts-first.md) Q3
+- Changed by: [0019](0019-native-app-through-testflight.md), as the maintainer decided on 2026-12-23: the native app
+  starts on the existing WebSocket, and UDP follows if the measurements ask for it. When the PC's address changes, its
+  first version asks for a new pairing
 
 ## Context
 

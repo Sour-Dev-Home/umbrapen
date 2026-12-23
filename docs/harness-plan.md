@@ -56,7 +56,7 @@ why; this list is the order. Adapt each item to this project; drop what doesn't 
 8. **Supply-chain pins.** Every action pinned to a commit SHA; Dependabot (including GitHub Actions and SwiftPM);
    `Package.resolved` and NuGet lock files committed with locked restore; secret scanning with push protection; CodeQL;
    the .NET SDK pinned with roll-forward off. **`DEPENDENCIES.md`** (maintainer request, 2026-12-21): one row per direct
-   dependency and per external tool (xtool, usbipd-win, the anisette server, the Swift toolchain), with its owner, pinned
+   dependency and per external tool (such as the Swift toolchain, Xcode and a project generator), with its owner, pinned
    version or SHA, **why it's here** and what it can touch, so a Dependabot or advisory alert maps straight to a reason and
    an owner. Dependabot security alerts on, and a CI check that fails when a manifest gains a package that
    `DEPENDENCIES.md` doesn't list. Seed it from the dependency table in the private Phase 0 audit.
@@ -88,7 +88,7 @@ goes stale. Create them on the empty repository; the guards join `scripts/check.
 |---|---|---|---|
 | `docs/threat-model.md` | Assets, trust boundaries, the threats found in the private Phase 0 audit, the test or control behind each | A change in the review scope (listener, pairing, injection, installer, firewall, streaming, firmware, signing) | The security stamp needs a threat-model diff or an explicit "no change" line |
 | `DEPENDENCIES.md` | Owner, pin, why it's here, what it can touch, per dependency and external tool | Any manifest or lock-file change | Dependabot; CI fails on a package the file doesn't list |
-| `docs/security/dev-environment.md` | The audit's hardened procedure as a runbook, plus a re-audit checklist | The xtool, usbipd-win or toolchain pin moves | Moving a pin needs the checklist ticked in the same PR |
+| `docs/security/dev-environment.md` | How the app is built and signed, as a runbook, plus a checklist for a new audit (until 2026-12-23: the xtool procedure) | The Xcode, Swift or project generator pin moves | Moving a pin needs the checklist ticked in the same PR |
 | `docs/security/incident-runbook.md` | Leaked Apple ID or signing key, compromised release, reported vulnerability: revoke, rotate, yank, advise, force re-pairing | After any incident or drill | One rehearsal before the first public release |
 | `SECURITY.md` | Private reporting, supported versions, response time | Each release | GitHub private vulnerability reporting on |
 | `PRIVACY.md` | What is collected (nothing), what crosses the network | Any new network call or stored data | CI compares hosts in the code against the list in the file |
@@ -176,8 +176,8 @@ maintainer says go for that step.
 | 7 | **A fine-grained token for agents** with the least access the work needs | **Maintainer** (creating tokens needs the maintainer's login) | Limits the damage an agent mistake or a prompt injection can do. **Done 2026-12-21** (details kept private) |
 | 8 | Commit signing with an SSH key, plus vigilant mode | Maintainer | Signed history from the first commit |
 | 9 | 2FA with a passkey or hardware key on the GitHub account | Maintainer | The account owns the code and, later, the release pipeline |
-| 10 | GitHub Environments in the private repo, `testflight` and `app-store`, each requiring the maintainer's approval, holding the signing secrets | Maintainer adds the secret values; an agent may create the empty environments with OK | The gate between staging and production (below) |
-| 11 | The separate development Apple ID (audit condition 1, `docs/security-summary.md`) | Maintainer | Needed before the first native build; paid enrolment waits (ADR 0004) |
+| 10 | GitHub Environments in the private repo, `testflight` and `app-store`, each requiring the maintainer's approval, holding the signing secrets. **Not possible on our GitHub plan (2026-12-23);** what replaces it is in `security-summary.md`, part 1 | Maintainer adds the secret values; an agent may create the empty environments with OK | The gate between staging and production (below) |
+| 11 | The Apple Developer Program as an individual ([ADR 0019](adr/0019-native-app-through-testflight.md); until 2026-12-23: a separate, free Apple ID) | Maintainer | Needed before the first signed build. An organisation is still needed before a paid release (ADR 0004) |
 
 ## Agent isolation options (Proposed, 2026-12-21)
 
@@ -186,7 +186,7 @@ maintainer says go for that step.
 | **Git worktrees** (`isolation: "worktree"`) | Source files and branches | **Default for every implementer** | Same user, same caches, same network; no protection from a malicious package's install script |
 | **Build-slot lock** (2 slots, machine-wide) | CPU and memory | Every build or test run | — |
 | **Tool permissions per agent** (`.claude/agents/*.md`), deny rules, hooks | What an agent can call | Read-only reviewers; no xtool, usbipd, force-push or visibility change | Matches command text, so it stops mistakes, not a determined bypass |
-| **A separate WSL distro for xtool credentials** | Apple tokens and signing key | Only the maintainer uses it; agents are denied running commands in it | — |
+| **A separate WSL distro for xtool credentials** | Apple tokens and signing key | Not used: xtool was dropped on 2026-12-23 (ADR 0019) | — |
 | **Containers** (Docker, already installed) | Toolchain and install scripts | Linux-side builds (`swift test`, the web build with `pnpm --ignore-scripts`), fuzzing, untrusted repos under audit | Can't test Windows injection |
 | **Windows Sandbox** (Pro and higher editions) | The whole OS state, discarded on close | **Installer tests**: MSIX install and uninstall, firewall rules, a first-run on a clean machine `[NEEDS VERIFICATION: synthetic pointer inside the sandbox]` | Manual or scripted start; not every agent |
 | **Remote (cloud) agents** (`isolation: "remote"`) | The machine | Docs, research, CI-config fixes, reviews: no load on the PC, no access to local secrets | No Windows desktop, no device |
@@ -199,9 +199,9 @@ an approval:
 
 | Environment | iPad | Windows | Gate |
 |---|---|---|---|
-| Dev | xtool sideload in the dev distro (7-day signing) | Local build | `check.sh full` |
-| **Staging** | TestFlight (internal, then external testers) | Microsoft Store package flight | Merge to `main` + the `testflight` environment approval |
-| **Production** | App Store, phased over 7 days | Store gradual rollout | The `app-store` environment approval + the release checklist |
+| Dev | The simulator on GitHub's runner; the core's tests on Linux | Local build | `check.sh full` |
+| **Staging** | TestFlight (internal, then external testers) | Microsoft Store package flight | Merge to `main`, then the maintainer starts the signed build (`security-summary.md`, part 1) |
+| **Production** | App Store, phased over 7 days | Store gradual rollout | The maintainer starts it + the release checklist |
 
 Two things stand in for a staging server:
 - **A version-skew test in CI:** the new agent against the previous app release's recorded traffic, and the reverse.

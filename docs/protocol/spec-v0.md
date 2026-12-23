@@ -243,6 +243,8 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 **Pairing:**
 1. The PC shows a QR code holding its address, a random `key_id` and a 256-bit secret. It expires after 2 minutes.
    Its text is the address, `#`, and 49 bytes in base64url without padding: the version (1), `key_id` and the secret.
+   **Development builds only.** A release needs another form that isn't a web address or any other link, for the native app
+   alone (threat 14, ADR 0019). It isn't defined yet; step 3 of [`native-app-plan.md`](../native-app-plan.md) defines it here.
 2. The client runs the handshake with that secret as the PSK. **The first session to become active spends the secret:**
    in one atomic step the agent deletes it and discards every other half-open handshake for that `key_id`. Until the
    2 minutes are over, it answers later attempts with that `key_id` with `Refused` (code already used).
