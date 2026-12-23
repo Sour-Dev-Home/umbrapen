@@ -32,7 +32,15 @@ MARKS = {
     "the question's page": b"MirrorQuestionPage\0",
     "the question's state": b"AskToMirror\0",
     "the sign": b"MirrorSign\0",
+    "the look at the sign": b"SignWindow\0",
+    "what Windows says about the sign": b"SignFacts\0",
+    "the look at the monitor": b"MainMonitor\0",
+    "the pen's reach": b"PenReach\0",
     "the crash report flag": b"LeaveOutHeap\0",
+    "the agreement": b"MirrorScope\0",
+    "the monitor's place": b"MonitorPlace\0",
+    "the lost picture": b"PictureLoss\0",
+    "the window kept out of captures": b"CaptureShield\0",
 }
 
 

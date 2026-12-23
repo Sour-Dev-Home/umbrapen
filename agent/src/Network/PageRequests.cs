@@ -45,7 +45,7 @@ internal sealed class PageRequests(
             await AcceptAsync(
                 context,
                 (socket, remote) => new MirrorSocket(listener, remote, mirroring, pictures, timings)
-                { Failed = failed, Turns = turns }
+                { Failed = failed, Turns = turns, Lost = server.PicturesLost }
                     .RunAsync(socket, context.RequestAborted)).ConfigureAwait(false);
         }
 #endif

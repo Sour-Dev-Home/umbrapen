@@ -28,7 +28,8 @@ public sealed class MirrorWindowTests : IDisposable
         _store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
         Assert.True(((IDeviceKeys)_store).TryAdd(Id, new byte[32], "Studio"));
         _server = new SessionServer(_store, _world, _world, _world, _world);
-        _server.EnableMirroring<MadeUpPictures>(() => throw new InvalidOperationException("No pictures here."));
+        _server.EnableMirroring<MadeUpPictures>(
+            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach);
         _connection = new Connection(_server, _store, _world, new TestNetwork().Parts(_server), _ => { });
         _window = new WindowModel(
             _server, _store, _world, _connection,
@@ -36,6 +37,7 @@ public sealed class MirrorWindowTests : IDisposable
                 Path.Combine(_folder, "settings.json"), new PenRegion(0, 0, 1920, 1080), _ => { },
                 new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save()));
         _window.SetPauseShortcut(works: true);
+        _window.KeepsOutOfCaptures = () => true;
         _window.NeedsAttention += () => _events.Add($"front on {_window.Page}");
         _window.MirroringStarted += () => _events.Add("aside");
         _world.Activate(_server, _client);
@@ -92,7 +94,7 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.Empty(_client.Messages().OfType<Message.MirrorOffer>());
         Assert.Equal(["front on Home"], _events);
 
-        _window.SignAppeared();
+        _window.SignLooked(SignFault.None);
 
         Assert.Single(_client.Messages().OfType<Message.MirrorOffer>());
         Assert.Equal((true, WindowPage.Home), (_window.IsMirroring, _window.Page));
@@ -110,7 +112,7 @@ public sealed class MirrorWindowTests : IDisposable
         else
             _world.NowMicros += 1_000 * Ms;
 
-        _window.SignAppeared();
+        _window.SignLooked(SignFault.None);
 
         Assert.Equal((false, WindowPage.Home), (_window.IsMirroring, _window.Page));
         Assert.StartsWith("Mirroring didn't start, because its sign", _window.Notice!, StringComparison.Ordinal);
@@ -162,7 +164,7 @@ public sealed class MirrorWindowTests : IDisposable
                 break;
         }
 
-        _window.SignAppeared();
+        _window.SignLooked(SignFault.None);
         _window.Refresh();
 
         Assert.False(_window.IsMirroring);
@@ -175,7 +177,7 @@ public sealed class MirrorWindowTests : IDisposable
     {
         Ask();
 
-        _window.SignAppeared();
+        _window.SignLooked(SignFault.None);
 
         Assert.Null(_server.CurrentMirroring);
         Assert.Equal((false, WindowPage.MirrorQuestion), (_window.IsMirroring, _window.Page));
@@ -281,6 +283,144 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.Equal(WindowPage.Home, _window.Page);
         Assert.StartsWith("Mirroring can't start, because another program uses Ctrl+Alt+P", _window.Notice!, StringComparison.Ordinal);
         Assert.False(_server.IsAskingToMirror);
+    }
+
+    [Fact]
+    public void It_needs_a_window_that_stays_out_of_the_pictures()
+    {
+        _window.KeepsOutOfCaptures = () => false;
+
+        _window.AskToMirror();
+
+        Assert.Equal(WindowPage.Home, _window.Page);
+        Assert.StartsWith("Mirroring can't start, because Windows wouldn't keep this window out", _window.Notice!, StringComparison.Ordinal);
+        Assert.False(_server.IsAskingToMirror);
+    }
+
+    [Fact]
+    public void It_needs_a_monitor_that_can_be_shown()
+    {
+        _world.Reach = null;
+
+        _window.AskToMirror();
+
+        Assert.Equal(WindowPage.Home, _window.Page);
+        Assert.StartsWith("Mirroring can't start, because the main monitor is rotated", _window.Notice!, StringComparison.Ordinal);
+        Assert.False(_server.IsAskingToMirror);
+    }
+
+    [Theory]
+    [InlineData(true, "The drawing area is the whole monitor: 1920 × 1080 pixels.")]
+    [InlineData(false, "The drawing area is a part of the monitor: 960 × 540 of 1920 × 1080 pixels, 480 from the left and 270 from the top.")]
+    public void The_question_names_the_area_that_a_yes_agrees_to(bool isWhole, string expected)
+    {
+        // The monitor lies to the right of another one.
+        var monitor = new MonitorPlace("one", new PenRegion(2560, 0, 1920, 1080), 0);
+        _world.Reach = new MirrorScope(monitor, isWhole ? monitor.Edges : new PenRegion(3040, 270, 960, 540));
+
+        _window.AskToMirror();
+
+        Assert.Equal(expected, _window.MirrorArea);
+    }
+
+    [Theory]
+    [InlineData((int)SignFault.Unknown, "couldn't be checked")]
+    [InlineData((int)SignFault.Hidden, "was hidden")]
+    [InlineData((int)SignFault.Minimised, "was minimised")]
+    [InlineData((int)SignFault.OffTheMonitor, "wasn't on the main monitor")]
+    public void A_sign_that_is_gone_ends_it_at_once_and_says_why(int fault, string why)
+    {
+        Agree();
+        _window.SignLooked(SignFault.None);
+        Assert.True(_window.IsMirroring);
+        var mirroring = _server.CurrentMirroring!;
+
+        _window.SignLooked((SignFault)fault);
+
+        Assert.True(mirroring.IsEnded);
+        Assert.Equal($"Mirroring stopped, because its sign {why}. The pen still works.", _window.Notice);
+        Assert.True(_window.IsConnected);
+        // A second look before the sign has closed says nothing more.
+        _window.SignLooked((SignFault)fault);
+        Assert.Equal($"Mirroring stopped, because its sign {why}. The pen still works.", _window.Notice);
+    }
+
+    [Theory]
+    [InlineData((int)SignFault.NotOnTop, "didn't stay on top of other windows")]
+    [InlineData((int)SignFault.Cloaked, "was kept off the screen by Windows")]
+    public void What_may_pass_by_itself_ends_it_after_half_a_second(int fault, string why)
+    {
+        Agree();
+        var mirroring = _server.CurrentMirroring!;
+        // It passes, and the half second begins again.
+        _window.SignLooked((SignFault)fault);
+        Later(499);
+        _window.SignLooked((SignFault)fault);
+        Assert.False(mirroring.IsEnded);
+        _window.SignLooked(SignFault.None);
+        Later(1);
+        _window.SignLooked((SignFault)fault);
+        Later(499);
+        _window.SignLooked((SignFault)fault);
+        Assert.False(mirroring.IsEnded);
+        Assert.Null(_window.Notice);
+
+        Later(1);
+        _window.SignLooked((SignFault)fault);
+
+        Assert.True(mirroring.IsEnded);
+        Assert.Equal($"Mirroring stopped, because its sign {why}. The pen still works.", _window.Notice);
+    }
+
+    [Theory]
+    [InlineData((int)SignFault.Hidden)]
+    [InlineData((int)SignFault.OffTheMonitor)]
+    [InlineData((int)SignFault.NotOnTop)]
+    [InlineData((int)SignFault.Cloaked)]
+    public void A_sign_with_a_fault_starts_nothing_until_a_look_finds_none(int fault)
+    {
+        Ask();
+        _window.AnswerMirroring(show: true);
+
+        _window.SignLooked((SignFault)fault);
+
+        Assert.Null(_server.CurrentMirroring);
+        Assert.Empty(_client.Messages().OfType<Message.MirrorOffer>());
+        Later(250);
+        _window.SignLooked(SignFault.None);
+        Assert.NotNull(_server.CurrentMirroring);
+    }
+
+    [Fact]
+    public void Looks_that_stop_end_it_and_looks_that_find_nothing_wrong_keep_it()
+    {
+        Agree();
+        var mirroring = _server.CurrentMirroring!;
+        for (var i = 0; i < 10; i++)
+        {
+            Later(1_000, seesSign: false);
+            _window.SignLooked(SignFault.None);
+        }
+
+        Assert.False(mirroring.IsEnded);
+
+        Later(4_000, seesSign: false);
+
+        Assert.True(mirroring.IsEnded);
+        Assert.False(_window.IsMirroring);
+    }
+
+    [Fact]
+    public void Another_screen_ends_it_and_the_sign_goes()
+    {
+        Agree();
+        _world.Reach = null;
+
+        _window.ScreenChanged();
+
+        Assert.True(_server.CurrentMirroring!.IsEnded);
+        Later(100);
+        Assert.False(_window.IsMirroring);
     }
 
     [Fact]
@@ -394,11 +534,11 @@ public sealed class MirrorWindowTests : IDisposable
     private void SayYes()
     {
         _window.AnswerMirroring(show: true);
-        _window.SignAppeared();
+        _window.SignLooked(SignFault.None);
     }
 
     /// <summary>Time passes with the app's ticks, the pen session stays alive, and the window looks.</summary>
-    private void Later(long ms)
+    private void Later(long ms, bool seesSign = true)
     {
         for (var left = ms; left > 0; left -= 1_000)
         {
@@ -406,6 +546,8 @@ public sealed class MirrorWindowTests : IDisposable
             var now = (ulong)_world.NowMicros;
             _client.Send(_server, seq => new Message.Pong(seq, now, now, now));
             _server.Tick();
+            if (seesSign)
+                _server.SignSeen();
             _window.Refresh();
         }
     }

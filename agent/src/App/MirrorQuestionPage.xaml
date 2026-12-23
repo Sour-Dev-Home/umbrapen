@@ -28,6 +28,7 @@
         <TextBlock Text="{Binding MirrorTitle}" Style="{StaticResource Title}" />
         <TextBlock Text="Whoever holds that iPad sees everything in the drawing area: messages, notifications, passwords you make visible."
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
+        <TextBlock Text="{Binding MirrorArea}" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="With the pen they can control this PC and type on it." FontWeight="SemiBold"
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="It ends after 30 minutes, after 2 minutes without the pen touching, or when you press Ctrl+Alt+P."

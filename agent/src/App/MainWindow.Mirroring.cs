@@ -2,6 +2,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace Umbrapen.App;
@@ -26,6 +27,9 @@ internal sealed partial class MainWindow
     {
         if (!_model.OffersMirroring)
             return;
+        // From its first moment on the screen, and once more before each question, which needs the answer.
+        SourceInitialized += (_, _) => _ = KeepOut();
+        _model.KeepsOutOfCaptures = KeepOut;
         _mirrorPage = new MirrorQuestionPage();
         Root.Children.Add(_mirrorPage);
         var ask = new Button
@@ -39,6 +43,8 @@ internal sealed partial class MainWindow
         HomeExtra.Children.Add(ask);
         _model.MirroringStarted += StepAside;
     }
+
+    private bool KeepOut() => CaptureShield.TryKeepOut(new WindowInteropHelper(this).Handle);
 
     partial void FocusCancel()
     {

@@ -554,7 +554,8 @@ public sealed class PenInputTests : IDisposable
             _input.Choose(PenSettings.Default with { Feel = PenFeel.Custom, Custom = new PressureCurve(0.2f, 1, 1) });
             _pressure01 = 0.1f;
         }
-        _server.EnableMirroring<NoPictures>(() => throw new InvalidOperationException("No pictures here."));
+        _server.EnableMirroring<NoPictures>(
+            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach);
         // Past the first second, during which the pen is withheld.
         for (var i = 0; i < 20; i++)
             _server.Tick();
@@ -577,6 +578,7 @@ public sealed class PenInputTests : IDisposable
             var now = (ulong)_world.NowMicros;
             _client.Send(_server, seq => new Message.Pong(seq, now, now, now));
             _server.Tick();
+            _server.SignSeen();
             if (touch == "resting")
                 Send(PenPhase.Move, 0.1f);
             else
@@ -589,7 +591,11 @@ public sealed class PenInputTests : IDisposable
     {
         public static string WhatItShows => "Nothing.";
 
-        public bool Draw(long nowUs) => false;
+        public bool Draw(long nowUs, out PictureLoss? loss)
+        {
+            loss = null;
+            return false;
+        }
 
         public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
             throw new InvalidOperationException("No pictures here.");

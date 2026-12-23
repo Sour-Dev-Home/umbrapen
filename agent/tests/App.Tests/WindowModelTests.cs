@@ -1158,7 +1158,7 @@ public sealed partial class WindowModelTests : IDisposable
         const string button = "Show the main monitor on the iPad";
         _window.GoHome();
         Assert.DoesNotContain(button, new PageRenderer(_window).Render("home-no-mirroring"));
-        _server.EnableMirroring<MadeUpPictures>(() => throw new InvalidOperationException("No pictures here."));
+        Enable<MadeUpPictures>();
         _window.SetPauseShortcut(works: true);
         _server.Disconnect(ByeReason.None);
         for (var i = 0; i < 20; i++)
@@ -1170,11 +1170,12 @@ public sealed partial class WindowModelTests : IDisposable
         _window.Refresh();
         shows("home-mirroring", [button]);
 
-        _window.AskToMirror();
+        AsksOnlyInAWindowThatNoPictureHolds();
         shows("mirror-question",
         [
             "Show the main monitor on \"iPad\"?",
             "Whoever holds that iPad sees everything in the drawing area: messages, notifications, passwords you make visible.",
+            "The drawing area is the whole monitor: 1920 × 1080 pixels.",
             "With the pen they can control this PC and type on it.",
             "It ends after 30 minutes, after 2 minutes without the pen touching, or when you press Ctrl+Alt+P.",
             "What was seen, done or installed by then stays.",
@@ -1183,11 +1184,11 @@ public sealed partial class WindowModelTests : IDisposable
             "Show the monitor", "Cancel",
         ]);
         // The question says what the source says about itself, and nothing else.
-        _server.EnableMirroring<OtherPictures>(() => throw new InvalidOperationException("No pictures here."));
+        Enable<OtherPictures>();
         var other = new PageRenderer(_window).Render("mirror-question-other");
         Assert.Contains(OtherPictures.WhatItShows, other);
         Assert.DoesNotContain(other, text => text.Contains("made-up", StringComparison.Ordinal));
-        _server.EnableMirroring<MadeUpPictures>(() => throw new InvalidOperationException("No pictures here."));
+        Enable<MadeUpPictures>();
         var page = new PageRenderer(_window);
         _ = page.Render("mirror-question-early");
         var buttons = page.All<Button>().ToList();
@@ -1205,20 +1206,41 @@ public sealed partial class WindowModelTests : IDisposable
         Assert.True(_window.IsMirroring);
         Assert.False(_server.IsMirroring);
 
-        var sign = new MirrorSign(_window);
+        // What Windows says about the real window, which stays hidden here, so only that much is made up.
+        var isShown = false;
+        var sign = new MirrorSign(_window, window => SignWindow.Read(window) with { IsVisible = isShown });
         SignStaysOnTheMainMonitor(sign);
-        // The offer waited for the drawing.
-        Assert.True(_server.IsMirroring);
+        // The offer waited for the drawing, and a sign that is drawn but hidden is none.
+        Assert.False(_server.IsMirroring);
+        isShown = true;
+        DrainUntil(() => _server.IsMirroring);
         Assert.Equal(WindowPage.Home, _window.Page);
         ClosingTheSignIsAStop(sign);
 
-        TwoSecondsPass();
-        _window.AskToMirror();
-        TwoSecondsPass();
-        _window.AnswerMirroring(show: true);
-        _window.SignAppeared();
-        Assert.True(_server.IsMirroring);
+        MirrorAgain();
+        // A regular look finds it gone, before anything puts it back.
+        _ = MoveAway(new WindowInteropHelper(sign).Handle);
+        DrainUntil(() => !_window.IsMirroring);
+        Assert.Contains("wasn't on the main monitor", _window.Notice, StringComparison.Ordinal);
+
+        MirrorAgain();
         SignStopsIt();
+
+        void MirrorAgain()
+        {
+            TwoSecondsPass();
+            _window.KeepsOutOfCaptures = () => true;
+            _window.AskToMirror();
+            TwoSecondsPass();
+            _window.AnswerMirroring(show: true);
+            _window.SignLooked(SignFault.None);
+            Assert.True(_server.IsMirroring);
+        }
+
+        void Enable<TSource>()
+            where TSource : class, INamedPictureSource =>
+            _server.EnableMirroring<TSource>(
+                _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach);
 
         void TwoSecondsPass()
         {
@@ -1232,6 +1254,26 @@ public sealed partial class WindowModelTests : IDisposable
 
             _window.Refresh();
         }
+    }
+
+    /// <summary>The main window gets a handle here, as Windows needs one, but nothing shows it.</summary>
+    private void AsksOnlyInAWindowThatNoPictureHolds()
+    {
+        var main = new MainWindow(_window);
+        _window.AskToMirror();
+        Assert.Contains("wouldn't keep this window out", _window.Notice, StringComparison.Ordinal);
+        Assert.Equal(WindowPage.Home, _window.Page);
+
+        var handle = new WindowInteropHelper(main).EnsureHandle();
+        // From the first moment, not only once somebody asks: WDA_EXCLUDEFROMCAPTURE, winuser.h.
+        Assert.True(GetWindowDisplayAffinity(handle, out var affinity));
+        Assert.Equal(0x11u, affinity);
+        _window.AskToMirror();
+        Assert.Null(_window.Notice);
+        Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
+        Assert.False(main.IsVisible);
+        main.IsQuitting = true;
+        main.Close();
     }
 
     /// <summary>The sign's window exists here, but nothing shows it.</summary>
@@ -1286,6 +1328,18 @@ public sealed partial class WindowModelTests : IDisposable
     private static void Drain() =>
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
 
+    /// <summary>Lets the sign's timer run until it has done its work.</summary>
+    private static void DrainUntil(Func<bool> condition)
+    {
+        var from = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.InRange(from.Elapsed.TotalSeconds, 0, 10);
+            Drain();
+            Thread.Sleep(10);
+        }
+    }
+
     /// <summary>The sign is only drawn into a picture here: nothing opens it.</summary>
     private void SignStopsIt()
     {
@@ -1329,6 +1383,11 @@ public sealed partial class WindowModelTests : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetWindowRect(nint window, out Edges edges);
 
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowDisplayAffinity(nint window, out uint affinity);
+
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial nint SendMessage(nint window, uint message, nint kind, ref Edges edges);
@@ -1345,7 +1404,11 @@ public sealed partial class WindowModelTests : IDisposable
     {
         public static string WhatItShows => "Something else entirely.";
 
-        public bool Draw(long nowUs) => false;
+        public bool Draw(long nowUs, out PictureLoss? loss)
+        {
+            loss = null;
+            return false;
+        }
 
         public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
             throw new InvalidOperationException("No pictures here.");

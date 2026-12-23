@@ -1,6 +1,5 @@
 #if DEBUG
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -10,27 +9,37 @@ namespace Umbrapen.App;
 /// <summary>
 /// The sign at the top edge of the main monitor while an iPad sees it (ADR 0016). It shows whatever else is quiet,
 /// takes no focus, and isn't kept out of screen sharing: the people watching must see it too. A new one each time,
-/// because a window says only once that it was drawn.
+/// because a window says only once that it was drawn. It looks after itself, and the model decides what a fault ends.
 /// </summary>
 internal sealed partial class MirrorSign : Window
 {
-    private const int ExtendedStyle = -20; // GWL_EXSTYLE, winuser.h
-    private const nint NeverActive = 0x0800_0000; // WS_EX_NOACTIVATE, winuser.h
     private const int MouseActivate = 0x0021; // WM_MOUSEACTIVATE, winuser.h
     private const nint ClickOnly = 3; // MA_NOACTIVATE, winuser.h
     private const int DisplayChange = 0x007E; // WM_DISPLAYCHANGE, winuser.h
     private const int DpiChange = 0x02E0; // WM_DPICHANGED, winuser.h
-    private const uint MainMonitor = 1; // MONITOR_DEFAULTTOPRIMARY, winuser.h
-    private const nint OnTop = -1; // HWND_TOPMOST, winuser.h
-    private const uint MoveOnly = 0x0001 | 0x0010; // SWP_NOSIZE | SWP_NOACTIVATE, winuser.h
+
+    // As often as the window catches up with the server: a sign that is gone is noticed within about that time.
+    private static readonly TimeSpan LookPeriod = TimeSpan.FromMilliseconds(250);
 
     private readonly WindowModel _model;
+    private readonly Func<nint, SignFacts> _read;
+    private readonly DispatcherTimer _looks;
+    private bool _isDrawn;
     private bool _isLeaving;
 
-    public MirrorSign(WindowModel model)
+    /// <param name="model">What the sign speaks for.</param>
+    /// <param name="read">What Windows says about the sign's window. Null asks Windows.</param>
+    public MirrorSign(WindowModel model, Func<nint, SignFacts>? read = null)
     {
         InitializeComponent();
-        _model = model;
+        (_model, _read) = (model, read ?? SignWindow.Read);
+        _looks = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = LookPeriod };
+        _looks.Tick += (_, _) =>
+        {
+            // First as it is. Then above whatever came on top meanwhile.
+            Look();
+            Place();
+        };
         // On the main monitor from the start. The exact place needs its size.
         (Left, Top) = (0, 0);
         SizeChanged += (_, _) => Place();
@@ -63,14 +72,15 @@ internal sealed partial class MirrorSign : Window
     {
         base.OnSourceInitialized(e);
         var window = new WindowInteropHelper(this).Handle;
-        _ = SetWindowLongPtr(window, ExtendedStyle, GetWindowLongPtr(window, ExtendedStyle) | NeverActive);
+        SignWindow.NeverActivate(window);
         HwndSource.FromHwnd(window).AddHook((nint _, int message, nint _, nint _, ref bool handled) =>
         {
             if (message is DisplayChange or DpiChange)
             {
+                _model.ScreenChanged();
                 Place();
                 // Again after WPF and Windows have moved and scaled it for the change.
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, Place);
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, PlaceAndLook);
             }
 
             if (message != MouseActivate)
@@ -86,8 +96,11 @@ internal sealed partial class MirrorSign : Window
         // One that was closed meanwhile doesn't speak for the next one.
         if (_isLeaving)
             return;
-        Place();
-        _model.SignAppeared();
+        _isDrawn = true;
+        PlaceAndLook();
+        // That look may have closed it.
+        if (!_isLeaving)
+            _looks.Start();
     }
 
     // Whoever closes the sign ends what it stands for, and that closes it: not from in here, where WPF forbids it.
@@ -103,74 +116,25 @@ internal sealed partial class MirrorSign : Window
     private void Leave()
     {
         _isLeaving = true;
+        _looks.Stop();
         Close();
     }
 
     private void OnStop(object sender, RoutedEventArgs e) => _model.StopMirroring();
 
-    /// <summary>
-    /// To the top edge of the main monitor, as Windows has it now, and above other windows. In Windows' own pixels, so
-    /// that neither WPF's scaling nor a value it keeps from before a change plays a part.
-    /// </summary>
-    private void Place()
-    {
-        var window = new WindowInteropHelper(this).Handle;
-        var monitor = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (window == 0 || !GetWindowRect(window, out var sign)
-            || !GetMonitorInfo(MonitorFromPoint(default, MainMonitor), ref monitor))
-        {
-            return;
-        }
+    private void Place() => SignWindow.Place(new WindowInteropHelper(this).Handle);
 
-        var all = monitor.All;
-        _ = SetWindowPos(
-            window, OnTop, LeftOf(all.Left, all.Right - all.Left, sign.Right - sign.Left), all.Top, 0, 0, MoveOnly);
+    private void PlaceAndLook()
+    {
+        Place();
+        Look();
     }
 
-    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial nint GetWindowLongPtr(nint window, int index);
-
-    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial nint SetWindowLongPtr(nint window, int index, nint value);
-
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetWindowRect(nint window, out Edges edges);
-
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial nint MonitorFromPoint(PixelPoint point, uint otherwise);
-
-    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
-
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool SetWindowPos(
-        nint window, nint after, int x, int y, int width, int height, uint flags);
-
-    /// <summary>POINT, windef.h.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct PixelPoint(int X, int Y);
-
-    /// <summary>RECT, windef.h.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct Edges(int Left, int Top, int Right, int Bottom);
-
-    /// <summary>MONITORINFO, winuser.h.</summary>
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo
+    /// <summary>Tells the model what is wrong with the sign, or that nothing is. Not before it was drawn.</summary>
+    private void Look()
     {
-        public int Size;
-        public Edges All;
-        public Edges Work;
-        public uint Flags;
+        if (_isDrawn && !_isLeaving)
+            _model.SignLooked(_read(new WindowInteropHelper(this).Handle).Fault);
     }
 }
 #endif

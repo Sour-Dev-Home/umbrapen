@@ -18,6 +18,12 @@ public readonly record struct PenRegion
 
     public int Height { get; }
 
+    /// <summary>Whether every pixel of the other region is also one of this.</summary>
+    public bool Contains(PenRegion other) =>
+        other.Left >= Left && other.Top >= Top
+        && (long)other.Left + other.Width <= (long)Left + Width
+        && (long)other.Top + other.Height <= (long)Top + Height;
+
     /// <summary>The nearest pixel inside the region.</summary>
     public (int X, int Y) Limit(int x, int y) =>
         (Math.Clamp(x, Left, Left + Width - 1), Math.Clamp(y, Top, Top + Height - 1));

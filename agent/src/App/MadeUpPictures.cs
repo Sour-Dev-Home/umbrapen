@@ -2,6 +2,7 @@
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
 
@@ -34,18 +35,22 @@ internal sealed class MadeUpPictures : INamedPictureSource
     private readonly byte[] _page = new byte[Stride * Height];
     private readonly byte[] _pixels = new byte[Stride * Height];
     private readonly MemoryStream _jpeg = new(PictureCodec.MaxBytes);
+    private readonly PictureHeader _header;
     private long? _startUs;
 
     public static string WhatItShows => "This test version sends only made-up pictures, not your screen.";
 
-    public MadeUpPictures()
+    /// <param name="agreed">What the user agreed to show. The pictures say that they are of that part.</param>
+    public MadeUpPictures(MirrorScope agreed)
     {
+        _header = agreed.Header(view: 0, Width, Height);
         WritePage();
         _page.CopyTo(_pixels.AsSpan());
     }
 
-    public bool Draw(long nowUs)
+    public bool Draw(long nowUs, out PictureLoss? loss)
     {
+        loss = null;
         _startUs ??= nowUs;
         var intoUs = (nowUs - _startUs.Value) % (MovingUs + StillUs);
         if (intoUs >= MovingUs)
@@ -66,7 +71,7 @@ internal sealed class MadeUpPictures : INamedPictureSource
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         _jpeg.SetLength(0);
         encoder.Save(_jpeg);
-        picture = new PictureHeader(0, Width, Height, 0, 0, 1, 1);
+        picture = _header;
         jpeg = _jpeg.GetBuffer().AsMemory(0, (int)_jpeg.Length);
         return true;
     }

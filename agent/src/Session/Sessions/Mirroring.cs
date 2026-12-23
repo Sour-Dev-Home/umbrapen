@@ -2,6 +2,7 @@
 using System.Security.Cryptography;
 using Umbrapen.Core;
 using Umbrapen.Core.Delay;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Noise;
@@ -12,8 +13,8 @@ namespace Umbrapen.Session.Sessions;
 /// One mirroring (spec-v0 §5, "Mirroring"; ADR 0016): its picture channel, the one connection it is bound to, what is
 /// on its way and when it is over. It starts once and never again. Any thread may use it. Its lock covers only
 /// checking, sealing and opening, never the making of a picture. <see cref="IsEnded"/>, <see cref="CanBind"/>,
-/// <see cref="IsOver"/>, <see cref="MustStop"/>, <see cref="Ticked"/>, <see cref="Touched"/>, <see cref="Mark"/> and
-/// <see cref="End"/> never take it, so the pen's threads never wait.
+/// <see cref="IsOver"/>, <see cref="MustStop"/>, <see cref="Ticked"/>, <see cref="Touched"/>, <see cref="SignSeen"/>,
+/// <see cref="Mark"/> and <see cref="End"/> never take it, so the pen's threads never wait.
 /// </summary>
 // The token source and the event are never disposed: another thread may be waiting on either when it ends. One
 // mirroring is made per agreement on the PC, and the channel's keys are wiped at its end.
@@ -31,6 +32,10 @@ internal sealed class Mirroring
 
     // As the server's own LongestTickGapUs: after that long without a tick the PC may have slept, or the pen hangs.
     private const long MaxWithoutTickUs = 1_000_000;
+
+    // As for an answer. Long enough for a window that is held by its title bar, and shorter than the 5 s after which
+    // Windows may replace a window that doesn't answer with a copy of its own [NEEDS VERIFICATION].
+    private const long MaxWithoutSignUs = 3_000_000;
     private const long KeepAliveEveryUs = 1_000_000;
     private const long PictureEveryUs = 1_000_000 / 60; // ADR 0016: at most 60 a second.
 
@@ -56,6 +61,7 @@ internal sealed class Mirroring
     private readonly long _startUs;
     private long _touchUs;
     private long _tickUs;
+    private long _signUs;
     private ulong _sent;
     private ulong _answered;
     private long _oldestUs;
@@ -64,14 +70,17 @@ internal sealed class Mirroring
     private bool _isOldestPicture;
     private bool _isNewestPicture;
 
-    private Mirroring(uint number, IClock clock, MirrorTimings? timings, PictureChannel channel)
+    private Mirroring(uint number, IClock clock, MirrorTimings? timings, MirrorScope agreed, PictureChannel channel)
     {
-        (Number, _clock, _timings, _channel) = (number, clock, timings, channel);
-        _startUs = _touchUs = _tickUs = clock.NowMicros;
+        (Number, _clock, _timings, Agreed, _channel) = (number, clock, timings, agreed, channel);
+        _startUs = _touchUs = _tickUs = _signUs = clock.NowMicros;
         _deadlineUs = _startUs + OfferLastsUs;
     }
 
     public uint Number { get; }
+
+    /// <summary>The monitor and the drawing area that the user agreed to show. It never changes.</summary>
+    public MirrorScope Agreed { get; }
 
     /// <summary>For the thread that sends, which clears them at the end.</summary>
     public PictureBuffers Buffers { get; } = new();
@@ -96,16 +105,18 @@ internal sealed class Mirroring
     /// <summary>A new number and two new keys. The caller clears the keys once they are in the offer.</summary>
     /// <param name="clock">The server's clock.</param>
     /// <param name="timings">Where the times go, or null.</param>
+    /// <param name="agreed">What the user agreed to show.</param>
     /// <param name="agentKey">Seals what the agent sends.</param>
     /// <param name="clientKey">Seals what the iPad sends.</param>
     /// <param name="keyId">The device it is offered to. Null in a test without one.</param>
     public static Mirroring Create(
-        IClock clock, MirrorTimings? timings, out byte[] agentKey, out byte[] clientKey, byte[]? keyId = null)
+        IClock clock, MirrorTimings? timings, MirrorScope agreed, out byte[] agentKey, out byte[] clientKey,
+        byte[]? keyId = null)
     {
         var number = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(sizeof(uint)));
         agentKey = RandomNumberGenerator.GetBytes(SealingKey.KeyBytes);
         clientKey = RandomNumberGenerator.GetBytes(SealingKey.KeyBytes);
-        return new Mirroring(number, clock, timings, PictureChannel.ForAgent(number, agentKey, clientKey))
+        return new Mirroring(number, clock, timings, agreed, PictureChannel.ForAgent(number, agentKey, clientKey))
         {
             KeyId = keyId,
         };
@@ -186,9 +197,13 @@ internal sealed class Mirroring
         }
     }
 
-    /// <summary>Whether a limit has passed: of the offer, an answer, the whole or the time without touch.</summary>
+    /// <summary>
+    /// Whether a limit has passed: of the offer, an answer, the whole, the time without touch, or the time since the
+    /// sign was last seen in its place.
+    /// </summary>
     public bool IsOver(long nowUs) => nowUs > Interlocked.Read(ref _deadlineUs)
-        || nowUs - _startUs >= MaxUs || nowUs - Interlocked.Read(ref _touchUs) >= MaxWithoutTouchUs;
+        || nowUs - _startUs >= MaxUs || nowUs - Interlocked.Read(ref _touchUs) >= MaxWithoutTouchUs
+        || nowUs - Interlocked.Read(ref _signUs) > MaxWithoutSignUs;
 
     /// <summary>
     /// For the thread that sends: over, or the server's ticks stopped. Whatever holds those up would also hold up an
@@ -198,6 +213,13 @@ internal sealed class Mirroring
 
     /// <summary>The server's tick is alive.</summary>
     public void Ticked(long nowUs) => Interlocked.Exchange(ref _tickUs, nowUs);
+
+    /// <summary>The sign was found in its place. Seeing it after a limit never revives it.</summary>
+    public void SignSeen(long nowUs)
+    {
+        if (!IsOver(nowUs))
+            Interlocked.Exchange(ref _signUs, nowUs);
+    }
 
     /// <summary>The pen touched the glass. A touch after a limit never revives it.</summary>
     public void Touched(long nowUs)

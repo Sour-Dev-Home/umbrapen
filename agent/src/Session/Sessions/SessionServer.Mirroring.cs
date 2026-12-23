@@ -1,6 +1,7 @@
 #if DEBUG
 using System.Security.Cryptography;
 using Umbrapen.Core.Delay;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Session.Sessions;
@@ -25,8 +26,14 @@ internal sealed partial class SessionServer
     // The device removed last. It stays: a removed key id never comes back, because every pairing makes a new one.
     private byte[]? _removed;
 
-    /// <summary>Where pictures come from, or null while mirroring is off.</summary>
-    public Func<IPictureSource>? Pictures { get; private set; }
+    // What the pen can reach now. Asked without the server's lock.
+    private Func<MirrorScope?> _reach = () => null;
+
+    /// <summary>Makes the source of pictures for an agreed drawing area, or null while mirroring is off.</summary>
+    public Func<MirrorScope, IPictureSource>? Pictures { get; private set; }
+
+    /// <summary>The monitor and the drawing area that the pen reaches now, or null when that can't be shown.</summary>
+    public MirrorScope? Reach => _reach();
 
     public MirrorTimings? MirrorTimings { get; private set; }
 
@@ -36,20 +43,30 @@ internal sealed partial class SessionServer
     /// <summary>Told when mirroring stopped because of a failure, or null. Called on mirroring's own thread.</summary>
     public Action<Exception>? MirrorFailed { get; private set; }
 
+    /// <summary>Told when a source of pictures lost its access, or null. Called on mirroring's own thread.</summary>
+    public Action<PictureLoss>? PicturesLost { get; private set; }
+
     /// <summary>Makes what paces the sending of pictures, one for each connection; null waits in milliseconds.</summary>
     public Func<WaitHandle>? MirrorTurns { get; private set; }
 
     /// <summary>What the pictures show, in the source's own words, for the question.</summary>
     public string WhatPicturesShow { get; private set; } = "";
 
+    /// <param name="pictures">Makes a source for the agreed drawing area.</param>
+    /// <param name="reach">What the pen can reach now, or null when that can't be shown. From any thread.</param>
+    /// <param name="timings">Where the times go, or null.</param>
+    /// <param name="failed">Told when a failure stopped mirroring, or null.</param>
+    /// <param name="turns">Paces the sending; null waits in milliseconds.</param>
+    /// <param name="lost">Told when a source lost its access, or null.</param>
     public void EnableMirroring<TSource>(
-        Func<TSource> pictures, MirrorTimings? timings = null, Action<Exception>? failed = null,
-        Func<WaitHandle>? turns = null)
+        Func<MirrorScope, TSource> pictures, Func<MirrorScope?> reach, MirrorTimings? timings = null,
+        Action<Exception>? failed = null, Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null)
         where TSource : class, INamedPictureSource
     {
         lock (_turn)
         {
-            (Pictures, MirrorTimings, MirrorFailed, MirrorTurns) = (pictures, timings, failed, turns);
+            (Pictures, _reach, MirrorTimings) = (pictures, reach, timings);
+            (MirrorFailed, MirrorTurns, PicturesLost) = (failed, turns, lost);
             WhatPicturesShow = TSource.WhatItShows;
         }
     }
@@ -68,6 +85,8 @@ internal sealed partial class SessionServer
     /// </summary>
     public MirrorQuestion? AskToMirror()
     {
+        if (Reach is not { } reach)
+            return null;
         using (TakeTurn())
         {
             var stops = Volatile.Read(ref _stops);
@@ -78,29 +97,34 @@ internal sealed partial class SessionServer
                 return null;
             pen.Interrupt();
             return _mirrorQuestion = new MirrorQuestion(
-                _active!.Link.SessionId, nowUs + MirrorQuestion.LastsUs, stops);
+                _active!.Link.SessionId, reach, nowUs + MirrorQuestion.LastsUs, stops);
         }
     }
 
     /// <summary>
     /// The user's answer. True when the monitor is now offered to the iPad. A yes counts only for the open question,
-    /// while the same session is open and nothing speaks against mirroring.
+    /// while the same session is open, the pen reaches nothing but what the question named, and nothing speaks against
+    /// mirroring.
     /// </summary>
     public bool AnswerMirroring(MirrorQuestion question, bool show)
     {
+        var isAsAgreed = show && question.Agreed.Covers(Reach);
         using (TakeTurn())
         {
             if (_mirrorQuestion != question)
                 return false;
             _mirrorQuestion = null;
-            if (!show)
+            if (!isAsAgreed)
                 return false;
             var nowUs = clock.NowMicros;
             EndIfOver(nowUs);
             return nowUs < question.UntilUs && MayMirror(nowUs) && _active!.Link.SessionId == question.SessionId
-                && OfferMirroring(_active, question.Stops);
+                && OfferMirroring(_active, question);
         }
     }
+
+    /// <summary>The sign was found in its place just now. Without that for 3 s, mirroring ends. It never waits.</summary>
+    public void SignSeen() => _mirroring?.SignSeen(clock.NowMicros);
 
     // To the open pen session only, after its Hello, and only while the pen may draw. A used code is no code any more:
     // it can't pair, and its secret is erased.
@@ -109,9 +133,10 @@ internal sealed partial class SessionServer
         && _withheldTurns == 0 && !HasMissedTicks(nowUs) && desktop.IsOpen && _pairing is null
         && _code?.ValidUntilUs is null;
 
-    private bool OfferMirroring(Active active, int stops)
+    private bool OfferMirroring(Active active, MirrorQuestion question)
     {
-        var mirroring = Mirroring.Create(clock, MirrorTimings, out var agentKey, out var clientKey, active.KeyId);
+        var mirroring = Mirroring.Create(
+            clock, MirrorTimings, question.Agreed, out var agentKey, out var clientKey, active.KeyId);
         try
         {
             var offer = active.Link.Send(
@@ -126,7 +151,7 @@ internal sealed partial class SessionServer
             // A full fence, as the increment is on the other side: either the end sees this mirroring, or this sees it.
             Interlocked.MemoryBarrier();
             // A stop has nothing more to do, while the others still come here to lift the pen first.
-            if (Volatile.Read(ref _stops) != stops)
+            if (Volatile.Read(ref _stops) != question.Stops)
             {
                 mirroring.End();
             }
@@ -183,6 +208,23 @@ internal sealed partial class SessionServer
             mirroring.Mark();
     }
 
+    partial void LookAtScreen()
+    {
+        if ((_mirroring?.Agreed ?? _mirrorQuestion?.Agreed) is not { } agreed)
+            return;
+        // A screen that can't be read counts as another one.
+        var isAgreed = false;
+        try
+        {
+            isAgreed = agreed.Covers(Reach);
+        }
+        finally
+        {
+            if (!isAgreed)
+                EndPicturesNow();
+        }
+    }
+
     // What ends mirroring also answers an open question with no (ADR 0015).
     partial void EndMirroring()
     {
@@ -193,8 +235,13 @@ internal sealed partial class SessionServer
 
     partial void LookAtMirroring(long nowUs)
     {
-        if (_mirrorQuestion is { } question && nowUs >= question.UntilUs)
+        // Over its minute, or stopped since: a yes would be worth nothing.
+        if (_mirrorQuestion is { } question
+            && (nowUs >= question.UntilUs || Volatile.Read(ref _stops) != question.Stops))
+        {
             _mirrorQuestion = null;
+        }
+
         if (_mirroring is not { } mirroring)
             return;
         if (mirroring.IsEnded || mirroring.IsOver(nowUs))

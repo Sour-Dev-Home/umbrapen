@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.WebSockets;
 using Umbrapen.Core.Delay;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Sessions;
@@ -15,7 +16,8 @@ namespace Umbrapen.Network;
 /// server's lock or a lock of the pen's.
 /// </summary>
 internal sealed class MirrorSocket(
-    PageListener listener, IPAddress remote, Mirroring mirroring, Func<IPictureSource> pictures, MirrorTimings? timings)
+    PageListener listener, IPAddress remote, Mirroring mirroring, Func<MirrorScope, IPictureSource> pictures,
+    MirrorTimings? timings)
 {
     // How long the sender waits when there is nothing to do; an answer wakes it sooner.
     private const int IdleWaitMs = 4;
@@ -25,6 +27,9 @@ internal sealed class MirrorSocket(
 
     /// <summary>Told when a failure stopped the pictures, so that it isn't reported as one of the pen's.</summary>
     public Action<Exception>? Failed { get; init; }
+
+    /// <summary>Told that the source lost its access and that this ended the pictures.</summary>
+    public Action<PictureLoss>? Lost { get; init; }
 
     /// <summary>Paces the waiting instead of <see cref="IdleWaitMs"/>, which Windows rounds up to its own tick.</summary>
     public Func<WaitHandle>? Turns { get; init; }
@@ -125,7 +130,7 @@ internal sealed class MirrorSocket(
         WaitHandle? turns = null;
         try
         {
-            source = pictures();
+            source = pictures(mirroring.Agreed);
             turns = Turns?.Invoke();
             WaitHandle[] waits = turns is null ? [mirroring.Wake] : [mirroring.Wake, turns];
             while (!mirroring.IsEnded && !abort.IsCancellationRequested)
@@ -157,7 +162,18 @@ internal sealed class MirrorSocket(
     private int Make(IPictureSource source, long nowUs, byte[] inside)
     {
         var fromUs = listener.Clock.NowMicros;
-        if (!source.Draw(nowUs))
+        var isDrawn = source.Draw(nowUs, out var loss);
+        if (loss is { } reason)
+        {
+            // Whatever the reason (ADR 0016, "When unsure, it ends"). After another end, such as a lock, it is no news.
+            var isNews = !mirroring.IsEnded;
+            mirroring.End();
+            if (isNews)
+                Lost?.Invoke(reason);
+            return 0;
+        }
+
+        if (!isDrawn)
             return 0;
         var drawnUs = listener.Clock.NowMicros;
         // One that doesn't fit in a packet is left out.
@@ -167,6 +183,9 @@ internal sealed class MirrorSocket(
             return 0;
         }
 
+        // A mistake in the source. The thread's handler reports it, and the end of the thread ends the mirroring.
+        if (!mirroring.Agreed.Holds(picture))
+            throw new InvalidOperationException("A picture reaches outside the agreed area.");
         var length = PictureCodec.Encode(picture, jpeg.Span, inside);
         timings?.Add(MirrorStage.Make, drawnUs - fromUs);
         timings?.Add(MirrorStage.Compress, listener.Clock.NowMicros - drawnUs);

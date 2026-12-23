@@ -1,0 +1,99 @@
+#if DEBUG
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Umbrapen.Core.Pen;
+
+namespace Umbrapen.Platform;
+
+/// <summary>
+/// The main monitor as Windows has it now, for mirroring's agreement (ADR 0016). It reads sizes and names, never what
+/// is on the screen. Any thread may ask. In development builds only.
+/// </summary>
+public static partial class MainMonitor
+{
+    private const uint Primary = 1; // MONITOR_DEFAULTTOPRIMARY, winuser.h
+    private const int AllLeft = 76; // SM_XVIRTUALSCREEN, winuser.h
+    private const int AllTop = 77; // SM_YVIRTUALSCREEN, winuser.h
+    private const uint CurrentMode = uint.MaxValue; // ENUM_CURRENT_SETTINGS, winuser.h
+    private const int NameLength = 32; // CCHDEVICENAME, wingdi.h
+    private const int QuarterTurnDeg = 90; // dmDisplayOrientation counts quarter turns: DMDO_90 is 1, wingdi.h
+
+    /// <summary>Null when Windows doesn't say.</summary>
+    public static MonitorPlace? Read()
+    {
+        var info = new MonitorInfo { Size = Unsafe.SizeOf<MonitorInfo>() };
+        var mode = new Mode { Size = (ushort)Unsafe.SizeOf<Mode>() };
+        if (!GetMonitorInfo(MonitorFromPoint(default, Primary), ref info)
+            || info.Right <= info.Left || info.Bottom <= info.Top)
+        {
+            return null;
+        }
+
+        var characters = MemoryMarshal.Cast<ushort, char>((ReadOnlySpan<ushort>)info.Device);
+        var end = characters.IndexOf('\0');
+        var name = new string(end < 0 ? characters : characters[..end]);
+        if (!EnumDisplaySettings(name, CurrentMode, ref mode))
+            return null;
+        var edges = new PenRegion(
+            info.Left - GetSystemMetrics(AllLeft), info.Top - GetSystemMetrics(AllTop),
+            info.Right - info.Left, info.Bottom - info.Top);
+        return new MonitorPlace(name, edges, (int)mode.Orientation * QuarterTurnDeg);
+    }
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial nint MonitorFromPoint(PixelPoint point, uint otherwise);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int GetSystemMetrics(int index);
+
+    [LibraryImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool EnumDisplaySettings(string device, uint which, ref Mode mode);
+
+    /// <summary>POINT, windef.h.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct PixelPoint(int X, int Y);
+
+    [InlineArray(NameLength)]
+    private struct DeviceName
+    {
+        private ushort _first;
+    }
+
+    /// <summary>MONITORINFOEXW, winuser.h.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+        public int WorkLeft;
+        public int WorkTop;
+        public int WorkRight;
+        public int WorkBottom;
+        public uint Flags;
+        public DeviceName Device;
+    }
+
+    /// <summary>The two fields of DEVMODEW, wingdi.h, that are used here, at their places in its 220 bytes.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 220)]
+    private struct Mode
+    {
+        [FieldOffset(68)]
+        public ushort Size;
+
+        [FieldOffset(84)]
+        public uint Orientation;
+    }
+}
+#endif

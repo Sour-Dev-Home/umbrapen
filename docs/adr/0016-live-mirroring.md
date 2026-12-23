@@ -1,8 +1,8 @@
 # 0016. Live mirroring: the iPad shows the monitor it draws on
 
 - Status: **Accepted** (2026-12-22, by the maintainer): the first table and the first six rows of "Chosen". The rest is the
-  implementation's, corrected after the security review of the same day. **Steps 0 to 3 are built, in development builds
-  only and with made-up pictures:** see "Built so far"
+  implementation's, corrected after the security review of the same day. **Steps 0 to 3, and what must hold before step 4,
+  are built, in development builds only and with made-up pictures:** see "Built so far"
 - Deciders: the maintainer
 - **Changed on the same day, by the maintainer:** the pen can type on Windows' touch keyboard, so mirroring got the
   limits that remote control has in the native app, see "The pen can type"
@@ -11,7 +11,8 @@
   [0015](0015-remote-control.md), see the end. It keeps the setups, the drawing area and the two-finger view of 0014
 - Facts: [capture](../raw-sources/ms-screen-capture-apis.md),
   [encoders and crash reports](../raw-sources/ms-video-encoders-and-crash-dumps.md),
-  [Safari and noble](../raw-sources/safari-video-decoder-canvas-and-noble-speed.md)
+  [Safari and noble](../raw-sources/safari-video-decoder-canvas-and-noble-speed.md),
+  [visible windows and captures](../raw-sources/ms-window-visibility.md)
 
 **Mirroring turns the pen into nearly full control.** Without a picture, a thief with the iPad draws blind. With one, they
 read the screen and hit every button. So it gets its own agreement on the PC, a time limit and a sign, like
@@ -212,12 +213,16 @@ the two limits is checked yet.**
 
 | Part | As built |
 |---|---|
-| The question | A page of Umbrapen's window, opened from there or from the tray menu; the window comes to the front. The text above, and a sentence that the source of the pictures gives about itself (now: that they are made up); a source without one doesn't compile. "Show the monitor" is off for 2 s after the question appears or comes back to the front, and after pen input. Cancel has the focus. No answer in a minute is a no, and so is whatever would end mirroring |
+| The question | A page of Umbrapen's window, opened from there or from the tray menu; the window comes to the front. The text above, and a sentence that the source of the pictures gives about itself (now: that they are made up); a source without one doesn't compile. **It names the drawing area too,** in pixels, because a yes agrees to just that. "Show the monitor" is grey for 2 s after the question appears or comes back to the front. **After pen input it isn't grey:** a click within 2 s of it is refused, and the page says to put the pen down. Cancel has the focus. No answer in a minute is a no, and so is whatever would end mirroring |
 | The pen | Lifted before the question opens, and away until the answer. It can't open or accept the question; it can cancel, and stop. **What this doesn't stop** (as in ADR 0015): a program that the pen started earlier and that now clicks "Show the monitor". It already runs as the user, and can see the screen without us |
-| The sign | "iPad sees this screen." and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, on top, without taking the focus, visible in screen sharing. It is placed again whenever it is drawn and when a resolution, a scaling or a monitor changes |
-| The order | A yes shows the sign, and **the iPad is offered nothing before WPF says that the sign was drawn** (`ContentRendered`). The server then asks everything once more: the question, the session, a stop or a pause meanwhile. A sign that isn't drawn within a second starts nothing. It stays until the connection is cut. **Not guaranteed:** that the user can see it. Another window that is also on top can cover it, and another virtual desktop or a full-screen program may hide it `[NEEDS VERIFICATION]`. Win+D doesn't (tried by the maintainer on 2026-12-22, one monitor) |
+| The sign | "iPad sees this screen." and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, on top, without taking the focus, visible in screen sharing. It is placed again whenever it is drawn, when a resolution, a scaling or a monitor changes, and four times a second. **A sign that isn't where it says ends mirroring:** see below |
+| The order | A yes shows the sign, and **the iPad is offered nothing before WPF says that the sign was drawn** (`ContentRendered`) **and Windows finds nothing wrong with it.** The server then asks everything once more: the question, the session, the monitor and area, a stop or a pause meanwhile. If that takes over a second, nothing starts. The sign stays until the connection is cut. It stayed visible after Win+D, on another virtual desktop and over a full-screen video (tried by the maintainer on 2026-12-22, one monitor). **Not guaranteed:** that the user can see it, because another window that is also on top can cover it |
+| The agreement | **One monitor and one drawing area, as they were when the question opened** (`MirrorScope`): the monitor's name in Windows, its place, size and rotation, and the area's pixels. A yes is worth nothing if they changed since. Mirroring ends when the monitor changes in any of these, or when the area is no longer wholly inside the agreed one; a smaller one inside goes on, and so does the way back. It is looked at ten times a second, at once when Windows says that a monitor changed, and before the pen gets a new area. New scaling alone changes nothing. **It doesn't start** on a rotated monitor, or on one that changed since Umbrapen started: the pen would still draw on the old one |
+| Only from the area | Each picture says which part of the monitor it shows. One that reaches outside the agreed area isn't sent and ends mirroring. This trusts the source's own word: that a capture is really cut there is for step 4 |
+| A lost picture | The source reports a loss with its reason, or "unknown" (`PictureLoss`). **Every one ends mirroring,** and the window says why. Tested with a fake source only |
+| Our own windows | With the start option, Umbrapen's window is kept out of captures (`WDA_EXCLUDEFROMCAPTURE`) for as long as it exists. **If Windows refuses, mirroring doesn't start.** The confirmation of "Remove" is a message box of Windows, which can't be kept out that way, so opening it ends the pictures. **For the user:** with the start option the window is missing from every screenshot, recording and screen sharing too, not only from mirroring. Without the option nothing changes. The sign, the tray menu, tooltips and notifications are not kept out; none shows a code or a question |
 | Stop on the iPad | A button "Stop mirroring" on the page. There is none to start |
-| Ink on the iPad | The page's own lines are cleared when the first picture comes and when the pictures end: their colours differ, and pictures of the monitor will show the real lines, once it is captured (step 4). Nothing is sent to the PC |
+| Ink on the iPad | The page's own lines are cleared when the first picture comes and when the pictures end: their colours differ, and pictures of the monitor will show the real lines, once it is captured (step 4). Nothing is sent to the PC. Old ink goes when the pictures come (tried by the maintainer on 2026-12-22, iPad Air 3) |
 | The limits | Counted on the PC. Only a fresh pen frame in which the Pencil touches, that the agent followed and that Windows took counts as touch, also when it is too light to draw ([ADR 0017](0017-adjustable-pressure-curve.md)): no hovering, no finger tap, no Undo or Redo button (`ToolEvent`), no keep-alive, and no Pencil that has rested on the glass since before the question |
 | Without the shortcut | If another program has Ctrl+Alt+P, mirroring doesn't start |
 | Memory | The agent's own picture buffers are cleared at the end. **WPF's encoder makes copies that nobody can clear.** If Windows refuses the crash-report flag, mirroring stays off |
@@ -232,10 +237,36 @@ the two limits is checked yet.**
 - **Forgetting the iPad while a pen call hangs,** with the real `PenInput`: the pen then counts as in use, so the removal
   is refused with "Press Pause", but the pictures end at once.
 
+**The look at the sign,** four times a second and after each placing on a change of display
+([what Windows says](../raw-sources/ms-window-visibility.md)):
+
+| What Windows says | Then |
+|---|---|
+| Hidden, minimised, not wholly on the main monitor, or no answer | It ends at once. It isn't moved back first |
+| Not among the windows on top, or kept off the screen by Windows (cloaked) | It ends when that lasts half a second, because both might pass by themselves. Meanwhile the sign is put on top again |
+| Nothing, because nobody looked for 3 s: Umbrapen's window hangs | It ends, by the server's clock and the sender's own |
+
+- **What it can't find:** another window on top of the sign. Windows says "visible" even for a window that is wholly
+  covered. The sign goes back above other windows four times a second, which helps against most, but not against a program
+  that does the same, nor against Windows' own surfaces that lie above all programs `[NEEDS VERIFICATION: which do]`.
+  Looking for covering windows was rejected: overlays that nobody can see (of a graphics driver, a chat program) would
+  end mirroring all the time. It also can't find a screen that is off, or a user who looks elsewhere. Nor does it look
+  for a sign that another program running as the user has made transparent, cut to a shape or shrunk to a few pixels:
+  such a program can see the screen without us.
+- **Where it might misfire** `[NEEDS VERIFICATION: by hand, steps in agent/README.md]`: Win+D, another virtual desktop and a
+  full-screen video left the sign visible, but that was tried **before** this check existed. A sign that is seen should
+  pass it. The doubtful one is a change of virtual desktop during which Windows cloaks it for over half a second. The notice says
+  which fault it was.
+- **Where the agreement might misfire:** a full-screen game that changes the resolution ends mirroring. That is the
+  rule, not a mistake.
+
 **Left for step 4:**
-- **Mirroring must end when the sign's rectangle isn't on the mirrored monitor.** Today the sign is only moved back.
-- Keeping windows with a code or a question out of captures (`WDA_EXCLUDEFROMCAPTURE`).
-- The drawing area and the monitor as part of the agreement, and `ACCESS_LOST`.
+- The capture itself, cut to the agreed area, with the maintainer's OK on the day. With it: what `ACCESS_LOST` looks like for
+  each cause. Until a test shows one, the source reports "unknown".
+- By hand, with real pictures: our window doesn't show in them, also while it asks. Whether Desktop Duplication respects
+  `WDA_EXCLUDEFROMCAPTURE` is `[NEEDS VERIFICATION]`.
+- **When the user makes the area smaller during mirroring,** the picture is still of the agreed one, while the pen covers
+  the smaller. Step 5's view numbers settle that, or step 4 ends mirroring there too.
 
 ## What changes in older records
 
