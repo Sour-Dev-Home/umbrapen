@@ -241,11 +241,21 @@ describe("the page's connection", () => {
     const panels = [...css.matchAll(/--panel: ([^;]*);/g)].map((m) => m[1]);
     expect(panels).toHaveLength(2);
     for (const panel of panels) expect(panel).toMatch(/^#[0-9a-f]{6}$/);
-    for (const id of ["mirror-readout", "mirror-stop", "status"])
-      expect(new RegExp(`\\n#${id} \\{([^}]*)\\}`).exec(css)?.[1]).toContain("background: var(--panel);");
+    for (const selector of ["#mirror-readout", "#mirror-controls button", "#status"])
+      expect(new RegExp(`\\n${selector} \\{([^}]*)\\}`).exec(css)?.[1]).toContain("background: var(--panel);");
     expect([...css.matchAll(/\n([^\n]*) \{\n {2}opacity: var\(--status-dimmed\)/g)].map((m) => m[1])).toEqual([
       ".drawing:not(.mirroring) #status",
     ]);
+  });
+
+  it("keeps Stop mirroring first, on the screen at every width and above the bar", () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf-8") as string;
+    const html = read("../index.html");
+    expect(html.indexOf('id="mirror-stop"')).toBeLessThan(html.indexOf('id="mirror-ink"'));
+    const row = /\n#mirror-controls \{([^}]*)\}/.exec(read("../src/page/styles.css"))![1]!;
+    // Edge to edge and wrapping: a narrow screen gets a second line, not a button beyond its side.
+    for (const rule of ["flex-wrap: wrap;", "left: max(", "right: max(", "z-index: 1;"]) expect(row).toContain(rule);
+    expect(row).not.toContain("max-content");
   });
 
   it.each(["no-code", "bad-link", "code-used", "refused", "update", "gave-up", "removed", "ended"] as const)(

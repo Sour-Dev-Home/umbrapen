@@ -23,7 +23,7 @@ const CONTACT_TIMEOUT_US = 100_000n;
  * repeated for ever. A pen held still for over 5 s must stay down, and whether a still Pencil sends events in Safari is
  * unknown [NEEDS VERIFICATION], so this is twice that.
  */
-const STALE_CONTACT_US = 10_000_000n;
+export const STALE_CONTACT_US = 10_000_000n;
 /**
  * A sample time further than this from now, either way, is taken as wrong. Events arrive within a few frames, so one
  * second is far beyond a real delay, and far inside the 2^31 µs that `dt_us` can hold (spec-v0 §3).

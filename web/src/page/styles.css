@@ -112,11 +112,22 @@ body {
   pointer-events: none;
 }
 
-#mirror-stop {
+/* Only the buttons take the pen and the fingers: what is between and around them stays the drawing surface's. */
+#mirror-controls {
   position: fixed;
+  /* Above the bar, which can be dragged to the top edge. */
+  z-index: 1;
   top: max(var(--space-l), env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
+  right: max(var(--space-l), env(safe-area-inset-right));
+  left: max(var(--space-l), env(safe-area-inset-left));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-l);
+  pointer-events: none;
+}
+
+#mirror-controls button {
   min-height: var(--bar-target);
   padding: var(--space-s) var(--space-l);
   border: 1px solid var(--muted);
@@ -125,10 +136,18 @@ body {
   color: var(--ink);
   font: inherit;
   touch-action: none;
-  transition: background-color var(--duration) var(--easing);
+  pointer-events: auto;
+  transition:
+    background-color var(--duration) var(--easing),
+    color var(--duration) var(--easing);
 }
 
-#mirror-stop[hidden] {
+#mirror-controls button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+#mirror-controls button[hidden] {
   display: none;
 }
 

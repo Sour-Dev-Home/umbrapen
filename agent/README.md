@@ -194,8 +194,9 @@ changed rectangle come first):
   how fast the pictures went.
 
 **The first capture of the real screen** (ADR 0016, step 4, by hand). **This sends your real screen to the iPad. Nobody but the
-maintainer starts it, and not before saying yes to it on that day.** The capture has never run: the tests use a made-up
-monitor. The pictures are encrypted, but the page itself travels over plain http, so do it only on your own network at home.
+maintainer starts it, and not before saying yes to it on that day.** The maintainer ran it once on 2026-12-23 and reports
+that mirroring works; the steps here have no other answer yet. The pictures are encrypted, but the page itself travels
+over plain http, so do it only on your own network at home.
 
 **Before you start:**
 1. Try the made-up pictures once with this build (above): the question, the sign and Ctrl+Alt+P work.

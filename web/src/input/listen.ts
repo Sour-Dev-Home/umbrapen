@@ -1,5 +1,6 @@
 // The only DOM code for input: it hands each pen event to the pure mapping in capture.ts, each finger's to taps.ts, and
 // the bar's presses and drags to page/main.ts.
+import { STALE_CONTACT_US } from "../frame/frameBuilder";
 import { PenPhase, type PenSample } from "../protocol/message";
 import { sampleFrom } from "./capture";
 import type { TapRecognizer } from "./taps";
@@ -28,8 +29,8 @@ export function listenForPen(
 }
 
 /**
- * Feeds every finger on the surface to `taps`. The surface fills the page, and what lies over it takes no pointer
- * events (styles.css), so no finger is missed. The page's own scrolling and zooming are stopped by `touch-action` in
+ * Feeds every finger on the surface to `taps`. The surface fills the page. What lies over it and takes touches, the bar
+ * and the mirroring's buttons, keeps the pointers that begin on it. The page's own scrolling and zooming are stopped by `touch-action` in
  * styles.css and in main.ts. Whether Safari's three-finger gestures can be stopped is [NEEDS VERIFICATION: on the
  * iPad].
  */
@@ -37,12 +38,15 @@ export function listenForTouches(
   surface: HTMLElement,
   nowUs: () => bigint,
   taps: TapRecognizer,
-  /** True for a finger that went down somewhere else, so that it is no part of a tap. */
-  isElsewhere: (pointerId: number) => boolean,
+  /**
+   * True for a finger that went down somewhere else, so that it is no part of a tap. `isDown` says that it goes down
+   * here and now.
+   */
+  isElsewhere: (pointerId: number, isDown: boolean) => boolean,
 ): void {
   const handle = (event: Event) => {
     const { type, pointerType, pointerId, clientX, clientY, timeStamp } = event as PointerEvent;
-    if (pointerType !== "touch" || (type !== "pointerdown" && isElsewhere(pointerId))) return;
+    if (pointerType !== "touch" || isElsewhere(pointerId, type === "pointerdown")) return;
     const timeUs = timeUsOf(timeStamp, nowUs);
     if (type === "pointerdown") taps.down(pointerId, clientX, clientY, timeUs);
     else if (type === "pointermove") taps.move(pointerId, clientX, clientY, timeUs);
@@ -78,6 +82,93 @@ export interface BarElements {
   buttons: readonly (readonly [HTMLElement, (timeUs: bigint) => void])[];
 }
 
+/** Whether the pointer is on the element. */
+function isOn(element: HTMLElement, { clientX, clientY }: PointerEvent): boolean {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  const x = clientX - left;
+  const y = clientY - top;
+  return x >= 0 && x <= width && y >= 0 && y <= height;
+}
+
+/** So that the pointer's later events stay on the element. It can throw for a pointer that is already gone. */
+function capture(element: Element, pointerId: number): void {
+  try {
+    element.setPointerCapture?.(pointerId);
+  } catch {
+    // Whoever took the pointer still knows that it began here.
+  }
+}
+
+/**
+ * The contacts that begin on the bar or on a control. Such a pointer is taken, so that it never draws: not when it
+ * slides off, and not when the element is hidden under it. It is let go at its lift or cancel, or by the surface at its
+ * next Down. `onPen` hears of the Pencil's contact there. Returns what to call from the page's timer, which ends a
+ * contact whose end never came.
+ */
+export function takeContacts(
+  page: Document,
+  element: HTMLElement,
+  pointers: BarPointers,
+  nowUs: () => bigint,
+  onPen: (phase: PenPhase, timeUs: bigint) => void,
+): (nowUs: bigint) => void {
+  /** The Pencil's pointers that went down here and haven't lifted, as far as the page was told: each's last event. */
+  const pens = new Map<number, bigint>();
+  const touches = (phase: PenPhase, { pointerId, timeStamp }: PointerEvent) => {
+    const timeUs = timeUsOf(timeStamp, nowUs);
+    pens.set(pointerId, timeUs);
+    onPen(phase, timeUs);
+  };
+  element.addEventListener("pointerdown", (event) => {
+    pointers.took(event.pointerId);
+    capture((event.target as Element | null) ?? element, event.pointerId);
+    if (event.pointerType === "pen") touches(PenPhase.Down, event);
+  });
+  // On the page, so that it comes after the surface's own handlers, wherever the pointer lifts.
+  for (const type of ["pointerup", "pointercancel"])
+    page.addEventListener(type, (event) => {
+      const { pointerId, timeStamp } = event as PointerEvent;
+      pointers.released(pointerId);
+      if (pens.delete(pointerId))
+        onPen(type === "pointerup" ? PenPhase.Up : PenPhase.Cancel, timeUsOf(timeStamp, nowUs));
+    });
+  // A Pencil still resting there after its contact ended without a lift: the page lost focus, or capture was lost.
+  element.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "pen" && (event.buttons & 1) !== 0) touches(PenPhase.Move, event);
+  });
+  // After the page's own handlers for a lift, so this is left for a contact whose end got lost.
+  element.addEventListener("lostpointercapture", (event) => {
+    if (pens.delete(event.pointerId)) onPen(PenPhase.Cancel, timeUsOf(event.timeStamp, nowUs));
+  });
+  return (atUs) => {
+    for (const [pointerId, lastUs] of pens)
+      if (atUs - lastUs >= STALE_CONTACT_US && pens.delete(pointerId)) onPen(PenPhase.Cancel, atUs);
+  };
+}
+
+/**
+ * A switch outside the bar. It takes a contact that goes down and lifts on it, and a keyboard's or screen reader's
+ * click. Unlike the bar's buttons it takes a finger while the Pencil touches: it is for use in the middle of a stroke,
+ * and changes only what the page shows.
+ */
+export function listenForSwitch(button: HTMLElement, toggle: () => void): void {
+  let pressed: number | undefined;
+  button.addEventListener("pointerdown", (event) => (pressed = event.pointerId));
+  button.addEventListener("pointercancel", () => (pressed = undefined));
+  button.addEventListener("pointerup", (event) => {
+    const isTaken = event.pointerId === pressed && isOn(button, event);
+    pressed = undefined;
+    if (isTaken) toggle();
+  });
+  button.addEventListener("keydown", (event) => {
+    if (event.repeat) event.preventDefault();
+  });
+  // A pointer's own click has a `detail` above 0, and was handled above.
+  button.addEventListener("click", (event) => {
+    if (event.detail === 0) toggle();
+  });
+}
+
 /**
  * The bar's presses and drags, and `onPen` for the Pencil's contact with the bar. Returns what to call when the Pencil
  * touches anywhere, and when the page's events may have stopped arriving.
@@ -91,54 +182,14 @@ export function listenForBar(
   onPen: (phase: PenPhase, timeUs: bigint) => void,
 ): { penTouches(): void; interrupted(): void } {
   const allows = (event: PointerEvent) => pointers.allows(event.pointerType, timeUsOf(event.timeStamp, nowUs));
-  // So that the pointer's later events stay on the bar. It can throw for a pointer that is already gone.
-  const capture = (element: Element, pointerId: number) => {
-    try {
-      element.setPointerCapture?.(pointerId);
-    } catch {
-      // `pointers` still knows that it began here.
-    }
-  };
-  /** The Pencil's pointers that went down on the bar and, as far as the page was told, haven't lifted. */
-  const pens = new Set<number>();
-  bar.addEventListener("pointerdown", (event) => {
-    pointers.took(event.pointerId);
-    capture((event.target as Element | null) ?? bar, event.pointerId);
-    if (event.pointerType !== "pen") return;
-    pens.add(event.pointerId);
-    onPen(PenPhase.Down, timeUsOf(event.timeStamp, nowUs));
-  });
-  // On the page, so that it comes after the surface's own handlers, wherever the pointer lifts.
-  for (const type of ["pointerup", "pointercancel"])
-    page.addEventListener(type, (event) => {
-      const { pointerId, timeStamp } = event as PointerEvent;
-      pointers.released(pointerId);
-      if (pens.delete(pointerId))
-        onPen(type === "pointerup" ? PenPhase.Up : PenPhase.Cancel, timeUsOf(timeStamp, nowUs));
-    });
-  // A Pencil still resting there after its contact ended without a lift: the page lost focus, or capture was lost.
-  bar.addEventListener("pointermove", (event) => {
-    if (event.pointerType !== "pen" || (event.buttons & 1) === 0) return;
-    pens.add(event.pointerId);
-    onPen(PenPhase.Move, timeUsOf(event.timeStamp, nowUs));
-  });
-  // After the page's own handlers for a lift, so this is left for a contact whose end got lost.
-  bar.addEventListener("lostpointercapture", (event) => {
-    if (pens.delete(event.pointerId)) onPen(PenPhase.Cancel, timeUsOf(event.timeStamp, nowUs));
-  });
+  // The bar's own contacts get no time limit here: what its timer would do isn't called.
+  takeContacts(page, bar, pointers, nowUs, onPen);
 
   // What styles.css shows of a press: "down" while one that counts is on the button, then "done" for one that counted.
   const light = (element: HTMLElement, state: "down" | "done" | undefined) => {
     if (state === undefined) delete element.dataset["press"];
     else element.dataset["press"] = state;
   };
-  const isOn = (element: HTMLElement, { clientX, clientY }: PointerEvent) => {
-    const { left, top, width, height } = element.getBoundingClientRect();
-    const x = clientX - left;
-    const y = clientY - top;
-    return x >= 0 && x <= width && y >= 0 && y <= height;
-  };
-
   /** Each forgets the press that is under way on one button: a finger's only, or anyone's. */
   const drops: ((isFingerOnly: boolean) => void)[] = [];
   for (const [button, press] of buttons) {
