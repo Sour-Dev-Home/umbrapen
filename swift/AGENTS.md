@@ -2,7 +2,8 @@
 
 What the iPad app will build on. So far the protocol's messages, `Sources/Umbrapen/Protocol`, with `Codec` as the way in;
 and the client's session, `Sources/Umbrapen/Session`, with `PairingCode` and `ClientSession` as the way in. Its handshake and
-encrypted channel, `Handshake` and `SecureChannel`, stay internal. The manifest is [`Package.swift`](../Package.swift) at the root
+encrypted channel, `Handshake` and `SecureChannel`, stay internal. What the hand does, `Sources/Umbrapen/Input`, has
+`DrawingInput` as the way in. The manifest is [`Package.swift`](../Package.swift) at the root
 (ADR 0006).
 
 - **Check:** `bash scripts/check.sh swift` from the repository root: format, build, tests, in the pinned Docker image,
@@ -27,7 +28,28 @@ encrypted channel, `Handshake` and `SecureChannel`, stay internal. The manifest 
   [`code-design.md`](../docs/agents/code-design.md). The codec runs `valid.json` and `invalid.json` of
   `docs/protocol/vectors/`, `PairingCode` runs `pairing-codes.json`, the handshake and channel
   `noise/cacophony-nnpsk0.json` and `noise/session.json`; `pictures.json` and `noise/mirroring.json` wait for mirroring,
-  `views.json` for the view.
+  the `start` and `wanted` of `views.json` for the gestures.
+
+## The pen, the fingers and the bar
+
+- **The page has the same rules,** in `web/src/frame/frameBuilder.ts`, `web/src/input/taps.ts`, `web/src/page/barRules.ts`
+  and, for which press counts, `web/src/input/listen.ts` and `web/src/page/main.ts`. A change to the first three begins in
+  `docs/protocol/vectors/input/`, which both run. The last two need the page's DOM, so `DrawingInputTests` follows
+  `web/tests/main.test.ts` by hand.
+- **Subtract two times only with `microseconds(from:to:)`:** they are unsigned, and events come late and out of order.
+- **The parts are structs that send nothing.** `DrawingInput` sends after their call is done, because a transport can close
+  inside a send, and the status that follows comes back into `DrawingInput`.
+- **`[NEEDS VERIFICATION: on an iPad, or in Apple's documentation]`,** because no saved source says it
+  ([what is saved](../docs/raw-sources/apple-uikit-pencil-input.md)):
+  - that a `UITouch` stays the same object from its beginning to its end, which the app's `id` rests on, and that its events all
+    go to the view it began on;
+  - whether `coalescedTouches(for:)` holds the main touch too. The app must pass each touch once;
+  - the `phase` of each coalesced touch. Two that "began" in one batch would send down, cancel, down, so **the app gives
+    `.down` to the first one of a batch only,** and `.move` to a later one that "began" too;
+  - whether a Pencil held still sends anything. The core repeats its last sample either way, for 10 s;
+  - what `force` and `maximumPossibleForce` are for a Pencil, and the range of `azimuthAngle(in:)`;
+  - whether a point on the iPad is as long as one of Safari's CSS px, in which the 24 of a tap were tried;
+  - how a hover ends when the Pencil touches. It has an `id` of its own, and is ignored while the tip is down.
 
 ## Cryptography
 

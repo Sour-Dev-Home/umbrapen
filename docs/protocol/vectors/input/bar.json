@@ -1,0 +1,83 @@
+[
+  {
+    "name": "a finger counts until the Pencil touches, and again 500 ms after its lift; the Pencil always counts",
+    "steps": [
+      { "do": "press", "by": "finger", "at": 0, "counts": true },
+      { "do": "pen", "phase": "down", "at": 1000 },
+      { "do": "press", "by": "finger", "at": 9000, "counts": false },
+      { "do": "press", "by": "pencil", "at": 9000, "counts": true },
+      { "do": "pen", "phase": "move", "at": 9000 },
+      { "do": "pen", "phase": "up", "at": 10000 },
+      { "do": "press", "by": "finger", "at": 10499.999, "counts": false },
+      { "do": "press", "by": "finger", "at": 10500, "counts": true }
+    ]
+  },
+  {
+    "name": "an up ends the contact",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 1000 },
+      { "do": "pen", "phase": "up", "at": 2000 },
+      { "do": "press", "by": "finger", "at": 2500, "counts": true },
+      { "do": "press", "by": "finger", "at": 2400, "counts": false }
+    ]
+  },
+  {
+    "name": "a cancel ends the contact",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 1000 },
+      { "do": "pen", "phase": "cancel", "at": 2000 },
+      { "do": "press", "by": "finger", "at": 2500, "counts": true },
+      { "do": "press", "by": "finger", "at": 2400, "counts": false }
+    ]
+  },
+  {
+    "name": "a hover ends the contact",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 1000 },
+      { "do": "pen", "phase": "hover", "at": 2000 },
+      { "do": "press", "by": "finger", "at": 2500, "counts": true },
+      { "do": "press", "by": "finger", "at": 2400, "counts": false }
+    ]
+  },
+  {
+    "name": "a leave ends the contact",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 1000 },
+      { "do": "pen", "phase": "leave", "at": 2000 },
+      { "do": "press", "by": "finger", "at": 2500, "counts": true },
+      { "do": "press", "by": "finger", "at": 2400, "counts": false }
+    ]
+  },
+  {
+    "name": "a hover without a contact before it is no rest",
+    "steps": [
+      { "do": "pen", "phase": "hover", "at": 1000 },
+      { "do": "press", "by": "finger", "at": 1000, "counts": true }
+    ]
+  },
+  {
+    "name": "an interruption ends a contact whose end never came",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 1000 },
+      { "do": "interrupted", "at": 2000 },
+      { "do": "press", "by": "finger", "at": 2100, "counts": false },
+      { "do": "press", "by": "finger", "at": 2500, "counts": true }
+    ]
+  },
+  {
+    "name": "an interruption without a contact is no rest",
+    "steps": [
+      { "do": "interrupted", "at": 2000 },
+      { "do": "press", "by": "finger", "at": 2000, "counts": true }
+    ]
+  },
+  {
+    "name": "no finger counts for a second after a change of the connection, but the Pencil does",
+    "steps": [
+      { "do": "quiet", "at": 1000 },
+      { "do": "press", "by": "finger", "at": 1999.999, "counts": false },
+      { "do": "press", "by": "pencil", "at": 1500, "counts": true },
+      { "do": "press", "by": "finger", "at": 2000, "counts": true }
+    ]
+  }
+]

@@ -2,8 +2,8 @@
 enum MessageDecoder {
     // The f32 values nearest to the limits, which are themselves allowed. Not `Float.pi / 2`: Swift rounds `Float.pi`
     // down, so that would refuse an upright pen.
-    private static let maxAltitudeRad = Float(Double.pi / 2)
-    private static let maxAzimuthRad = Float(Double.pi * 2)
+    static let maxAltitudeRad = Float(Double.pi / 2)
+    static let maxAzimuthRad = Float(Double.pi * 2)
 
     static func decode(_ bytes: [UInt8]) throws(DecodeError) -> Message {
         guard bytes.count >= WireFormat.headerBytes else { throw .tooShort }

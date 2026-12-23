@@ -1,0 +1,557 @@
+[
+  {
+    "name": "a stroke keeps the tool it began with, in its repeats and ends too",
+    "steps": [
+      { "do": "eraser", "on": true },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "eraser", "on": false },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "move" }] },
+      { "do": "run", "to": 1100 },
+      { "do": "add", "at": 1100, "samples": [{ "phase": "up" }] },
+      { "do": "run", "to": 1200 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"], "eraser": true },
+      { "at": 1000, "stroke": 1, "phases": ["move"], "eraser": true },
+      { "at": 1028, "count": 3, "every": 28, "stroke": 1, "phases": ["move"], "eraser": true },
+      { "at": 1100, "count": 3, "every": 8, "stroke": 1, "phases": ["up"], "eraser": true }
+    ]
+  },
+  {
+    "name": "the next stroke takes a change of the tool up, and a hover shows what is chosen",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "eraser", "on": true },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "move" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "cancel" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "hover" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"], "eraser": false },
+      { "at": 1000, "stroke": 1, "phases": ["move"], "eraser": false },
+      { "at": 1000, "stroke": 1, "phases": ["cancel"], "eraser": false },
+      { "at": 1000, "stroke": 1, "phases": ["hover"], "eraser": true },
+      { "at": 1000, "stroke": 2, "phases": ["down"], "eraser": true }
+    ]
+  },
+  {
+    "name": "a stroke is sent as it comes, its end three times, and a leave ends no later stroke",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "hover" }] },
+      { "do": "add", "at": 1004, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1008, "samples": [{ "phase": "move" }] },
+      { "do": "add", "at": 1012, "samples": [{ "phase": "up" }] },
+      { "do": "tick", "at": 1020 },
+      { "do": "add", "at": 1024, "samples": [{ "phase": "leave" }] },
+      { "do": "tick", "at": 1028 },
+      { "do": "add", "at": 1032, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1036, "samples": [{ "phase": "cancel" }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 0, "phases": ["hover"] },
+      { "at": 1004, "stroke": 1, "phases": ["down"] },
+      { "at": 1008, "stroke": 1, "phases": ["move"] },
+      { "at": 1012, "stroke": 1, "phases": ["up"] },
+      { "at": 1020, "stroke": 1, "phases": ["up"] },
+      { "at": 1028, "stroke": 1, "phases": ["up"] },
+      { "at": 1032, "stroke": 2, "phases": ["down"] },
+      { "at": 1036, "stroke": 2, "phases": ["cancel"] }
+    ]
+  },
+  {
+    "name": "a sample goes out at once, in a frame stamped with the time it is sent",
+    "steps": [{ "do": "add", "at": 1000, "samples": [{ "phase": "down", "time": 997 }] }],
+    "frames": [{ "at": 1000, "stroke": 1, "phases": ["down"], "time": 997, "x": 0.25, "y": 0.5, "pressure": 0.5 }]
+  },
+  {
+    "name": "each down counts as a stroke, and two are never mixed in a frame",
+    "steps": [
+      {
+        "do": "add", "at": 1000,
+        "samples": [{ "phase": "down" }, { "phase": "up" }, { "phase": "down" }, { "phase": "move" }]
+      },
+      { "do": "run", "to": 1020 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down", "up"] },
+      { "at": 1000, "stroke": 2, "phases": ["down", "move"] }
+    ]
+  },
+  {
+    "name": "an up is sent three times, 8 ms apart",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "up" }] },
+      { "do": "run", "to": 1200 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "count": 3, "every": 8, "stroke": 1, "phases": ["up"], "time": 1000 }
+    ]
+  },
+  {
+    "name": "a cancel is sent three times, 8 ms apart",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "cancel" }] },
+      { "do": "run", "to": 1200 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "count": 3, "every": 8, "stroke": 1, "phases": ["cancel"], "time": 1000 }
+    ]
+  },
+  {
+    "name": "a leave is sent three times, 8 ms apart",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "hover" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "leave" }] },
+      { "do": "run", "to": 1200 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 0, "phases": ["hover"] },
+      { "at": 1000, "count": 3, "every": 8, "stroke": 0, "phases": ["leave"], "time": 1000 }
+    ]
+  },
+  {
+    "name": "the copies of an up are finished before those of a leave start",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "up" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "leave" }] },
+      { "do": "run", "to": 1200 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "count": 3, "every": 8, "stroke": 1, "phases": ["up"] },
+      { "at": 1024, "count": 3, "every": 8, "stroke": 1, "phases": ["leave"] }
+    ]
+  },
+  {
+    "name": "copies that still wait are dropped when the next stroke starts",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "up" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "run", "to": 1016 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "stroke": 1, "phases": ["up"] },
+      { "at": 1000, "stroke": 2, "phases": ["down"] }
+    ]
+  },
+  {
+    "name": "a pen held still for 5 s is repeated, at the first tick after 25 ms and with a new time",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down", "pressure": 0.75 }] },
+      { "do": "run", "to": 6000 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1028, "count": 178, "every": 28, "stroke": 1, "phases": ["move"], "x": 0.25, "y": 0.5, "pressure": 0.75, "isTimedNow": true }
+    ]
+  },
+  {
+    "name": "a pen that moves isn't repeated",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "run", "to": 1020 },
+      { "do": "add", "at": 1020, "samples": [{ "phase": "move" }] },
+      { "do": "run", "to": 1040 },
+      { "do": "add", "at": 1040, "samples": [{ "phase": "move" }] },
+      { "do": "run", "to": 1060 },
+      { "do": "add", "at": 1060, "samples": [{ "phase": "move" }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1020, "count": 3, "every": 20, "stroke": 1, "phases": ["move"] }
+    ]
+  },
+  {
+    "name": "nothing is repeated once the pen is up, or while it only hovers",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "hover" }] },
+      { "do": "run", "to": 1100 },
+      { "do": "add", "at": 1100, "samples": [{ "phase": "down" }, { "phase": "up" }] },
+      { "do": "run", "to": 1616 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 0, "phases": ["hover"] },
+      { "at": 1100, "stroke": 1, "phases": ["down", "up"] },
+      { "at": 1108, "count": 2, "every": 8, "stroke": 1, "phases": ["up"] }
+    ]
+  },
+  {
+    "name": "ends that belong to no stroke are nothing",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "up" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "cancel" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "leave" }] },
+      { "do": "run", "to": 1100 }
+    ],
+    "frames": []
+  },
+  {
+    "name": "a stroke ends once: a cancel after the up adds nothing",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "up" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "cancel" }] },
+      { "do": "run", "to": 1100 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "count": 3, "every": 8, "stroke": 1, "phases": ["up"] }
+    ]
+  },
+  {
+    "name": "a cancel lies where the pen last was, whatever position it carries",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "move", "x": 0.75 }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "cancel", "x": 0, "y": 0, "time": 1000.005 }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "stroke": 1, "phases": ["move"], "x": 0.75 },
+      { "at": 1000, "stroke": 1, "phases": ["cancel"], "x": 0.75, "y": 0.5, "pressure": 0, "time": 1000.005 }
+    ]
+  },
+  {
+    "name": "an open stroke ends first when a down comes without an up",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "stroke": 1, "phases": ["cancel"] },
+      { "at": 1000, "stroke": 2, "phases": ["down"] }
+    ]
+  },
+  {
+    "name": "an open stroke ends first when a leave comes without an up",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "leave" }] },
+      { "do": "run", "to": 1100 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "count": 3, "every": 8, "stroke": 1, "phases": ["cancel"] },
+      { "at": 1024, "count": 3, "every": 8, "stroke": 1, "phases": ["leave"] }
+    ]
+  },
+  {
+    "name": "an open stroke ends when asked to, and nothing happens without one",
+    "steps": [
+      { "do": "cancel", "at": 1000 },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "run", "to": 1008 },
+      { "do": "cancel", "at": 1008 },
+      { "do": "run", "to": 1508 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1008, "count": 3, "every": 8, "stroke": 1, "phases": ["cancel"], "time": 1008 }
+    ]
+  },
+  {
+    "name": "a time long before now counts as now, and the next stroke works",
+    "steps": [
+      { "do": "add", "at": 3000000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 3000000, "samples": [{ "phase": "up", "time": 0 }] },
+      { "do": "run", "to": 3000016 },
+      { "do": "add", "at": 3000016, "samples": [{ "phase": "down" }] }
+    ],
+    "frames": [
+      { "at": 3000000, "stroke": 1, "phases": ["down"] },
+      { "at": 3000000, "count": 3, "every": 8, "stroke": 1, "phases": ["up"], "time": 3000000 },
+      { "at": 3000016, "stroke": 2, "phases": ["down"], "time": 3000016 }
+    ]
+  },
+  {
+    "name": "a time long after now counts as now, and the next stroke works",
+    "steps": [
+      { "do": "add", "at": 3000000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 3000000, "samples": [{ "phase": "up", "time": 9000000 }] },
+      { "do": "run", "to": 3000016 },
+      { "do": "add", "at": 3000016, "samples": [{ "phase": "down" }] }
+    ],
+    "frames": [
+      { "at": 3000000, "stroke": 1, "phases": ["down"] },
+      { "at": 3000000, "count": 3, "every": 8, "stroke": 1, "phases": ["up"], "time": 3000000 },
+      { "at": 3000016, "stroke": 2, "phases": ["down"], "time": 3000016 }
+    ]
+  },
+  {
+    "name": "a time up to 1 s away is kept",
+    "steps": [
+      { "do": "add", "at": 3000000, "samples": [{ "phase": "down", "time": 2999000 }] },
+      { "do": "add", "at": 3000000, "samples": [{ "phase": "move", "time": 3001000 }] }
+    ],
+    "frames": [
+      { "at": 3000000, "stroke": 1, "phases": ["down"], "time": 2999000 },
+      { "at": 3000000, "stroke": 1, "phases": ["move"], "time": 3001000 }
+    ]
+  },
+  {
+    "name": "a pen that hovers again drops the copies of its leave, not those of its up",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "up" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "leave" }] },
+      { "do": "run", "to": 1004 },
+      { "do": "add", "at": 1004, "samples": [{ "phase": "hover" }] },
+      { "do": "run", "to": 1204 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "stroke": 1, "phases": ["up"] },
+      { "at": 1004, "stroke": 1, "phases": ["hover"] },
+      { "at": 1008, "count": 2, "every": 8, "stroke": 1, "phases": ["up"] }
+    ]
+  },
+  {
+    "name": "a leave that was sent once isn't repeated when the pen hovers again",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "hover" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "leave" }] },
+      { "do": "run", "to": 1004 },
+      { "do": "add", "at": 1004, "samples": [{ "phase": "hover" }] },
+      { "do": "run", "to": 1204 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 0, "phases": ["hover"] },
+      { "at": 1000, "stroke": 0, "phases": ["leave"] },
+      { "at": 1004, "stroke": 0, "phases": ["hover"] }
+    ]
+  },
+  {
+    "name": "a sample time is never below the last one sent",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "run", "to": 1028 },
+      { "do": "add", "at": 1028, "samples": [{ "phase": "move", "time": 1023 }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1028, "stroke": 1, "phases": ["move"], "time": 1028 },
+      { "at": 1028, "stroke": 1, "phases": ["move"], "time": 1028 }
+    ]
+  },
+  {
+    "name": "a stroke ends 10 s after its last real sample, and then nothing more comes",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "cancel", "at": 1000 },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "move" }] },
+      { "do": "run", "to": 72000 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "stroke": 1, "phases": ["cancel"] },
+      { "at": 1000, "stroke": 2, "phases": ["down"] },
+      { "at": 1028, "count": 357, "every": 28, "stroke": 2, "phases": ["move"] },
+      { "at": 11024, "count": 3, "every": 8, "stroke": 2, "phases": ["cancel"] }
+    ]
+  },
+  {
+    "name": "the 10 s count from the latest real sample",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "run", "to": 7000 },
+      { "do": "add", "at": 7000, "samples": [{ "phase": "move" }] },
+      { "do": "run", "to": 13000 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1028, "count": 214, "every": 28, "stroke": 1, "phases": ["move"] },
+      { "at": 7000, "stroke": 1, "phases": ["move"] },
+      { "at": 7028, "count": 214, "every": 28, "stroke": 1, "phases": ["move"] }
+    ]
+  },
+  {
+    "name": "a timer that stood still past the PC's 100 ms cancels and doesn't repeat",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "tick", "at": 601000 },
+      { "do": "run", "to": 601500 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 601000, "count": 3, "every": 8, "stroke": 1, "phases": ["cancel"] }
+    ]
+  },
+  {
+    "name": "a move after the PC has lifted the pen starts a new stroke",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1101, "samples": [{ "phase": "move" }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1101, "stroke": 1, "phases": ["cancel"] },
+      { "at": 1101, "stroke": 2, "phases": ["down"] }
+    ]
+  },
+  {
+    "name": "a move within the PC's 100 ms goes on with the stroke",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "at": 1100, "samples": [{ "phase": "move" }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1100, "stroke": 1, "phases": ["move"] }
+    ]
+  },
+  {
+    "name": "an up lies where the pen last touched",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "hover", "x": 0.75 }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "up", "x": 0, "y": 1 }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down", "x": 0.6 }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "up", "x": 0, "y": 1 }] },
+      { "do": "run", "to": 1100 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 0, "phases": ["hover"], "x": 0.75 },
+      { "at": 1000, "stroke": 1, "phases": ["down"], "x": 0.6 },
+      { "at": 1000, "count": 3, "every": 8, "stroke": 1, "phases": ["up"], "x": 0.6, "y": 0.5 }
+    ]
+  },
+  {
+    "name": "a leave lies where the pen last was",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "hover", "x": 0.75 }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "leave", "x": 0, "y": 1 }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down", "x": 0.6 }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "leave", "x": 0, "y": 1 }] },
+      { "do": "run", "to": 1100 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 0, "phases": ["hover"], "x": 0.75 },
+      { "at": 1000, "stroke": 0, "phases": ["leave"], "x": 0.75, "y": 0.5 },
+      { "at": 1000, "stroke": 1, "phases": ["down"], "x": 0.6 },
+      { "at": 1000, "count": 3, "every": 8, "stroke": 1, "phases": ["cancel"], "x": 0.6, "y": 0.5 },
+      { "at": 1024, "count": 3, "every": 8, "stroke": 1, "phases": ["leave"], "x": 0.6, "y": 0.5 }
+    ]
+  },
+  {
+    "name": "a stroke whose end got lost is given up at the down of another contact",
+    "steps": [
+      { "do": "add", "id": 1, "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "id": 2, "at": 1000, "samples": [{ "phase": "down" }], "taken": true },
+      { "do": "add", "id": 2, "at": 1000, "samples": [{ "phase": "up" }] },
+      { "do": "add", "id": 3, "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "id": 3, "at": 1000, "samples": [{ "phase": "up" }] },
+      { "do": "add", "id": 4, "at": 1000, "samples": [{ "phase": "down" }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "stroke": 1, "phases": ["cancel"] },
+      { "at": 1000, "stroke": 2, "phases": ["down"] },
+      { "at": 1000, "stroke": 2, "phases": ["up"] },
+      { "at": 1000, "stroke": 3, "phases": ["down"] },
+      { "at": 1000, "stroke": 3, "phases": ["up"] },
+      { "at": 1000, "stroke": 4, "phases": ["down"] }
+    ]
+  },
+  {
+    "name": "late events of the old contact don't end the new stroke",
+    "steps": [
+      { "do": "add", "id": 1, "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "id": 2, "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "add", "id": 1, "at": 1000, "samples": [{ "phase": "hover" }], "taken": false },
+      { "do": "add", "id": 1, "at": 1000, "samples": [{ "phase": "move" }], "taken": false },
+      { "do": "add", "id": 1, "at": 1000, "samples": [{ "phase": "up" }], "taken": false },
+      { "do": "add", "id": 1, "at": 1000, "samples": [{ "phase": "cancel" }], "taken": false },
+      { "do": "add", "id": 1, "at": 1000, "samples": [{ "phase": "leave" }], "taken": false },
+      { "do": "add", "id": 2, "at": 1000, "samples": [{ "phase": "move" }], "taken": true }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "stroke": 1, "phases": ["cancel"] },
+      { "at": 1000, "stroke": 2, "phases": ["down"] },
+      { "at": 1000, "stroke": 2, "phases": ["move"] }
+    ]
+  },
+  {
+    "name": "a stroke ends with an up where the pen last touched when it starts to hover",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down", "x": 0.6 }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "hover", "x": 0.9 }] },
+      { "do": "run", "to": 1100 }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"], "x": 0.6 },
+      { "at": 1000, "stroke": 1, "phases": ["up"], "x": 0.6, "y": 0.5, "pressure": 0 },
+      { "at": 1000, "stroke": 1, "phases": ["hover"], "x": 0.9 },
+      { "at": 1008, "count": 2, "every": 8, "stroke": 1, "phases": ["up"], "x": 0.6 }
+    ]
+  },
+  {
+    "name": "another contact is taken once a stroke whose own contact disappeared has ended",
+    "steps": [
+      { "do": "add", "id": 1, "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "run", "to": 11100 },
+      { "do": "add", "id": 2, "at": 11100, "samples": [{ "phase": "down" }], "taken": true }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1028, "count": 357, "every": 28, "stroke": 1, "phases": ["move"] },
+      { "at": 11024, "count": 3, "every": 8, "stroke": 1, "phases": ["cancel"] },
+      { "at": 11100, "stroke": 2, "phases": ["down"] }
+    ]
+  },
+  {
+    "name": "a move starts a stroke when none is open",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "hover" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "move" }] },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "move" }] }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 0, "phases": ["hover"] },
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "stroke": 1, "phases": ["move"] }
+    ]
+  },
+  {
+    "name": "nothing more comes of an open stroke that is abandoned, until the pen lifts",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "abandon" },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "move" }], "taken": false },
+      { "do": "run", "to": 1200 },
+      { "do": "add", "at": 1200, "samples": [{ "phase": "up" }] },
+      { "do": "run", "to": 1248 },
+      { "do": "add", "at": 1248, "samples": [{ "phase": "move" }], "taken": true }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1248, "stroke": 2, "phases": ["down"] }
+    ]
+  },
+  {
+    "name": "nothing more comes of a cancelled stroke that is abandoned, until the pen lifts",
+    "steps": [
+      { "do": "add", "at": 1000, "samples": [{ "phase": "down" }] },
+      { "do": "cancel", "at": 1000 },
+      { "do": "abandon" },
+      { "do": "add", "at": 1000, "samples": [{ "phase": "move" }], "taken": false },
+      { "do": "run", "to": 1200 },
+      { "do": "add", "at": 1200, "samples": [{ "phase": "up" }] },
+      { "do": "run", "to": 1248 },
+      { "do": "add", "at": 1248, "samples": [{ "phase": "move" }], "taken": true }
+    ],
+    "frames": [
+      { "at": 1000, "stroke": 1, "phases": ["down"] },
+      { "at": 1000, "stroke": 1, "phases": ["cancel"] },
+      { "at": 1248, "stroke": 2, "phases": ["down"] }
+    ]
+  }
+]
