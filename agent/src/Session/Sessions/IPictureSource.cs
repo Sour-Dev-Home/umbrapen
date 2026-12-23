@@ -17,4 +17,15 @@ internal interface IPictureSource : IDisposable
     /// </summary>
     bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg);
 }
+
+/// <summary>
+/// A source that mirroring can be turned on with: it has to say what it shows, before one is made. So the question
+/// can't promise made-up pictures for one that captures the screen. Apart from <see cref="IPictureSource"/>, because
+/// C# takes no interface with such a member as a type argument.
+/// </summary>
+internal interface INamedPictureSource : IPictureSource
+{
+    /// <summary>A sentence for the question on the PC.</summary>
+    static abstract string WhatItShows { get; }
+}
 #endif

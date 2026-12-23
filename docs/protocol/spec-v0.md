@@ -300,24 +300,29 @@ between sessions.
 
 ### Mirroring
 
-The wire format of [ADR 0016](../adr/0016-live-mirroring.md). **Built so far (step 2): development builds only, behind
-the agent's start option `--mirror-test`, with made-up pictures.** There is no capture, no question and no sign on the
-PC, and no time limit; a release has no `/mirror`. In step 2 the start option stands in for the agreement of the ADR.
+The wire format of [ADR 0016](../adr/0016-live-mirroring.md). **Built so far (step 3): development builds only, behind
+the agent's start option `--mirror-test`, with made-up pictures.** There is no capture; a release has no `/mirror`.
 A `PictureShown` that arrives in a pen session, and a `MirrorOffer`
 that reaches the agent, are dropped, like a message that can't be read. The agreement, the limits in time and every end
 of a mirroring are in the ADR.
 
 **What is built of the connection** (`Mirroring`, `MirrorSocket`, the page's worker):
-- The agent offers **once per start of the program,** to the open pen session after its `Hello`, and only while the pen
-  may draw and no code or question is open. Nothing makes it offer again.
+- The agent offers **once for each yes to its question on the PC,** after its sign was drawn
+  there, to the pen session that was open when it asked, after that session's `Hello`, and only while the pen may draw and no code or pairing is open. **No message asks for an
+  offer, answers the question or adds time.** While the question is open, for a minute at most, the pen is lifted and
+  its input dropped.
 - `/mirror` on the listener's own port, with the checks of `/pen`, answers 404 unless an offer waits for its
   connection. A connection's first packet is charged to the budgets of the unproven; one that isn't accepted, or none
   within the proof time (§6), closes it. An offer that nobody takes ends after 10 s.
 - **At most 2 packets are on their way,** keep-alives included; pictures at most 60 a second; a keep-alive after 1 s
   without a packet. `shown` must be 0 and then exactly one higher each time, never above what was sent; anything else
   ends the mirroring. So do 3 s with a packet unanswered.
+- **It ends after 30 minutes, and after 2 minutes without touch.** Touch is a fresh `PenFrame` with a real sample
+  that is `Down` or `Move`, that the agent followed and that Windows took. Hovering, finger taps, a `ToolEvent`, pongs
+  and answers to keep-alives aren't, and nor is the rest of a stroke that the question interrupted.
 - It ends with the pen session, however that ends, with a pause, a removed device, a new pairing code, a withheld pen
-  and a closed listener, and when its own connection closes. The keys are then cleared.
+  and a closed listener, when the user stops it on either side, when the agent's own tick stops for over a second, and
+  when its own connection closes. The page stops it by closing that connection. The keys are then cleared.
 
 **The offer.** For each start the agent picks a new mirroring number and two new random keys, one per direction, and
 sends them in `MirrorOffer`, only inside the open pen session. The keys are never logged or stored, and no error or

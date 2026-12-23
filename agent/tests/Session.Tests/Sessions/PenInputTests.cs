@@ -3,6 +3,7 @@ using Umbrapen.Core;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
+using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.Session.Tests.Sessions;
@@ -513,6 +514,61 @@ public sealed class PenInputTests : IDisposable
         var real = Enumerable.Repeat(Sample(phase, x, now - (ulong)ageUs), samples).ToArray();
         return new Message.PenFrame(seq, stroke, now, real, ReadOnlyMemory<PenSample>.Empty);
     });
+
+#if DEBUG
+    // ADR 0016: a Pencil that lies on the glass since before the question must not keep the pictures going. The pen
+    // doesn't follow it, and nor does one that Windows refuses.
+    [Theory]
+    [InlineData("resting", true)]
+    [InlineData("refused", true)]
+    [InlineData("a new stroke", false)]
+    public void Only_a_touch_that_the_pen_follows_keeps_mirroring_on(string touch, bool isEnded)
+    {
+        _server.EnableMirroring<NoPictures>(() => throw new InvalidOperationException("No pictures here."));
+        // Past the first second, during which the pen is withheld.
+        for (var i = 0; i < 20; i++)
+            _server.Tick();
+        SayHello();
+        Send(PenPhase.Down, 0.1f);
+        Assert.True(_server.AnswerMirroring(_server.AskToMirror()!, show: true));
+        var mirroring = _server.CurrentMirroring!;
+        // The iPad opens the picture connection.
+        var offer = _client.Messages().OfType<Message.MirrorOffer>().Single();
+        using var iPad = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
+        Span<byte> shown = stackalloc byte[Codec.MaxMessageBytes];
+        var packet = new byte[2_000];
+        Assert.True(iPad.TrySeal(
+            shown[..Codec.Encode(new Message.PictureShown(0, 0), shown)], packet, out var length));
+        Assert.True(mirroring.TryReceive(packet.AsSpan(0, length), this));
+        _pen.Refuses = touch == "refused";
+        for (var second = 1; second <= 2 * 60; second++)
+        {
+            _world.NowMicros += 1_000 * Ms;
+            var now = (ulong)_world.NowMicros;
+            _client.Send(_server, seq => new Message.Pong(seq, now, now, now));
+            _server.Tick();
+            if (touch == "resting")
+                Send(PenPhase.Move, 0.1f);
+            else
+                Send(PenPhase.Down, 0.1f, stroke: 2);
+            Assert.Equal((second, second == 2 * 60 && isEnded), (second, mirroring.IsEnded));
+        }
+    }
+
+    private sealed class NoPictures : INamedPictureSource
+    {
+        public static string WhatItShows => "Nothing.";
+
+        public bool Draw(long nowUs) => false;
+
+        public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
+            throw new InvalidOperationException("No pictures here.");
+
+        public void Dispose()
+        {
+        }
+    }
+#endif
 
     private sealed class TimerClock(World world) : IClock
     {

@@ -126,10 +126,26 @@ public sealed class HeldLockTests : IDisposable
 
     private Mirroring Mirror()
     {
-        _server.EnableMirroring(() => throw new InvalidOperationException("No pictures here."));
+        _server.EnableMirroring<MadeUpPictures>(() => throw new InvalidOperationException("No pictures here."));
         _world.Activate(_server, _client);
         _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
+        Assert.True(_server.AnswerMirroring(_server.AskToMirror()!, show: true));
         return _server.CurrentMirroring!;
+    }
+
+    [Fact]
+    public void Add_iPad_ends_the_pictures_before_it_waits_for_the_pen()
+    {
+        var mirroring = Mirror();
+        HoldTheLock();
+
+        var add = Start(_window.AddDevice);
+
+        Assert.True(SpinWait.SpinUntil(() => mirroring.IsEnded, Patience));
+        Assert.Null(_window.CodeText);
+        _release.Set();
+        Assert.True(add.Join(Patience));
+        Assert.NotNull(_window.CodeText);
     }
 #endif
 

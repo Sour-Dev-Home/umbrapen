@@ -1,0 +1,44 @@
+<!-- Development builds only (Umbrapen.App.csproj): the question before an iPad sees the monitor (ADR 0016). -->
+<UserControl x:Class="Umbrapen.App.MirrorQuestionPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <UserControl.Style>
+    <Style TargetType="UserControl">
+      <Setter Property="Visibility" Value="Collapsed" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Page}" Value="MirrorQuestion">
+          <Setter Property="Visibility" Value="Visible" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Style>
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource PenHint}" Margin="{StaticResource GapAbove}" />
+    <UniformGrid DockPanel.Dock="Bottom" Rows="1">
+      <Button x:Name="Show" Content="Show the monitor" HorizontalAlignment="Stretch" Click="OnShow"
+              IsEnabled="{Binding MayShowMonitor}" Margin="{StaticResource GapRightHalf}" />
+      <Button x:Name="Cancel" Content="Cancel" IsCancel="True" HorizontalAlignment="Stretch" Click="OnCancel"
+              Style="{StaticResource AccentButtonStyle}" Margin="{StaticResource GapLeftHalf}" />
+    </UniformGrid>
+    <!-- Scrolls in a small window, so that the buttons are always there. -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="{StaticResource GapBelow}">
+      <StackPanel Margin="{StaticResource ScrollBarRoom}">
+        <TextBlock Text="{Binding MirrorTitle}" Style="{StaticResource Title}" />
+        <TextBlock Text="Whoever holds that iPad sees everything in the drawing area: messages, notifications, passwords you make visible."
+                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
+        <TextBlock Text="With the pen they can control this PC and type on it." FontWeight="SemiBold"
+                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
+        <TextBlock Text="It ends after 30 minutes, after 2 minutes without the pen touching, or when you press Ctrl+Alt+P."
+                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
+        <TextBlock Text="What was seen, done or installed by then stays." FontWeight="SemiBold"
+                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
+        <TextBlock Text="This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too."
+                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
+        <!-- From the source of the pictures, which knows. -->
+        <TextBlock Text="{Binding WhatPicturesShow}" Style="{StaticResource Quiet}" />
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

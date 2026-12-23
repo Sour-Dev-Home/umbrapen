@@ -181,6 +181,19 @@ describe("the page's connection", () => {
     expect(busy?.[1]).toContain('[data-status="unreachable"]');
   });
 
+  it("puts text over the pictures on an opaque ground in both themes, also while drawing", () => {
+    const css = readFileSync(new URL("../src/page/styles.css", import.meta.url), "utf-8") as string;
+    // One for each theme. Six digits have no transparency.
+    const panels = [...css.matchAll(/--panel: ([^;]*);/g)].map((m) => m[1]);
+    expect(panels).toHaveLength(2);
+    for (const panel of panels) expect(panel).toMatch(/^#[0-9a-f]{6}$/);
+    for (const id of ["mirror-readout", "mirror-stop", "status"])
+      expect(new RegExp(`\\n#${id} \\{([^}]*)\\}`).exec(css)?.[1]).toContain("background: var(--panel);");
+    expect([...css.matchAll(/\n([^\n]*) \{\n {2}opacity: var\(--status-dimmed\)/g)].map((m) => m[1])).toEqual([
+      ".drawing:not(.mirroring) #status",
+    ]);
+  });
+
   it.each(["no-code", "bad-link", "code-used", "refused", "update", "gave-up", "removed", "ended"] as const)(
     "says how to connect again for %s",
     (status) => {

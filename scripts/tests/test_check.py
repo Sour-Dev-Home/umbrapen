@@ -113,6 +113,17 @@ class CheckCommand(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("pre-commit install", out)
 
+    def test_the_stores_stand_in_for_python3_is_never_started(self):
+        # It can hang for good, and then so does every commit.
+        self.make_passing_repo()
+        stub = self.bin / "WindowsApps" / "python3"
+        stub.parent.mkdir()
+        stub.write_text('#!/usr/bin/env bash\necho started >> "${0%/*}/started.txt"\n', encoding="utf-8", newline="\n")
+        stub.chmod(0o755)
+        self.env["PATH"] = str(stub.parent) + os.pathsep + self.env["PATH"]
+        self.run_check("public")
+        self.assertFalse((stub.parent / "started.txt").exists())
+
     def test_unknown_or_missing_stage_is_an_error(self):
         for args in (("everything",), ()):
             with self.subTest(args=args):

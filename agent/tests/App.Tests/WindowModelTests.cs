@@ -1,5 +1,7 @@
 using System.Buffers.Text;
 using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -7,8 +9,10 @@ using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
@@ -20,7 +24,7 @@ using Umbrapen.Session.Tests.Sessions;
 namespace Umbrapen.App.Tests;
 
 /// <summary>The window's behaviour with the real server and store, and a simulated iPad.</summary>
-public sealed class WindowModelTests : IDisposable
+public sealed partial class WindowModelTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
     private readonly World _world = new();
@@ -1135,10 +1139,218 @@ public sealed class WindowModelTests : IDisposable
         RefusesThePenOnThePenPage();
         ShowsHint("pen-pen", () => _window.Pen.ChooseSize(0.25));
         _window.Refresh();
+#if DEBUG
+        AsksToMirror(Shows, ShowsHint);
+#endif
         Assert.False(app.HasAgent);
         Assert.DoesNotContain(true, app.Windows.OfType<System.Windows.Window>().Select(w => w.IsVisible));
         app.Shutdown();
     }
+
+#if DEBUG
+    /// <summary>The button, the question and the sign of mirroring, which only the start option brings.</summary>
+    private void AsksToMirror(Action<string, string[]> shows, Action<string, Action, string> showsHint)
+    {
+        const string button = "Show the main monitor on the iPad";
+        _window.GoHome();
+        Assert.DoesNotContain(button, new PageRenderer(_window).Render("home-no-mirroring"));
+        _server.EnableMirroring<MadeUpPictures>(() => throw new InvalidOperationException("No pictures here."));
+        _window.SetPauseShortcut(works: true);
+        _server.Disconnect(ByeReason.None);
+        for (var i = 0; i < 20; i++)
+            _server.Tick();
+        var client = new TestClient([.. Enumerable.Repeat((byte)7, 16)], new byte[32]);
+        _clients.Add(client);
+        _world.Activate(_server, client);
+        client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
+        _window.Refresh();
+        shows("home-mirroring", [button]);
+
+        _window.AskToMirror();
+        shows("mirror-question",
+        [
+            "Show the main monitor on \"iPad\"?",
+            "Whoever holds that iPad sees everything in the drawing area: messages, notifications, passwords you make visible.",
+            "With the pen they can control this PC and type on it.",
+            "It ends after 30 minutes, after 2 minutes without the pen touching, or when you press Ctrl+Alt+P.",
+            "What was seen, done or installed by then stays.",
+            "This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too.",
+            "This test version sends only made-up pictures, not your screen.",
+            "Show the monitor", "Cancel",
+        ]);
+        // The question says what the source says about itself, and nothing else.
+        _server.EnableMirroring<OtherPictures>(() => throw new InvalidOperationException("No pictures here."));
+        var other = new PageRenderer(_window).Render("mirror-question-other");
+        Assert.Contains(OtherPictures.WhatItShows, other);
+        Assert.DoesNotContain(other, text => text.Contains("made-up", StringComparison.Ordinal));
+        _server.EnableMirroring<MadeUpPictures>(() => throw new InvalidOperationException("No pictures here."));
+        var page = new PageRenderer(_window);
+        _ = page.Render("mirror-question-early");
+        var buttons = page.All<Button>().ToList();
+        Assert.Equal(["Show the monitor", "Cancel"], buttons.Select(b => b.Content));
+        // Greyed out for two seconds. Neither is Enter's button; the focused one is Cancel, which is also Escape's.
+        Assert.Equal([false, true], buttons.Select(b => b.IsEnabled));
+        Assert.Equal([false, false], buttons.Select(b => b.IsDefault));
+        Assert.Equal([false, true], buttons.Select(b => b.IsCancel));
+
+        TwoSecondsPass();
+        _ = page.Render("mirror-question-late");
+        Assert.All(buttons, b => Assert.True(b.IsEnabled));
+        showsHint("mirror-question-pen", () => _window.AnswerMirroring(show: true), "Put it down");
+        Click(buttons[0]);
+        Assert.True(_window.IsMirroring);
+        Assert.False(_server.IsMirroring);
+
+        var sign = new MirrorSign(_window);
+        SignStaysOnTheMainMonitor(sign);
+        // The offer waited for the drawing.
+        Assert.True(_server.IsMirroring);
+        Assert.Equal(WindowPage.Home, _window.Page);
+        ClosingTheSignIsAStop(sign);
+
+        TwoSecondsPass();
+        _window.AskToMirror();
+        TwoSecondsPass();
+        _window.AnswerMirroring(show: true);
+        _window.SignAppeared();
+        Assert.True(_server.IsMirroring);
+        SignStopsIt();
+
+        void TwoSecondsPass()
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                _world.NowMicros += 100 * World.Ms;
+                var now = (ulong)_world.NowMicros;
+                client.Send(_server, seq => new Message.Pong(seq, now, now, now));
+                _server.Tick();
+            }
+
+            _window.Refresh();
+        }
+    }
+
+    /// <summary>The sign's window exists here, but nothing shows it.</summary>
+    private static void SignStaysOnTheMainMonitor(MirrorSign sign)
+    {
+        var window = new WindowInteropHelper(sign).EnsureHandle();
+        // WM_DISPLAYCHANGE, and WM_DPICHANGED, which brings the window's new edges.
+        foreach (var message in new uint[] { 0x007E, 0x02E0 })
+        {
+            var gone = MoveAway(window);
+            _ = SendMessage(window, message, (96 << 16) | 96, ref gone);
+            Drain();
+            IsOnTheMainMonitor(window);
+        }
+
+        // What WPF calls once the sign has been drawn, wherever it was until then.
+        _ = MoveAway(window);
+        typeof(System.Windows.Window).GetMethod("OnContentRendered", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(sign, [EventArgs.Empty]);
+        IsOnTheMainMonitor(window);
+        Assert.False(sign.IsVisible);
+    }
+
+    /// <summary>To where a monitor was that is gone.</summary>
+    private static Edges MoveAway(nint window)
+    {
+        const uint moveOnly = 0x0001 | 0x0004 | 0x0010; // SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+        Assert.True(SetWindowPos(window, 0, 30_000, 20_000, 0, 0, moveOnly));
+        Assert.True(GetWindowRect(window, out var gone));
+        Assert.Equal((30_000, 20_000), (gone.Left, gone.Top));
+        return gone;
+    }
+
+    // The main monitor begins at 0, 0.
+    private static void IsOnTheMainMonitor(nint window)
+    {
+        Assert.True(GetWindowRect(window, out var now));
+        Assert.Equal((MirrorSign.LeftOf(0, GetSystemMetrics(0), now.Right - now.Left), 0), (now.Left, now.Top));
+    }
+
+    private void ClosingTheSignIsAStop(MirrorSign sign)
+    {
+        sign.Close();
+        Drain();
+
+        Assert.False(_server.IsMirroring);
+        Assert.False(_window.IsMirroring);
+        Assert.True(_window.IsConnected);
+    }
+
+    /// <summary>Runs what waits for this thread.</summary>
+    private static void Drain() =>
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+    /// <summary>The sign is only drawn into a picture here: nothing opens it.</summary>
+    private void SignStopsIt()
+    {
+        var sign = new MirrorSign(_window);
+        // Never the focus, never a place in the taskbar, always on top.
+        Assert.Equal(
+            (false, false, true, false),
+            (sign.ShowActivated, sign.ShowInTaskbar, sign.Topmost, sign.Focusable));
+        var content = (UIElement)sign.Content;
+        sign.Content = null;
+        var texts = new PageRenderer(content).Render("mirror-sign");
+        Assert.Contains("iPad sees this screen.", texts);
+        Assert.Contains("Stop (Ctrl+Alt+P)", texts);
+        var stop = Descendants(content).OfType<Button>().Single();
+        Assert.False(stop.Focusable);
+
+        Click(stop);
+
+        Assert.False(_window.IsMirroring);
+        Assert.True(_window.IsConnected);
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    [Theory]
+    [InlineData(0, 1920, 400, 760)]
+    [InlineData(0, 1280, 400, 440)]
+    [InlineData(-2560, 2560, 400, -1480)]
+    [InlineData(0, 300, 400, 0)]
+    public void The_sign_is_in_the_middle_of_its_monitor_and_never_left_of_it(
+        int monitorLeft, int monitorWidth, int signWidth, int left) =>
+        Assert.Equal(left, MirrorSign.LeftOf(monitorLeft, monitorWidth, signWidth));
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(nint window, out Edges edges);
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial nint SendMessage(nint window, uint message, nint kind, ref Edges edges);
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int GetSystemMetrics(int index);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct Edges(int Left, int Top, int Right, int Bottom);
+
+    /// <summary>A source that shows something else, as the real screen will.</summary>
+    private sealed class OtherPictures : INamedPictureSource
+    {
+        public static string WhatItShows => "Something else entirely.";
+
+        public bool Draw(long nowUs) => false;
+
+        public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
+            throw new InvalidOperationException("No pictures here.");
+
+        public void Dispose()
+        {
+        }
+    }
+#endif
 
     /// <summary>What a screen reader and the keyboard can reach on the pen page.</summary>
     private void UsesThePenControls()

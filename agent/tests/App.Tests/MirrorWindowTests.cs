@@ -1,0 +1,413 @@
+#if DEBUG
+using System.IO;
+using Umbrapen.Core.Pen;
+using Umbrapen.Core.Protocol;
+using Umbrapen.Platform;
+using Umbrapen.Session.Sessions;
+using Umbrapen.Session.Tests.Sessions;
+
+namespace Umbrapen.App.Tests;
+
+/// <summary>The question before mirroring and what the sign follows, with the real server and a simulated iPad.</summary>
+public sealed class MirrorWindowTests : IDisposable
+{
+    private const long Ms = World.Ms;
+    private static readonly byte[] Id = [.. Enumerable.Repeat((byte)7, 16)];
+
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
+    private readonly World _world = new();
+    private readonly DeviceStore _store;
+    private readonly SessionServer _server;
+    private readonly Connection _connection;
+    private readonly WindowModel _window;
+    private readonly TestClient _client = new(Id, new byte[32]);
+    private readonly List<string> _events = [];
+
+    public MirrorWindowTests()
+    {
+        _store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
+        Assert.True(((IDeviceKeys)_store).TryAdd(Id, new byte[32], "Studio"));
+        _server = new SessionServer(_store, _world, _world, _world, _world);
+        _server.EnableMirroring<MadeUpPictures>(() => throw new InvalidOperationException("No pictures here."));
+        _connection = new Connection(_server, _store, _world, new TestNetwork().Parts(_server), _ => { });
+        _window = new WindowModel(
+            _server, _store, _world, _connection,
+            new PenModel(
+                Path.Combine(_folder, "settings.json"), new PenRegion(0, 0, 1920, 1080), _ => { },
+                new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save()));
+        _window.SetPauseShortcut(works: true);
+        _window.NeedsAttention += () => _events.Add($"front on {_window.Page}");
+        _window.MirroringStarted += () => _events.Add("aside");
+        _world.Activate(_server, _client);
+        _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
+        _client.Received.Clear();
+        _window.Refresh();
+    }
+
+    public void Dispose()
+    {
+        _world.PenFails = false;
+        _server.Dispose();
+        _connection.Dispose();
+        _store.Dispose();
+        _client.Dispose();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public void Asking_brings_the_window_to_the_front_and_a_late_yes_starts_it()
+    {
+        Assert.True(_window.CanAskToMirror);
+
+        _window.AskToMirror();
+
+        Assert.Equal(["front on Home"], _events);
+        Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
+        Assert.Equal("Show the main monitor on \"Studio\"?", _window.MirrorTitle);
+        Assert.Empty(_client.Received);
+        Later(2_000);
+        Assert.True(_window.MayShowMonitor);
+        SayYes();
+
+        Assert.Single(_client.Messages().OfType<Message.MirrorOffer>());
+        Assert.Equal((WindowPage.Home, true, false), (_window.Page, _window.IsMirroring, _window.CanAskToMirror));
+        Assert.Equal(["front on Home", "aside"], _events);
+    }
+
+    [Fact]
+    public void The_iPad_is_offered_nothing_before_the_sign_was_drawn()
+    {
+        Ask();
+
+        _window.AnswerMirroring(show: true);
+
+        // The sign may show, the pen stays away, and a second yes adds nothing.
+        Assert.Equal(
+            (true, WindowPage.MirrorQuestion, true, false),
+            (_window.IsMirroring, _window.Page, _server.IsAskingToMirror, _window.MayShowMonitor));
+        Later(999);
+        _window.AnswerMirroring(show: true);
+        Assert.True(_window.IsMirroring);
+        Assert.Null(_server.CurrentMirroring);
+        Assert.Empty(_client.Messages().OfType<Message.MirrorOffer>());
+        Assert.Equal(["front on Home"], _events);
+
+        _window.SignAppeared();
+
+        Assert.Single(_client.Messages().OfType<Message.MirrorOffer>());
+        Assert.Equal((true, WindowPage.Home), (_window.IsMirroring, _window.Page));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_sign_that_is_not_drawn_within_a_second_starts_nothing(bool looksBefore)
+    {
+        Ask();
+        _window.AnswerMirroring(show: true);
+        if (looksBefore)
+            Later(1_000);
+        else
+            _world.NowMicros += 1_000 * Ms;
+
+        _window.SignAppeared();
+
+        Assert.Equal((false, WindowPage.Home), (_window.IsMirroring, _window.Page));
+        Assert.StartsWith("Mirroring didn't start, because its sign", _window.Notice!, StringComparison.Ordinal);
+        Assert.False(_server.IsAskingToMirror);
+        Assert.Null(_server.CurrentMirroring);
+    }
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("closing the window")]
+    [InlineData("stop")]
+    [InlineData("pause key")]
+    [InlineData("a pause")]
+    [InlineData("a lock")]
+    [InlineData("another session")]
+    [InlineData("add iPad")]
+    public void What_comes_between_the_yes_and_the_sign_undoes_the_yes(string change)
+    {
+        using var reconnected = new TestClient(Id, new byte[32]);
+        Ask();
+        _window.AnswerMirroring(show: true);
+        Assert.True(_window.IsMirroring);
+        switch (change)
+        {
+            case "cancel":
+                _window.AnswerMirroring(show: false);
+                break;
+            case "closing the window":
+                _window.GoHome();
+                break;
+            case "stop":
+                _window.StopMirroring();
+                break;
+            case "pause key":
+                // The rest of the key's work waits for the window's thread, which is busy with the sign.
+                AgentWiring.PauseKey(_server.StopPictures, _ => { }, () => { })();
+                break;
+            case "a pause":
+                _window.SetPaused(true);
+                break;
+            case "a lock":
+                _server.SessionChanged();
+                break;
+            case "another session":
+                _world.Activate(_server, reconnected);
+                break;
+            case "add iPad":
+                _window.AddDevice();
+                break;
+        }
+
+        _window.SignAppeared();
+        _window.Refresh();
+
+        Assert.False(_window.IsMirroring);
+        Assert.False(_server.IsMirroring);
+        Assert.DoesNotContain("aside", _events);
+    }
+
+    [Fact]
+    public void A_sign_without_a_yes_starts_nothing()
+    {
+        Ask();
+
+        _window.SignAppeared();
+
+        Assert.Null(_server.CurrentMirroring);
+        Assert.Equal((false, WindowPage.MirrorQuestion), (_window.IsMirroring, _window.Page));
+    }
+
+    [Fact]
+    public void A_yes_in_the_first_two_seconds_does_not_count()
+    {
+        _window.AskToMirror();
+        Later(1_999);
+
+        SayYes();
+
+        Assert.False(_window.MayShowMonitor);
+        Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
+        Assert.Null(_server.CurrentMirroring);
+    }
+
+    [Fact]
+    public void The_two_seconds_begin_again_when_the_window_comes_back_to_the_front()
+    {
+        Ask();
+        Assert.True(_window.MayShowMonitor);
+
+        _window.Reappeared();
+        Assert.False(_window.MayShowMonitor);
+        Later(1_999);
+        SayYes();
+
+        Assert.Null(_server.CurrentMirroring);
+        Later(1);
+        SayYes();
+        Assert.NotNull(_server.CurrentMirroring);
+    }
+
+    [Fact]
+    public void The_pen_can_neither_ask_nor_say_yes_but_it_can_say_no_and_stop()
+    {
+        _world.LastInputUs = _world.NowMicros;
+        _window.AskToMirror();
+        Assert.Equal((WindowPage.Home, PenGuard.PutItDown), (_window.Page, _window.PenHint));
+        Later(2_000);
+        Ask();
+
+        _world.LastInputUs = _world.NowMicros;
+        SayYes();
+        Assert.Equal((WindowPage.MirrorQuestion, PenGuard.PutItDown), (_window.Page, _window.PenHint));
+        Assert.Null(_server.CurrentMirroring);
+        _window.AnswerMirroring(show: false);
+        Assert.Equal((WindowPage.Home, false), (_window.Page, _server.IsAskingToMirror));
+
+        Later(2_000);
+        Agree();
+        _world.LastInputUs = _world.NowMicros;
+        _window.StopMirroring();
+        Assert.False(_window.IsMirroring);
+        Assert.True(_window.IsConnected);
+    }
+
+    [Theory]
+    [InlineData("closing the window")]
+    [InlineData("a pause")]
+    [InlineData("a minute")]
+    [InlineData("a lost connection")]
+    [InlineData("a lock")]
+    public void The_question_goes_with_no_after(string end)
+    {
+        Ask();
+        switch (end)
+        {
+            case "closing the window":
+                _window.GoHome();
+                break;
+            case "a pause":
+                _window.SetPaused(true);
+                break;
+            case "a minute":
+                Later(58_000);
+                break;
+            case "a lost connection":
+                _server.Disconnect(ByeReason.None);
+                break;
+            case "a lock":
+                _server.SessionChanged();
+                break;
+        }
+
+        _window.Refresh();
+        Assert.Equal(WindowPage.Home, _window.Page);
+        SayYes();
+        Assert.False(_server.IsAskingToMirror);
+        Assert.Null(_server.CurrentMirroring);
+        Assert.False(_window.IsMirroring);
+    }
+
+    [Fact]
+    public void It_needs_the_pause_shortcut()
+    {
+        _window.SetPauseShortcut(works: false);
+
+        _window.AskToMirror();
+
+        Assert.Equal(WindowPage.Home, _window.Page);
+        Assert.StartsWith("Mirroring can't start, because another program uses Ctrl+Alt+P", _window.Notice!, StringComparison.Ordinal);
+        Assert.False(_server.IsAskingToMirror);
+    }
+
+    [Fact]
+    public void A_question_that_cannot_open_says_so()
+    {
+        _server.SessionChanged();
+
+        _window.AskToMirror();
+
+        Assert.Equal(WindowPage.Home, _window.Page);
+        Assert.StartsWith("Mirroring can't start now.", _window.Notice!, StringComparison.Ordinal);
+        Assert.False(_window.IsMirroring);
+    }
+
+    [Fact]
+    public void A_pen_that_cannot_be_lifted_opens_no_question_and_does_not_end_the_app()
+    {
+        _world.PenFails = true;
+
+        _window.AskToMirror();
+
+        Assert.Equal(WindowPage.Home, _window.Page);
+        Assert.StartsWith("Windows didn't let go of the pen", _window.Notice!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Asking_never_takes_a_pairing_code_away()
+    {
+        _window.AddDevice();
+        Assert.Equal(WindowPage.Code, _window.Page);
+
+        _window.AskToMirror();
+
+        Assert.Equal((WindowPage.Code, PairingIsOpen: true), (_window.Page, PairingIsOpen: _window.CodeText is not null));
+        Assert.False(_server.IsAskingToMirror);
+    }
+
+    [Theory]
+    [InlineData("stop")]
+    [InlineData("pause")]
+    [InlineData("add iPad")]
+    [InlineData("remove")]
+    [InlineData("lock")]
+    [InlineData("lost connection")]
+    [InlineData("pause key")]
+    public void The_sign_goes_when_mirroring_ends(string end)
+    {
+        Agree();
+        var mirroring = _server.CurrentMirroring!;
+        switch (end)
+        {
+            case "stop":
+                _window.StopMirroring();
+                break;
+            case "pause":
+                _window.SetPaused(true);
+                break;
+            case "add iPad":
+                _window.AddDevice();
+                break;
+            case "remove":
+                _window.Remove(_window.Devices[0]);
+                break;
+            case "lock":
+                _server.SessionChanged();
+                break;
+            case "lost connection":
+                _server.Disconnect(ByeReason.None);
+                break;
+            case "pause key":
+                AgentWiring.PauseKey(_server.StopPictures, _ => { }, () => { })();
+                break;
+        }
+
+        _window.Refresh();
+        Assert.True(mirroring.IsEnded);
+        Assert.False(_window.IsMirroring);
+    }
+
+    [Fact]
+    public void After_an_end_only_a_new_yes_starts_it_again()
+    {
+        Agree();
+        var first = _server.CurrentMirroring!;
+        _window.StopMirroring();
+        Later(1_000);
+        Assert.False(_window.IsMirroring);
+
+        Agree();
+
+        Assert.NotEqual(first.Number, _server.CurrentMirroring!.Number);
+        Assert.True(_window.IsMirroring);
+    }
+
+    private void Ask()
+    {
+        _window.AskToMirror();
+        Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
+        Later(2_000);
+    }
+
+    private void Agree()
+    {
+        Ask();
+        SayYes();
+        Assert.True(_window.IsMirroring);
+        _client.Received.Clear();
+    }
+
+    /// <summary>The click, and a sign that is drawn at once.</summary>
+    private void SayYes()
+    {
+        _window.AnswerMirroring(show: true);
+        _window.SignAppeared();
+    }
+
+    /// <summary>Time passes with the app's ticks, the pen session stays alive, and the window looks.</summary>
+    private void Later(long ms)
+    {
+        for (var left = ms; left > 0; left -= 1_000)
+        {
+            _world.NowMicros += Math.Min(left, 1_000) * Ms;
+            var now = (ulong)_world.NowMicros;
+            _client.Send(_server, seq => new Message.Pong(seq, now, now, now));
+            _server.Tick();
+            _window.Refresh();
+        }
+    }
+}
+#endif

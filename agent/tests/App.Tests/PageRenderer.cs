@@ -22,8 +22,18 @@ internal sealed class PageRenderer
         var window = new MainWindow(model);
         var content = (UIElement)window.Content;
         window.Content = null;
-        _page = new Border { Child = content, DataContext = model, Width = PageWidth, Height = PageHeight };
-        _page.SetResourceReference(Border.BackgroundProperty, "ApplicationBackgroundBrush");
+        _page = Page(content);
+        _page.DataContext = model;
+    }
+
+    /// <summary>Draws something else that belongs to a window.</summary>
+    public PageRenderer(UIElement content) => _page = Page(content);
+
+    private static Border Page(UIElement content)
+    {
+        var page = new Border { Child = content, Width = PageWidth, Height = PageHeight };
+        page.SetResourceReference(Border.BackgroundProperty, "ApplicationBackgroundBrush");
+        return page;
     }
 
     /// <summary>Whether the last picture's corner was dark.</summary>

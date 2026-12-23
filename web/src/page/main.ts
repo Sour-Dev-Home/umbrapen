@@ -33,6 +33,7 @@ const mirrorReadout = {
   decode: element("#mirror-decode"),
   draw: element("#mirror-draw"),
 };
+const mirrorStop = element<HTMLElement>("#mirror-stop");
 
 // PointerEvent.timeStamp and performance.now() have the same zero [NEEDS VERIFICATION: in Safari].
 const nowUs = () => BigInt(Math.round(performance.now() * 1000));
@@ -111,8 +112,10 @@ function draw(segment: Segment): void {
   const { width, height } = canvas.getBoundingClientRect();
   // The canvas is transparent over the paper, so what the eraser takes out of it shows the paper.
   const erases = builder.strokeErases;
+  // A picture can be light or dark whatever the page's own colours are.
+  const isOverPicture = mirror.isShown();
   context.globalCompositeOperation = erases ? "destination-out" : "source-over";
-  context.strokeStyle = style.getPropertyValue("--ink");
+  context.strokeStyle = style.getPropertyValue(isOverPicture ? "--picture-ink" : "--ink");
   context.lineCap = "round";
   context.lineWidth = erases
     ? token("--eraser-width")
@@ -120,6 +123,12 @@ function draw(segment: Segment): void {
   context.beginPath();
   context.moveTo(segment.fromX * width, segment.fromY * height);
   context.lineTo(segment.toX * width, segment.toY * height);
+  context.stroke();
+  if (erases || !isOverPicture) return;
+  // The light edge goes behind all ink, so that a piece never cuts into the one before it.
+  context.globalCompositeOperation = "destination-over";
+  context.strokeStyle = style.getPropertyValue("--picture-ink-edge");
+  context.lineWidth += 2 * token("--picture-ink-edge-width");
   context.stroke();
 }
 
@@ -134,8 +143,14 @@ function resize(): void {
   network.tick();
 }
 
-/** The mirroring's own figures, only while pictures come. */
+// The page's part of "Stop on either side" (ADR 0016): the connection closes, and that ends it on the PC. There is no
+// button to start. A touch makes no click here, because its default is prevented below.
+for (const type of ["pointerup", "click"]) mirrorStop.addEventListener(type, () => mirror.stop());
+
+/** The mirroring's own figures and its Stop button, only while pictures come. */
 function show(): void {
+  mirrorStop.hidden = !mirror.isShown();
+  document.body.classList.toggle("mirroring", mirror.isShown());
   const figures = mirror.figures();
   mirrorReadout.list.hidden = figures === undefined;
   if (figures === undefined) return;

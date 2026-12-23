@@ -65,7 +65,8 @@ class ReleaseCase(unittest.TestCase):
 
     def test_each_mirroring_type_in_the_release_is_found(self):
         for name in (b"MayMakePicture", b"IPictureSource", b"MirrorTimings", b"MirrorStage", b"MirrorOption",
-                     b"MirrorSocket", b"MadeUpPictures"):
+                     b"MirrorSocket", b"MadeUpPictures", b"MirrorQuestionPage", b"MirrorSign", b"AskToMirror",
+                     b"LeaveOutHeap"):
             with self.subTest(name):
                 (self.release / "Umbrapen.Network.dll").write_bytes(b"\0" + name + b"\0")
                 self.assertNotEqual(check_release.check(self.debug, self.release), [])

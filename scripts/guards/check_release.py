@@ -1,4 +1,4 @@
-"""Release guard: a released Umbrapen holds no mirroring yet, so no `/mirror` (ADR 0016, step 2).
+"""Release guard: a released Umbrapen holds no mirroring yet, so no `/mirror` (ADR 0016, step 3).
 
 Usage: check_release.py [DEBUG_DIR RELEASE_DIR]  (the defaults are the app's build folders)
 
@@ -29,6 +29,10 @@ MARKS = {
     "mirroring's times": b"MirrorTimings\0",
     "mirroring's stages": b"MirrorStage\0",
     "the option's reader": b"MirrorOption\0",
+    "the question's page": b"MirrorQuestionPage\0",
+    "the question's state": b"AskToMirror\0",
+    "the sign": b"MirrorSign\0",
+    "the crash report flag": b"LeaveOutHeap\0",
 }
 
 

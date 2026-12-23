@@ -1,7 +1,8 @@
 # 0016. Live mirroring: the iPad shows the monitor it draws on
 
 - Status: **Accepted** (2026-12-22, by the maintainer): the first table and the first six rows of "Chosen". The rest is the
-  implementation's, corrected after the security review of the same day. Nothing here is built
+  implementation's, corrected after the security review of the same day. **Steps 0 to 3 are built, in development builds
+  only and with made-up pictures:** see "Built so far"
 - Deciders: the maintainer
 - **Changed on the same day, by the maintainer:** the pen can type on Windows' touch keyboard, so mirroring got the
   limits that remote control has in the native app, see "The pen can type"
@@ -151,9 +152,10 @@ keeps out of messages. The size and rhythm of the packets tell a listener on the
 
 **The question on the PC,** with every rule of ADR 0015's question:
 
-> **Show this monitor on "iPad"?** Whoever holds that iPad sees everything in the drawing area: messages, notifications,
-> passwords you make visible. **With the pen they can control this PC and type on it.** It ends after 30 minutes, after
-> 2 minutes without touch, or when you press Ctrl+Alt+P. **What was seen, done or installed by then stays.**
+> **Show the main monitor on "iPad"?** Whoever holds that iPad sees everything in the drawing area: messages,
+> notifications, passwords you make visible. **With the pen they can control this PC and type on it.** It ends after
+> 30 minutes, after 2 minutes without the pen touching, or when you press Ctrl+Alt+P. **What was seen, done or installed
+> by then stays.**
 > [Cancel] [Show the monitor]
 
 With the Safari page it also says: "This test page isn't protected against someone who tampers with your
@@ -198,6 +200,41 @@ Each is one pull request with its own security review; stop where the last colum
 | 7 | Lower quality on weak Wi-Fi | A made-up slow link: quality, size, then rate | The pen's p95 still rises by over 5 ms |
 | 8 | The iPad's 37 ms, one evening | Film | — |
 | 9 | The changed rectangle; then decide on H.264 and the native app | Random changes and dropped pictures: no changed area is missing on the page | — |
+
+### Built so far
+
+**Step 2, tried on 2026-12-22,** made-up pictures, 2,866 of them. On the PC (p50 / p95): make 0.2 / 0.2 ms, compress
+6.8 / 8.3, seal 0.4 / 0.4, send 0.7 / 1.0, answered 34.4 / 40.9; 47.4 pictures a second. The maintainer found it smooth.
+"Open ms" on the iPad wasn't read, and the pen's transport wasn't compared with a run without pictures, so **neither of
+the two limits is checked yet.**
+
+**Step 3, still with made-up pictures and behind the start option. Not yet tried by hand** (`agent/README.md`):
+
+| Part | As built |
+|---|---|
+| The question | A page of Umbrapen's window, opened from there or from the tray menu; the window comes to the front. The text above, and a sentence that the source of the pictures gives about itself (now: that they are made up); a source without one doesn't compile. "Show the monitor" is off for 2 s after the question appears or comes back to the front, and after pen input. Cancel has the focus. No answer in a minute is a no, and so is whatever would end mirroring |
+| The pen | Lifted before the question opens, and away until the answer. It can't open or accept the question; it can cancel, and stop. **What this doesn't stop** (as in ADR 0015): a program that the pen started earlier and that now clicks "Show the monitor". It already runs as the user, and can see the screen without us |
+| The sign | "iPad sees this screen." and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, on top, without taking the focus, visible in screen sharing. It is placed again whenever it is drawn and when a resolution, a scaling or a monitor changes |
+| The order | A yes shows the sign, and **the iPad is offered nothing before WPF says that the sign was drawn** (`ContentRendered`). The server then asks everything once more: the question, the session, a stop or a pause meanwhile. A sign that isn't drawn within a second starts nothing. It stays until the connection is cut. **Not guaranteed:** that the user can see it. Another window that is also on top can cover it, and another virtual desktop or a full-screen program may hide it `[NEEDS VERIFICATION]` |
+| Stop on the iPad | A button "Stop mirroring" on the page. There is none to start |
+| The limits | Counted on the PC. Only a fresh pen frame whose contact Windows took counts as touch: no hovering, no finger tap, no Undo or Redo button (`ToolEvent`), no keep-alive, and no Pencil that has rested on the glass since before the question |
+| Without the shortcut | If another program has Ctrl+Alt+P, mirroring doesn't start |
+| Memory | The agent's own picture buffers are cleared at the end. **WPF's encoder makes copies that nobody can clear.** If Windows refuses the crash-report flag, mirroring stays off |
+
+**The conditions from the review of step 2:**
+- **The messages have their own thread:** Ctrl+Alt+P, a lock and a sleep no longer wait for the window's thread. The key
+  ends the pictures there, without the server's lock. Pressed before the offer, it makes the yes worthless.
+- **The window:** "Add iPad" ends the pictures before it waits for the lock. "Cancel", "Back" and closing the window don't
+  wait for it while pictures run. "Allow" does, but no pictures run while a pairing is open. "Pause" and "Remove" end the
+  pictures first and then still wait.
+- **The sender stops by itself** when no tick came for a second, also while a slow reader holds up a send.
+- **Forgetting the iPad while a pen call hangs,** with the real `PenInput`: the pen then counts as in use, so the removal
+  is refused with "Press Pause", but the pictures end at once.
+
+**Left for step 4:**
+- **Mirroring must end when the sign's rectangle isn't on the mirrored monitor.** Today the sign is only moved back.
+- Keeping windows with a code or a question out of captures (`WDA_EXCLUDEFROMCAPTURE`).
+- The drawing area and the monitor as part of the agreement, and `ACCESS_LOST`.
 
 ## What changes in older records
 

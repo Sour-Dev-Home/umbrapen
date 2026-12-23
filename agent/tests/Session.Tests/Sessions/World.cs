@@ -16,7 +16,18 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     public long NowMicros { get; set; } = 1_000_000 * Ms;
 
     /// <summary>Whether the PC is unlocked and shows the user's desktop.</summary>
-    public bool IsOpen { get; set; } = true;
+    public bool IsOpen
+    {
+        get
+        {
+            OnLook?.Invoke();
+            return field;
+        }
+        set;
+    } = true;
+
+    /// <summary>Runs when somebody asks whether the desktop is open.</summary>
+    public Action? OnLook { get; set; }
 
     public bool StorageFails { get; set; }
 
@@ -24,6 +35,9 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
 
     /// <summary>Runs while the pen takes a message, under the server's lock.</summary>
     public Action<Message>? OnHandle { get; set; }
+
+    /// <summary>Runs while the pen is lifted at the end of a session, under the server's lock.</summary>
+    public Action? OnLift { get; set; }
 
     /// <summary>Runs when the question closes, as a window's own closing event would.</summary>
     public Action<PairingRequest>? OnClose { get; set; }
@@ -42,6 +56,9 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     public long? LastInputUs { get; set; }
 
     public bool IsStrokeOpen { get; set; }
+
+    /// <summary>Every touch counts here. Which ones the real pen follows: <c>PenInputTests</c>.</summary>
+    public long? LastContactUs { get; private set; }
 
     /// <summary>Runs when the question appears.</summary>
     public Action? OnAsk { get; set; }
@@ -82,8 +99,14 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
 
     public void Handle(Message message, long nowUs, long? ageUs = null, Arrival arrival = default)
     {
-        if (message is Message.PenFrame)
+        if (message is Message.PenFrame frame)
         {
+            foreach (var sample in frame.Real.Span)
+            {
+                if (sample.Phase is PenPhase.Down or PenPhase.Move)
+                    LastContactUs = nowUs;
+            }
+
             Ages.Add(ageUs);
             Arrivals.Add(arrival);
         }
@@ -100,6 +123,7 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     {
         Assert.False(_inPen, "The session ended while a message was being handled");
         Ends++;
+        OnLift?.Invoke();
         if (PenFails)
             throw new InvalidOperationException("The pen broke");
     }
@@ -126,10 +150,12 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
         OnClose?.Invoke(request);
     }
 
-    public Message PenFrame(uint seq)
+    public Message PenFrame(uint seq) => PenFrame(seq, PenPhase.Move);
+
+    public Message PenFrame(uint seq, PenPhase phase)
     {
         var now = (ulong)NowMicros;
-        var sample = new PenSample(now, 0.5f, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, PenPhase.Move, default, 0);
+        var sample = new PenSample(now, 0.5f, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, phase, default, 0);
         return new Message.PenFrame(seq, 1, now, new[] { sample }, ReadOnlyMemory<PenSample>.Empty);
     }
 

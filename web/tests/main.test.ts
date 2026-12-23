@@ -89,6 +89,7 @@ async function loadPage(hash = "", storage?: unknown) {
   const mirrorParts = {
     "#mirror": { width: 0, height: 0, getContext: () => ({ drawImage: () => {}, clearRect: () => {} }) },
     "#mirror-readout": { hidden: true },
+    "#mirror-stop": Object.assign(new EventTarget(), { hidden: true }),
     "#mirror-pictures": { textContent: "" },
     "#mirror-open": { textContent: "" },
     "#mirror-decode": { textContent: "" },
@@ -310,6 +311,61 @@ describe("the page with a code", () => {
     workers[0]!.onmessage({ data: { type: "ended" } });
     pass(100);
     expect(list.hidden).toBe(true);
+  });
+
+  it("stops at the Stop button, and draws ink with an edge only over a picture", async () => {
+    const posted: { type: string }[] = [];
+    const workers: { onmessage: (event: { data: unknown }) => void }[] = [];
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage = () => {};
+        constructor() {
+          workers.push(this);
+        }
+        postMessage(message: { type: string }) {
+          posted.push(message);
+        }
+      },
+    );
+    const { sockets, pass, mirrorParts, pen, press, strokes } = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(sockets, encode);
+    const stop = mirrorParts["#mirror-stop"];
+    const stroke = () => {
+      strokes.length = 0;
+      pen("pointerdown", 10);
+      pen("pointerup", 10);
+      return [...strokes];
+    };
+    session.ack();
+    pass(100);
+    expect(stop.hidden).toBe(true);
+    expect(stroke()).toEqual(["source-over"]);
+    session.send({
+      type: "MirrorOffer",
+      seq: 90,
+      mirroring: 7,
+      agentKey: new Uint8Array(32),
+      clientKey: new Uint8Array(32).fill(1),
+    });
+    const bitmap = { width: 64, height: 48, close: () => {} };
+    workers[0]!.onmessage({ data: { type: "picture", bitmap, openMs: 3, decodeMs: 9 } });
+    pass(1_000);
+
+    expect(stop.hidden).toBe(false);
+    expect(stroke()).toEqual(["source-over", "destination-over"]);
+    pass(1_000);
+    press("#bar-eraser");
+    expect(stroke()).toEqual(["destination-out"]);
+
+    stop.dispatchEvent(new Event("pointerup"));
+    pass(100);
+    expect(posted.at(-1)).toEqual({ type: "stop" });
+    expect(stop.hidden).toBe(true);
+    pass(1_000);
+    press("#bar-eraser");
+    expect(stroke()).toEqual(["source-over"]);
   });
 
   it("tells the PC about once a second how long it took, and nothing about the pen", async () => {

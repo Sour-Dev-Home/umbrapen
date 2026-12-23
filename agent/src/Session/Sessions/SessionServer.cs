@@ -141,9 +141,15 @@ internal sealed partial class SessionServer(
         }
     }
 
-    /// <summary>The pairing window was closed: its code stops working, and a pairing that is under way ends.</summary>
+    /// <summary>
+    /// The pairing window was closed: its code stops working, and a pairing that is under way ends. Never call it while
+    /// another thread is in <see cref="ShowPairingCode"/>. Without a code or a pairing it doesn't wait for the server,
+    /// so it never does while pictures run.
+    /// </summary>
     public void HidePairingCode()
     {
+        if (_published.Value is { CodeUntilUs: null, Pairing: PairingStep.None })
+            return;
         using (TakeTurn())
             DropCode();
     }
@@ -247,6 +253,9 @@ internal sealed partial class SessionServer(
             End(reason);
         }
     }
+
+    /// <summary>Ends what the iPad is shown, at once and from any thread. It never waits, and the pen goes on.</summary>
+    public void StopPictures() => EndPicturesNow();
 
     /// <summary>
     /// A device is about to be removed: ends what it is shown, at once. Call it before its key is deleted, which can
@@ -527,8 +536,9 @@ internal sealed partial class SessionServer(
         if (reply is not null)
             active.Peer.Send(reply);
         // A list of what is allowed, so that a new kind of input is dropped too. A Hello can only raise the pen.
-        var withheld = _withheldTurns > 0 || HasMissedTicks(nowUs);
-        if ((_pairing is not null || withheld) && message is not (Message.Hello or Message.Bye))
+        var isHeld = _withheldTurns > 0 || HasMissedTicks(nowUs) || _pairing is not null;
+        HoldForMirrorQuestion(ref isHeld);
+        if (isHeld && message is not (Message.Hello or Message.Bye))
             return;
 
         switch (message)
@@ -549,13 +559,17 @@ internal sealed partial class SessionServer(
                     new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs));
                 if (ack is not null)
                     active.Peer.Send(ack);
-                OfferMirroring(active, nowUs);
+                active.SaidHello = true;
                 break;
             case Message.PenFrame frame:
-                if (active.Link.IsFresh(frame.SentUs, nowUs, out var ageUs))
-                    pen.Handle(message, nowUs, ageUs, _arrival with { ClockErrorUs = active.Link.ClockErrorUs });
-                else
+                if (!active.Link.IsFresh(frame.SentUs, nowUs, out var ageUs))
+                {
                     pen.Skip(frame);
+                    break;
+                }
+
+                pen.Handle(message, nowUs, ageUs, _arrival with { ClockErrorUs = active.Link.ClockErrorUs });
+                TouchMirroring(nowUs);
                 break;
             case Message.ButtonEvent button when active.Link.IsFresh(button.TimeUs, nowUs):
             case Message.EstimateUpdate when active.Link.KnowsClock(nowUs):
@@ -639,7 +653,11 @@ internal sealed partial class SessionServer(
     }
 
     // Mirroring exists in development builds only (SessionServer.Mirroring.cs). In a release these calls are gone.
-    partial void OfferMirroring(Active active, long nowUs);
+    partial void HoldForMirrorQuestion(ref bool isHeld);
+
+    partial void TouchMirroring(long nowUs);
+
+    partial void EndPicturesNow();
 
     partial void MarkMirroringEnded();
 
@@ -670,5 +688,8 @@ internal sealed partial class SessionServer(
 
         /// <summary>Where the last valid packet came from.</summary>
         public IPeer Peer { get; set; } = peer;
+
+        /// <summary>Whether the device said how large its surface is.</summary>
+        public bool SaidHello { get; set; }
     }
 }
