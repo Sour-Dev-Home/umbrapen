@@ -1,7 +1,7 @@
 # 0019. The native app reaches the iPad through TestFlight
 
 - Status: **Proposed** (2026-12-23). What is marked **M** was decided by the maintainer that day. The rest are
-  recommendations, and who builds and signs is open
+  recommendations. Part 1 of the security summary isn't accepted yet
 - Deciders: the maintainer
 - Amends: [0001](0001-csharp-agent-swift-app-typescript-page.md), [0005](0005-public-repo-and-private-app-repo.md),
   [0006](0006-one-folder-per-runtime-root-swift-manifest.md), [0010](0010-transport-websocket-then-udp-then-usb.md) and
@@ -22,42 +22,39 @@ program instead.
 |---|---|---|---|---|---|
 | Program | **M** | **The Apple Developer Program as an individual,** bought by the maintainer: 99 USD a year ([source](../raw-sources/apple-enroll-as-an-individual.md)) | A free account with xtool: see "Rejected". An organisation now: only needed before a paid release (ADR 0004) | The fee. Apple shows an individual's legal name as the seller in the App Store | Before a paid release |
 | Account | **M** | **The maintainer's normal Apple account.** The audit's condition of a separate one was made for xtool, which signs in to Apple in an unofficial way. The official program has no such login | A separate account | This account now controls the app too: whoever takes it can ship a changed one. So it needs two-factor authentication and a strong password used nowhere else | Before a paid release |
-| Build and signing | | **Open, see "Who signs":** GitHub's macOS runner or Apple's Xcode Cloud | xtool in WSL; a Mac of our own or a rented one for every build | With GitHub, paid minutes: 0.062 USD each, with 12 USD a month included on the free plan, so about 190 minutes ([source](../raw-sources/github-environments-secrets-and-prices.md)). With Xcode Cloud, Apple holds the signing key | The maintainer decides "Who signs" |
+| Build and signing | **M** | **GitHub's macOS runner, started from a third private repository.** See "Who signs" | Xcode Cloud; xtool in WSL; a Mac of our own or a rented one for every build | Paid minutes: 0.062 USD each, with 12 USD a month included on the free plan, so about 190 minutes ([source](../raw-sources/github-environments-secrets-and-prices.md)). The signing key is ours to protect | The maintainer can use a trusted Mac |
 | Delivery | **M** | **TestFlight** | A cable; ad hoc files, which need registered devices | A build lasts 90 days ([source](../raw-sources/apple-testflight.md)) | The App Store release |
 | First upload | **M** | **An empty app goes to TestFlight first** | The whole app first | One more step before the app is on the iPad | — |
 | Who touches the account | Rule 3 in `AGENTS.md` | **Only the maintainer** signs in, pays and enters secrets. Agents never do | — | Some steps wait for the maintainer | — |
-| Where the secrets are | | **In a third private repository for signing alone,** which agents must not reach (`security-summary.md`, part 1). This change is only proposed: the maintainer's choice so far was `umbrapen-app`. With Xcode Cloud there are none to keep | `umbrapen-app`: whoever can write there can read its secrets ([source](../raw-sources/github-environments-secrets-and-prices.md)). This repository; the PC | One more repository | — |
+| Agents on GitHub | **M** | **No second account: the maintainer's own is used.** What limits agents instead is only proposed: a fine-grained token on the PC that doesn't reach the signing repository (`security-summary.md`, condition 2) | A machine account for agents | GitHub can't tell an agent's actions from the maintainer's. The limit is in the token, not in the account | One of the tries of condition 2 succeeds |
+| Where the secrets are | **M** | **In a third private repository for signing alone,** which agents must not reach (`security-summary.md`, part 1). Proposed: under an owner of its own | `umbrapen-app`: whoever can write there can read its secrets ([source](../raw-sources/github-environments-secrets-and-prices.md)). This repository; the PC | One more repository | — |
 | Testers | | **Internal only:** the maintainer. Apple's page speaks of a review for external testers; that internal ones need none is `[NEEDS VERIFICATION: the first build]` | External testers | Nobody else can try it | The first version works |
 | Xcode | | **26.6, named by its path** in the workflow. It is the default of the `macos-26` runner, and Apple takes uploads from Xcode 26 on ([source](../raw-sources/xcode-on-the-macos-26-runner.md)) | "The default", which changes with the image | An update by hand | Apple asks for a newer SDK, or the image drops it |
 | Signing on GitHub | | **A distribution certificate and an App Store profile, by hand.** The profile's steps ask for no device ([source](../raw-sources/apple-signing-certificates-and-profiles.md)) | Cloud signing by Xcode: which role its key needs wasn't found, and Admin would be far too much | A renewal by hand when either expires | Apple documents a lesser role for it |
 | Upload from GitHub | | **An App Store Connect API key with the role Developer,** the least that may upload ([source](../raw-sources/apple-testflight.md)) | App Manager or Admin; the Apple password | — | — |
-| Approval | | **Only the maintainer can start a signed build,** proven by tries from an agent's shell that must fail. GitHub's "required reviewers" don't exist for a private repository below the Enterprise plan. What replaces them is in the security summary | Relying on a protected environment, as ADR 0005 says | The second look that GitHub would enforce | The plan changes |
+| Approval | | **Only the maintainer can start a signed build,** from another device than the PC, proven by tries from an agent's shell that must fail. GitHub's "required reviewers" don't exist for a private repository below the Enterprise plan. What replaces them is in the security summary | Relying on a protected environment, as ADR 0005 says | The second look that GitHub would enforce | The plan changes |
 
-## Who signs (open, for the maintainer)
+## Who signs
 
-Xcode Cloud is Apple's own build service and part of the program. **Its first workflow can only be made in Xcode, so on a
-Mac;** after that, App Store Connect on the web is enough. All facts in its column are from
-[Apple's pages](../raw-sources/apple-xcode-cloud.md).
+**M: GitHub signs, with a third private repository** (2026-12-23). How it signs is proposed, in part 1 of the
+[security summary](../security-summary.md):
 
-| | Xcode Cloud | GitHub with a third private repository |
-|---|---|---|
-| Keys | **None of ours.** The signing key stays on Apple's servers, and the setup asks for no API key | A signing key and an API key in GitHub's secrets, with a copy of each in the password manager |
-| A Mac | **One session,** with Xcode 26. The maintainer signs in there to Apple and, as owner of the organisation, to GitHub | None |
-| Who starts a build | Whoever is signed in at App Store Connect. By hand only, once the suggested automatic start is replaced | Whoever can write to the signing repository |
-| Which commit | A branch or a tag, **not a fixed commit.** The report names the commit, so it's compared before the build goes to testers | The full SHA the maintainer types; any other is refused |
-| What the build runs | The project and its scripts, in the same service that signs. That a script can't use the signing is `[NEEDS VERIFICATION]` | The signing job runs no project code |
-| Bundle ID and entitlements | **From the project,** because of Xcode's automatic signing. Condition 7's fixed list has no counterpart, so the maintainer checks both in the commit they read | From the fixed list; a build that differs is refused |
-| Access to the code | Apple's GitHub app, installed for `umbrapen-app` alone. Which permissions it asks for is `[NEEDS VERIFICATION: shown when it is installed]` | A read-only key for `umbrapen-app` |
-| To the testers | Each build must be added by hand. Another page of Apple's describes an automatic step: leave it out | By hand, if the group is set up so |
-| Asks of the project | A shared scheme, Xcode's automatic signing, a committed `Package.resolved` and a project file that is always there, not generated | Nothing more |
-| Packages | Public ones, like our core, need no setup; private ones can be connected | The same key question for each private one |
-| Logs | In App Store Connect, for 30 days | On GitHub, with names masked |
-| Included | 25 hours a month | About 190 minutes a month |
+| | GitHub with a third private repository |
+|---|---|
+| Keys | A signing key and an API key in GitHub's secrets, with a copy of each in the password manager |
+| Who starts a build | Whoever can write to the signing repository. So the PC's token must not reach it (condition 2) |
+| Which commit | The full SHA the maintainer types; any other is refused |
+| What the build runs | The signing job runs no project code |
+| Bundle ID and entitlements | From the fixed list; a build that differs is refused |
+| Access to the code | A read-only key for `umbrapen-app`. Each private package would need its own |
+| To the testers | By hand, if the group is set up so |
+| Logs | On GitHub, with names masked |
+| Included | About 190 minutes a month |
 
-**Recommended: Xcode Cloud, if the maintainer can use the Mac of someone they trust once,** in a new macOS user account that is
-deleted afterwards. Keys that don't exist here can't be stolen here, and that is worth one session. **Without such a Mac:
-GitHub with the third repository.** Not a rented Mac: both logins would be typed into a stranger's machine. Steps 1 to 6 of
-the plan are the same for both, so the choice is only due before step 7.
+**Rejected: Xcode Cloud,** Apple's own build service, because its first workflow can only be made in Xcode on a Mac
+([source](../raw-sources/apple-xcode-cloud.md)) and the maintainer has no access to a trusted one. A rented Mac is no way out:
+the logins to Apple and GitHub would be typed into a stranger's machine. What we gave up: Apple would hold the signing key, so
+there would be no keys of ours to steal.
 
 ## What each repository holds
 
@@ -67,8 +64,8 @@ the plan are the same for both, so the choice is only due before step 7.
 | Its tests on Linux, which cost nothing | A build with simulator tests, without secrets |
 | The vectors and the protocol | The bundle ID and everything else that names the app at Apple |
 
-If GitHub signs, a third repository holds the signing workflow, the secrets and the fixed list of what may be signed, and
-nothing else.
+A third repository, also private, holds the signing workflow, the secrets and the fixed list of what may be signed, and nothing
+else.
 
 The app uses the core by version tag, as ADR 0005 says. Since xtool is gone, the app is an **ordinary Xcode project**,
 not a Swift package.
@@ -140,7 +137,7 @@ The maintainer's own tests can use a development build. Before anyone else can u
 ## Consequences
 
 - The iPad needs neither a cable nor Developer Mode `[NEEDS VERIFICATION: the first TestFlight build]`.
-- Installing depends on Apple and GitHub, whichever of them signs: when either is down or refuses, there is no new build. The installed one goes on
+- Installing depends on Apple and GitHub: when either is down or refuses, there is no new build. The installed one goes on
   until its 90 days are over.
 - A yearly fee keeps the app alive. If it isn't paid, the app must be thought of as gone within 90 days.
 - The Safari page stays the tool for development until the app can do what it does, mirroring included.

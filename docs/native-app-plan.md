@@ -16,8 +16,8 @@ holds, are in [ADR 0019](adr/0019-native-app-through-testflight.md) (Proposed). 
 | 3 | Session and pairing | Public | 2 | **Yes** | — |
 | 4 | The core against the PC's code | Public | 3 | No | — |
 | 5 | Pen frames | Public | 1 | No | — |
-| 6 | Empty app that builds | Private | — | **Yes** | Turns Actions settings on, if they are off |
-| 7 | Signing | Xcode Cloud, or a third repository | 6, and part 1 of the security summary accepted | **Yes** | **Chooses who signs. Account, access, keys if any** |
+| 6 | Empty app that builds | Private | Condition 2 of the security summary accepted, and the PC's token in use | **Yes** | **The PC's token and access.** Turns Actions settings on, if they are off. Pushes the workflow |
+| 7 | Signing | A third private repository | 6, and part 1 of the security summary accepted | **Yes** | **Account, workflow, tries, keys** |
 | 8 | First TestFlight build: the empty app | Private | 7 | No | **Starts the build, installs it** |
 | 9 | Keychain, connection, camera | Private | 3, 6 | **Yes** | — |
 | 10 | Drawing view and bar | Private | 5, 6 | No | — |
@@ -85,26 +85,29 @@ before the real app waits for it.
 
 ### 6. Empty app that builds
 
+- **Doesn't begin** before the maintainer has accepted condition 2 of the security summary and the PC uses its token (their
+  items 2 and 3 below). An agent writes the instructions for the token and the settings first.
 - **Builds:** the Xcode project, a screen that shows its version, a workflow that builds it and runs its tests in the
   simulator without any secret, the guards from this repository, and `AGENTS.md`.
 - **To settle in this step:** how the project file is made without a Mac: by hand and kept small, or by a generator pinned by
-  version and checksum `[NEEDS VERIFICATION: which works]`. Either way the finished file is committed, with a shared scheme:
-  Xcode Cloud needs both ([source](raw-sources/apple-xcode-cloud.md)), and a reviewer can read it.
-- **Proven by:** a green run. It runs by hand and on pull requests that change the app, because the minutes cost money.
+  version and checksum `[NEEDS VERIFICATION: which works]`. Either way the finished file is committed, with a shared scheme,
+  so that a reviewer can read what is built.
+- **The workflow file** is pushed by the maintainer: the PC's token has no right for workflows (proposed).
+- **Proven by:** a green run. It runs by hand and on pull requests that change the app, because the minutes cost money. By hand
+  means by the maintainer: the token can't start runs either.
 
 ### 7. Signing
 
-- **Doesn't begin** before the maintainer has accepted part 1 of the security summary and chosen who signs (ADR 0019).
-- **With Xcode Cloud:** an agent writes the instructions for the one session on a Mac and for the settings on the web.
-- **With GitHub:** an agent writes the workflow and the fixed list as a proposal; the maintainer pushes them to the third
-  repository, in the order of condition 9. The build number is the run's number.
+- **Doesn't begin** before the maintainer has accepted part 1 of the security summary. That GitHub signs is decided (ADR 0019).
+- **Builds:** an agent writes the workflow and the fixed list as a proposal, and the instructions for the tries. The maintainer
+  pushes both files to the third repository from another device, in the order of condition 9. The build number is the run's
+  number.
 - **Proven by:** each condition of the security summary, tried and written down. The tries from an agent's shell (condition
-  2) come before any secret is entered **or Xcode Cloud is connected**; if one try succeeds, neither happens. Starting and
-  editing the Xcode Cloud workflow are tried right after connecting (the maintainer's item 5). Then step 8.
+  2), which the maintainer runs or watches, come before any secret is entered; if one try succeeds, none is. Then step 8.
 
 ### 8. First TestFlight build
 
-- **The maintainer** starts the build, answers Apple's question about encryption, makes an internal group without automatic
+- **The maintainer** reads the commit and the changed packages (condition 3) and starts the build with its full SHA, both from another device than the PC, answers Apple's question about encryption, makes an internal group without automatic
   distribution, checks the build (condition 4 of the security summary) and adds it, turns automatic updates off in the
   TestFlight app, and installs the empty app.
 - **Proven by:** it opens on the iPad and shows the right version. A second build, installed over it, answers whether data
@@ -167,17 +170,18 @@ Agents do none of this. An agent writes the exact instructions for each step fir
 
 1. **Enrol** as an individual, with the account secured as condition 1 of the security summary says. In the Apple Developer app the whole enrolment must happen on one
    device and asks for a photo ID ([source](raw-sources/apple-enroll-as-an-individual.md)). Accept the agreement.
-2. **Choose who signs** (ADR 0019) and accept part 1 of the security summary.
-3. **Limit the agents' access,** and have the tries of condition 2 made. They must fail.
+2. **Decide on part 1 of the security summary,** with the PC's token (condition 2) and the owner of the signing repository. Who
+   signs is decided: GitHub. Condition 2 is due before step 6, the rest before step 7.
+3. **Limit the PC's access, before step 6,** from another device: set the organisation's settings, make the fine-grained token,
+   end every OAuth authorisation, classic token, SSH key and browser session on GitHub that isn't needed, remove GitHub Apps or
+   limit them to chosen repositories, and let no broader login be stored in that Windows account. From then on, never confirm a sign-in that a program or an agent on the PC started.
 4. **Register the App ID** (the bundle ID) and create the app's record in App Store Connect. The bundle ID goes into the
    private repositories and into the private pattern list, never here.
-5. **With Xcode Cloud:** one session on a trusted Mac to make the first workflow, then sign out there and delete the macOS
-   user. Afterwards remove the Mac from the Apple account's devices, end that GitHub session, and check that Apple's GitHub
-   app has only `umbrapen-app`. Set the workflow on the web as the security summary says. Then have an agent try to start and
-   to edit it, before the first build goes to testers; disconnect it if one try succeeds. Until those tries have failed, no
-   agent does anything else and none can push to `umbrapen-app` (condition 2).
-6. **With GitHub:** ask for access to the App Store Connect API, which Apple approves case by case
-   ([source](raw-sources/apple-app-store-connect-api-keys.md)), so early. Make the third repository, push the reviewed
-   workflow, try it with a dummy secret, and have the tries of condition 2 made again. Only then make the certificate, the profile and the API key, which can be
-   downloaded once only, and enter them by hand on GitHub's page.
-7. **Start the signed build** (step 8), and again for each new build, at the latest before 90 days are over.
+5. **Ask for access to the App Store Connect API,** which Apple approves case by case
+   ([source](raw-sources/apple-app-store-connect-api-keys.md)), so early.
+6. **Set up the signing,** from another device: make the third repository, push the reviewed workflow, try it with a dummy
+   secret. Look through GitHub's lists again as in item 3. Then run or watch the tries of condition 2 on the PC, with and without
+   `GH_TOKEN` and through every path, agents' tools and connectors included. They must fail; an agent's report isn't proof.
+7. **Only then make the keys:** the certificate, the profile and the API key, which can be downloaded once only. Enter them by
+   hand on GitHub's page.
+8. **Start the signed build** (step 8), and again for each new build, at the latest before 90 days are over.

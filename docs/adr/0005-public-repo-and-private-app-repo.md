@@ -5,8 +5,8 @@
 - Depends on: [0004](0004-release-through-the-stores-open-core-licence.md) (open core: everything public except the
   iPad app shell)
 - Changed by: [0019](0019-native-app-through-testflight.md) (Proposed): the "protected environment with required reviewers"
-  below doesn't exist for a private repository on our GitHub plan. So the app's repository would hold no signing secrets: Apple
-  would keep them, or a third private repository would
+  below doesn't exist for a private repository on our GitHub plan. So the app's repository holds no signing secrets: a third
+  private repository does (decided by the maintainer on 2026-12-23)
 
 ## Context
 
