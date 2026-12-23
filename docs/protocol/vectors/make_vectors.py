@@ -181,6 +181,7 @@ def valid() -> list[dict]:
     add("device name that starts with a byte order mark", message(0x05, name(b"\xef\xbb\xbfiPad")),
         {"type": "DeviceName", "name": "\ufeffiPad"})
     add("bye because another device is drawing", message(0x30, b"\x02"), {"type": "Bye", "reason": 2})
+    add("bye because the program quits and is back soon", message(0x30, b"\x06"), {"type": "Bye", "reason": 6})
     add("bye with an unknown reason", message(0x30, b"\xc8"), {"type": "Bye", "reason": 200})
     usual = {"waited_frames": 3, "max_queued_bytes": 2490, "untimed_waits": 1, "below_zero": 2, "late_timers": 4,
              "max_late_us": 33_000, "event": stage(9_000, {4: 200, 10: 1}), "build": stage(1_000, {0: 180, 4: 21}),

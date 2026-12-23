@@ -18,6 +18,9 @@ internal sealed class TestNetwork
     /// <summary>Runs while the listener starts; it may throw.</summary>
     public Action? OnListen { get; set; }
 
+    /// <summary>Runs while the listener closes.</summary>
+    public Action? OnClose { get; set; }
+
     /// <summary>The addresses that were listened on, in order.</summary>
     public List<IPAddress> Opened { get; } = [];
 
@@ -36,6 +39,7 @@ internal sealed class TestNetwork
     {
         public void Dispose()
         {
+            network.OnClose?.Invoke();
             network.OpenPorts--;
             server.Disconnect(ByeReason.Finished);
             server.HidePairingCode();

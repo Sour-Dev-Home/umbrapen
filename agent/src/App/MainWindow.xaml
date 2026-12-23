@@ -112,12 +112,43 @@
         </StackPanel>
       </Border>
 
+      <Border DockPanel.Dock="Top" Margin="{StaticResource GapBelow}">
+        <Border.Style>
+          <Style TargetType="Border" BasedOn="{StaticResource Card}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding WaitingText}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <StackPanel>
+          <TextBlock Text="{Binding WaitingText}" TextWrapping="Wrap" />
+          <Button Content="Stop waiting" HorizontalAlignment="Left" Margin="{StaticResource GapAbove}"
+                  Click="OnStopWaiting" />
+        </StackPanel>
+      </Border>
+
       <Button DockPanel.Dock="Bottom" Content="Add iPad" HorizontalAlignment="Stretch" Click="OnAdd">
         <Button.Style>
           <Style TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
             <Style.Triggers>
               <DataTrigger Binding="{Binding IsPaused}" Value="True">
                 <Setter Property="IsEnabled" Value="False" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Button.Style>
+      </Button>
+
+      <Button DockPanel.Dock="Bottom" Content="Connect iPad" HorizontalAlignment="Stretch"
+              Margin="{StaticResource GapBelow}" IsEnabled="{Binding CanConnect}"
+              ToolTip="For an iPad that is already paired" ToolTipService.ShowOnDisabled="True" Click="OnConnect">
+        <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding Devices.Count}" Value="0">
+                <Setter Property="Visibility" Value="Collapsed" />
               </DataTrigger>
             </Style.Triggers>
           </Style>

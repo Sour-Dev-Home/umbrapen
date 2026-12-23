@@ -62,6 +62,7 @@ export function startNetwork(view: View, line: StatusLine, page: PageSources): N
       connect: webSocketConnect(view.WebSocket, penUrl(view.location)),
       random: (length) => source.getRandomValues!(new Uint8Array(length)),
       nowUs: page.nowUs,
+      dateMs: () => Date.now(),
       surface: page.surface,
       deviceName: DEVICE_NAME,
       onStatus: show,

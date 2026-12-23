@@ -75,6 +75,7 @@ export class AgentSession {
 
 export function setup() {
   let nowUs = 1_000_000n;
+  let dateMs = 1_800_000_000_000;
   const sockets: FakeSocket[] = [];
   const statuses: Status[] = [];
   const surface = { width: 1000, height: 700 };
@@ -96,6 +97,7 @@ export function setup() {
     },
     random: (length) => new Uint8Array(length).fill(++draws),
     nowUs: () => nowUs,
+    dateMs: () => dateMs,
     surface: () => surface,
     deviceName: "Test pad",
     onStatus: (status) => void statuses.push(status),
@@ -107,11 +109,17 @@ export function setup() {
   const pass = (ms: number) => {
     for (let i = 0; i < ms / 10; i++) {
       nowUs += 10_000n;
+      dateMs += 10;
       client.tick();
     }
   };
+  /** Only the date moves on, as when a browser's own clock stands still while the iPad sleeps. */
+  const sleepWithStoppedClock = (ms: number) => void (dateMs += ms);
   /** Time passes and no timer runs, as when the iPad slept. */
-  const sleep = (ms: number) => void (nowUs += BigInt(ms) * 1000n);
+  const sleep = (ms: number) => {
+    nowUs += BigInt(ms) * 1000n;
+    dateMs += ms;
+  };
   /** The key id each handshake packet of a socket names. */
   const keyIdOf = (packet: Uint8Array) => toHex(packet.subarray(2, 18));
   const start = () => {
@@ -142,7 +150,7 @@ export function setup() {
   const onOffer = (listener: (offer: MirrorKeys) => void) => void (offered = listener);
   return {
     client, sockets, socket, statuses, status, surface, pass, sleep, start, answer, paired, connected, keyIdOf,
-    onOffer,
+    onOffer, sleepWithStoppedClock,
     mirrorEnds: () => mirrorEnds,
   };
 }

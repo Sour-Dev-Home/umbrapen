@@ -24,11 +24,21 @@ const TEXT: Record<PageStatus, string> = {
   busy: "Another device has the pen. Close Umbrapen's page on it, or remove it on your PC. Trying again…",
   // Resume opens the port for 2 minutes only, and a later pause and resume doesn't open it again.
   paused:
-    "Paused on your PC. Resume it there. If it is already resumed and this stays, choose Add iPad there " +
-    "and scan the new code. Trying again…",
+    "Paused on your PC. Resume it there. If it is already resumed and this stays, choose Connect iPad there. " +
+    "Trying again…",
   lost: "Connection lost. Trying again…",
-  unreachable: `Can't reach your PC. ${CAUSES} ${PATIENCE} After that: ${NEW_CODE} Still trying…`,
+  // The page still has its key, so the PC only needs to listen again (ADR 0018). Its address may have changed, though.
+  unreachable:
+    `Can't reach your PC. ${CAUSES} ${PATIENCE} After that, choose Connect iPad there. Still trying… ` +
+    `If that doesn't help: ${NEW_CODE}`,
   "gave-up": `Can't reach your PC, so this page stopped trying. ${PATIENCE} ${CAUSES} Then: ${NEW_CODE}`,
+  // The key is still there (ADR 0018). An Umbrapen that is open but no longer waits needs "Connect iPad".
+  "back-soon":
+    "Umbrapen was closed on your PC. This iPad stays paired for up to 10 minutes and keeps trying. Open it there again; " +
+    "if it is already open, choose Connect iPad there. Don't reload this page.",
+  "not-back":
+    "Umbrapen was closed on your PC, and this page couldn't connect again within 10 minutes. It has stopped trying. " +
+    `To connect again: ${NEW_CODE}`,
   removed: `This iPad was removed on your PC. To pair it again: ${NEW_CODE}`,
   ended: `Your PC ended the connection. To connect again: ${NEW_CODE}`,
 };

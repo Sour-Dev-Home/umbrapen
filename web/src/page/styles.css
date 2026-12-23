@@ -189,13 +189,13 @@ body {
 }
 
 #status:is([data-status="connecting"], [data-status="waiting"], [data-status="busy"], [data-status="paused"],
-  [data-status="lost"], [data-status="unreachable"])::before {
+  [data-status="lost"], [data-status="unreachable"], [data-status="back-soon"])::before {
   background: var(--busy);
 }
 
 #status:is([data-status="bad-link"], [data-status="no-random"], [data-status="code-used"],
   [data-status="refused"], [data-status="update"], [data-status="gave-up"], [data-status="removed"],
-  [data-status="ended"])::before {
+  [data-status="ended"], [data-status="not-back"])::before {
   background: var(--bad);
 }
 

@@ -554,7 +554,7 @@ describe("the pen session", () => {
     [3, "refused"],
     [5, "removed"],
     [0, "ended"],
-    [6, "ended"],
+    [7, "ended"],
   ])("stops at Bye %i, showing %s", (reason, shown) => {
     const t = setup();
     t.connected().bye(reason);

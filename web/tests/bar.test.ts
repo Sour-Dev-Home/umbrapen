@@ -119,7 +119,9 @@ describe("the bar's rules", () => {
   });
 
   it("turns the eraser off after a pause or an end, and keeps it through a lost connection", () => {
-    expect((["paused", "ended", "gave-up", "removed"] as const).map(endsEraser)).toEqual([true, true, true, true]);
-    expect((["lost", "connecting", "connected", "busy", "waiting", "no-code"] as const).filter(endsEraser)).toEqual([]);
+    const ends = ["paused", "ended", "gave-up", "removed", "not-back"] as const;
+    expect(ends.filter(endsEraser)).toEqual(ends);
+    const others = ["lost", "back-soon", "connecting", "connected", "busy", "waiting", "no-code"] as const;
+    expect(others.filter(endsEraser)).toEqual([]);
   });
 });

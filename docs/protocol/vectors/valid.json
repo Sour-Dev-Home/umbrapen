@@ -862,6 +862,15 @@
   }
  },
  {
+  "name": "bye because the program quits and is back soon",
+  "hex": "003009000100000006",
+  "message": {
+   "seq": 1,
+   "type": "Bye",
+   "reason": 6
+  }
+ },
+ {
   "name": "bye with an unknown reason",
   "hex": "0030090001000000c8",
   "message": {

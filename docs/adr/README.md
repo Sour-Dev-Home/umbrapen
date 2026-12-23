@@ -22,6 +22,7 @@ rejected, what we gave up, when to revisit). A record stays **Proposed** until t
 | [0015](0015-remote-control.md) | Remote control is off until the user agrees on the PC, each time, for 30 minutes at most; never in a released Safari page | Accepted |
 | [0016](0016-live-mirroring.md) | Live mirroring of the monitor the pen draws on: agreed to on the PC each time, for 30 minutes at most, on a connection of its own, JPEG first; never in a released Safari page | Accepted |
 | [0017](0017-adjustable-pressure-curve.md) | An adjustable pressure curve of three numbers; a touch too light to draw hovers | Proposed |
+| [0018](0018-waiting-for-a-paired-ipad.md) | At the start and on "Connect iPad" the port opens for 10 minutes, for iPads that are already paired; when Umbrapen quits, the iPad's page keeps its key for up to 10 minutes | Proposed |
 
 Decided elsewhere, without their own record: the input path (synthetic pointer now, HID dongle later) in the brief and
 `spec-v0.md` §6, and the build toolchain (xtool for development, a Mac runner for release) in

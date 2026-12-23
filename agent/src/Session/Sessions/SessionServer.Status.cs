@@ -30,7 +30,7 @@ internal sealed partial class SessionServer
                 new[] { pen.LastInputUs, taps?.LastSentUs }.Max(), facts.PairingFailed,
                 // Asked again, so that nothing is said between an unlock and the tick that sees it.
                 facts.IsDesktopClosed && !desktop.IsOpen,
-                facts.IsAwaitingSleep, IsSeenStalled(facts.LastTickUs, nowUs));
+                facts.IsAwaitingSleep, IsSeenStalled(facts.LastTickUs, nowUs), facts.IsWithheld, facts.Withholdings);
         }
     }
 
@@ -66,6 +66,8 @@ internal sealed partial class SessionServer
             PairingFailed = _pairingFailed,
             IsDesktopClosed = _closedTurns >= SettleTurns,
             IsAwaitingSleep = _withheldTurns > SettleTurns,
+            IsWithheld = _withheldTurns > 0,
+            Withholdings = _withholdings,
             LastTickUs = _lastTickUs,
         };
         if (facts != _published.Value)
@@ -113,6 +115,10 @@ internal sealed partial class SessionServer
         public bool IsDesktopClosed { get; init; }
 
         public bool IsAwaitingSleep { get; init; }
+
+        public bool IsWithheld { get; init; }
+
+        public long Withholdings { get; init; }
 
         public long LastTickUs { get; init; }
     }

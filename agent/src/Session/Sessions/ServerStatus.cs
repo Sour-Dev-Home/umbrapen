@@ -15,6 +15,11 @@ namespace Umbrapen.Session.Sessions;
 /// Whether the pen is still held off for a sleep, longer than the usual second. True for a sleep Windows gave up.
 /// </param>
 /// <param name="IsStalled">Whether the ticks have stopped coming, so that all input is dropped.</param>
+/// <param name="IsWithheld">Whether the desktop hasn't been open for long enough for the pen.</param>
+/// <param name="Withholdings">
+/// Grows with every lock, sleep, change of user, other desktop or gap in the ticks, also with one that is over again.
+/// </param>
 internal sealed record ServerStatus(
     bool IsPaused, byte[]? ConnectedKeyId, PairingStep Pairing, long? LastPenInputUs = null,
-    bool PairingFailed = false, bool IsDesktopClosed = false, bool IsAwaitingSleep = false, bool IsStalled = false);
+    bool PairingFailed = false, bool IsDesktopClosed = false, bool IsAwaitingSleep = false, bool IsStalled = false,
+    bool IsWithheld = false, long Withholdings = 0);

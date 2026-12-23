@@ -12,6 +12,7 @@
 |---|---|---|---|---|
 | When it listens | **Only when needed:** from "Add iPad" until the code expires, the user cancels or pauses, or the iPad has been gone for 2 minutes | The whole time it runs | The iPad can't start a connection by itself. The Safari page forgets its key when it reloads, so it needs a new code anyway | The native app, which remembers its key |
 | After a pause (added 2026-12-22, by the maintainer) | **Resuming opens the port again, for up to 2 minutes,** when an iPad was connected at the pause. It comes back with the key it has, without a new code or Allow | A new code after every pause, as first built | "Add iPad" is no longer the only thing that opens the port: the pause shortcut, the tray menu and the window's button do too | — |
+| At the start and on "Connect iPad" (added 2026-12-22) | See [0018](0018-waiting-for-a-paired-ipad.md) (Proposed): **10 minutes, for iPads that are already paired.** Every other condition here still applies | — | — | — |
 | On a public network | **It doesn't listen.** The window says so, with a button that opens Windows' network settings | Changing the setting for the user: it affects the whole PC | One step more | — |
 | Windows Firewall | **A script that the user reads and runs once as administrator.** It allows only the agent's program, one TCP port, private networks and the local subnet. A second script removes the rule | Windows' own pop-up | A manual step until there is an installer | The installer does both |
 

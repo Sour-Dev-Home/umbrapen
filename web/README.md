@@ -22,8 +22,12 @@ tries in vain the status names the likely causes. While the PC says it is paused
 under way when a session starts doesn't go to the PC: lift the Pencil and draw again. A reload, or an end that the
 status says is one, needs a new code.
 
+When Umbrapen quits on the PC, the page keeps its key for up to 10 minutes and tries every 15 s or so, also at once when
+it is visible again (ADR 0018). After that it needs a new code.
+
 The PC closes its port when the iPad has been away for 2 minutes (ADR 0012), however long this page goes on trying.
-Then choose **Add iPad** and scan the new code. Resume after a pause opens the port again, also for 2 minutes, for the
+While the page is still trying, choose **Connect iPad** on the PC: it needs no new code (ADR 0018). Once the page has
+given up, choose **Add iPad** and scan the new code. Resume after a pause opens the port again, also for 2 minutes, for the
 iPad that was connected at the pause; if it doesn't come back in that time, pausing and resuming once more doesn't
 help.
 

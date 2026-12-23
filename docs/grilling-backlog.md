@@ -74,7 +74,8 @@ To build before the tools, each with its own security review:
   bar onto the canvas doesn't count as touching there, and one whose lift is lost too blocks fingers until its next contact.
 - **36 (open, for the maintainer):** Should the PC wait longer than 2 minutes for an iPad that sleeps (ADR 0012)? A
   longer wait brings a sleeping iPad back without a new code, but the PC's port then stays open on the network longer
-  while nothing uses it.
+  while nothing uses it. **Answered in part (2026-12-22):** the 2 minutes stay, and "Connect iPad" opens the port again
+  for 10 minutes (ADR 0018).
 
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).
