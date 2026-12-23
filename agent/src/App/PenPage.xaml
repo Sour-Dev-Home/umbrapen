@@ -4,6 +4,7 @@
              xmlns:app="clr-namespace:Umbrapen.App"
              x:ClassModifier="internal"
              Focusable="False"
+             IsVisibleChanged="OnShownOrHidden"
              PreviewKeyDown="OnEscape">
   <UserControl.Resources>
     <Style x:Key="Feel" TargetType="RadioButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
@@ -23,6 +24,16 @@
       <Setter Property="StrokeThickness" Value="2" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="Margin" Value="{StaticResource GapBelowSmall}" />
+    </Style>
+    <!-- One end of the pressure curve. A drag counts when it is let go, a key or a click on the track at once. -->
+    <Style x:Key="CurveEnd" TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+      <Setter Property="SmallChange" Value="1" />
+      <Setter Property="LargeChange" Value="5" />
+      <Setter Property="TickFrequency" Value="1" />
+      <Setter Property="IsSnapToTickEnabled" Value="True" />
+      <Setter Property="Margin" Value="{StaticResource GapBelowSmall}" />
+      <EventSetter Event="Thumb.DragStarted" Handler="OnCurveDragStarted" />
+      <EventSetter Event="Thumb.DragCompleted" Handler="OnCurveDragged" />
     </Style>
     <Style x:Key="Size" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -93,8 +104,60 @@
           <TextBlock Text="Firm" HorizontalAlignment="Center" />
         </StackPanel>
       </RadioButton>
+      <RadioButton Style="{StaticResource Feel}" IsChecked="{Binding IsCustom}"
+                   AutomationProperties.Name="Custom feel"
+                   AutomationProperties.HelpText="{x:Static app:PenModel.CustomHelp}">
+        <StackPanel>
+          <Polyline Style="{StaticResource FeelCurve}" Points="{Binding CustomPoints}" />
+          <TextBlock Text="Custom" HorizontalAlignment="Center" />
+        </StackPanel>
+      </RadioButton>
     </UniformGrid>
-    <TextBlock Text="{Binding FeelText}" Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
+    <TextBlock Text="{Binding FeelText}" Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
+
+    <Border HorizontalAlignment="Center" BorderThickness="1" Margin="{StaticResource GapBelowSmall}"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource TextFillColorSecondaryBrush}">
+      <Grid>
+        <app:CurveView Width="{StaticResource CurveWidth}" Height="{StaticResource CurveHeight}"
+                       Margin="{StaticResource CurveEdge}" IsHeld="{Binding IsDraggingCurve}" Curve="{Binding Curve}"
+                       Pressing="{Binding Pressing}" HandleSize="{StaticResource HandleSize}"
+                       DotSize="{StaticResource CurveDotSize}" LineWidth="{StaticResource CurveLine}"
+                       LineBrush="{DynamicResource AccentFillColorDefaultBrush}"
+                       DotBrush="{DynamicResource TextFillColorPrimaryBrush}" />
+        <!-- The whole picture takes the mouse, so that the line can be held anywhere. -->
+        <Thumb x:Name="CurveThumb" Cursor="SizeNS" Focusable="True" IsTabStop="True"
+               AutomationProperties.Name="{Binding CurveText}"
+               AutomationProperties.HelpText="Pressure curve. Arrow keys up and right give more pressure, down and left give less."
+               DragStarted="OnCurveDragStarted" DragDelta="OnCurveDrag" DragCompleted="OnCurveDragged"
+               KeyDown="OnCurveKeyDown" KeyUp="OnKeyUp" LostKeyboardFocus="OnLostFocus">
+          <Thumb.Template>
+            <ControlTemplate TargetType="Thumb">
+              <Border x:Name="Edge" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" />
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="Edge" Property="BorderBrush"
+                          Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Thumb.Template>
+        </Thumb>
+      </Grid>
+    </Border>
+    <TextBlock Text="Drag the line up or down, or use the arrow keys. A harder press is further right, more pressure is higher. While you draw, a dot shows how hard you press."
+               Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
+    <TextBlock Text="{Binding CurveText}" Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
+    <TextBlock Text="{Binding StartText}" TextWrapping="Wrap" />
+    <Slider Maximum="{x:Static app:PenModel.MaxStartPercent}" Value="{Binding StartPercent}" Tag="Start"
+            Style="{StaticResource CurveEnd}"
+            AutomationProperties.Name="Lightest press that draws, in percent of the hardest press"
+            AutomationProperties.HelpText="{Binding StartText}" />
+    <TextBlock Text="{Binding EndText}" TextWrapping="Wrap" />
+    <Slider Maximum="100" Minimum="{x:Static app:PenModel.MinEndPercent}" Value="{Binding EndPercent}" Tag="End"
+            Style="{StaticResource CurveEnd}"
+            AutomationProperties.Name="Press that gives full pressure, in percent of the hardest press"
+            AutomationProperties.HelpText="{Binding EndText}" />
 
     <TextBlock Text="Drawing area" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
     <Border HorizontalAlignment="Center" BorderThickness="1" Margin="{StaticResource GapBelowSmall}"

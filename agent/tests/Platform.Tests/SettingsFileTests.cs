@@ -96,6 +96,74 @@ public sealed class SettingsFileTests : IDisposable
     }
 
     [Theory]
+    [InlineData(PenFeel.Custom)]
+    [InlineData(PenFeel.Soft)]
+    public void The_users_own_curve_is_read_back_also_while_another_feel_is_chosen(PenFeel feel)
+    {
+        var settings = Chosen with { Feel = feel, Custom = new PressureCurve(0.07f, 0.83f, 1.2345678f) };
+
+        Assert.True(SettingsFile.TryWrite(_path, settings));
+
+        Assert.Equal(settings, SettingsFile.Read(_path, out var wasUnreadable));
+        Assert.False(wasUnreadable);
+    }
+
+    [Fact]
+    public void An_older_version_reads_a_file_with_an_own_curve_as_the_normal_feel()
+    {
+        Assert.True(SettingsFile.TryWrite(
+            _path, Chosen with { Feel = PenFeel.Custom, Custom = new PressureCurve(0.05f, 0.9f, 1.5f) }));
+
+        // The three names are all that older versions take. They skip properties they don't know.
+        Assert.Equal(
+            $$"""{"schema":1,"penFeel":"normal","drawingArea":{{Area}},"tapsUndo":false,"toolsFromIPad":false"""
+                + ""","customCurve":{"start":0.05,"end":0.9,"power":1.5,"inUse":true}}""",
+            File.ReadAllText(_path));
+    }
+
+    [Theory]
+    [InlineData("soft", PenFeel.Soft)]
+    [InlineData("normal", PenFeel.Normal)]
+    [InlineData("firm", PenFeel.Firm)]
+    public void A_file_from_before_the_curve_keeps_its_feel(string name, PenFeel feel)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(
+            _path,
+            $$"""{"schema":1,"penFeel":"{{name}}","drawingArea":{{Area}},"tapsUndo":true,"toolsFromIPad":false}""");
+
+        Assert.Equal(
+            Chosen with { Feel = feel, TapsUndo = true, Custom = null },
+            SettingsFile.Read(_path, out var wasUnreadable));
+        Assert.False(wasUnreadable);
+    }
+
+    [Theory]
+    [InlineData("""{"start":0.26,"end":1,"power":1,"inUse":true}""")]
+    [InlineData("""{"start":-0.1,"end":1,"power":1,"inUse":true}""")]
+    [InlineData("""{"start":0,"end":0.3,"power":1,"inUse":true}""")]
+    [InlineData("""{"start":0,"end":1.1,"power":1,"inUse":true}""")]
+    [InlineData("""{"start":0,"end":1,"power":0,"inUse":true}""")]
+    [InlineData("""{"start":0,"end":1,"power":5,"inUse":true}""")]
+    [InlineData("""{"start":0,"end":1,"power":1e999,"inUse":true}""")]
+    [InlineData("""{"start":NaN,"end":1,"power":1,"inUse":true}""")]
+    [InlineData("""{"start":"0","end":1,"power":1,"inUse":true}""")]
+    [InlineData("""{"start":0,"end":1,"power":1}""")]
+    [InlineData("""{"start":0,"end":1,"inUse":true}""")]
+    [InlineData("""{"end":1,"power":1,"inUse":true}""")]
+    [InlineData("""{"start":0,"power":1,"inUse":true}""")]
+    [InlineData("""{"start":0,"end":1,"power":9,"inUse":false}""")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("1")]
+    public void A_curve_that_is_no_curve_breaks_the_file(string curve) => AssertSetAside(Encoding.UTF8.GetBytes(
+        $$"""{"schema":1,"penFeel":"normal","drawingArea":{{Area}},"tapsUndo":true,"customCurve":{{curve}}}"""));
+
+    [Fact]
+    public void The_name_custom_is_no_feel_in_the_file() => AssertSetAside(Encoding.UTF8.GetBytes(
+        $$"""{"schema":1,"penFeel":"custom","drawingArea":{{Area}},"tapsUndo":true}"""));
+
+    [Theory]
     [InlineData("")]
     [InlineData("not json")]
     [InlineData("null")]

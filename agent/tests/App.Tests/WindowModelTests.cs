@@ -41,6 +41,7 @@ public sealed partial class WindowModelTests : IDisposable
     private readonly List<PairingStep> _pairingAtApply = [];
     private readonly Connection _connection;
     private readonly WindowModel _window;
+    private float? _pressing;
 
     public WindowModelTests()
     {
@@ -1123,7 +1124,8 @@ public sealed partial class WindowModelTests : IDisposable
         _window.GoHome();
         _window.OpenPen();
         Shows(
-            "pen", "Pen", "Feel", "Soft", "Normal", "Firm", PenModel.NormalHelp, "Drawing area",
+            "pen", "Pen", "Feel", "Soft", "Normal", "Firm", "Custom", PenModel.NormalHelp, "Every touch draws.",
+            "Full pressure at the hardest press.", "Drawing area",
             "Drag it, or use the arrow keys. Hold Shift to resize.", "The iPad covers the whole screen.",
             "Whole screen", "Half size", "Quarter size", "Finger taps", "Undo and redo by finger taps",
             "Tap the iPad with two fingers to undo, with three to redo. The keys go to the program in front.",
@@ -1134,6 +1136,7 @@ public sealed partial class WindowModelTests : IDisposable
         Shows("pen-area", PenModel.FirmHelp, _window.Pen.AreaText);
         UsesThePenControls();
         EscapesADrag();
+        ChangesTheCurve();
         KeepsCornerHandlesApart();
         SaysAFailedSave();
         RefusesThePenOnThePenPage();
@@ -1359,16 +1362,96 @@ public sealed partial class WindowModelTests : IDisposable
         _ = renderer.Render("pen-controls");
 
         var feels = renderer.All<RadioButton>().ToList();
-        Assert.Equal(["Soft feel", "Normal feel", "Firm feel"], feels.Select(AutomationProperties.GetName));
+        Assert.Equal(
+            ["Soft feel", "Normal feel", "Firm feel", "Custom feel"], feels.Select(AutomationProperties.GetName));
         var soft = new RadioButtonAutomationPeer(feels[0]);
         ((ISelectionItemProvider)soft).Select();
         Assert.Equal(PenFeel.Soft, _window.Pen.Feel);
-        Assert.Equal([true, false, false], feels.Select(f => f.IsChecked == true));
+        Assert.Equal([true, false, false, false], feels.Select(f => f.IsChecked == true));
 
-        var frame = Assert.Single(renderer.All<Thumb>(), t => t.Focusable);
+        var frame = Assert.Single(renderer.All<Thumb>(), t => t.Name == "FrameThumb");
         Assert.Equal(_window.Pen.AreaText, AutomationProperties.GetName(frame));
         Assert.Contains("Arrow keys", AutomationProperties.GetHelpText(frame), StringComparison.Ordinal);
     }
+
+    /// <summary>The pressure curve's controls, as the mouse, the keyboard and a screen reader use them.</summary>
+    private void ChangesTheCurve()
+    {
+        var pen = _window.Pen;
+        pen.Reset();
+        var renderer = new PageRenderer(_window);
+        _ = renderer.Render("pen-curve-normal");
+        var line = Assert.Single(renderer.All<Thumb>(), t => t.Name == "CurveThumb");
+        Assert.True(line.Focusable && line.IsTabStop);
+        Assert.Equal(pen.CurveText, AutomationProperties.GetName(line));
+        Assert.Contains("Arrow keys", AutomationProperties.GetHelpText(line), StringComparison.Ordinal);
+        var view = Assert.Single(renderer.All<CurveView>());
+
+        // The middle of the picture, 36 of its 144 units up: a quarter more pressure.
+        line.RaiseEvent(new DragStartedEventArgs(152, 80));
+        line.RaiseEvent(new DragDeltaEventArgs(3, -20));
+        line.RaiseEvent(new DragDeltaEventArgs(5, -36));
+        Assert.True(view.IsHeld);
+        Assert.Equal(PenFeel.Normal, _applied[^1].Feel);
+        line.RaiseEvent(new DragCompletedEventArgs(5, -36, canceled: false));
+        Assert.Equal(0.75f, _applied[^1].Curve.Apply(0.5f), 0.001f);
+        Assert.Equal(PenFeel.Custom, _applied[^1].Feel);
+
+        // Escape gives a drag up, and the Back button doesn't see it.
+        var kept = pen.Curve;
+        line.RaiseEvent(new DragStartedEventArgs(152, 80));
+        line.RaiseEvent(new DragDeltaEventArgs(0, 50));
+        Assert.NotEqual(kept, pen.Curve);
+        var escape = KeyDown(Key.Escape, Keyboard.PreviewKeyDownEvent);
+        line.RaiseEvent(escape);
+        Assert.True(escape.Handled);
+        Assert.False(pen.IsDraggingCurve);
+        Assert.Equal(kept, pen.Curve);
+
+        var up = KeyDown(Key.Up, Keyboard.KeyDownEvent);
+        line.RaiseEvent(up);
+        Assert.True(up.Handled);
+        Assert.NotEqual(kept, pen.Curve);
+        line.RaiseEvent(KeyDown(Key.Up, Keyboard.KeyUpEvent));
+        Assert.Equal(pen.Curve, _applied[^1].Curve);
+
+        var ends = renderer.All<Slider>().ToList();
+        Assert.Equal(2, ends.Count);
+        Assert.All(ends, end => Assert.NotEmpty(AutomationProperties.GetName(end)));
+        ((IRangeValueProvider)new SliderAutomationPeer(ends[0])).SetValue(10);
+        ((IRangeValueProvider)new SliderAutomationPeer(ends[1])).SetValue(80);
+        Assert.Equal((0.1f, 0.8f), (_applied[^1].Curve.Start, _applied[^1].Curve.End));
+
+        // Dragged with the slider's own thumb, and it counts at the end only.
+        var grip = Descendants(ends[0]).OfType<Thumb>().Single();
+        grip.RaiseEvent(new DragStartedEventArgs(0, 0));
+        ends[0].Value = 20;
+        Assert.Equal((0.2f, 0.1f), (pen.Curve.Start, _applied[^1].Curve.Start));
+        grip.RaiseEvent(new DragCompletedEventArgs(0, 0, canceled: false));
+        Assert.Equal(0.2f, _applied[^1].Curve.Start);
+
+        // The iPad's pen moves no slider, but its pressure shows, on the line.
+        Assert.Null(view.DotPlace);
+        _world.LastInputUs = _world.NowMicros;
+        _pressing = 0.9f;
+        pen.RefreshPressing();
+        ends[0].Value = 5;
+        Assert.Equal((20, 0.2f), (ends[0].Value, _applied[^1].Curve.Start));
+        var shown = renderer.Render("pen-curve-dot");
+        Assert.Contains(pen.StartText, shown);
+        Assert.Contains(pen.EndText, shown);
+        Assert.Contains(PenModel.CustomHelp, shown);
+        Assert.Equal((0.9 * 288, 0), (Math.Round(view.DotPlace!.Value.X, 1), view.DotPlace.Value.Y));
+        _pressing = null;
+        pen.RefreshPressing();
+        Assert.Null(view.DotPlace);
+        _world.LastInputUs = null;
+        _window.Refresh();
+        pen.Reset();
+    }
+
+    private static KeyEventArgs KeyDown(Key key, RoutedEvent how) =>
+        new(Keyboard.PrimaryDevice, new NoSource(), 0, key) { RoutedEvent = how };
 
     /// <summary>A drag as the frame's thumb reports it, given up with Escape.</summary>
     private void EscapesADrag()
@@ -1376,7 +1459,7 @@ public sealed partial class WindowModelTests : IDisposable
         _window.Pen.ChooseSize(0.5);
         var renderer = new PageRenderer(_window);
         _ = renderer.Render("pen-drag");
-        var frame = Assert.Single(renderer.All<Thumb>(), t => t.Focusable);
+        var frame = Assert.Single(renderer.All<Thumb>(), t => t.Name == "FrameThumb");
         var shown = (Grid)frame.Parent;
         // A glide that a size button left running.
         shown.BeginAnimation(Canvas.LeftProperty, new DoubleAnimation(0, 1, new Duration(TimeSpan.FromHours(1))));
@@ -1431,7 +1514,7 @@ public sealed partial class WindowModelTests : IDisposable
         var shown = renderer.Render("pen-refused").ToList();
 
         Assert.Equal(PenFeel.Normal, _window.Pen.Feel);
-        Assert.Equal([false, true, false], feels.Select(f => f.IsChecked == true));
+        Assert.Equal([false, true, false, false], feels.Select(f => f.IsChecked == true));
         // At the top of the page, which scrolls there, and read out.
         Assert.Equal(0, scroll.VerticalOffset);
         Assert.InRange(shown.IndexOf(PenGuard.PutItDown), 0, shown.IndexOf("Feel") - 1);
@@ -1454,7 +1537,7 @@ public sealed partial class WindowModelTests : IDisposable
         page.Arrange(new Rect(0, 0, 368, 700));
         page.UpdateLayout();
 
-        var corners = Descendants(page).OfType<Thumb>().Where(t => !t.Focusable).ToList();
+        var corners = Descendants(page).OfType<Thumb>().Where(t => t.Tag is string).ToList();
 
         Assert.Equal(4, corners.Count);
         Assert.All(corners, c => Assert.InRange(c.ActualWidth, 1, pen.FrameWidth / 2.5));
@@ -1476,7 +1559,7 @@ public sealed partial class WindowModelTests : IDisposable
     {
         var blocked = Path.Combine(_folder, "settings.json.new");
         Directory.CreateDirectory(blocked);
-        _window.Pen.ChooseFeel(PenFeel.Normal);
+        _window.Pen.ChooseFeel(PenFeel.Firm);
         var renderer = new PageRenderer(_window);
         _ = renderer.Render("pen-problem");
 
@@ -1506,7 +1589,8 @@ public sealed partial class WindowModelTests : IDisposable
             _applied.Add(settings);
             _pausedAtApply.Add(_server.Status.IsPaused);
             _pairingAtApply.Add(_server.Status.Pairing);
-        }, new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save());
+        }, new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save(),
+        pressing: () => _pressing);
 
     /// <summary>A few tenths of a second go by in the window.</summary>
     private void Refresh()

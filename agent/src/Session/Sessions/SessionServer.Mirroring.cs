@@ -102,10 +102,12 @@ internal sealed partial class SessionServer
         }
     }
 
-    // To the open pen session only, after its Hello, and only while the pen may draw.
+    // To the open pen session only, after its Hello, and only while the pen may draw. A used code is no code any more:
+    // it can't pair, and its secret is erased.
     private bool MayMirror(long nowUs) =>
         Pictures is not null && !_disposed && !_paused && _active is { SaidHello: true }
-        && _withheldTurns == 0 && !HasMissedTicks(nowUs) && desktop.IsOpen && _pairing is null && _code is null;
+        && _withheldTurns == 0 && !HasMissedTicks(nowUs) && desktop.IsOpen && _pairing is null
+        && _code?.ValidUntilUs is null;
 
     private bool OfferMirroring(Active active, int stops)
     {
@@ -147,8 +149,8 @@ internal sealed partial class SessionServer
     partial void HoldForMirrorQuestion(ref bool isHeld) => isHeld |= _mirrorQuestion is not null;
 
     /// <summary>
-    /// After a pen frame. Only a touch that the pen made in Windows counts: no hovering, no finger, no button, no answer
-    /// on either connection, and no pen that rests since before the question.
+    /// After a pen frame. Only a touch that the agent followed and Windows took counts, also one too light to draw: no
+    /// hovering, no finger, no button, no answer on either connection, and no pen that rests since before the question.
     /// </summary>
     partial void TouchMirroring(long nowUs)
     {

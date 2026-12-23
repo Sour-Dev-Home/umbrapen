@@ -10,7 +10,7 @@ namespace Umbrapen.App;
 /// settings file at once, except a frame that is being dragged: that counts when it is let go. Used by the window's
 /// thread only.
 /// </summary>
-internal sealed class PenModel : INotifyPropertyChanged
+internal sealed partial class PenModel : INotifyPropertyChanged
 {
     public const string SoftHelp = "Press lightly for a strong line.";
     public const string NormalHelp = "Feels like the Pencil normally does.";
@@ -52,11 +52,12 @@ internal sealed class PenModel : INotifyPropertyChanged
     /// <param name="guard">Tells whether a click may be the iPad's pen. The window uses the same one.</param>
     /// <param name="write">Writes the settings file; false when it couldn't. Null means the real one.</param>
     /// <param name="runSave">Runs the writing. Null means on a thread of its own.</param>
+    /// <param name="pressing">How hard the Pencil presses now, or null when it doesn't touch. It must not wait.</param>
     public PenModel(
         string path, PenRegion monitor, Action<PenSettings> apply, PenGuard guard,
-        Func<string, PenSettings, bool>? write = null, Action<Action>? runSave = null)
+        Func<string, PenSettings, bool>? write = null, Action<Action>? runSave = null, Func<float?>? pressing = null)
     {
-        (_path, _apply, Guard) = (path, apply, guard);
+        (_path, _apply, Guard, _pressing) = (path, apply, guard, pressing);
         var writeFile = write ?? SettingsFile.TryWrite;
         _saver = new SettingsSaver(settings => TrySave(settings, writeFile), () => guard.NowUs, runSave);
         (PictureWidth, PictureHeight) = monitor.Width * MaxPictureHeight >= monitor.Height * MaxPictureWidth
@@ -64,7 +65,7 @@ internal sealed class PenModel : INotifyPropertyChanged
             : (monitor.Width * MaxPictureHeight / monitor.Height, MaxPictureHeight);
         _applied = SettingsFile.Read(path, out var wasUnreadable);
         WasUnreadable = _keepsOldFile = wasUnreadable;
-        (Feel, Area) = (_applied.Feel, _applied.Area);
+        (Feel, Area, _custom) = (_applied.Feel, _applied.Area, _applied.Custom);
         (_isTapsOn, _isToolsOn) = (_applied.TapsUndo, _applied.ToolsFromIPad);
         apply(_applied);
     }
@@ -94,6 +95,7 @@ internal sealed class PenModel : INotifyPropertyChanged
     {
         PenFeel.Soft => SoftHelp,
         PenFeel.Firm => FirmHelp,
+        PenFeel.Custom => CustomHelp,
         _ => NormalHelp,
     };
 
@@ -177,11 +179,17 @@ internal sealed class PenModel : INotifyPropertyChanged
 
     public void ChooseFeel(PenFeel feel)
     {
-        if (MayChange())
-            SetFeel(feel);
-        else
+        if (!MayChange())
+        {
             // The button that was pressed checked itself, so all of them are read again.
             ShowFeel();
+            return;
+        }
+
+        EndCurveDrag(keep: true);
+        if (feel == PenFeel.Custom)
+            _custom ??= Curve;
+        SetFeel(feel);
     }
 
     /// <summary>An area in the middle of the screen with this fraction of its width and height.</summary>
@@ -199,6 +207,8 @@ internal sealed class PenModel : INotifyPropertyChanged
         if (!MayChange())
             return;
         EndDrag(keep: false);
+        EndCurveDrag(keep: false);
+        _custom = PenSettings.Default.Custom;
         Show(PenSettings.Default.Area);
         SetTaps(PenSettings.Default.TapsUndo);
         SetTools(PenSettings.Default.ToolsFromIPad);
@@ -230,6 +240,7 @@ internal sealed class PenModel : INotifyPropertyChanged
     public void Leave()
     {
         EndDrag(keep: false);
+        EndCurveDrag(keep: false);
         Commit();
         Hint(null);
     }
@@ -278,12 +289,16 @@ internal sealed class PenModel : INotifyPropertyChanged
     public bool FinishSaving(TimeSpan limit) => _saver.Wait(limit);
 
     /// <summary>
-    /// Gives what is shown to the pen at once and has it saved, if it is new or the last save failed. A frame that is
-    /// being dragged is left out.
+    /// Gives what is shown to the pen at once and has it saved, if it is new or the last save failed. A frame or curve
+    /// that is being dragged is left out.
     /// </summary>
     public void Commit()
     {
-        var chosen = new PenSettings(Feel, IsDragging ? _applied.Area : Area, IsTapsOn, IsToolsOn);
+        var chosen = Shown;
+        if (IsDragging)
+            chosen = chosen with { Area = _applied.Area };
+        if (IsDraggingCurve)
+            chosen = chosen with { Feel = _applied.Feel, Custom = _applied.Custom };
         var isNew = chosen != _applied;
         if (!isNew && !_saver.HasFailed)
             return;
@@ -298,6 +313,9 @@ internal sealed class PenModel : INotifyPropertyChanged
         _saver.Save(chosen);
         ShowSaveResult();
     }
+
+    // What the page shows, with drags that may not have been applied yet.
+    private PenSettings Shown => new(Feel, Area, IsTapsOn, IsToolsOn, _custom);
 
     private static int Percent(double fraction) => (int)Math.Round(fraction * 100);
 
@@ -336,7 +354,10 @@ internal sealed class PenModel : INotifyPropertyChanged
     }
 
     private void ShowFeel() =>
-        Changed(nameof(Feel), nameof(FeelText), nameof(IsSoft), nameof(IsNormal), nameof(IsFirm));
+        Changed(
+            nameof(Feel), nameof(FeelText), nameof(IsSoft), nameof(IsNormal), nameof(IsFirm), nameof(IsCustom),
+            nameof(Curve), nameof(CurveText), nameof(CustomPoints), nameof(StartPercent), nameof(StartText),
+            nameof(EndPercent), nameof(EndText));
 
     // Runs on the saver's thread, one call at a time. A file that couldn't be read is copied aside first, and stays as
     // it is while that doesn't work.

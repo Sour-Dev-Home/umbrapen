@@ -157,6 +157,10 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
 8. **A `ToolEvent` follows rule 7,** with its own switch on the PC (on by default) in place of the taps' switch. The
    two rate limits are shared by taps and tools, and the `seq` must be newer than that of the last tap or tool
    ([ADR 0014](../adr/0014-tools-on-the-ipad.md)).
+9. **A touch too light to draw hovers.** The iPad sends raw pressure; the agent applies the user's curve. While a `Down`
+   or `Move` isn't above the curve's `start`, the pen hovers, and a contact is raised where it last was. The stroke stays
+   open for rules 3, 4 and 7, and touches as soon as it is pressed harder
+   ([ADR 0017](../adr/0017-adjustable-pressure-curve.md)). With a `start` of 0 every touch draws.
 
 ## 5. Session and security envelope
 
@@ -394,7 +398,11 @@ public static class Codec                       // pure; TryDecode never throws 
 public interface IClock { long NowMicros { get; } }
 
 public interface IPenFilter  { PenSample Apply(in PenSample s); void Reset(); }   // One Euro, pure
-public static class PressureCurve { public static float Apply(PenFeel feel, float pressure01); } // monotonic, f(0)=0, f(1)=1
+public readonly record struct PressureCurve(float Start, float End, float Power)   // 0..0.25, 0.35..1, 0.25..4 (ADR 0017)
+{
+    public float Apply(float pressure01);         // 0..1, monotonic, finite, f(0)=0, f(1)=1; NaN gives 0
+    public bool Draws(float pressure01);          // above Start, or always when Start is 0
+}
 public sealed class AreaMapper { public (int X, int Y) Map(float x, float y); }   // 0..1 → virtual-screen px, same scale both ways
 
 public readonly record struct PenState(
@@ -555,8 +563,13 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
   switched them off. They stay off, also at later starts, until the user switches them on or resets; saving another
   setting keeps them off. One that couldn't be opened means the same, and is copied there before the first save; until
   that copy works, nothing is saved and the window says so. A change counts from the next stroke.
+  Once the user has made a pressure curve, the file also has
+  `"customCurve":{"start":0.05,"end":0.9,"power":1.5,"inUse":true}` (ranges in §6, all four required). When `inUse` is
+  true it counts instead of `penFeel`, which is then `"normal"` for older versions: they skip `customCurve` and drop it
+  when they save. When it is false the curve is only remembered. A file that lacks `customCurve`, or has `null`, keeps
+  its feel. A value out of range makes the whole file unusable, as above.
   No message can set it, and a paired iPad's pen can't change it directly in the PC's window: a feel button, a size
-  button, Reset, the start of a drag and an arrow key are ignored within 2 s of the last pen input, within the limits
+  button, a slider, Reset, the start of a drag and an arrow key are ignored within 2 s of the last pen input, within the limits
   of threat 28. A drag that the user began may finish, also when the pen is used meanwhile.
 - **Paired devices:** a file of their own with `schema: 1` and, for each device, its key id, key, name and pairing time.
   All of it is encrypted for this Windows user with DPAPI (`raw-sources/windows-clock-timer-dpapi.md`). It is replaced

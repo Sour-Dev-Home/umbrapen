@@ -59,6 +59,20 @@ public sealed class ServerMirroringTests : IDisposable
         Assert.IsType<Message.HelloAck>(Assert.Single(client.Messages()));
     }
 
+    // A used code pairs nobody any more, but stays for its 2 minutes, to tell a second device why it can't.
+    [Fact]
+    public void An_iPad_that_has_just_been_paired_can_be_shown_the_monitor_at_once()
+    {
+        Enable();
+        var pairing = AskToPair();
+        _server.AnswerPairing(_world.Question!, allow: true);
+        var key = pairing.Messages().OfType<Message.PairingKey>().Single();
+        pairing.Send(_server, seq => new Message.PairingKeyAck(seq, key.KeyId));
+        Hello(Activate());
+
+        Assert.True(_server.AnswerMirroring(Ask(), show: true));
+    }
+
     [Fact]
     public void A_no_offers_nothing_and_the_pen_draws_again()
     {
@@ -125,6 +139,8 @@ public sealed class ServerMirroringTests : IDisposable
     [InlineData("no hello yet")]
     [InlineData("paused")]
     [InlineData("a code is shown")]
+    [InlineData("an iPad asks to pair")]
+    [InlineData("an iPad is being saved")]
     [InlineData("just locked")]
     [InlineData("the desktop is closed")]
     [InlineData("the ticks stalled")]
@@ -148,6 +164,13 @@ public sealed class ServerMirroringTests : IDisposable
                 break;
             case "a code is shown":
                 _server.ShowPairingCode();
+                break;
+            case "an iPad asks to pair":
+                AskToPair();
+                break;
+            case "an iPad is being saved":
+                AskToPair();
+                _server.AnswerPairing(_world.Question!, allow: true);
                 break;
             case "just locked":
                 _server.SessionChanged();
@@ -587,6 +610,16 @@ public sealed class ServerMirroringTests : IDisposable
         var client = new TestClient(Id, Key);
         _clients.Add(client);
         _world.Activate(_server, client);
+        return client;
+    }
+
+    private TestClient AskToPair()
+    {
+        var code = _server.ShowPairingCode();
+        var client = new TestClient(code.KeyId, code.Secret);
+        _clients.Add(client);
+        client.Shake(_server);
+        client.Send(_server, seq => new Message.DeviceName(seq, "new"));
         return client;
     }
 

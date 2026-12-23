@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.Platform;
@@ -11,7 +12,7 @@ public static class SettingsFile
 {
     private const int Schema = 1;
 
-    // What is written takes under 200 bytes. The rest is room for a person who edits it.
+    // What is written takes under 400 bytes. The rest is room for a person who edits it.
     private const int MaxBytes = 4096;
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -81,9 +82,12 @@ public static class SettingsFile
     public static bool TryWrite(string path, PenSettings settings)
     {
         var area = settings.Area;
+        var isCustom = settings.Feel == PenFeel.Custom;
         var content = new Content(
-            Schema, Name(settings.Feel), new AreaContent(area.Left, area.Top, area.Width, area.Height),
-            settings.TapsUndo, settings.ToolsFromIPad);
+            // A version from before the curve refuses a feel it doesn't know, and would switch the taps off with it.
+            Schema, Name(isCustom ? PenFeel.Normal : settings.Feel),
+            new AreaContent(area.Left, area.Top, area.Width, area.Height), settings.TapsUndo, settings.ToolsFromIPad,
+            settings.Custom is { } curve ? new CurveContent(curve.Start, curve.End, curve.Power, isCustom) : null);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
@@ -120,19 +124,34 @@ public static class SettingsFile
                 return false;
             }
 
-            var feels = Enum.GetValues<PenFeel>().Where(feel => Name(feel) == name).ToList();
+            var feels = Enum.GetValues<PenFeel>()
+                .Where(feel => feel != PenFeel.Custom && Name(feel) == name).ToList();
             var area = new DrawingArea(left, top, width, height);
-            if (feels.Count != 1 || !area.IsValid)
+            if (feels.Count != 1 || !area.IsValid || !TryCurve(read.CustomCurve, out var custom, out var isCustom))
                 return false;
             // A file from before a switch has none. The taps are off then. The buttons are on: there was no version with
             // them that didn't save their switch, so nobody has chosen.
-            settings = new PenSettings(feels[0], area, read.TapsUndo ?? false, read.ToolsFromIPad ?? true);
+            settings = new PenSettings(
+                isCustom ? PenFeel.Custom : feels[0], area, read.TapsUndo ?? false, read.ToolsFromIPad ?? true, custom);
             return true;
         }
         catch (JsonException)
         {
             return false;
         }
+    }
+
+    // No curve at all is fine: the user made none, or the file is from before it.
+    private static bool TryCurve(CurveContent? content, out PressureCurve? custom, out bool isInUse)
+    {
+        (custom, isInUse) = (null, false);
+        if (content is null)
+            return true;
+        if (content is not { Start: { } start, End: { } end, Power: { } power, InUse: { } inUse })
+            return false;
+        var curve = new PressureCurve(start, end, power);
+        (custom, isInUse) = (curve, inUse);
+        return curve.IsValid;
     }
 
     private static string Name(PenFeel feel) => JsonNamingPolicy.CamelCase.ConvertName(feel.ToString());
@@ -151,7 +170,10 @@ public static class SettingsFile
 
     // The file can lack any of these, or hold null.
     private sealed record Content(int? Schema, string? PenFeel, AreaContent? DrawingArea, bool? TapsUndo,
-        bool? ToolsFromIPad);
+        bool? ToolsFromIPad,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CurveContent? CustomCurve);
+
+    private sealed record CurveContent(float? Start, float? End, float? Power, bool? InUse);
 
     private sealed record AreaContent(double? Left, double? Top, double? Width, double? Height);
 }

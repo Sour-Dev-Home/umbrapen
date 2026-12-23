@@ -21,6 +21,7 @@ rejected, what we gave up, when to revisit). A record stays **Proposed** until t
 | [0014](0014-tools-on-the-ipad.md) | Three setups; tools send ids, never keys, and depend on the program in front: eraser, undo and redo first, brush size next, held keys last; two fingers move Umbrapen's own view | Accepted |
 | [0015](0015-remote-control.md) | Remote control is off until the user agrees on the PC, each time, for 30 minutes at most; never in a released Safari page | Accepted |
 | [0016](0016-live-mirroring.md) | Live mirroring of the monitor the pen draws on: agreed to on the PC each time, for 30 minutes at most, on a connection of its own, JPEG first; never in a released Safari page | Accepted |
+| [0017](0017-adjustable-pressure-curve.md) | An adjustable pressure curve of three numbers; a touch too light to draw hovers | Proposed |
 
 Decided elsewhere, without their own record: the input path (synthetic pointer now, HID dongle later) in the brief and
 `spec-v0.md` §6, and the build toolchain (xtool for development, a Mac runner for release) in
