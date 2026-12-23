@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PLACE, inside, loadPlace, position, savePlace, snap, type Place } from "../src/page/barPlace";
 import { BarRules, endsEraser } from "../src/page/barRules";
-import { PenPhase } from "../src/protocol/message";
+import { barCases, phaseOf, us } from "./inputVectors";
 
 const area = { width: 1000, height: 700 };
 const upright = { width: 50, height: 200 };
@@ -74,40 +74,13 @@ describe("the bar's place", () => {
 });
 
 describe("the bar's rules", () => {
-  const { Hover, Down, Move, Up, Cancel, Leave } = PenPhase;
-
-  it("ignores fingers while the Pencil touches and for 500 ms after, never the Pencil", () => {
+  it.each(barCases)("as in the app: $name", ({ steps }) => {
     const rules = new BarRules();
-    expect(rules.allows("touch", 0n)).toBe(true);
-    rules.pen(Down, 1_000_000n);
-    expect(rules.allows("touch", 9_000_000n)).toBe(false);
-    expect(rules.allows("pen", 9_000_000n)).toBe(true);
-    rules.pen(Move, 9_000_000n);
-    rules.pen(Up, 10_000_000n);
-    expect(rules.allows("touch", 10_499_999n)).toBe(false);
-    expect(rules.allows("touch", 10_500_000n)).toBe(true);
-  });
-
-  it.each([Cancel, Hover, Leave, Up])("takes phase %i as the end of the contact", (end) => {
-    const rules = new BarRules();
-    rules.pen(Down, 1_000_000n);
-    rules.pen(end, 2_000_000n);
-    expect(rules.allows("touch", 2_500_000n)).toBe(true);
-    expect(rules.allows("touch", 2_400_000n)).toBe(false);
-  });
-
-  it("takes a hover without a contact before it as no rest", () => {
-    const rules = new BarRules();
-    rules.pen(Hover, 1_000_000n);
-    expect(rules.allows("touch", 1_000_000n)).toBe(true);
-  });
-
-  it("ends a contact whose end never came when the page is interrupted", () => {
-    const rules = new BarRules();
-    rules.pen(Down, 1_000_000n);
-    rules.interrupted(2_000_000n);
-    expect(rules.allows("touch", 2_100_000n)).toBe(false);
-    expect(rules.allows("touch", 2_500_000n)).toBe(true);
+    for (const step of steps) {
+      if (step.do === "pen") rules.pen(phaseOf(step.phase), us(step.at));
+      else if (step.do !== "press") rules[step.do](us(step.at));
+      else expect(rules.allows(step.by === "finger" ? "touch" : "pen", us(step.at)), `at ${step.at}`).toBe(step.counts);
+    }
   });
 
   it("knows which pointers began on the bar until they lift", () => {

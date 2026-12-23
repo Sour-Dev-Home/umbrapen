@@ -767,8 +767,21 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
   `picture`.
   `points` pairs a `pixel` of the monitor with the place `at` on the surface, 0..1: the view's corners (top left, top
   right, bottom left, bottom right), its middle, and the picture's corners. Those may lie outside the surface.
-- The files are written by `docs/protocol/vectors/make_vectors.py`, which packs bytes from this document and shares no
+- The files above are written by `docs/protocol/vectors/make_vectors.py`, which packs bytes from this document and shares no
   code with any codec. Change the script, never the files.
+- `input/frames.json`, `input/taps.json` and `input/bar.json` hold no bytes but behaviour: what becomes of the pen's
+  samples (§4 rules 3 and 4), of finger taps ([ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md)) and of presses on
+  the bar ([ADR 0014](../adr/0014-tools-on-the-ipad.md)). The page's tests and the app's run them, so that the two can't
+  drift apart. They are written by hand. Each case has `steps`, done in order, with `at` and every other time in ms.
+  - In `frames.json` a sample is `{ "phase" }`, at 0.25, 0.5 with a `pressure` of 0.5 while it touches and its step's
+    time, unless it says otherwise. `taken` is whether the samples were used. `run` lets time pass from the step before,
+    with a timer every 4 ms; `tick` is a single call of it. `frames` are all that go out, with their time `at`; `x`, `y`,
+    `pressure`, `time` and `eraser` are the last sample's, where given. With `count` and `every`, one entry stands for
+    several frames, and `isTimedNow` means that each sample has its frame's time.
+  - In `taps.json`, `touch` puts the fingers `ids` down `at` once, finger n at x = 50n and y = 100, and lifts them at `to`.
+    `poll` asks once for a tap, `run` every 4 ms from `at` to `to`. `quiet` is a change of the connection. `taps` are all
+    that are reported: how many `fingers`, their last `lift`, and `at` which poll.
+  - In `bar.json`, `press` asks whether a press `by` a finger or the Pencil `counts`.
 - `noise/cacophony-nnpsk0.json` is a published vector for suite 1 (`CREDITS.md`). Its prologue and payloads aren't
   ours. Every implementation of the handshake must match it on both sides.
 - `noise/session.json` is a whole session of §5: the prologue, both handshake packets, sealed messages in both

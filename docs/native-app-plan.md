@@ -16,11 +16,12 @@ holds, are in [ADR 0019](adr/0019-native-app-through-testflight.md) (Proposed). 
 | 3 | Session and pairing | Public | 2 | **Yes** | — |
 | 4 | The core against the PC's code | Public | 3 | No | — |
 | 5 | Pen frames | Public | 1 | No | — |
+| 5b | Moving the view with fingers | Public | 3, 5 | No | — |
 | 6 | Empty app that builds | Private | Condition 2 of the security summary accepted, and the PC's token in use | **Yes** | **The PC's token and access.** Turns Actions settings on, if they are off. Pushes the workflow |
 | 7 | Signing | A third private repository | 6, and part 1 of the security summary accepted | **Yes** | **Account, workflow, tries, keys** |
 | 8 | First TestFlight build: the empty app | Private | 7 | No | **Starts the build, installs it** |
 | 9 | Keychain, connection, camera | Private | 3, 6 | **Yes** | — |
-| 10 | Drawing view and bar | Private | 5, 6 | No | — |
+| 10 | Drawing view and bar | Private | 5, 5b, 6 | No | — |
 | 11 | The whole app in TestFlight | Private | 4, 8, 9, 10 | No | **Starts the build** |
 | 12 | First drawing in Krita | The PC and the iPad | 11 | No | **Does it** |
 | 13 | A listener in the PC's release | Public | — | **Yes** | — |
@@ -81,7 +82,19 @@ before the real app waits for it.
 
 - **Builds:** samples to `PenFrame`s: the still pen's repeated sample, the three ends 8 ms apart, the eraser fixed for a
   stroke, the limit of 32 samples, finger taps, and the bar's rules. No UIKit.
-- **Proven by:** the cases of `frameBuilder.test.ts`, `taps.test.ts` and `bar.test.ts`.
+- **Proven by:** the cases of `frameBuilder.test.ts`, `taps.test.ts` and `bar.test.ts`, which the page and the app share as
+  `docs/protocol/vectors/input/`; `views.json` for where the monitor lies on the iPad.
+- **As built:** `DrawingInput` in `swift/Sources/Umbrapen/Input`. The bar's place on the screen, its grip and what the app
+  stores of it belong to step 10. Better values that come later for an estimated force or angle aren't sent, because the PC injects
+  every sample at once and has nothing left to change.
+
+### 5b. Moving the view with fingers
+
+- **Builds:** `web/src/input/pinch.ts`, `web/src/page/viewPlace.ts` and `viewMover.ts` in the core: one finger or two move
+  and resize the view, the button "Recenter", at most 30 wishes a second and one unanswered at a time (`spec-v0.md` §5, "The
+  view"). `DrawingInput` hears the fingers already.
+- **Proven by:** the cases of `pinch.test.ts`, `viewPlace.test.ts` and `viewMover.test.ts`, shared with the page where that can
+  be done; the `start` and `wanted` of `views.json`; no finger both taps and moves the view.
 
 ## The way to the iPad (private)
 
@@ -138,6 +151,9 @@ before the real app waits for it.
   connected, VoiceOver labels, design tokens with ease-in-out transitions.
 - **Watch:** `Pong` must use the clock of `UITouch.timestamp`, or the PC drops the strokes as too old
   `[NEEDS VERIFICATION: which clock call has the same zero]`.
+- **Test the wiring** of `DrawingInput`, whose first lines say what each forgotten call costs: that `statusChanged` hears
+  every status from before the first `connect` or `pair`, `interrupted` comes on leaving the front and on coming back, and `tick`
+  runs.
 - **Proven by:** tests with made-up touches down to the samples; the simulator shows each state. Pressure, tilt and feel need
   the iPad.
 

@@ -21,7 +21,7 @@ public final class ClientSession {
     let ephemeralKeys: any EphemeralKeySource
     let deviceName: String
     let capabilities: Capabilities
-    private let surface: () -> SurfaceSize
+    let surface: () -> SurfaceSize
     private let onStatus: (SessionStatus) -> Void
     private let onView: (ShownView?) -> Void
 
@@ -219,8 +219,10 @@ public final class ClientSession {
         }
     }
 
-    /// With the other key, after the PC removed one.
+    /// With the other key, after the PC removed one. The removed one may still be owed to go, and the user may leave and come
+    /// back before it has: then too the other one is used.
     func goOn() {
+        afterDeletion = .removed
         goesOnAfterDeletion = false
         plan = RetryPlan()
         shake(pairing: false)

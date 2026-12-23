@@ -1,0 +1,516 @@
+[
+  {
+    "name": "two fingers are reported once, 100 ms after the last lift and with its time",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 1100, "at": 1200 }]
+  },
+  {
+    "name": "three fingers are reported once, 100 ms after the last lift and with its time",
+    "steps": [
+      { "do": "touch", "ids": [1, 2, 3], "at": 1000, "to": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": [{ "fingers": 3, "lift": 1100, "at": 1200 }]
+  },
+  {
+    "name": "a tap is dropped when the timer comes more than 200 ms after the lift",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1100 },
+      { "do": "poll", "at": 1301 },
+      { "do": "poll", "at": 1302 },
+      { "do": "touch", "ids": [1, 2], "at": 2000, "to": 2100 },
+      { "do": "poll", "at": 2300 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 2100, "at": 2300 }]
+  },
+  {
+    "name": "the fingers may land and lift one after the other, while they overlap",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 60, "y": 10, "at": 1040 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 1090 },
+      { "do": "up", "id": 2, "x": 60, "y": 10, "at": 1130 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 1130, "at": 1232 }]
+  },
+  {
+    "name": "one finger or four are nothing",
+    "steps": [
+      { "do": "touch", "ids": [1], "at": 1000, "to": 1100 },
+      { "do": "run", "at": 1100, "to": 1400 },
+      { "do": "touch", "ids": [1, 2, 3, 4], "at": 1500, "to": 1600 },
+      { "do": "run", "at": 1600, "to": 2600 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "it is nothing when a fourth finger was there for a moment",
+    "steps": [
+      { "do": "down", "id": 1, "x": 50, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 3, "x": 150, "y": 100, "at": 1000 },
+      { "do": "down", "id": 4, "x": 200, "y": 100, "at": 1000 },
+      { "do": "up", "id": 4, "x": 200, "y": 100, "at": 1020 },
+      { "do": "up", "id": 1, "x": 50, "y": 100, "at": 1100 },
+      { "do": "up", "id": 2, "x": 100, "y": 100, "at": 1100 },
+      { "do": "up", "id": 3, "x": 150, "y": 100, "at": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "it is nothing when the fingers took turns: more touched than were ever down together",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 60, "y": 10, "at": 1000 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 1050 },
+      { "do": "down", "id": 3, "x": 90, "y": 10, "at": 1060 },
+      { "do": "up", "id": 2, "x": 60, "y": 10, "at": 1100 },
+      { "do": "up", "id": 3, "x": 90, "y": 10, "at": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "it may last 250 ms from the first down to the last up",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1250 },
+      { "do": "run", "at": 1250, "to": 2250 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 1250, "at": 1350 }]
+  },
+  {
+    "name": "it may not last 251 ms",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1251 },
+      { "do": "run", "at": 1251, "to": 2251 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a finger may move 24 px",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 60, "y": 10, "at": 1000 },
+      { "do": "move", "id": 2, "x": 60, "y": 34, "at": 1050 },
+      { "do": "up", "id": 2, "x": 60, "y": 10, "at": 1100 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 1100, "at": 1200 }]
+  },
+  {
+    "name": "a finger may not move 25 px, also when it comes back",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 60, "y": 10, "at": 1000 },
+      { "do": "move", "id": 2, "x": 60, "y": 35, "at": 1050 },
+      { "do": "up", "id": 2, "x": 60, "y": 10, "at": 1100 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a finger may not lift 25 px away",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 60, "y": 10, "at": 1000 },
+      { "do": "up", "id": 2, "x": 60, "y": 35, "at": 1050 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "it is nothing when the system cancels a finger, and the next one counts",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 60, "y": 10, "at": 1000 },
+      { "do": "cancel", "id": 1, "at": 1050 },
+      { "do": "up", "id": 2, "x": 60, "y": 10, "at": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 },
+      { "do": "touch", "ids": [1, 2], "at": 3000, "to": 3100 },
+      { "do": "run", "at": 3100, "to": 3500 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 3100, "at": 3200 }]
+  },
+  {
+    "name": "an interruption during it drops it",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 60, "y": 10, "at": 1000 },
+      { "do": "interrupted", "at": 1050 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 1100 },
+      { "do": "up", "id": 2, "x": 60, "y": 10, "at": 1100 },
+      { "do": "run", "at": 1100, "to": 1400 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "an interruption while it is held back drops it",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 3000, "to": 3100 },
+      { "do": "interrupted", "at": 3150 },
+      { "do": "run", "at": 3100, "to": 3500 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one can follow another at once: both count",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1080 },
+      { "do": "run", "at": 1080, "to": 1196 },
+      { "do": "touch", "ids": [3, 4, 5], "at": 1200, "to": 1280 },
+      { "do": "run", "at": 1280, "to": 2280 }
+    ],
+    "taps": [
+      { "fingers": 2, "lift": 1080, "at": 1180 },
+      { "fingers": 3, "lift": 1280, "at": 1380 }
+    ]
+  },
+  {
+    "name": "it isn't lost when the timer comes late, with the next tap's fingers already down",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1080 },
+      { "do": "down", "id": 3, "x": 150, "y": 100, "at": 1200 },
+      { "do": "down", "id": 4, "x": 200, "y": 100, "at": 1200 },
+      { "do": "run", "at": 1210, "to": 1270 },
+      { "do": "up", "id": 3, "x": 150, "y": 100, "at": 1280 },
+      { "do": "up", "id": 4, "x": 200, "y": 100, "at": 1280 },
+      { "do": "run", "at": 1280, "to": 2280 }
+    ],
+    "taps": [
+      { "fingers": 2, "lift": 1080, "at": 1210 },
+      { "fingers": 2, "lift": 1280, "at": 1380 }
+    ]
+  },
+  {
+    "name": "the Pencil lets none count while it touches",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 500 },
+      { "do": "pen", "phase": "move", "at": 900 },
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "the Pencil lets none count that it touched in, however briefly",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "pen", "phase": "down", "at": 1010 },
+      { "do": "pen", "phase": "up", "at": 1020 },
+      { "do": "down", "id": 2, "x": 60, "y": 10, "at": 1030 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 1100 },
+      { "do": "up", "id": 2, "x": 60, "y": 10, "at": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "none starts 299 ms after the Pencil's contact ended",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 900 },
+      { "do": "pen", "phase": "up", "at": 1000 },
+      { "do": "pen", "phase": "hover", "at": 1250 },
+      { "do": "touch", "ids": [1, 2], "at": 1299, "to": 1400 },
+      { "do": "run", "at": 1400, "to": 2400 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one can start 300 ms after the Pencil's contact ended: hovering since then is no contact",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 900 },
+      { "do": "pen", "phase": "up", "at": 1000 },
+      { "do": "pen", "phase": "hover", "at": 1250 },
+      { "do": "touch", "ids": [1, 2], "at": 1300, "to": 1400 },
+      { "do": "run", "at": 1400, "to": 2400 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 1400, "at": 1500 }]
+  },
+  {
+    "name": "the Pencil drops the one it follows before that is reported",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1100 },
+      { "do": "pen", "phase": "down", "at": 1196 },
+      { "do": "pen", "phase": "up", "at": 1197 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "the Pencil doesn't block for ever after an interruption in mid-stroke",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 500 },
+      { "do": "interrupted", "at": 600 },
+      { "do": "touch", "ids": [1, 2], "at": 1600, "to": 1700 },
+      { "do": "run", "at": 1700, "to": 2700 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 1700, "at": 1800 }]
+  },
+  {
+    "name": "none starts 999 ms after an interruption",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 500 },
+      { "do": "interrupted", "at": 1000 },
+      { "do": "touch", "ids": [1, 2], "at": 1999, "to": 2100 },
+      { "do": "run", "at": 2100, "to": 3100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one can start 1 s after an interruption",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 500 },
+      { "do": "interrupted", "at": 1000 },
+      { "do": "touch", "ids": [1, 2], "at": 2000, "to": 2100 },
+      { "do": "run", "at": 2100, "to": 3100 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 2100, "at": 2200 }]
+  },
+  {
+    "name": "the lift of a Pencil that was forgotten blocks what follows",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 500 },
+      { "do": "interrupted", "at": 600 },
+      { "do": "pen", "phase": "up", "at": 3000 },
+      { "do": "touch", "ids": [1, 2], "at": 3010, "to": 3100 },
+      { "do": "run", "at": 3100, "to": 4100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "the cancel of a Pencil that was forgotten blocks what follows",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 500 },
+      { "do": "interrupted", "at": 600 },
+      { "do": "pen", "phase": "cancel", "at": 3000 },
+      { "do": "touch", "ids": [1, 2], "at": 3010, "to": 3100 },
+      { "do": "run", "at": 3100, "to": 4100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a hovering Pencil blocks nothing",
+    "steps": [
+      { "do": "interrupted", "at": 600 },
+      { "do": "pen", "phase": "hover", "at": 3000 },
+      { "do": "touch", "ids": [1, 2], "at": 3010, "to": 3100 },
+      { "do": "run", "at": 3100, "to": 4100 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 3100, "at": 3200 }]
+  },
+  {
+    "name": "a palm that was forgotten counts again as soon as it moves",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 500 },
+      { "do": "interrupted", "at": 1000 },
+      { "do": "move", "id": 1, "x": 13, "y": 10, "at": 3000 },
+      { "do": "touch", "ids": [2, 3], "at": 3100, "to": 3200 },
+      { "do": "run", "at": 3200, "to": 4200 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a palm that was forgotten, moves and lifts with a finger is no tap",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 500 },
+      { "do": "interrupted", "at": 1000 },
+      { "do": "move", "id": 1, "x": 13, "y": 10, "at": 3000 },
+      { "do": "down", "id": 2, "x": 100, "y": 100, "at": 3050 },
+      { "do": "up", "id": 1, "x": 13, "y": 10, "at": 3100 },
+      { "do": "up", "id": 2, "x": 100, "y": 100, "at": 3100 },
+      { "do": "run", "at": 3100, "to": 4100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "it is dropped if a finger is down again when the hold ends: a palm that bounced",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 900 },
+      { "do": "pen", "phase": "up", "at": 1000 },
+      { "do": "touch", "ids": [1, 2], "at": 1310, "to": 1400 },
+      { "do": "down", "id": 3, "x": 10, "y": 10, "at": 1420 },
+      { "do": "run", "at": 1400, "to": 2400 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "it is dropped if a late third finger came and went 99 ms after it",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1080 },
+      { "do": "touch", "ids": [3], "at": 1179, "to": 1189 },
+      { "do": "run", "at": 1192, "to": 2192 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "it counts if a finger came and went 100 ms after it",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1080 },
+      { "do": "touch", "ids": [3], "at": 1180, "to": 1190 },
+      { "do": "run", "at": 1192, "to": 2192 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 1080, "at": 1192 }]
+  },
+  {
+    "name": "it is dropped if a Pencil that was forgotten lifted meanwhile",
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 500 },
+      { "do": "interrupted", "at": 600 },
+      { "do": "touch", "ids": [1, 2], "at": 2000, "to": 2100 },
+      { "do": "pen", "phase": "up", "at": 2150 },
+      { "do": "run", "at": 2100, "to": 3100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a lift 50 ms ahead of the clock is waited for",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 4900, "to": 5000 },
+      { "do": "poll", "at": 4950 },
+      { "do": "poll", "at": 5100 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 5000, "at": 5100 }]
+  },
+  {
+    "name": "a lift further ahead of the clock is dropped",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 4900, "to": 5000 },
+      { "do": "poll", "at": 4949.999 },
+      { "do": "poll", "at": 5100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a finger that stays down makes no later touch a tap",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "touch", "ids": [2], "at": 3000, "to": 3100 },
+      { "do": "run", "at": 3100, "to": 3400 },
+      { "do": "touch", "ids": [2, 3], "at": 4000, "to": 4100 },
+      { "do": "run", "at": 4100, "to": 4400 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a finger without an event for 5 s is forgotten, so a lost end doesn't block for ever",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "touch", "ids": [2, 3], "at": 6001, "to": 6100 },
+      { "do": "run", "at": 6100, "to": 6400 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 6100, "at": 6200 }]
+  },
+  {
+    "name": "a finger that was forgotten and lifts during the tap beside it drops it",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 100, "y": 100, "at": 6500 },
+      { "do": "down", "id": 3, "x": 150, "y": 100, "at": 6500 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 6550 },
+      { "do": "up", "id": 2, "x": 100, "y": 100, "at": 6600 },
+      { "do": "up", "id": 3, "x": 150, "y": 100, "at": 6600 },
+      { "do": "run", "at": 6600, "to": 7600 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a finger that was forgotten and is cancelled during the tap beside it drops it",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 100, "y": 100, "at": 6500 },
+      { "do": "down", "id": 3, "x": 150, "y": 100, "at": 6500 },
+      { "do": "cancel", "id": 1, "at": 6550 },
+      { "do": "up", "id": 2, "x": 100, "y": 100, "at": 6600 },
+      { "do": "up", "id": 3, "x": 150, "y": 100, "at": 6600 },
+      { "do": "run", "at": 6600, "to": 7600 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a finger that was forgotten and lifts while the tap beside it is held back drops it",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "touch", "ids": [2, 3], "at": 6450, "to": 6540 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 6550 },
+      { "do": "run", "at": 6540, "to": 7540 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a finger that was forgotten and is cancelled while the tap beside it is held back drops it",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "touch", "ids": [2, 3], "at": 6450, "to": 6540 },
+      { "do": "cancel", "id": 1, "at": 6550 },
+      { "do": "run", "at": 6540, "to": 7540 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a finger is not forgotten while its events still come",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "move", "id": 1, "x": 11, "y": 10, "at": 5000 },
+      { "do": "touch", "ids": [2, 3], "at": 9000, "to": 9100 },
+      { "do": "run", "at": 9100, "to": 9400 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a change of the connection drops one that is held back",
+    "steps": [
+      { "do": "touch", "ids": [1, 2], "at": 1000, "to": 1100 },
+      { "do": "quiet", "at": 1150 },
+      { "do": "run", "at": 1152, "to": 2100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "a change of the connection drops one that is under way",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 2, "x": 60, "y": 10, "at": 1000 },
+      { "do": "quiet", "at": 1050 },
+      { "do": "up", "id": 1, "x": 10, "y": 10, "at": 1100 },
+      { "do": "up", "id": 2, "x": 60, "y": 10, "at": 1100 },
+      { "do": "run", "at": 1100, "to": 2100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "none starts 999 ms after a change of the connection",
+    "steps": [
+      { "do": "quiet", "at": 1000 },
+      { "do": "touch", "ids": [1, 2], "at": 1999, "to": 2100 },
+      { "do": "run", "at": 2100, "to": 3100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one can start 1 s after a change of the connection",
+    "steps": [
+      { "do": "quiet", "at": 1000 },
+      { "do": "touch", "ids": [1, 2], "at": 2000, "to": 2100 },
+      { "do": "run", "at": 2100, "to": 3100 }
+    ],
+    "taps": [{ "fingers": 2, "lift": 2100, "at": 2200 }]
+  },
+  {
+    "name": "a palm that rests through a change of the connection still counts",
+    "steps": [
+      { "do": "down", "id": 1, "x": 10, "y": 10, "at": 1000 },
+      { "do": "quiet", "at": 1500 },
+      { "do": "touch", "ids": [2, 3], "at": 3000, "to": 3100 },
+      { "do": "run", "at": 3100, "to": 4100 }
+    ],
+    "taps": []
+  }
+]

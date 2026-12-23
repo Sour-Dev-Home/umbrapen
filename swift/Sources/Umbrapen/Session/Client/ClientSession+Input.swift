@@ -1,5 +1,10 @@
 /// What the pen, the fingers and the bar send. All of it is dropped unless the PC takes input now, and never kept for later.
 extension ClientSession {
+    /// The pen session while the PC takes input, for telling one session from the next.
+    var inputLink: SessionLink? {
+        if case .pen(let session) = state, session.isReady { session.link } else { nil }
+    }
+
     /// How much the transport holds back.
     public var bufferedBytes: Int { connection.transport?.bufferedBytes ?? 0 }
 
