@@ -35,10 +35,19 @@ def find_bash() -> str:
     return found
 
 
+def remove_folder(folder: pathlib.Path) -> None:
+    """Git's object files are read-only, and Windows doesn't delete those."""
+    for parent, _, names in os.walk(folder):
+        for path in (pathlib.Path(parent, name) for name in names):
+            if not path.is_symlink():
+                path.chmod(0o600)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 class SourceHeaders(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = pathlib.Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.addCleanup(remove_folder, self.tmp)
 
     def check(self, content: str, name: str = "page.md") -> tuple[int, str]:
         p = self.tmp / name
@@ -98,7 +107,7 @@ class CheckCommand(unittest.TestCase):
     def setUp(self) -> None:
         self.bash = find_bash()
         self.tmp = pathlib.Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.addCleanup(remove_folder, self.tmp)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         subprocess.run(["git", "init", "-q", str(self.tmp)], check=True, env=self.env)
         (self.tmp / "scripts").mkdir()
@@ -514,14 +523,135 @@ class CheckCommand(unittest.TestCase):
         self.assertEqual(self.docker_calls(), [])
 
 
+class SendBranch(unittest.TestCase):
+    """Runs a copy of send-branch.sh whose project is a scratch repository. Nothing leaves this PC."""
+
+    PROJECT = "https://github.com/Sour-Dev-Home/umbrapen.git"
+
+    def setUp(self) -> None:
+        self.bash = find_bash()
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(remove_folder, self.tmp)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        self.env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        for who in ("AUTHOR", "COMMITTER"):
+            self.env |= {f"GIT_{who}_NAME": "Test", f"GIT_{who}_EMAIL": "test@example.invalid"}
+        self.remote = (self.tmp / "remote.git").as_posix()
+        self.work = self.tmp / "work"
+        self.git("init", "-q", "--bare", self.remote, folder=self.tmp)
+        self.git("init", "-q", "-b", "feat/new-thing", str(self.work), folder=self.tmp)
+        self.git("remote", "add", "origin", self.remote)
+        script = (ROOT / "scripts" / "dev" / "send-branch.sh").read_text(encoding="utf-8")
+        self.assertEqual(script.count(self.PROJECT), 1)
+        self.script = self.work / "send-branch.sh"
+        self.script.write_text(script.replace(self.PROJECT, self.remote), encoding="utf-8", newline="\n")
+        self.git("add", "-A")
+        self.commit("one")
+
+    def git(self, *args: str, folder: pathlib.Path | None = None) -> str:
+        return subprocess.run(["git", *args], cwd=folder or self.work, env=self.env,
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit(self, name: str, checked: bool = True) -> str:
+        self.git("commit", "-q", "--allow-empty", "-m", name)
+        if checked:
+            self.record("check full: PASSED\n")
+        return self.git("rev-parse", "HEAD")
+
+    def record(self, text: str) -> None:
+        folder = self.work / ".git" / "check-full"
+        folder.mkdir(exist_ok=True)
+        (folder / self.git("rev-parse", "HEAD^{tree}")).write_text(text, encoding="utf-8", newline="\n")
+
+    def push(self, *args: str) -> tuple[int, str]:
+        done = subprocess.run([self.bash, "send-branch.sh", *args], cwd=self.work, env=self.env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return done.returncode, done.stdout
+
+    def on_remote(self) -> dict[str, str]:
+        # From outside the repository, whose settings may redirect the address.
+        lines = self.git("ls-remote", self.remote, folder=self.tmp).splitlines()
+        return {name: commit for commit, name in (line.split("\t") for line in lines) if name != "HEAD"}
+
+    def assert_refused(self, reason: str, *args: str) -> None:
+        code, out = self.push(*args)
+        self.assertEqual((code, self.on_remote()), (1, {}), out)
+        self.assertIn(reason, out)
+
+    def test_it_pushes_the_current_branch_alone(self):
+        commit = self.git("rev-parse", "HEAD")
+        self.git("tag", "-a", "v1", "-m", "v1")
+        self.git("branch", "feat/other")
+        self.git("config", "push.followTags", "true")
+        self.git("config", "remote.origin.push", "+refs/heads/*:refs/heads/*")
+        code, out = self.push()
+        self.assertEqual((code, self.on_remote()), (0, {"refs/heads/feat/new-thing": commit}), out)
+
+    def test_it_refuses_every_argument(self):
+        for arg in ("--force", "-uf", "feat/new-thing", ""):
+            with self.subTest(arg=arg):
+                self.assert_refused("no arguments", arg)
+
+    def test_it_refuses_other_branches_and_none(self):
+        for name in ("main", "worktree-agent-1", "feature/x", "docs/x/y", "fix/-f", "chore/X"):
+            with self.subTest(name=name):
+                self.git("symbolic-ref", "HEAD", f"refs/heads/{name}")
+                self.git("update-ref", f"refs/heads/{name}", self.git("rev-parse", "feat/new-thing"))
+                self.assert_refused("isn't a feature branch")
+        self.git("checkout", "-q", "--detach", "feat/new-thing")
+        self.assert_refused("no branch")
+
+    def test_it_refuses_a_tree_without_a_passed_full_check(self):
+        for text in (None, "", "check full: FAILED\n", "not check full: PASSED\n"):
+            with self.subTest(text=text):
+                (self.work / "file.txt").write_text(f"{text}", encoding="utf-8")
+                self.git("add", "-A")
+                self.commit("two", checked=False)
+                if text is not None:
+                    self.record(text)
+                self.assert_refused("no passed full check")
+
+    def test_it_refuses_another_remote(self):
+        self.git("remote", "set-url", "--push", "origin", (self.tmp / "elsewhere.git").as_posix())
+        self.assert_refused("origin isn't this project")
+        self.git("remote", "set-url", "--push", "origin", self.remote)
+        self.git("remote", "set-url", "--add", "--push", "origin", (self.tmp / "elsewhere.git").as_posix())
+        self.assert_refused("origin isn't this project")
+
+    def test_it_refuses_settings_that_redirect_the_address(self):
+        elsewhere = (self.tmp / "elsewhere.git").as_posix()
+        self.git("remote", "set-url", "--push", "origin", self.remote)
+        for key, value in ((f"remote.{self.remote}.url", elsewhere),
+                           (f"url.{elsewhere}.pushInsteadOf", self.remote)):
+            with self.subTest(key=key):
+                self.git("config", key, value)
+                self.assert_refused("can redirect")
+                self.git("config", "--unset", key)
+
+    def test_a_replaced_commit_doesnt_borrow_another_ones_check(self):
+        checked = self.git("rev-parse", "HEAD")
+        (self.work / "file.txt").write_text("unchecked", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("replace", self.commit("two", checked=False), checked)
+        self.assert_refused("no passed full check")
+
+    def test_it_never_overwrites_what_the_remote_has(self):
+        self.assertEqual(self.push()[0], 0)
+        before = self.on_remote()
+        self.git("commit", "-q", "--amend", "--allow-empty", "-m", "another one")
+        self.assertNotEqual(self.push()[0], 0)
+        self.assertEqual(self.on_remote(), before)
+
+
 def run_in_parallel() -> int:
-    """Each CheckCommand test waits on its own bash processes in its own folder, so four run at once. The others
+    """Each test of a command waits on its own bash processes in its own folder, so four run at once. The others
     redirect stdout, which threads share, so they run one by one first."""
     # Every test in this file is collected, so a new class can't be left out by mistake.
     classes = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     tests = [test for one_class in classes for test in one_class]
-    alone = [test for test in tests if not isinstance(test, CheckCommand)]
-    parallel = [test for test in tests if isinstance(test, CheckCommand)]
+    commands = (CheckCommand, SendBranch)
+    alone = [test for test in tests if not isinstance(test, commands)]
+    parallel = [test for test in tests if isinstance(test, commands)]
 
     def run(test: unittest.TestCase) -> unittest.TestResult:
         result = unittest.TestResult()

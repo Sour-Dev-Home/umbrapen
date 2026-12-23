@@ -66,6 +66,8 @@ Update this section when the phase changes.
 - **Grill before building.** Design questions go to the maintainer in rounds, each with a recommended answer. Record
   each decision in an ADR (`docs/adr/`) or the issue it belongs to; read existing decisions before asking again.
 - **Commit and push only when the maintainer asks.** No stacked PRs. Don't make anything public or push anywhere
-  without the maintainer's explicit OK.
+  without the maintainer's explicit OK. The session that the maintainer works with has a standing OK for finished feature
+  branches, after review and a passed full check: it pushes them with `bash scripts/dev/send-branch.sh`. Subagents
+  don't run it: they hand their staged work back.
 - **Design tokens** for any UI, with smooth ease-in-out transitions.
 - **Report:** verdict or result first, then what you could not check, stated as plainly as what you did.
