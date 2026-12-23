@@ -30,7 +30,8 @@ internal sealed partial class SessionServer
                 new[] { pen.LastInputUs, taps?.LastSentUs }.Max(), facts.PairingFailed,
                 // Asked again, so that nothing is said between an unlock and the tick that sees it.
                 facts.IsDesktopClosed && !desktop.IsOpen,
-                facts.IsAwaitingSleep, IsSeenStalled(facts.LastTickUs, nowUs), facts.IsWithheld, facts.Withholdings);
+                facts.IsAwaitingSleep, IsSeenStalled(facts.LastTickUs, nowUs), facts.IsWithheld, facts.Withholdings,
+                facts.ConnectedSurface);
         }
     }
 
@@ -56,6 +57,7 @@ internal sealed partial class SessionServer
         {
             IsPaused = _paused,
             ConnectedKeyId = _active?.KeyId,
+            ConnectedSurface = _active?.Surface is { } surface ? (surface.Width, surface.Height) : null,
             Pairing = _pairing switch
             {
                 { Allowed: null } => PairingStep.Question,
@@ -104,6 +106,8 @@ internal sealed partial class SessionServer
 
         /// <summary>The session's own array, which nobody changes.</summary>
         public byte[]? ConnectedKeyId { get; init; }
+
+        public (float Width, float Height)? ConnectedSurface { get; init; }
 
         /// <summary>The question or the saving. A code that is still valid is in <see cref="CodeUntilUs"/>.</summary>
         public PairingStep Pairing { get; init; }

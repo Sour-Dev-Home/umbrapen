@@ -34,6 +34,8 @@ internal sealed partial class PenPage : UserControl
         Glide(() => Model.ChooseSize(size));
     }
 
+    private void OnFill(object sender, RoutedEventArgs e) => Glide(Model.FillIPad);
+
     private void OnReset(object sender, RoutedEventArgs e) => Glide(Model.Reset);
 
     // A button makes the frame jump, so it glides there. A drag or a key already moves it step by step.

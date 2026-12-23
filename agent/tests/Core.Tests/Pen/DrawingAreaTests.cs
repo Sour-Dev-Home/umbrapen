@@ -51,6 +51,54 @@ public class DrawingAreaTests
         Assert.Equal(new DrawingArea(from, from, side, side), DrawingArea.Centred(size));
 
     [Theory]
+    [InlineData(1024, 768, 0.125, 0, 0.75, 1)] // An iPad, narrower than a 16:9 monitor.
+    [InlineData(768, 1024, 0.289062, 0, 0.421875, 1)] // The same one upright.
+    [InlineData(1000, 400, 0, 0.144444, 1, 0.711111)] // Wider than the monitor.
+    [InlineData(1280, 720, 0, 0, 1, 1)] // The monitor's own shape.
+    [InlineData(1000, 1, 0, 0.375, 1, 0.25)] // Longer than an area can be: the least height.
+    [InlineData(1, 1000, 0.375, 0, 0.25, 1)]
+    [InlineData(float.MaxValue, float.Epsilon, 0, 0.375, 1, 0.25)]
+    [InlineData(float.Epsilon, float.MaxValue, 0.375, 0, 0.25, 1)]
+    public void Filling_a_surface_takes_the_largest_part_in_the_middle_with_its_shape(
+        float surfaceWidth, float surfaceHeight, double left, double top, double width, double height)
+    {
+        var area = DrawingArea.Filling(surfaceWidth, surfaceHeight, 1920, 1080);
+
+        Assert.Equal(new DrawingArea(left, top, width, height), area);
+        Assert.True(area.IsValid, area.ToString());
+    }
+
+    [Fact]
+    public void A_filling_area_leaves_at_most_a_pixel_of_the_surface_unused()
+    {
+        var random = new Random(20261223);
+        var checkedShapes = 0;
+        for (var i = 0; i < 10_000; i++)
+        {
+            var monitor = new PenRegion(
+                random.Next(-4000, 4000), 0, random.Next(640, 8000), random.Next(480, 8000));
+            var (surfaceWidth, surfaceHeight) = (random.Next(200, 3000), random.Next(200, 3000));
+            var shape = (double)surfaceWidth / surfaceHeight;
+
+            var area = DrawingArea.Filling(surfaceWidth, surfaceHeight, monitor.Width, monitor.Height);
+
+            Assert.True(area.IsValid, area.ToString());
+            // At the least size the shape may be given up.
+            if (area.Width <= DrawingArea.MinSize || area.Height <= DrawingArea.MinSize)
+                continue;
+            checkedShapes++;
+            var region = area.Within(monitor);
+            var strip = Math.Min(
+                Math.Abs(region.Width - (region.Height * shape)), Math.Abs(region.Height - (region.Width / shape)));
+            // Each of two edges is rounded to a pixel, and the fractions to six decimals.
+            Assert.True(strip <= 1.01, $"{surfaceWidth}x{surfaceHeight} on {monitor}: {region}");
+            Assert.True(area.Width == 1 || area.Height == 1, area.ToString());
+        }
+
+        Assert.InRange(checkedShapes, 5_000, 10_000);
+    }
+
+    [Theory]
     [InlineData(0.1, 0, 0.35, 0.25)]
     [InlineData(-9, -9, 0, 0)]
     [InlineData(9, 9, 0.5, 0.5)]

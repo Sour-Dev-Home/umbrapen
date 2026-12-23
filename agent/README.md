@@ -15,6 +15,15 @@ saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves 
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
 seconds.
 
+**Trying "Fill the iPad"** (by hand; not done yet). Open "Pen settings".
+1. Without an iPad the button is grey, and under it stands "Connect the iPad first."
+2. Connect the iPad, held sideways, and press the button. The frame glides to the middle and keeps empty room at two
+   edges of the monitor. On the iPad, a stroke along each of its four edges draws along an edge of the frame's part of
+   the monitor, and a circle stays a circle.
+3. Turn the iPad upright. The area stays as it was. Press the button again: the area is now higher than it is wide.
+4. Choose "Half size", start mirroring, and press "Fill the iPad": mirroring ends. Start mirroring again: the iPad shows the
+   area without empty strips.
+
 **Trying "Connect iPad"** (ADR 0018, by hand). Done so far (2026-12-22, iPad Air 3): the first part of step 3, a Quit and
 a new start; the iPad came back without a code within about 17 s, and the pen drew. Build the page (`pnpm build` in `web/`), start a development
 build and pair the iPad with "Add iPad" once. The page keeps its key only while it stays loaded, so never reload it here.

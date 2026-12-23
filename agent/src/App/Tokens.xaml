@@ -14,6 +14,8 @@
   <Thickness x:Key="GapLeftHalf">4,0,0,0</Thickness>
   <Thickness x:Key="GapRightHalf">0,0,4,0</Thickness>
   <Thickness x:Key="GapBetween">2,0</Thickness>
+  <!-- For buttons in more than one row. -->
+  <Thickness x:Key="GapAround">2</Thickness>
   <!-- Kept free, so that a scroll bar covers no button in a small window. -->
   <Thickness x:Key="ScrollBarRoom">0,0,8,0</Thickness>
   <sys:Double x:Key="HandleSize">12</sys:Double>

@@ -29,6 +29,25 @@ public readonly record struct DrawingArea(double Left, double Top, double Width,
         return new DrawingArea((1 - side) / 2, (1 - side) / 2, side, side);
     }
 
+    /// <summary>
+    /// The largest part in the middle with the surface's shape on a monitor of this size, so that
+    /// <see cref="AreaMapper"/> uses the whole surface. A shape so long that a side would be under
+    /// <see cref="MinSize"/> gets that side at the least size, and leaves strips of the surface unused.
+    /// </summary>
+    /// <param name="surfaceWidth">Above 0 and finite, in any unit.</param>
+    /// <param name="surfaceHeight">Above 0 and finite, in the same unit.</param>
+    /// <param name="monitorWidth">In pixels, above 0.</param>
+    /// <param name="monitorHeight">In pixels, above 0.</param>
+    public static DrawingArea Filling(
+        double surfaceWidth, double surfaceHeight, int monitorWidth, int monitorHeight)
+    {
+        // How many times wider than the monitor's shape the surface's shape is.
+        var shape = surfaceWidth / surfaceHeight / ((double)monitorWidth / monitorHeight);
+        var width = Round(Math.Clamp(shape, MinSize, 1));
+        var height = Round(Math.Clamp(1 / shape, MinSize, 1));
+        return new DrawingArea(Round((1 - width) / 2), Round((1 - height) / 2), width, height);
+    }
+
     /// <summary>The pixels of this part of the monitor. Meant for a valid area.</summary>
     public PenRegion Within(PenRegion monitor)
     {
