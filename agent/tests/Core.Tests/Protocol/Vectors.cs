@@ -79,6 +79,7 @@ internal static class Vectors
             ("mirroring", m.Mirroring), ("agent_key", Hex(m.AgentKey)), ("client_key", Hex(m.ClientKey)),
         ],
         Message.PictureShown m => [("shown", U64(m.Shown))],
+        Message.MirrorSignal m => [("t_us", U64(m.TimeUs)), ("kind", (int)m.Kind)],
         _ => throw new ArgumentException($"No vector format for {message.GetType().Name}", nameof(message)),
     };
 

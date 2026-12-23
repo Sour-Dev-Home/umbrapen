@@ -72,6 +72,8 @@ function bodyBytes(m: Message): number {
       return 4 + 2 * KEY_BYTES;
     case "PictureShown":
       return 8;
+    case "MirrorSignal":
+      return 9;
   }
 }
 
@@ -164,6 +166,10 @@ function writeBody(m: Message, w: Writer): void {
       break;
     case "PictureShown":
       w.u64(m.shown);
+      break;
+    case "MirrorSignal":
+      w.u64(m.timeUs);
+      w.u8(m.kind);
       break;
   }
 }

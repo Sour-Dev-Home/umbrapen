@@ -549,16 +549,17 @@ public sealed class PenInputTests : IDisposable
     private byte View => _input.View?.Number ?? 0;
 
 #if DEBUG
-    // ADR 0016: a Pencil that lies on the glass since before the question must not keep the pictures going. The pen
-    // doesn't follow it, and nor does one that Windows refuses. One that is too light to draw is still a touch.
+    // ADR 0016: a Pencil that lies on the glass must not keep the pictures going, whenever it was put down: only putting
+    // it down is a touch. The pen doesn't follow one that Windows refuses. One that is too light to draw is a touch.
     [Theory]
     [InlineData("resting", true)]
+    [InlineData("left lying", true)]
     [InlineData("refused", true)]
     [InlineData("a new stroke", false)]
     [InlineData("too light to draw", false)]
     [InlineData("two fingers on the view", true)]
     [InlineData("on another view", true)]
-    public void Only_a_touch_that_the_pen_follows_keeps_mirroring_on(string touch, bool isEnded)
+    public void Only_a_touch_that_the_pen_follows_keeps_mirroring_on(string touch, bool isPaused)
     {
         if (touch == "too light to draw")
         {
@@ -566,7 +567,7 @@ public sealed class PenInputTests : IDisposable
             _pressure01 = 0.1f;
         }
         _server.EnableMirroring<NoPictures>(
-            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach);
+            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
         // Past the first second, during which the pen is withheld.
         for (var i = 0; i < 20; i++)
             _server.Tick();
@@ -583,22 +584,28 @@ public sealed class PenInputTests : IDisposable
             shown[..Codec.Encode(new Message.PictureShown(0, 0), shown)], packet, out var length));
         Assert.True(mirroring.TryReceive(packet.AsSpan(0, length), this));
         _pen.Refuses = touch == "refused";
-        for (var second = 1; second <= 2 * 60; second++)
+        if (touch == "left lying")
+            Send(PenPhase.Down, 0.1f, stroke: 2);
+        const int PauseAfter = 10 * 60;
+        for (var second = 1; second <= PauseAfter; second++)
         {
             _world.NowMicros += 1_000 * Ms;
             var now = (ulong)_world.NowMicros;
             _client.Send(_server, seq => new Message.Pong(seq, now, now, now));
             _server.Tick();
             _server.SignSeen();
+            Assert.Equal(
+                (second, second == PauseAfter && isPaused), (second, _server.MirrorState == MirrorState.Paused));
             if (touch == "resting")
                 Send(PenPhase.Move, 0.1f);
+            else if (touch == "left lying")
+                Send(PenPhase.Move, 0.1f, stroke: 2);
             else if (touch == "two fingers on the view")
                 _client.Send(_server, seq => new Message.WantedView(seq, now, second % 2 * 0.5f, 0, 0.5f));
             else if (touch == "on another view")
                 _server.Receive(Seal(PenPhase.Down, 0.1f, stroke: 2, view: (byte)(View + 1)), _client);
             else
                 Send(PenPhase.Down, 0.1f, stroke: 2);
-            Assert.Equal((second, second == 2 * 60 && isEnded), (second, mirroring.IsEnded));
         }
     }
 

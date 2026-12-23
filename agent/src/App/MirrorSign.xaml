@@ -1,4 +1,5 @@
-<!-- Development builds only (Umbrapen.App.csproj): the sign on the monitor while an iPad sees it (ADR 0016). -->
+<!-- Development builds only (Umbrapen.App.csproj): the sign on the monitor while an iPad sees it, or may again without a
+     question (ADR 0016). -->
 <Window x:Class="Umbrapen.App.MirrorSign"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -6,12 +7,12 @@
         Title="Umbrapen: iPad sees this screen"
         WindowStyle="None" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         Topmost="True" ShowActivated="False" ShowInTaskbar="False" Focusable="False">
-  <Border Padding="{StaticResource CardPadding}" BorderThickness="{StaticResource SignEdge}"
+  <Border x:Name="Card" Padding="{StaticResource CardPadding}" BorderThickness="{StaticResource SignEdge}"
           Background="{DynamicResource ApplicationBackgroundBrush}"
           BorderBrush="{DynamicResource SystemFillColorCautionBrush}"
           TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
     <StackPanel Orientation="Horizontal">
-      <TextBlock Text="iPad sees this screen." FontWeight="SemiBold" VerticalAlignment="Center"
+      <TextBlock Text="{Binding MirrorSignText}" FontWeight="SemiBold" VerticalAlignment="Center"
                  Margin="{StaticResource GapRight}" AutomationProperties.LiveSetting="Assertive" />
       <Button x:Name="Stop" Content="Stop (Ctrl+Alt+P)" Focusable="False" Click="OnStop" />
     </StackPanel>

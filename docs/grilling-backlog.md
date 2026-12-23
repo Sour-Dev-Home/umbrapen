@@ -34,6 +34,12 @@ Only 10 (the dongle's USB IDs) stays open, until milestone 7.
 it sees the screen (threat 31). The maintainer chose 30 minutes and 2 minutes without touch (ADR 0016, "The pen can type").
 **Still open:** answer 3, both together in the native app, is to be confirmed again before that is built.
 
+**2026-12-23, mirroring's limits again:** answers 1 and 2 of round 5 and the times of item 29 are replaced. No fixed end; a
+pause after 10 minutes without a touch, which a touch ends within the next hour; a lost connection may come back within a
+minute (ADR 0016, "States"). **Open, for the maintainer:** a hidden page still ends mirroring, and so does the iPad's own
+Auto-Lock, which is often shorter than 10 minutes. Recommended: leave it so and set Auto-Lock longer while mirroring,
+because a page that nobody sees needs no pictures.
+
 **First session with the pen settings and the delay table, 2026-12-22** (iPad Air 3, Safari, home Wi-Fi, Krita):
 - **Pencil to line in Krita: about 50 ms,** from 40 to 56. Read by eye from six strokes of a phone film (120 pictures a second,
   so 8.3 ms steps): when the Pencil's tip was at a point, and when the line on the monitor reached it. Not exact. The iPad's own line trails the Pencil by about 75 to 100 ms.

@@ -131,6 +131,8 @@ function toVector(m: Message): unknown {
       return { ...head, mirroring: m.mirroring, agent_key: toHex(m.agentKey), client_key: toHex(m.clientKey) };
     case "PictureShown":
       return { ...head, shown: String(m.shown) };
+    case "MirrorSignal":
+      return { ...head, t_us: String(m.timeUs), kind: m.kind };
   }
 }
 

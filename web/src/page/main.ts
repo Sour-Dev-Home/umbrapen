@@ -10,7 +10,8 @@ import {
 } from "../input/listen";
 import { PinchRecognizer } from "../input/pinch";
 import { TapRecognizer } from "../input/taps";
-import { PenPhase, ToolId, type Edges, type ShownView } from "../protocol/message";
+import { MirrorSignalKind, PenPhase, ToolId, type Edges, type ShownView } from "../protocol/message";
+import { MirrorStops } from "../session/mirrorStops";
 import { PageDelay } from "../session/pageDelay";
 import { inside, loadPlace, position, savePlace, snap, type PlaceStore, type Point } from "./barPlace";
 import { BarRules, endsEraser } from "./barRules";
@@ -44,6 +45,7 @@ const mirrorReadout = {
   draw: element("#mirror-draw"),
 };
 const mirrorStop = element<HTMLElement>("#mirror-stop");
+const mirrorPaused = element<HTMLElement>("#mirror-paused");
 const inkSwitch = element<HTMLElement>("#mirror-ink");
 /** Over pictures, which show the real lines: off until the switch turns it on, and kept while the page is open. */
 let showsOwnStrokes = false;
@@ -58,14 +60,25 @@ const mirror = createMirrorView(
   () => new Worker(new URL("./mirrorWorker.ts", import.meta.url), { type: "module" }) as unknown as MirrorWorker,
   () => performance.now(),
   () => document.visibilityState === "hidden",
-  // Ink has other colours over a picture than on the paper, and pictures of the monitor show the real lines. Only
-  // the page's own trace goes: the program on the PC keeps what was drawn.
-  clearInk,
+  () => {
+    // Ink has other colours over a picture than on the paper, and pictures of the monitor show the real lines. Only
+    // the page's own trace goes: the program on the PC keeps what was drawn.
+    clearInk();
+    mirrorPaused.dataset["shown"] = String(mirror.isPaused());
+  },
   placeOfPicture,
 );
+/** The user's stops, which the PC must hear of: it goes on by itself after a lost connection. */
+const stops = new MirrorStops(() => network.sendMirrorSignal(MirrorSignalKind.Stop, nowUs()));
+
+function stopMirroring(): void {
+  stops.stop(nowUs());
+  mirror.stop();
+}
+
 // A hidden page shows nothing, and ends it: it never starts again by itself.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") mirror.stop();
+  if (document.visibilityState === "hidden") stopMirroring();
 });
 
 /** The drawing surface in CSS pixels, as the PC is told it. */
@@ -107,7 +120,9 @@ let isConnected = false;
 const network = startNetwork(window, element<HTMLElement>("#status"), {
   nowUs,
   surface: () => size,
-  onMirrorOffer: (offer, url) => mirror.start(offer, url),
+  onMirrorOffer: (offer, url) => {
+    if (stops.takes(nowUs())) mirror.start(offer, url);
+  },
   onMirrorEnd: () => mirror.stop(),
   onView,
   // Only statuses of a connection turn it off, and those come after `builder` below exists.
@@ -127,6 +142,7 @@ const network = startNetwork(window, element<HTMLElement>("#status"), {
     }
     // A new session: a stroke begun before it doesn't go on in it.
     if (status === "connected") {
+      stops.connected(nowUs());
       builder.abandon();
       ink.reset();
       document.body.classList.remove("drawing");
@@ -210,9 +226,9 @@ function resize(): void {
   network.tick();
 }
 
-/** The mirroring's own figures, switch and Stop button, only while pictures come. */
+/** The mirroring's own figures and switch, only while pictures come, and Stop also while they are paused. */
 function show(): void {
-  mirrorStop.hidden = !mirror.isShown();
+  mirrorStop.hidden = !mirror.isShown() && !mirror.isPaused();
   inkSwitch.hidden = !mirror.isShown();
   document.body.classList.toggle("mirroring", mirror.isShown());
   const figures = mirror.figures();
@@ -238,10 +254,12 @@ listenForTouches(canvas, nowUs, [taps, pinch], (pointerId, isDown) => {
   return rules.isFromBar(pointerId);
 });
 
-// The page's part of "Stop on either side" (ADR 0016): the connection closes, and that ends it on the PC. There is no
-// button to start. A touch makes no click here, because its default is prevented below.
-for (const type of ["pointerup", "click"]) mirrorStop.addEventListener(type, () => mirror.stop());
-const controlContacts = [mirrorStop, inkSwitch].map((control) =>
+// The page's part of "Stop on either side" (ADR 0016): the PC is told, and the connection closes. There is no button to
+// start. A touch makes no click here, because its default is prevented below.
+for (const type of ["pointerup", "click"]) mirrorStop.addEventListener(type, stopMirroring);
+// "Paused" lies over the surface and the bar, and is a control like the others: a contact that begins on it draws, taps
+// and moves nothing, also when the pictures come back under it.
+const controlContacts = [mirrorStop, inkSwitch, mirrorPaused].map((control) =>
   takeContacts(document, control, rules, nowUs, penOffSurface),
 );
 
@@ -300,6 +318,13 @@ function showViewButton(): void {
   // The bar's size is another now. A drag places it at its end.
   if (dragged === undefined) placeBar();
 }
+
+// The PC pauses a mirroring that nobody touches (ADR 0016). It sees the pen, but not a single finger, nor what the page
+// does by itself. Only putting something down counts, not what rests. Stop is no reason to go on.
+for (const touched of [canvas, bar, inkSwitch, mirrorPaused])
+  touched.addEventListener("pointerdown", () => {
+    if (mirror.isOn()) network.sendMirrorSignal(MirrorSignalKind.Touch, nowUs());
+  });
 
 /** Every contact of the Pencil, on the surface or on the bar: fingers then neither press, tap nor move the view. */
 function penContact(phase: PenPhase, timeUs: bigint): void {

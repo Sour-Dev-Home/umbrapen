@@ -1181,7 +1181,7 @@ public sealed partial class WindowModelTests : IDisposable
             "Whoever holds that iPad can see the whole screen, whatever part of it the iPad shows now: messages, notifications, passwords you make visible.",
             "That is all of the main monitor, 1920 × 1080 pixels. No other monitor is shown.",
             "With the pen they can click anywhere on this screen, control this PC and type on it.",
-            "It ends after 30 minutes, after 2 minutes without the pen touching, or when you press Ctrl+Alt+P.",
+            "It has no time limit while the iPad is touched. It pauses after 10 minutes without a touch on the iPad. A touch within the next hour goes on without asking you, and so does the same iPad after up to a minute without a connection. Ctrl+Alt+P ends it at once.",
             "What was seen, done or installed by then stays.",
             "This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too.",
             "This test version sends only made-up pictures, not your screen.",
@@ -1246,7 +1246,7 @@ public sealed partial class WindowModelTests : IDisposable
         void Enable<TSource>()
             where TSource : class, INamedPictureSource =>
             _server.EnableMirroring<TSource>(
-                _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach);
+                _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
 
         void TwoSecondsPass()
         {

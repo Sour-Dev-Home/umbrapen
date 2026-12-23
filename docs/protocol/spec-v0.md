@@ -69,6 +69,7 @@ Little-endian. Every message starts with an 8-byte header:
 | 0x30 | `Bye` | either | `reason u8` |
 | 0x40 | `MirrorOffer` | agent → client | `mirroring u32, agent_key 32 bytes, client_key 32 bytes` (68 bytes): the start of one mirroring (§5, "Mirroring") |
 | 0x41 | `PictureShown` | client → agent | `shown u64`. Only on the picture connection (§5, "Mirroring") |
+| 0x42 | `MirrorSignal` | client → agent | `t_us u64, kind u8 (1 touch, 2 stop)`: in the pen session, while a mirroring runs or is paused (§5, "Mirroring") |
 
 **Sample** (inside `PenFrame`, 34 bytes): `dt_us i32` (relative to the frame's `sent_us`), `x f32, y f32, pressure f32,
 altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
@@ -105,6 +106,8 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
   the area:** the user chose a part of it until 2026-12-23. `answers` is the `seq` of the newest `WantedView` of this
   session that the agent looked at, or 0 for none. The other bits of `fingers` are 0, and a reader ignores them.
 - **A `MirrorOffer`'s two keys differ;** equal ones are `OutOfRange`, because both sides would use the same nonces.
+- **A `MirrorSignal`** of another `kind` is `OutOfRange`. `t_us` is when the finger or the Pencil went down, or when the
+  stop was pressed. It has no `caps` bit, and an agent without mirroring ignores it.
 
 **Diagnostics.** What the client measured about itself since the `Diagnostics` before: never positions, pressure, text
 or anything about a single sample. The body is `waited_frames u16, max_queued_bytes u32, untimed_waits u16,
@@ -445,7 +448,7 @@ The view is the part of the main monitor that the iPad covers
 - **Each view has a number,** 1 to 255, then 1 again. It changes with the part and the surface, not with a switch alone,
   and goes on counting in the next session. On a new surface the start becomes that surface's start, the whole monitor
   stays whole, and any other view keeps its middle and its scale as far as the monitor's edges allow. The view is never
-  saved, and a `WantedView` isn't a touch for the 2 minutes of mirroring.
+  saved, and a `WantedView` isn't a touch for the pause of mirroring.
 - **The client** may show the wished view at once, but its pen frames name the agent's last `ShownView`. It sends at most
   30 wishes a second, one unanswered at a time (for 250 ms at most), and none while its socket holds something back, so
   that the pen goes first. Without an answer for a second after the gesture it shows the agent's view again.
@@ -464,22 +467,42 @@ that reaches the agent, are dropped, like a message that can't be read. The agre
 of a mirroring are in the ADR.
 
 **What is built of the connection** (`Mirroring`, `MirrorSocket`, the page's worker):
-- The agent offers **once for each yes to its question on the PC,** after its sign was drawn
+- The agent makes its first offer **only after a yes to its question on the PC,** after its sign was drawn
   there, to the pen session that was open when it asked, after that session's `Hello`, and only while the pen may draw
-  and no code or pairing is open. **No message asks for an offer, answers the question or adds time.** While the question
-  is open, for a minute at most, the pen is lifted and its input dropped.
+  and no code or pairing is open. **No message asks for an offer or answers the question.** While the question
+  is open, for a minute at most, the pen is lifted and its input dropped. For the offers after a lost connection see
+  "Going on" below.
 - `/mirror` on the listener's own port, with the checks of `/pen`, answers 404 unless an offer waits for its
   connection. A connection's first packet is charged to the budgets of the unproven; one that isn't accepted, or none
   within the proof time (§6), closes it. An offer that nobody takes ends after 10 s.
 - **At most 2 packets are on their way,** keep-alives included; pictures at most 60 a second; a keep-alive after 1 s
   without a packet. `shown` must be 0 and then exactly one higher each time, never above what was sent; anything else
-  ends the mirroring. So do 3 s with a packet unanswered.
-- **It ends after 30 minutes, and after 2 minutes without touch.** Touch is a fresh `PenFrame` with a real sample
-  that is `Down` or `Move`, that the agent followed and that Windows took. Hovering, finger taps, a `ToolEvent`, pongs
-  and answers to keep-alives aren't, and nor is the rest of a stroke that the question interrupted.
-- It ends with the pen session, however that ends, with a pause, a removed device, a new pairing code, a withheld pen
-  and a closed listener, when the user stops it on either side, when the agent's own tick stops for over a second, and
-  when its own connection closes. The page stops it by closing that connection. The keys are then cleared.
+  ends the mirroring for good. 3 s with a packet unanswered count as a lost connection.
+- **Pause:** after 10 minutes without a touch the agent captures nothing, sends "paused" (below) at once and then every
+  second, and neither pictures nor keep-alives. The client wipes the last picture, doesn't only cover it, and only
+  then answers. **A touch in the next hour goes on** on the same connection; after that hour it ends. A touch is a fresh
+  `MirrorSignal` of kind 1, which the client sends for each finger or Pencil that goes down on its surface or bar, or a
+  fresh `PenFrame` with a real sample that is `Down`, that the agent followed and that Windows took. Hovering, a contact
+  that rests, a `ToolEvent`, pongs and answers aren't. The agent alone counts the time.
+- **The touch that ends the pause does nothing else.** From the pause until the client has answered a picture sealed after
+  that touch, the agent drops all pen input, taps, `ToolEvent`s and `WantedView`s, and the rest of a stroke that began
+  meanwhile. **One exception:** a touch from before the client answered "paused" began while a picture still showed, so
+  its stroke counts. The client also keeps contacts that begin while it is dark for itself.
+- **Going on:** when the pen session is lost (silent for 3 s, or replaced by a new one of the same `key_id`), or the picture
+  connection alone, the agent goes on for a minute. As soon as the same `key_id` has a session that said `Hello`, it
+  sends a **new offer,** with a new number and new keys, at most one a second. The minute ends when the client has answered
+  a picture or "paused"; a new session or an accepted offer alone doesn't stop it or start it again, and no connection
+  counts as a touch. A mirroring that never showed a picture doesn't go on. **When a new session replaces one that wasn't
+  over,** the agent sends the old one a last `Ping` and offers nothing for a second. A `Pong` to that ping shows a
+  second client with the same key, and ends the mirroring for good; so does a third session within that second.
+  Nothing else from the old session counts or is used.
+- **No picture after a touch:** if the client hasn't answered a picture sealed after the touch that ended a pause within
+  3 s of that touch, or of the picture connection's first packet if that came later, that connection counts as lost.
+- **It ends for good** with a `Bye` in either direction, with a pause, a removed device, a new pairing code, a withheld
+  pen, a session of another device and a closed listener, when the user stops it on either side, and when the agent's
+  own tick stops for over a second, also while it is paused or the client is away. The client sends `MirrorSignal` 2 to
+  stop, at any age, and again in its next session, because the one before may be lost; for 2 s after sending it, it
+  takes no offer. The keys are cleared at the end of each connection.
 
 **The offer.** For each start the agent picks a new mirroring number and two new random keys, one per direction, and
 sends them in `MirrorOffer`, only inside the open pen session. The keys are never logged or stored, and no error or
@@ -505,15 +528,14 @@ a second would start the counters at 0 again with the same key.
 - **Binding (the agent enforces this):** the first accepted packet binds the picture channel to the
   connection it came on. Every later connection is closed without any of its bytes reaching the channel.
 - **A dropped connection:** a client whose connection drops before its first packet is answered needs a **new offer**,
-  with new keys. It never sends counter 0 twice with different content, which would reuse a nonce. An offer is only ever
-  made after someone at the PC agreed to that mirroring: the agent never sends a new one by itself, because a lost
-  connection ends mirroring (ADR 0016).
+  with new keys. It never sends counter 0 twice with different content, which would reuse a nonce. The agent sends a new
+  one by itself only as in "Going on" above, for what someone at the PC agreed to.
 - **Content that can't be decoded,** in a packet that was taken: the receiver closes the connection and doesn't answer.
 - A session's channel drops kind 0x05, and a picture channel takes no other kind.
 
 **Inside the client's packets** is one §3 message, a `PictureShown`. `shown` is how many of the agent's packets the
-client has dealt with. Its first, 0, opens the connection; then it sends one for each packet of the agent, picture or
-keep-alive, each one higher.
+client has dealt with. Its first, 0, opens the connection; then it sends one for each packet of the agent, picture,
+keep-alive or "paused", each one higher.
 
 **Inside the agent's packets** is not a §3 message, whose `length` is too small for a picture, but one of:
 
@@ -521,6 +543,7 @@ keep-alive, each one higher.
 |---|---|---|
 | 1 | A picture | `type u8, header_length u8, view u8, width u16, height u16, left f32, top f32, right f32, bottom f32`, then the JPEG (at least 1 byte) |
 | 2 | Keep-alive | `type u8`, nothing after it |
+| 3 | Paused | `type u8`, nothing after it. The client wipes the last picture, then answers |
 
 - `header_length` counts the header's bytes from `type`: 23 as written here. A newer minor version appends fields and
   sends a larger number; the receiver ignores the extra bytes, as with a message's (§3), and the JPEG starts after them.
@@ -532,7 +555,7 @@ keep-alive, each one higher.
 - **A `type` not in the table** is one of a newer minor version. The client counts it as handled, so it answers it with
   a `PictureShown` like any other packet, does nothing else with it and keeps the connection.
 - A decoder checks, in order: nothing at all is `TooShort`; more than 999,971 bytes `OutOfRange`; another `type` is
-  then accepted as above; a keep-alive with more bytes is `LengthMismatch`; a picture of 23 bytes or fewer `Truncated`;
+  then accepted as above; a keep-alive or "paused" with more bytes is `LengthMismatch`; a picture of 23 bytes or fewer `Truncated`;
   a `header_length` under 23 or over the packet's length `LengthMismatch`; one that leaves no byte of JPEG `Truncated`;
   then `width` and `height` (`OutOfRange`), NaN in the area (`NotANumber`) and the area (`OutOfRange`). The JPEG isn't
   looked at here: whoever decodes it must not trust its own size to match. The page reads the size in the JPEG's frame
@@ -759,7 +782,7 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
   because JavaScript's `JSON.parse` rounds large numbers.
 - `"reencodes": false` marks a valid input that an encoder would write differently (extra bytes, another NaN).
 - `pictures.json` holds what the agent's mirroring packets carry (§5, "Mirroring"): `{ "name", "hex", "picture" }`
-  (null for a keep-alive or an unknown type) or `{ "name", "hex", "error" }`, with `"reencodes": false` as above.
+  (null for a keep-alive, "paused" or an unknown type, with `"paused": true` for the second) or `{ "name", "hex", "error" }`, with `"reencodes": false` as above.
 - `pairing-codes.json` holds texts of QR codes (§5, "Pairing"): `{ "name", "text", "code" }`, with a `code` of null when
   the text must be refused. The app's reader runs it.
 - `views.json` holds views and where things lie in them (§5, "The view"): the sizes of the `monitor` and the `surface`,

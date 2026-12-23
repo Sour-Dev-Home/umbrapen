@@ -79,8 +79,9 @@ internal sealed class Agent : IDisposable
             // 1 ms turns: a picture is due every 16.7 ms.
             void Enable<TSource>(Func<MirrorScope, TSource> pictures)
                 where TSource : class, INamedPictureSource => _server.EnableMirroring(
-                    pictures, AgentWiring.PenReach(MainMonitor.Read, monitor), timings,
-                    AgentWiring.MirrorFailures(tell), () => new WaitableTimer(1), AgentWiring.MirrorLosses(tell));
+                    pictures, AgentWiring.PenReach(MainMonitor.Read, monitor), () => Window!.SignSaysSeen(post),
+                    timings, AgentWiring.MirrorFailures(tell), () => new WaitableTimer(1),
+                    AgentWiring.MirrorLosses(tell));
         }
 #endif
         // Everything goes on after an error, and the user hears about the first one.

@@ -22,8 +22,8 @@
 ## Consequences
 
 - **A light touch is still a touch** for everything but drawing: finger taps are ignored, the watchdog runs, an
-  interrupted stroke doesn't go on, and the first sample decides between tip and eraser. It also counts for mirroring's
-  2 minutes without touch (ADR 0016), although Windows sees the pen hover.
+  interrupted stroke doesn't go on, and the first sample decides between tip and eraser. It also counts as a touch for
+  mirroring's pause (ADR 0016), although Windows sees the pen hover.
 - With `start` at 0, as in all three feels, every touch draws, even one that reports no pressure. That is as before.
 - **The line through the points is worked out once,** when a curve is made, and never changes afterwards. The pen's path
   only looks up its piece and works out one cubic for each sample: no lock and no allocation.

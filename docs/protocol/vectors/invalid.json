@@ -590,6 +590,26 @@
   "error": "Truncated"
  },
  {
+  "name": "mirror signal of kind 0",
+  "hex": "004211000100000040420f000000000000",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "mirror signal of kind 3",
+  "hex": "004211000100000040420f000000000003",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "mirror signal of kind 255",
+  "hex": "004211000100000040420f0000000000ff",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "mirror signal one byte short",
+  "hex": "00421000010000000000000000000000",
+  "error": "Truncated"
+ },
+ {
   "name": "wanted view one byte short",
   "hex": "00151b000100000040420f00000000000000803e0000003f0000c0",
   "error": "Truncated"

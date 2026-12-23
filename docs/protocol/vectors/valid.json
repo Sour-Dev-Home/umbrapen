@@ -1311,6 +1311,37 @@
   }
  },
  {
+  "name": "mirror signal, a touch",
+  "hex": "004211000100000040420f000000000001",
+  "message": {
+   "seq": 1,
+   "type": "MirrorSignal",
+   "t_us": "1000000",
+   "kind": 1
+  }
+ },
+ {
+  "name": "mirror signal, stop",
+  "hex": "004211000100000040420f000000000002",
+  "message": {
+   "seq": 1,
+   "type": "MirrorSignal",
+   "t_us": "1000000",
+   "kind": 2
+  }
+ },
+ {
+  "name": "mirror signal with bytes appended by a newer minor version",
+  "hex": "004212000100000040420f00000000000107",
+  "message": {
+   "seq": 1,
+   "type": "MirrorSignal",
+   "t_us": "1000000",
+   "kind": 1
+  },
+  "reencodes": false
+ },
+ {
   "name": "pen frame drawn on view 5",
   "hex": "0010370001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000005",
   "message": {

@@ -24,6 +24,9 @@ internal sealed class SessionLink(SecureChannel channel, long nowUs) : IDisposab
 
     public uint SessionId => channel.SessionId;
 
+    /// <summary>The time in the ping that the client answered last, or 0.</summary>
+    public ulong AnsweredPingUs { get; private set; }
+
     /// <summary>Valid packets whose message couldn't be decoded, for diagnostics (spec-v0 §3, decoding rules).</summary>
     public int UnreadableMessages { get; private set; }
 
@@ -54,6 +57,7 @@ internal sealed class SessionLink(SecureChannel channel, long nowUs) : IDisposab
                 reply = Send(seq => new Message.Pong(seq, ping.SentUs, (ulong)nowUs, (ulong)nowUs));
                 break;
             case Message.Pong pong:
+                AnsweredPingUs = pong.PingUs;
                 if (_clock.Add(pong, nowUs))
                     _lastAnswerUs = nowUs;
                 break;

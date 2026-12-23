@@ -8,6 +8,7 @@ import {
   MAX_NAME_BYTES,
   MAX_SAMPLES,
   MessageType,
+  MirrorSignalKind,
   PROTOCOL_VERSION,
   PenPhase,
   SAMPLE_BYTES,
@@ -117,6 +118,8 @@ function fixedBody(type: number, seq: number, r: Reader): Message | undefined {
       ) as Message;
     case MessageType.PictureShown:
       return { type: "PictureShown", seq, shown: r.u64() };
+    case MessageType.MirrorSignal:
+      return { type: "MirrorSignal", seq, timeUs: r.u64(), kind: r.u8() };
     default:
       return undefined;
   }
@@ -160,6 +163,8 @@ function check(m: Message): DecodeError | undefined {
     case "MirrorOffer":
       // With one key for both directions, the two sides would use the same nonces.
       return holds(m.agentKey.some((byte, i) => byte !== m.clientKey[i]));
+    case "MirrorSignal":
+      return holds(Object.values<number>(MirrorSignalKind).includes(m.kind));
     default:
       return undefined;
   }

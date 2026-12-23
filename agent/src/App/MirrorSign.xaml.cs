@@ -7,9 +7,11 @@ using System.Windows.Threading;
 namespace Umbrapen.App;
 
 /// <summary>
-/// The sign at the top edge of the main monitor while an iPad sees it (ADR 0016). It shows whatever else is quiet,
-/// takes no focus, and isn't kept out of screen sharing: the people watching must see it too. A new one each time,
-/// because a window says only once that it was drawn. It looks after itself, and the model decides what a fault ends.
+/// The sign at the top edge of the main monitor while an iPad sees it, or may again without a question (ADR 0016): it
+/// stays while the pictures are paused and while a lost iPad may come back, and then says so. It shows whatever else is
+/// quiet, takes no focus, and isn't kept out of screen sharing: the people watching must see it too. A new one each
+/// time, because a window says only once that it was drawn. It looks after itself, and the model decides what a fault
+/// ends.
 /// </summary>
 internal sealed partial class MirrorSign : Window
 {
@@ -32,6 +34,7 @@ internal sealed partial class MirrorSign : Window
     public MirrorSign(WindowModel model, Func<nint, SignFacts>? read = null)
     {
         InitializeComponent();
+        Card.DataContext = model;
         (_model, _read) = (model, read ?? SignWindow.Read);
         _looks = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = LookPeriod };
         _looks.Tick += (_, _) =>

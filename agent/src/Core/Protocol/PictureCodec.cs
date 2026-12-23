@@ -24,10 +24,11 @@ public static class PictureCodec
 
     private const byte PictureType = 1;
     private const byte KeepAliveType = 2;
+    private const byte PausedType = 3;
 
     /// <summary>
-    /// Never throws. When true, a null <paramref name="picture"/> means nothing to draw: a keep-alive, or a type this
-    /// version doesn't know. Otherwise <paramref name="jpeg"/> is what follows the header, whose length the packet
+    /// Never throws. When true, a null <paramref name="picture"/> means nothing to draw: a keep-alive, "paused", or a
+    /// type this version doesn't know. Otherwise <paramref name="jpeg"/> is what follows the header, whose length the packet
     /// gives; header bytes past <see cref="HeaderBytes"/> are ignored. The JPEG itself isn't looked at.
     /// </summary>
     public static bool TryDecode(
@@ -55,6 +56,16 @@ public static class PictureCodec
         destination[0] = KeepAliveType;
         return 1;
     }
+
+    /// <summary>The pictures are paused: the iPad wipes the last one.</summary>
+    public static int EncodePaused(Span<byte> destination)
+    {
+        destination[0] = PausedType;
+        return 1;
+    }
+
+    /// <summary>Whether this content, which <see cref="TryDecode"/> takes, says that the pictures are paused.</summary>
+    public static bool IsPaused(ReadOnlySpan<byte> source) => source is [PausedType];
 
     /// <summary>Checks sizes, but not field values: the receiver rejects those.</summary>
     /// <exception cref="ArgumentException">No image, too large an image, or too small a buffer.</exception>
@@ -85,7 +96,7 @@ public static class PictureCodec
             return DecodeError.OutOfRange;
         return source[0] switch
         {
-            KeepAliveType => source.Length == 1 ? DecodeError.None : DecodeError.LengthMismatch,
+            KeepAliveType or PausedType => source.Length == 1 ? DecodeError.None : DecodeError.LengthMismatch,
             PictureType => CheckLengths(source),
             // A type of a newer minor version: it counts as handled, and nothing is done with it.
             _ => DecodeError.None,

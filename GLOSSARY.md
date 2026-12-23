@@ -27,6 +27,9 @@ In development builds of the agent only, with a start option ([ADR 0016](docs/ad
 | Term | Meaning |
 |---|---|
 | **Mirroring** (`Mirroring`) | The iPad shows the main monitor, or the view's part of it, live, for as long as someone at the PC agreed to |
+| **Agreement** (`MirrorAgreement`) | One yes on the PC to mirroring: for one iPad and one monitor, in memory only. It can outlive a connection; each connection is a `Mirroring` with its own keys |
+| **Paused** (`MirrorState.Paused`) | Nobody touched the iPad for 10 minutes: nothing is captured or sent, and the iPad is dark. A touch goes on. Not the user's pause of Umbrapen, which ends mirroring |
+| **Away** (`MirrorState.Away`) | The iPad's connection is lost, and the agreement waits for it for a minute |
 | **Agreed area** (`MirrorScope`) | What a yes on the PC covers: one monitor as it was then, all of it. Any change to it ends mirroring; a moved view doesn't |
 | **Source** (`IPictureSource`) | Where the pictures come from: made up (`MadeUpPictures`, `--mirror-test`) or the real screen (`ScreenPictures`, `--mirror-screen`) |
 | **Capture** (`ScreenCapture`) | Taking a picture of the real screen, with Windows' Desktop Duplication |

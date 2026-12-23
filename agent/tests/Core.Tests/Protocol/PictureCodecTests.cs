@@ -29,9 +29,12 @@ public class PictureCodecTests
         {
             Assert.Null(expected);
             Assert.True(jpeg.IsEmpty);
+            var isPaused = (bool?)All[name]["paused"] ?? false;
+            Assert.Equal(isPaused, PictureCodec.IsPaused(bytes));
             if (!reencodes)
                 return;
-            Assert.Equal(bytes.Length, PictureCodec.EncodeKeepAlive(made));
+            Assert.Equal(
+                bytes.Length, isPaused ? PictureCodec.EncodePaused(made) : PictureCodec.EncodeKeepAlive(made));
         }
         else
         {

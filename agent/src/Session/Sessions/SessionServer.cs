@@ -364,7 +364,19 @@ internal sealed partial class SessionServer(
     /// </summary>
     private void FollowDesktop()
     {
-        if (!desktop.IsOpen)
+        bool isOpen;
+        try
+        {
+            isOpen = desktop.IsOpen;
+        }
+        catch
+        {
+            // It may be locked: nothing is shown on a guess.
+            EndPicturesNow();
+            throw;
+        }
+
+        if (!isOpen)
         {
             _closedTurns = Math.Min(_closedTurns + 1, SettleTurns);
             Withhold(Math.Max(_withheldTurns, SettleTurns));
@@ -384,7 +396,7 @@ internal sealed partial class SessionServer(
         // First, so that it holds even when the lift fails. The pen then tries again by itself.
         _withheldTurns = turns;
         _withholdings++;
-        MarkMirroringEnded();
+        MarkMirroringEnded(isDrop: false);
         try
         {
             pen.Interrupt();
@@ -475,7 +487,10 @@ internal sealed partial class SessionServer(
             return true;
         }
 
-        return _halfOpen.TryFind(sessionId, nowUs, out var channel) && TryOpenFirst(datagram, channel, from, nowUs);
+        var isHeard = false;
+        HearFirst(datagram, sessionId, nowUs, ref isHeard);
+        return isHeard
+            || (_halfOpen.TryFind(sessionId, nowUs, out var channel) && TryOpenFirst(datagram, channel, from, nowUs));
     }
 
     private bool TryOpenFirst(ReadOnlySpan<byte> datagram, SecureChannel channel, IPeer from, long nowUs)
@@ -553,9 +568,11 @@ internal sealed partial class SessionServer(
             return;
         }
 
+        EndMirroringOfOthers(next.KeyId);
         try
         {
-            End(ByeReason.None);
+            // The same iPad again: its old connection was lost, or this is a second one with its key.
+            End(ByeReason.None, isDrop: true, replacedUs: nowUs);
         }
         finally
         {
@@ -574,6 +591,7 @@ internal sealed partial class SessionServer(
         // A list of what is allowed, so that a new kind of input is dropped too. A Hello can only raise the pen.
         var isHeld = _withheldTurns > 0 || HasMissedTicks(nowUs) || _pairing is not null;
         HoldForMirrorQuestion(ref isHeld);
+        FollowMirroring(active, message, nowUs, ref isHeld);
         if (isHeld && message is not (Message.Hello or Message.Bye))
             return;
 
@@ -607,7 +625,7 @@ internal sealed partial class SessionServer(
                 }
 
                 pen.Handle(message, nowUs, ageUs, _arrival with { ClockErrorUs = active.Link.ClockErrorUs });
-                TouchMirroring(nowUs);
+                TouchMirroring(frame, nowUs);
                 TellChangedView(active);
                 TellViewAgain(active, frame);
                 break;
@@ -633,7 +651,7 @@ internal sealed partial class SessionServer(
     private void EndIfOver(long nowUs)
     {
         if (_active is { } active && active.Link.MustEnd(nowUs))
-            End(ByeReason.None);
+            End(ByeReason.None, isDrop: true);
         if (_pairing is { } pairing && pairing.IsOver(nowUs))
             EndPairing(ByeReason.PairingDenied);
     }
@@ -680,34 +698,60 @@ internal sealed partial class SessionServer(
         Finish(pairing.Link, pairing.Peer, reason);
     }
 
-    /// <summary>The only way a pen session ends. The pen is lifted before anything else happens.</summary>
-    private void End(ByeReason reason)
+    /// <summary>
+    /// The only way a pen session ends. The pen is lifted before anything else happens. After a drop, and only then,
+    /// mirroring may go on when the same iPad comes back; every other end ends it. Those that can come while there is no
+    /// session end it before they get here.
+    /// </summary>
+    /// <param name="reason">What the device is told, or None for nothing.</param>
+    /// <param name="isDrop">Whether the connection may only have been lost.</param>
+    /// <param name="replacedUs">When another session with the same key took over, or null.</param>
+    private void End(ByeReason reason, bool isDrop = false, long? replacedUs = null)
     {
         if (_active is not { } active)
             return;
         _active = null;
         taps?.EndSession();
         // Mark, lift, cut: in this order, and the last also when the lift throws (ADR 0016, "Ending").
-        MarkMirroringEnded();
+        MarkMirroringEnded(isDrop);
         try
         {
             pen.End();
         }
         finally
         {
-            EndMirroring();
-            Finish(active.Link, active.Peer, reason);
+            if (isDrop)
+                LoseMirroring();
+            else
+                EndMirroring();
+            var isKept = false;
+            if (replacedUs is { } nowUs)
+                AskFirst(active, nowUs, ref isKept);
+            if (!isKept)
+                Finish(active.Link, active.Peer, reason);
         }
     }
 
     // Mirroring exists in development builds only (SessionServer.Mirroring.cs). In a release these calls are gone.
     partial void HoldForMirrorQuestion(ref bool isHeld);
 
-    partial void TouchMirroring(long nowUs);
+    partial void TouchMirroring(Message.PenFrame frame, long nowUs);
 
     partial void EndPicturesNow();
 
-    partial void MarkMirroringEnded();
+    partial void MarkMirroringEnded(bool isDrop);
+
+    partial void LoseMirroring();
+
+    partial void EndMirroringOfOthers(byte[] keyId);
+
+    // Whether the session that another one replaced is still there. Kept, it can only answer that.
+    partial void AskFirst(Active first, long nowUs, ref bool isKept);
+
+    partial void HearFirst(ReadOnlySpan<byte> datagram, uint sessionId, long nowUs, ref bool isHeard);
+
+    // Before anything reaches the pen: a touch wakes paused pictures, and does nothing else then.
+    partial void FollowMirroring(Active active, Message? message, long nowUs, ref bool isHeld);
 
     // Around the wait for the lock, which a hung injection may hold: the mark comes first (ADR 0016, "Ending").
     partial void StopPicturesNow();

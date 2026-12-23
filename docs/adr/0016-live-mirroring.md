@@ -15,6 +15,11 @@
   anywhere on it. The question says so each time. Nothing beyond that one monitor shows. The agreement, the sign, the
   limits and the ends are as before. Where the tables below say "drawing area" or "agreed area", it is the whole monitor;
   what they say of a smaller one is the history of steps 3 and 4
+- **Amended on 2026-12-23 again, decided by the maintainer: other limits,** because the first ones were too restrictive in
+  use. No fixed end; 10 minutes without a touch pause it, for an hour at most; a lost connection may come back within a
+  minute. See "States". Remote control isn't built, and its planned limits (0015) stay. **Reviewed for security on
+  2026-12-23,** changed after it, and the changes reviewed the same day: nothing critical or important. Open: whether a hidden
+  page should end it (backlog); a changed page, and a copied key after a real drop, both under "States"; the steps by hand
 - Facts: [capture](../raw-sources/ms-screen-capture-apis.md),
   [encoders and crash reports](../raw-sources/ms-video-encoders-and-crash-dumps.md),
   [Safari and noble](../raw-sources/safari-video-decoder-canvas-and-noble-speed.md),
@@ -58,8 +63,9 @@ The maintainer decided the first six rows, and approved the reviewer's rule belo
 
 | Question | Chosen | Rejected | What we give up | Revisit when |
 |---|---|---|---|---|
-| Agreement | **On the PC, every time; 30 minutes at most, 2 minutes without touch,** as for remote control in the native app. The same with the Safari page, where remote control gets only 10 | Remembering it; 2 hours and 10 minutes, chosen before the keyboard test | A trip to the PC, at least every 30 minutes | The native app exists |
-| A lost connection | **It ends mirroring** | Going on by itself | The same | The native app shows how often that happens |
+| Agreement | **On the PC, every time** | Remembering it | A trip to the PC for each start | The native app exists |
+| How long (2026-12-23) | **No fixed end while the iPad is touched. After 10 minutes without a touch it pauses; a touch within the next hour goes on without a question; after that it ends** | 30 minutes at most and 2 minutes without touch, the limits until then: too restrictive in use | **A limit on a thief who keeps touching:** whoever holds the iPad, or changes the page, can keep it on until somebody at the PC ends it. For 70 minutes after the last touch, whoever takes the iPad gets the picture back with one | The native app exists, or remote control is built |
+| A lost connection (2026-12-23) | **The same iPad may come back within a minute, without a question** | Ending it, the rule until then; a longer time | For that minute, whoever has the iPad's key gets the pictures | The native app shows how often that happens |
 | With remote control | **Never both in the Safari page.** In the native app both, each with its own agreement | One agreement for both | Remote control by sight in the page | **Before both are built in the native app:** the maintainer confirms this again, knowing that the pen can type |
 | The sign | **It shows in quiet mode too, and isn't hidden from screen sharing** | Hiding it, which would mislead the people watching | A clean screen in interviews | — |
 | Capture | **Desktop Duplication** | Windows.Graphics.Capture; GDI copies (no list of changes) | Windows' own yellow border as a sign; PCs with two graphics cards may fail | It fails on a real PC: then Windows.Graphics.Capture |
@@ -69,6 +75,58 @@ The maintainer decided the first six rows, and approved the reviewer's rule belo
 | Falling behind | **At most 2 pictures on their way.** No older one waits, because none is captured | A longer queue | Pictures a second on slow Wi-Fi | — |
 | Picture and pen | **Each picture says which part of the monitor it shows; each pen frame says which view it was drawn on** | Assuming both sides agree | 1 byte a frame | — |
 | Instant ink | **It fades when a picture changed at the place of the line after the pen was injected,** or after 500 ms | A fixed time | It can fade too early when only the cursor changed there | Seen on film |
+
+### States (2026-12-23)
+
+The maintainer decided the times and the ends; how it works is the implementation's (`MirrorAgreement`, which also holds
+every limit as a named value). **The PC decides and measures everything,** with a clock that also counts sleep. The iPad
+only shows the state.
+
+| State | On the PC | On the iPad | What leaves it |
+|---|---|---|---|
+| Running | The sign: "iPad sees this screen." | The pictures | 10 minutes without a touch: paused. The connection is lost: away |
+| Paused | "Paused. A touch on the iPad shows this screen again." **Nothing is captured:** the capture is closed, its buffers are cleared | Dark: "Paused. Touch the screen to go on." The last picture is wiped, not only covered. "Stop mirroring" stays | A touch: running. An hour: ended |
+| Away | "iPad lost. It sees this screen again if it is back within a minute." During a pause: "iPad lost while paused. If it is back within a minute, a touch on it shows this screen again." Nothing is captured | What the page says of a lost connection, no picture | The same iPad has taken a new offer: running or paused. A minute without an answer to a picture or to "paused": ended |
+| Ended | No sign | The page is a plain tablet | Only a new question |
+
+- **The sign doesn't say less than what happens,** but for one moment, named below. As soon as the iPad has taken the offer, a picture may go out, so from
+  then on the sign says "sees" or "Paused", although the minute runs on until the first answer. Nothing is captured before
+  the window has put "iPad sees this screen." on the sign: after a pause or a loss the sender asks for that at once,
+  and waits for it. A window that doesn't answer keeps the capture closed, and after 3 s it ends the mirroring.
+  **The moment:** when the window writes "iPad lost" just as the iPad takes the offer, one picture can leave under those
+  words. The sender's next turn closes the capture and has them corrected.
+- **A touch that gets no picture:** 3 s after it, or after a new connection, the pictures' connection counts as lost
+  and is offered again. The pen stays off until the iPad has shown a picture, and without one it ends after the
+  minute. The first picture that Windows gives after the capture opens is always sent, also when Windows names no
+  change for it. That it holds the whole screen then is `[NEEDS VERIFICATION]`, by hand on a still screen.
+
+- **Ended at once in every state:** "Stop" on the PC, Ctrl+Alt+P, a lock or a lock state that can't be read, sleep and
+  waking, another user, an administrator prompt, removing the iPad, "Add iPad", quitting, another main monitor or a
+  change of it, the session of another iPad, and a sign that is gone. While the iPad is connected also "Stop mirroring" there,
+  and a page that is hidden, which closing it does first (whether Safari still sends the message then is `[NEEDS
+  VERIFICATION]`; without it the minute of "Away" runs).
+- **A touch** is a finger or the Pencil that goes down on the drawing surface or the bar. What rests, hovers or slides
+  isn't, and nor are "Stop mirroring", a connection, or an answer.
+- **The touch that ends a pause does nothing else.** Until the iPad has shown a picture made after it, the PC drops pen
+  input, taps, buttons and moves of the view, and the rest of a stroke that began in the dark. The page keeps such
+  contacts for itself too. A stroke that began before the page went dark counts, however late it arrives: the PC compares
+  its time with the moment the page said that the picture was gone.
+- **Coming back** needs a new handshake with the same iPad's key, and gets new picture keys. The yes is bound to that iPad,
+  that monitor and that size, is only in memory, and ends when the program quits. **Reconnecting again and again
+  stretches nothing:** the minute ends only when the iPad has answered a picture or "paused", and only a touch
+  starts the 10 minutes and the hour again. After pictures were shown again, the next loss has its own minute.
+- **A second session with the same key** stops the pictures, and the PC asks the first one with a ping whether it is still
+  there. An answer within a second means that two devices have the key: it ends. Without one, the pictures are offered to
+  the new session, so an iPad that is back before the PC missed it waits that second. A third session during it ends it
+  too. **What this doesn't stop:** someone with a copied key who also keeps the iPad's answer from arriving, or who
+  comes within the minute after a real drop, gets the pictures without a question.
+- **A hidden page still ends it,** as before: Safari switched away, or the iPad's screen off. **So the iPad's own Auto-Lock
+  must be longer than the pause** (Settings, Display & Brightness), or the pause is never reached. Not decided by the
+  maintainer; the question is in the backlog.
+- **The protocol changed** because the page couldn't know: a still screen's keep-alive looks like a pause, and one
+  finger's touch sent nothing (`spec-v0.md`, "paused" and `MirrorSignal`).
+- **What "no touch" protects against:** an iPad that is forgotten or put away. **Not a changed page:** it can make touches
+  up, keep the last picture and stay on until someone at the PC ends it. The PC can't tell.
 
 ### Capture: why Desktop Duplication
 
@@ -114,7 +172,7 @@ The maintainer decided the first six rows, and approved the reviewer's rule belo
 | Own parts | A channel class and a queue of 2 for pictures only. `SecureChannel` (a window of 64, 1,200 bytes) and `PageSocket`'s queue of 64 stay as they are |
 | Opening | Path `/mirror`, with the checks of `/pen`. **Only a packet that decrypts with the new key spends the offer,** once, within 10 s; anything else closes just the connection it came on. Only the iPad whose pen session is open is offered keys |
 | Back-pressure | The iPad answers each picture with `PictureShown`. With 2 unanswered, the agent doesn't capture, and Windows collects the changes. When answers slow down, or the pen's transport time rises, it lowers quality, then size, then pictures a second |
-| A still screen | The agent sends a sealed keep-alive every second, and the iPad answers it. **3 s with something unanswered end mirroring.** The listener's own limit is 10 s (`ListenerLimits.IdleTimeout`). A keep-alive never counts as touch |
+| A still screen | The agent sends a sealed keep-alive every second, and the iPad answers it. **3 s with something unanswered are a lost connection.** While paused, "paused" takes the keep-alive's place. The listener's own limit is 10 s (`ListenerLimits.IdleTimeout`). A keep-alive never counts as touch |
 | Locks | The mirror's lock covers only three things: checking "not ended and within the limits", sealing, and handing over to the queue. **Never capture or compression.** None of these holds the server's lock |
 | Ending | **Mark mirroring as ended, lift the pen, abort the socket, in this order, and the last also when the lift throws.** The mark is a flag that is set without waiting for any lock, so it can't delay the lift. If the lift hasn't returned after 100 ms, another thread aborts the socket. Ending never waits for a capture: a picture still being made fails the check, and its buffer is cleared by the thread that made it. One that passed the check just before the mark may still be sealed. The queue is closed and dropped, so a late handover is refused and cleared. **Up to 2 pictures from before may still arrive,** that one included |
 
@@ -152,7 +210,8 @@ in Safari 15); a canvas no larger than the picture. **One evening, then stop:** 
 for as long as mirroring is on,** and can send it anywhere. **They can also use the pen with sight, and so type:** keeping
 remote control off in the page makes that slower, it doesn't prevent it. Nobody would notice, and what was seen can't be taken back.
 Encryption doesn't help, and nor do the page's headers, which they can change too. So: Debug builds only, behind a start
-option, 30 minutes at most, a warning in the question, and **never together with remote control.**
+option, a warning in the question, and **never together with remote control.** Since 2026-12-23 no time limit helps
+against such a page, because it can make touches up: the sign on the PC and whoever sees it are what ends it.
 
 **What is on the monitor.** The agent can't tell a password, a notification or a private window from a drawing. A program
 may keep its own windows out; the others show. The question says so. The picture also shows window titles, which ADR 0014
@@ -162,9 +221,10 @@ keeps out of messages. The size and rhythm of the packets tell a listener on the
 
 > **Show the main monitor on "iPad"?** Whoever holds that iPad can see the whole screen, whatever part of it the iPad
 > shows now: messages, notifications, passwords you make visible. That is all of the main monitor, 1920 × 1080 pixels. No
-> other monitor is shown. **With the pen they can click anywhere on this screen, control this PC and type on it.** It ends after
-> 30 minutes, after 2 minutes without the pen touching, or when you press Ctrl+Alt+P. **What was seen, done or installed
-> by then stays.**
+> other monitor is shown. **With the pen they can click anywhere on this screen, control this PC and type on it.** It has
+> no time limit while the iPad is touched. It pauses after 10 minutes without a touch on the iPad. A touch within the next
+> hour goes on without asking you, and so does the same iPad after up to a minute without a connection. Ctrl+Alt+P ends it
+> at once. **What was seen, done or installed by then stays.**
 > [Cancel] [Show the monitor]
 
 With the Safari page it also says: "This test page isn't protected against someone who tampers with your
@@ -173,9 +233,9 @@ network. They could see everything and control this PC too."
 | Risk | Rule |
 |---|---|
 | **The pairing code or "Allow" on the mirrored screen:** someone who sees the code could pair | "Add iPad" ends mirroring first, and the code is made only after the connection is cut. **While remote control is on, "Add iPad" is off** (ADR 0015), with or without mirroring: the user stops remote control first. Umbrapen's windows with a code or a question are also kept out of captures (`WDA_EXCLUDEFROMCAPTURE`; "no guarantee", so never the only protection). Mirroring can't start while a code still works or a pairing is under way |
-| **A stolen iPad sees and draws** | Removing it, pausing or locking the PC ends both, and the thief can't start mirroring again. Until then they have what the pen can do **with sight.** The 2 minutes count from the last accepted pen frame in contact, **so a thief who keeps drawing keeps it alive,** up to the 30 minutes. Afterwards the user must treat the PC as ADR 0011 says for a theft |
+| **A stolen iPad sees and draws** | Removing it, pausing or locking the PC ends both, and the thief can't start mirroring again. Until then they have what the pen can do **with sight.** **A thief who keeps touching keeps it alive, without an end,** and one who takes an iPad that is paused, or away for under a minute, gets the picture back without a question (accepted by the maintainer, 2026-12-23). Afterwards the user must treat the PC as ADR 0011 says for a theft |
 | **With remote control** | Each question names the other when it is on. In the page never both: together they are a full remote desktop for whoever altered the page. The pen with a picture already comes close |
-| **What ends it** | Pause, "Stop" on either side, a lock, sleep, another user, the session's end, a pairing, the time limits, 3 s without an answer, an unexplained `ACCESS_LOST`, and a change of monitor or area as above. Never extended or restarted from the iPad |
+| **What ends it** | Pause, "Stop" on either side, a lock, sleep, another user, a goodbye, a pairing, the time limits, an unexplained `ACCESS_LOST`, and a change of monitor or area as above. A lost connection or 3 s without an answer only start the minute of "States". The iPad can't start it; its touches keep it on and end a pause |
 | **Quiet mode and interviews** | The sign: "iPad sees this screen. Stop (Ctrl+Alt+P)", at the edge of the monitor, never taking the focus. The monitor may show other people, and an interview may forbid a second screen: the help text says so |
 | **Memory and disk** | Pictures live in a few reused buffers, cleared at the end, and never in a file, a log or an error. The agent asks Windows to leave the heap out of crash reports (`WER_FAULT_REPORTING_FLAG_NOHEAP`). Whether that covers the memory of .NET, the encoder and Direct3D is `[NEEDS VERIFICATION]`. Accepted: Windows' page file, hibernation, and dumps the user switched on |
 | **The iPad** | The page clears the canvas when it is hidden, stopped or cut off; whether iPadOS keeps a picture of it for the app switcher is `[NEEDS VERIFICATION]`. A screenshot can't be prevented |
@@ -192,6 +252,9 @@ So whoever sees the screen can type with the pen alone, without remote control's
 shorter limits for mirroring:** 30 minutes at most, 2 minutes without touch, and a question that says the iPad can
 control the PC and type. Rejected: blocking the pen over that keyboard. The pen would still press buttons and menus, and
 perhaps write by hand into text boxes (`[NEEDS VERIFICATION]`).
+
+**On 2026-12-23 the maintainer gave up those two limits,** see "States". The pen can still type, so while mirroring is on,
+whoever holds the iPad controls the PC for as long as they touch it.
 
 ## The build, in order
 
@@ -223,15 +286,15 @@ the two limits is checked yet.**
 |---|---|
 | The question | A page of Umbrapen's window, opened from there or from the tray menu; the window comes to the front. The text above, and a sentence that the source of the pictures gives about itself (now: that they are made up); a source without one doesn't compile. **It names the monitor's size too,** in pixels, and that no other monitor shows, because a yes agrees to just that. "Show the monitor" is grey for 2 s after the question appears or comes back to the front. **After pen input it isn't grey:** a click within 2 s of it is refused, and the page says to put the pen down. Cancel has the focus. No answer in a minute is a no, and so is whatever would end mirroring |
 | The pen | Lifted before the question opens, and away until the answer. It can't open or accept the question; it can cancel, and stop. **What this doesn't stop** (as in ADR 0015): a program that the pen started earlier and that now clicks "Show the monitor". It already runs as the user, and can see the screen without us |
-| The sign | "iPad sees this screen." and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, on top, without taking the focus, visible in screen sharing. It is placed again whenever it is drawn, when a resolution, a scaling or a monitor changes, and four times a second. **A sign that isn't where it says ends mirroring:** see below |
+| The sign | "iPad sees this screen.", since 2026-12-23 other words while it is paused or the iPad is away ("States"), and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, on top, without taking the focus, visible in screen sharing. It is placed again whenever it is drawn, when a resolution, a scaling or a monitor changes, and four times a second. **A sign that isn't where it says ends mirroring:** see below |
 | The order | A yes shows the sign, and **the iPad is offered nothing before WPF says that the sign was drawn** (`ContentRendered`) **and Windows finds nothing wrong with it.** The server then asks everything once more: the question, the session, the monitor and area, a stop or a pause meanwhile. If that takes over a second, nothing starts. The sign stays until the connection is cut. It stayed visible after Win+D, on another virtual desktop and over a full-screen video (tried by the maintainer on 2026-12-22, one monitor). **Not guaranteed:** that the user can see it, because another window that is also on top can cover it |
 | The agreement | **One whole monitor, as it was when the question opened** (`MirrorScope`): its name in Windows, its place, size and rotation. A yes is worth nothing if they changed since. Mirroring ends when any of these changes. The view of step 5 is no part of it. It is looked at ten times a second, at once when Windows says that a monitor changed, and before each picture is sent (step 4). New scaling alone changes nothing. **It doesn't start** on a rotated monitor, or on one that changed since Umbrapen started: the pen would still draw on the old one |
 | Only from the area | Each picture says which part of the monitor it shows. One that reaches outside the agreed area isn't sent and ends mirroring. This trusts the source's own word; the capture of step 4 is cut on the graphics card, before the agent can read a pixel |
 | A lost picture | The source reports a loss with its reason, or "unknown" (`PictureLoss`). **Every one ends mirroring,** and the window says why. Tested with a fake source only |
 | Our own windows | With the start option, Umbrapen's window is kept out of captures (`WDA_EXCLUDEFROMCAPTURE`) for as long as it exists. **If Windows refuses, mirroring doesn't start.** The confirmation of "Remove" is a message box of Windows, which can't be kept out that way, so opening it ends the pictures. **For the user:** with the start option the window is missing from every screenshot, recording and screen sharing too, not only from mirroring. Without the option, in every build, it is left out only while a pairing code or the "Allow" question shows (the maintainer's decision, 2026-12-23; ADR 0011). The sign, the tray menu, tooltips and notifications are not kept out; none shows a code or a question |
-| Stop on the iPad | A button "Stop mirroring" on the page. There is none to start |
+| Stop on the iPad | A button "Stop mirroring" on the page, also while paused. There is none to start. Since 2026-12-23 the page also tells the PC, because a closed connection alone could be a lost one. If the page isn't connected just then, it tells it as soon as it is, before it takes an offer |
 | Ink on the iPad | The page's own lines are cleared when the first picture comes and when the pictures end. Nothing is sent to the PC. Old ink goes when the pictures come (tried by the maintainer on 2026-12-22, iPad Air 3). **While pictures show, the page draws no strokes of its own:** on 2026-12-23, with the real screen (Safari, iPad Air 3), the maintainer reported that the page's strokes and the real ones overlap, and asked for an option to hide the page's. A switch there, "Show my strokes", turns them on and off at once, also in a stroke: off takes away what was drawn, on shows only what comes next. The choice lasts while the page is open; nothing is stored. It takes a finger while the Pencil touches, unlike the bar, and needs the contact to go down and lift on it. **Instant ink (step 6) later replaces this** |
-| The limits | Counted on the PC. Only a fresh pen frame in which the Pencil touches, that the agent followed and that Windows took counts as touch, also when it is too light to draw ([ADR 0017](0017-adjustable-pressure-curve.md)): no hovering, no finger tap, no Undo or Redo button (`ToolEvent`), no keep-alive, and no Pencil that has rested on the glass since before the question |
+| The limits | Counted on the PC, see "States". A touch is a fresh message of the page that a finger or the Pencil went down, or a fresh pen frame in which the Pencil goes down, that the agent followed and that Windows took, also when it is too light to draw ([ADR 0017](0017-adjustable-pressure-curve.md)): no hovering, no Undo or Redo (`ToolEvent`) by itself, no keep-alive, and no Pencil left lying on the glass. **After a pause the capture is opened anew,** which the tests do only with a made-up source: with the real screen it is a step by hand |
 | Without the shortcut | If another program has Ctrl+Alt+P, mirroring doesn't start |
 | Memory | The agent's own picture buffers are cleared at the end. **WPF's encoder makes copies that nobody can clear:** of the made-up pictures the pixels too, of the screen's (step 4) pieces of the JPEG and whatever it keeps for itself. If Windows refuses the crash-report flag, mirroring stays off |
 
@@ -322,7 +385,7 @@ tried.
 | Record | Change |
 |---|---|
 | 0009 | "Pen-display mode": decided now, not after milestone 3, on the figures above. "Aiming": the live picture replaces "the still picture" as the first aid. The rest of v1 stays |
-| 0011 | "What it can do": also sends the picture of one monitor, for an agreed period. "The Safari page": a changed page then sees the screen. Consequences: so does whoever holds a stolen, unlocked iPad, until mirroring ends |
+| 0011 | "What it can do": also sends the picture of one monitor, for as long as "States" says. "The Safari page": a changed page then sees the screen. Consequences: so does whoever holds a stolen, unlocked iPad, until mirroring ends |
 | 0014, 0015 | Quiet mode: the mirroring sign shows too. Remote control's question also says when mirroring is on |
 | 0012 | Nothing: no new port, and mirroring never opens one |
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { encode } from "../src/protocol/encode";
 import { decode } from "../src/protocol/decode";
 import { PageDelay } from "../src/session/pageDelay";
-import { ButtonKind, ButtonPhase, PenPhase, ToolId } from "../src/protocol/message";
+import { ButtonKind, ButtonPhase, MirrorSignalKind, PenPhase, ToolId } from "../src/protocol/message";
 import { DEVICE_ID, DEVICE_SECRET, QR_ID, setup, type AgentSession } from "./harness";
 import { fromHex, toHex } from "./fakeAgent";
 
@@ -366,6 +366,21 @@ describe("the pen session", () => {
     t.pass(1_000);
     expect(session.of("ToolEvent")).toEqual([
       expect.objectContaining({ tool: 2, phase: ButtonPhase.Ended, timeUs: 3n }),
+    ]);
+  });
+
+  it("sends a touch while mirroring only when nothing waits, and a stop always, in an open pen session", () => {
+    const t = setup();
+    expect(t.client.sendMirrorSignal(MirrorSignalKind.Stop, 1n)).toBe(false); // No session at all.
+    const session = t.connected();
+    t.socket().buffered = 100_000;
+    expect(t.client.sendMirrorSignal(MirrorSignalKind.Touch, 2n)).toBe(false);
+    expect(t.client.sendMirrorSignal(MirrorSignalKind.Stop, 3n)).toBe(true);
+    t.socket().buffered = 0;
+    expect(t.client.sendMirrorSignal(MirrorSignalKind.Touch, 4n)).toBe(true);
+    expect(session.of("MirrorSignal")).toEqual([
+      expect.objectContaining({ kind: 2, timeUs: 3n }),
+      expect.objectContaining({ kind: 1, timeUs: 4n }),
     ]);
   });
 

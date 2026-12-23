@@ -36,6 +36,7 @@ enum MessageEncoder {
         case .bye: .bye
         case .mirrorOffer: .mirrorOffer
         case .pictureShown: .pictureShown
+        case .mirrorSignal: .mirrorSignal
         }
     }
 
@@ -67,7 +68,7 @@ enum MessageEncoder {
                 try require(isNear(sample.timeUs, m.sentUs), or: .sampleTooFarInTime)
             }
         case .hello, .helloAck, .estimateUpdate, .buttonEvent, .toolEvent, .wantedView, .shownView, .ping, .pong, .bye,
-            .pictureShown:
+            .pictureShown, .mirrorSignal:
             break
         }
     }
@@ -148,6 +149,9 @@ enum MessageEncoder {
             buffer.append(contentsOf: m.clientKey.bytes)
         case .pictureShown(let m):
             buffer.append(m.shown)
+        case .mirrorSignal(let m):
+            buffer.append(m.timeUs)
+            buffer.append(m.kind.rawValue)
         }
     }
 

@@ -40,6 +40,11 @@ internal sealed partial class WindowModel
     // When the user said yes, while the sign hasn't appeared yet.
     private long? _yesUs;
 
+    // Whether MirrorSignText says that the iPad sees the screen, and whether it was asked to catch up. For the thread
+    // that sends the pictures.
+    private volatile bool _signSaysSeen = true;
+    private int _isCatchingUp;
+
     // Since when the sign has had a fault that may pass, or null.
     private long? _signFaultUs;
 
@@ -61,8 +66,14 @@ internal sealed partial class WindowModel
     /// <summary>Whether the question could be asked now.</summary>
     public bool CanAskToMirror { get; private set => Set(ref field, value); }
 
-    /// <summary>Whether an iPad may be receiving pictures, or is about to. The sign shows exactly then.</summary>
+    /// <summary>
+    /// Whether an iPad may be receiving pictures, is about to, or may get some again without a question. The sign shows
+    /// exactly then.
+    /// </summary>
     public bool IsMirroring { get; private set => Set(ref field, value); }
+
+    /// <summary>What the sign says.</summary>
+    public string MirrorSignText { get; private set => Set(ref field, value); } = InWords(MirrorState.Running);
 
     /// <summary>What the pictures show, in the words of their source.</summary>
     public string WhatPicturesShow => _server.WhatPicturesShow;
@@ -146,7 +157,8 @@ internal sealed partial class WindowModel
             return;
         }
 
-        if (_server.CurrentMirroring is not { IsEnded: false })
+        // Also while it is paused or the iPad is away: then there is no connection, but the sign counts all the same.
+        if (!_server.IsMirroringAgreed)
             return;
         if (fault == SignFault.None)
         {
@@ -192,6 +204,26 @@ internal sealed partial class WindowModel
         FollowMirroring();
     }
 
+    /// <summary>
+    /// Whether the sign says that the iPad sees the screen. If not, it catches up at once, without anybody waiting for
+    /// it. From any thread.
+    /// </summary>
+    /// <param name="post">Runs something on the window's thread later.</param>
+    public bool SignSaysSeen(Action<Action> post)
+    {
+        if (_signSaysSeen)
+            return true;
+        if (Interlocked.Exchange(ref _isCatchingUp, 1) == 0)
+            post(CatchUp);
+        return false;
+
+        void CatchUp()
+        {
+            Volatile.Write(ref _isCatchingUp, 0);
+            FollowMirroring();
+        }
+    }
+
     /// <summary>Windows changed something about its monitors. Never waits for the server.</summary>
     public void ScreenChanged() => _server.ScreenChanged();
 
@@ -203,6 +235,16 @@ internal sealed partial class WindowModel
         SignFault.NotOnTop => "didn't stay on top of other windows",
         SignFault.Cloaked => "was kept off the screen by Windows",
         _ => "couldn't be checked",
+    };
+
+    // Before the offer, and after the end until the connection is cut, the iPad counts as seeing the screen.
+    private static string InWords(MirrorState state) => state switch
+    {
+        MirrorState.Paused => "Paused. A touch on the iPad shows this screen again.",
+        MirrorState.Away => "iPad lost. It sees this screen again if it is back within a minute.",
+        MirrorState.AwayPaused =>
+            "iPad lost while paused. If it is back within a minute, a touch on it shows this screen again.",
+        _ => "iPad sees this screen.",
     };
 
     private static string InWords(MirrorScope agreed)
@@ -224,6 +266,13 @@ internal sealed partial class WindowModel
             Notice = NoSign;
         }
 
+        // First, so that a new sign opens with its words.
+        var state = _server.MirrorState;
+        var saysSeen = state is MirrorState.None or MirrorState.Running;
+        // True only while the words are there: taken back before they go, and given after they came.
+        _signSaysSeen &= saysSeen;
+        MirrorSignText = InWords(state);
+        _signSaysSeen = saysSeen;
         IsMirroring = _yesUs is not null || _server.IsMirroring;
         CanAskToMirror = OffersMirroring && IsConnected && !IsPaused && !IsMirroring;
         MayShowMonitor = Page == WindowPage.MirrorQuestion && _yesUs is null

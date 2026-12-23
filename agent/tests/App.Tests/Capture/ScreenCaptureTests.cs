@@ -132,6 +132,8 @@ public sealed class ScreenCaptureTests : IDisposable
     [Fact]
     public void A_mouse_that_moved_is_no_new_picture()
     {
+        Assert.True(_capture.WaitForChange(out _));
+        Assert.True(_capture.Read((_, _) => { }, out _));
         _desktop.Info = new FrameInfo { LastMouseUpdateTime = 5 };
 
         Assert.False(_capture.WaitForChange(out var loss));
@@ -168,11 +170,32 @@ public sealed class ScreenCaptureTests : IDisposable
         Assert.Equal((2, 1), (_desktop.Asked, _opened));
     }
 
+    [Fact]
+    public void The_first_picture_counts_although_nothing_has_changed_yet()
+    {
+        // A screen that stands still: Windows has no time of a change to tell.
+        _desktop.Info = default;
+        _desktop.Result = FakeDesktop.WaitTimeout;
+        Assert.False(_capture.WaitForChange(out var loss));
+        Assert.Null(loss);
+        _desktop.Result = 0;
+
+        Assert.True(_capture.WaitForChange(out loss));
+        Assert.True(_capture.Read((_, _) => { }, out loss));
+        Assert.Null(loss);
+
+        // From the second on, it is only the mouse.
+        Assert.False(_capture.WaitForChange(out loss));
+        Assert.Null(loss);
+    }
+
     [Theory]
     [InlineData(1L, true)]
     [InlineData(0L, false)] // Only the mouse moved.
     public void A_picture_in_which_Windows_blacked_something_out_counts_as_any_other(long presentTime, bool isPicture)
     {
+        Assert.True(_capture.WaitForChange(out _));
+        Assert.True(_capture.Read((_, _) => { }, out _));
         _desktop.Info = new FrameInfo { LastPresentTime = presentTime, ProtectedContentMaskedOut = 1 };
 
         Assert.Equal(isPicture, _capture.WaitForChange(out var loss));

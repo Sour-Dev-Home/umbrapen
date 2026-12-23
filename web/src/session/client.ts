@@ -2,7 +2,7 @@
 // and keep the pen session going. Pure: the socket, the clock and the randomness are passed in. Keys live in memory
 // only.
 import type { Diagnostics } from "../protocol/diagnostics";
-import type { Message, ShownView, ToolId } from "../protocol/message";
+import type { Message, MirrorSignalKind, ShownView, ToolId } from "../protocol/message";
 import { Attempt } from "./attempt";
 import type { PairingKeys } from "./envelope";
 import { Link } from "./link";
@@ -199,6 +199,11 @@ export class Client {
   /** One press of a button on the bar, dropped as a tap is. */
   sendTool(tool: ToolId, timeUs: bigint): void {
     if (this.state.at === "pen") this.state.phase.sendTool(tool, timeUs, this.socket?.buffered() ?? 0);
+  }
+
+  /** Tells the PC of a touch or a stop while mirroring. False when it wasn't sent. */
+  sendMirrorSignal(kind: MirrorSignalKind, timeUs: bigint): boolean {
+    return this.state.at === "pen" && this.state.phase.sendMirrorSignal(kind, timeUs, this.buffered());
   }
 
   /** Asks for another view. Gives the message's number, which the answer names, or undefined when it wasn't sent. */
