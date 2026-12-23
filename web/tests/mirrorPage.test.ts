@@ -278,7 +278,9 @@ describe("the page's side of the worker", () => {
       },
       () => (nowMs += 2),
       () => page.hidden,
+      () => changes.push(made.isShown()),
     );
+    const changes: boolean[] = [];
     const page = { hidden: false };
     let bitmapsClosed = 0;
     const picture = (at = 0, openMs = 3) => {
@@ -286,7 +288,7 @@ describe("the page's side of the worker", () => {
       workers[at]!.onmessage?.({ data: { type: "picture", bitmap, openMs, decodeMs: 9 } });
       return bitmap;
     };
-    return { made, page, workers, canvas, drawn, picture, cleared: () => cleared, bitmapsClosed: () => bitmapsClosed };
+    return { made, page, workers, canvas, drawn, picture, changes, cleared: () => cleared, bitmapsClosed: () => bitmapsClosed };
   }
 
   it("hands the keys over by name, so that the copy holds them", () => {
@@ -321,16 +323,29 @@ describe("the page's side of the worker", () => {
   ])("clears the picture on %s and draws nothing that comes late", (_name, end) => {
     const t = view();
     t.made.start(offer(), "ws://localhost/mirror");
+    expect(t.changes).toEqual([]);
     t.picture();
+    t.picture();
+    expect(t.changes).toEqual([true]);
     const before = t.cleared();
 
     end(t);
     t.picture();
 
     expect(t.cleared()).toBe(before + 1);
-    expect(t.drawn).toHaveLength(1);
-    expect(t.bitmapsClosed()).toBe(2);
+    expect(t.changes).toEqual([true, false]);
+    expect(t.drawn).toHaveLength(2);
+    expect(t.bitmapsClosed()).toBe(3);
     expect(t.workers).toHaveLength(1);
+  });
+
+  it("changes nothing for the ink when a mirroring ends before its first picture", () => {
+    const t = view();
+    t.made.start(offer(), "ws://localhost/mirror");
+
+    t.made.stop();
+
+    expect(t.changes).toEqual([]);
   });
 
   it("starts nothing for an offer that comes while the page is hidden, also once it shows again", () => {
