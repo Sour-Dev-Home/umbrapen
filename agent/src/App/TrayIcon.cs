@@ -30,6 +30,14 @@ internal sealed class TrayIcon : IDisposable
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Umbrapen", null, (_, _) => open());
         menu.Items.Add(_pause);
+#if DEBUG
+        if (model.OffersMirroring)
+        {
+            var show = new ToolStripMenuItem("Show the main monitor on the iPad", null, (_, _) => model.AskToMirror());
+            menu.Items.Add(show);
+            menu.Opening += (_, _) => show.Enabled = model.CanAskToMirror;
+        }
+#endif
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => quit());
         _icon = new NotifyIcon { ContextMenuStrip = menu, Visible = true };

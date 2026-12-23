@@ -29,6 +29,7 @@ export function createMirrorView(
 ) {
   let worker: MirrorWorker | undefined;
   let pictures = 0;
+  let isShown = false;
   const open: number[] = [];
   const decode: number[] = [];
   const draw: number[] = [];
@@ -36,7 +37,10 @@ export function createMirrorView(
     values.push(value);
     if (values.length > KEPT) values.shift();
   };
-  const clear = () => canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+  const clear = () => {
+    isShown = false;
+    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+  };
   const tell = (to: MirrorWorker, message: ToWorker) => to.postMessage(message);
 
   function show(from: MirrorWorker, { bitmap, openMs, decodeMs }: Extract<FromWorker, { type: "picture" }>): void {
@@ -51,6 +55,7 @@ export function createMirrorView(
     keep(open, openMs);
     keep(decode, decodeMs);
     pictures++;
+    isShown = true;
     bitmap.close();
     tell(from, { type: "drawn" });
   }
@@ -85,6 +90,8 @@ export function createMirrorView(
       tell(own, { type: "start", url, mirroring, agentKey, clientKey });
     },
     stop,
+    /** Whether a picture lies under the ink. */
+    isShown: () => isShown,
     /** Undefined when nothing is mirrored, or no picture came yet. */
     figures: (): Figures | undefined =>
       worker === undefined || pictures === 0

@@ -66,7 +66,7 @@ public sealed class MirroringTests : IDisposable
         // 50 a second, five seconds of stillness, and 50 a second again.
         foreach (var gapMs in new[] { 20, 20, 20, 5_000, 20, 20 })
         {
-            _world.NowMicros += gapMs * Ms;
+            Later(gapMs);
             Assert.True(SendPicture(_world.NowMicros));
             Assert.True(_mirroring.TryReceive(Shown(++shown), _connection));
         }
@@ -174,7 +174,7 @@ public sealed class MirroringTests : IDisposable
         Assert.True(Send());
         Assert.True(Send());
 
-        _world.NowMicros += 2_000 * Ms;
+        Later(2_000);
 
         Assert.False(Send());
         Assert.False(_mirroring.MayMakePicture(_world.NowMicros));
@@ -201,7 +201,7 @@ public sealed class MirroringTests : IDisposable
         Assert.True(_mirroring.IsOver(_world.NowMicros + (3_001 * Ms)));
 
         // A late answer doesn't revive it.
-        _world.NowMicros += 3_001 * Ms;
+        Later(3_001);
         Assert.False(_mirroring.TryReceive(Shown(1), _connection));
         Assert.True(_mirroring.IsEnded);
     }
@@ -212,7 +212,7 @@ public sealed class MirroringTests : IDisposable
         Bind();
         for (ulong shown = 1; shown <= 30; shown++)
         {
-            _world.NowMicros += 1_000 * Ms;
+            Later(1_000);
             Assert.True(_mirroring.KeepAliveDue(_world.NowMicros));
             Assert.True(Send());
             Assert.False(_mirroring.KeepAliveDue(_world.NowMicros));
@@ -228,8 +228,39 @@ public sealed class MirroringTests : IDisposable
         Assert.False(_mirroring.IsOver(_world.NowMicros + (10_000 * Ms)));
         Assert.True(_mirroring.IsOver(_world.NowMicros + (10_001 * Ms)));
 
-        _world.NowMicros += 10_001 * Ms;
+        Later(10_001);
         Assert.False(_mirroring.TryReceive(Shown(0), _connection));
+    }
+
+    [Fact]
+    public void Without_ticks_nothing_is_sealed_or_taken_after_a_second()
+    {
+        Bind();
+        _world.NowMicros += 1_000 * Ms;
+        Assert.False(_mirroring.MustStop(_world.NowMicros));
+        Assert.True(Send());
+        _world.NowMicros += 1 * Ms;
+
+        Assert.True(_mirroring.MustStop(_world.NowMicros));
+        Assert.False(Send());
+        Assert.False(_mirroring.TryReceive(Shown(1), _connection));
+
+        Assert.True(_mirroring.IsEnded);
+    }
+
+    [Fact]
+    public void A_limit_that_passed_is_not_revived_by_a_touch()
+    {
+        Bind();
+        Later(119_999);
+        Assert.False(_mirroring.IsOver(_world.NowMicros));
+        Later(1);
+        Assert.True(_mirroring.IsOver(_world.NowMicros));
+
+        _mirroring.Touched(_world.NowMicros);
+
+        Assert.True(_mirroring.IsOver(_world.NowMicros));
+        Assert.False(Send());
     }
 
     [Fact]
@@ -261,6 +292,13 @@ public sealed class MirroringTests : IDisposable
         using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         while (!condition())
             await Task.Delay(10, patience.Token);
+    }
+
+    /// <summary>Time passes, and the server's ticks go on.</summary>
+    private void Later(long ms)
+    {
+        _world.NowMicros += ms * Ms;
+        _mirroring.Ticked(_world.NowMicros);
     }
 
     private void Bind() => Assert.True(_mirroring.TryReceive(Shown(0), _connection));

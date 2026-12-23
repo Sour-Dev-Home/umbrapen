@@ -54,6 +54,12 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     private PenContact? _owed;
 
     /// <summary>
+    /// When the frame was taken whose touch Windows took last, or null. A touch that isn't followed doesn't count, such
+    /// as the rest of an interrupted stroke.
+    /// </summary>
+    public long? LastContactUs { get; private set; }
+
+    /// <summary>
     /// What the user chose, for the strokes from the next one on. The one member that may be called from any thread
     /// at any time: it only leaves a reference, which the follower picks up between strokes.
     /// </summary>
@@ -215,7 +221,10 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
                 _tool ??= state.Buttons & PenButtons.Eraser;
                 state = state with { Buttons = (state.Buttons & ~PenButtons.Eraser) | _tool.Value };
                 unchanged = state == _pen;
-                return Move(state);
+                var taken = Move(state);
+                if (taken)
+                    LastContactUs = _lastFrameUs;
+                return taken;
             case PenPhase.Up or PenPhase.Cancel:
                 _strokeEnded = true;
                 _isOpenForTaps = false;

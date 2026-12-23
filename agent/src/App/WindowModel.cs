@@ -9,7 +9,7 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.App;
 
 /// <summary>What the window and the tray icon show, and what their buttons do. Used by the window's thread only.</summary>
-internal sealed class WindowModel : INotifyPropertyChanged
+internal sealed partial class WindowModel : INotifyPropertyChanged
 {
     private const long SecondUs = 1_000_000;
     private const long TooSoonUs = 500_000;
@@ -176,6 +176,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
         Pen.Refresh();
         SaveText = Pen.Problem;
         FollowPairing(status, devices);
+        FollowMirroring();
         Delay?.Refresh();
         // Not another iPad: while that one has the pen, the new one is turned away, and the user should see this page.
         if (Page == WindowPage.Paired && _newDevice!.KeyId.Span.SequenceEqual(status.ConnectedKeyId))
@@ -198,6 +199,9 @@ internal sealed class WindowModel : INotifyPropertyChanged
             return;
         Notice = null;
         _question = null;
+        CancelMirrorQuestion();
+        // First: a code must never be on a mirrored screen, and what comes next waits for the server.
+        _server.StopPictures();
         // On another thread: while Windows answers this one, it could let the pause shortcut in halfway.
         var start = Task.Run(_connection.StartPairing).GetAwaiter().GetResult();
         Pen.Guard.WasBusy(fromUs);
@@ -230,6 +234,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
         _question = null;
         CodeText = null;
         PenHint = null;
+        CancelMirrorQuestion();
         _server.HidePairingCode();
         // After the code: it must not stay usable while the pen is told the last choice.
         Pen.Leave();
@@ -256,7 +261,11 @@ internal sealed class WindowModel : INotifyPropertyChanged
     }
 
     /// <summary>The window came back to the front, so a click or key may have been meant for another program.</summary>
-    public void Reappeared() => _askedUs = _clock.NowMicros;
+    public void Reappeared()
+    {
+        _askedUs = _clock.NowMicros;
+        FollowMirroring();
+    }
 
     public void SetPaused(bool paused)
     {
@@ -280,9 +289,22 @@ internal sealed class WindowModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Whether a click may take a device's access away now. Otherwise <see cref="PenHint"/> says why not.
+    /// Whether a click may take a device's access away now. Otherwise <see cref="PenHint"/> says why not, and what that
+    /// device is shown ends all the same: a pen that never rests, or that hangs, can't keep the pictures going.
     /// </summary>
-    public bool MayRemove() => MayChangeAccess(PauseFirst);
+    public bool MayRemove(DeviceRow? device = null)
+    {
+        if (MayChangeAccess(PauseFirst))
+            return true;
+        StopPicturesOf(device);
+        return false;
+    }
+
+    private void StopPicturesOf(DeviceRow? device)
+    {
+        if (device is not null && device.KeyId.Span.SequenceEqual(_server.Status.ConnectedKeyId))
+            _server.StopPictures();
+    }
 
     /// <summary>
     /// Deletes the device's key, then ends its session, unless the click may be the pen's. The user has said yes by
@@ -292,6 +314,7 @@ internal sealed class WindowModel : INotifyPropertyChanged
     {
         if (Pen.Guard.IsPenInUse())
         {
+            StopPicturesOf(device);
             PenHint = null;
             Notice = $"{device.Name} was NOT removed, because the pen was just used. Press Pause, wait two seconds, then try again.";
             return;
@@ -413,6 +436,11 @@ internal sealed class WindowModel : INotifyPropertyChanged
             Notice = "Windows didn't let go of the pen at once. If the pointer is stuck, restart Umbrapen.";
         }
     }
+
+    // Mirroring exists in development builds only (WindowModel.Mirroring.cs). In a release these calls are gone.
+    partial void FollowMirroring();
+
+    partial void CancelMirrorQuestion();
 
     private void Set<T>(ref T field, T value, [CallerMemberName] string name = "")
     {

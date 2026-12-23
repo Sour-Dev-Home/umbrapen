@@ -23,10 +23,13 @@ internal sealed class Agent : IDisposable
     private readonly SyntheticPointerSink _sink;
     private readonly SessionServer _server;
     private readonly Connection _connection;
+    private readonly Action<Action> _post;
+    private readonly MessageThread _messages = new();
     private readonly DesktopWatch _desktopWatch;
     private readonly RepeatingTimer _penTimer;
     private readonly RepeatingTimer _serverTimer;
     private readonly RepeatingTimer _connectionTimer;
+    private PauseHotkey? _pauseKey;
     private int _errors;
     private bool _disposed;
 
@@ -35,7 +38,7 @@ internal sealed class Agent : IDisposable
     /// <param name="post">Runs an action on the window's thread later.</param>
     public Agent(DeviceStore store, string settingsPath, Action<Action> post)
     {
-        _store = store;
+        (_store, _post) = (store, post);
         var clock = new SystemClock();
         _sink = new SyntheticPointerSink(MainScreen());
 #if DEBUG
@@ -54,10 +57,13 @@ internal sealed class Agent : IDisposable
         {
             var timings = new MirrorTimings();
             mirrorTimes = timings.Text;
+            var tell = AgentWiring.Notices(post, () => Window!);
             // 1 ms turns: a picture is due every 16.7 ms.
-            _server.EnableMirroring(
-                () => new MadeUpPictures(), timings,
-                AgentWiring.MirrorFailures(AgentWiring.Notices(post, () => Window!)), () => new WaitableTimer(1));
+            AgentWiring.TurnOnMirroring(
+                CrashReports.LeaveOutHeap,
+                () => _server.EnableMirroring(
+                    () => new MadeUpPictures(), timings, AgentWiring.MirrorFailures(tell), () => new WaitableTimer(1)),
+                tell);
         }
 #endif
         // Everything goes on after an error, and the user hears about the first one.
@@ -81,7 +87,8 @@ internal sealed class Agent : IDisposable
                 : new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, mirrorTimes));
         prompt.Window = Window;
         // A notice of its own, so that it doesn't use up the one report of a later error.
-        _desktopWatch = new DesktopWatch(_server, OnError, AgentWiring.Notices(post, () => Window!));
+        _desktopWatch = _messages.Run(
+            () => new DesktopWatch(_server, OnError, AgentWiring.Notices(post, () => Window!)));
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);
         // Its own thread, because closing the port can take 2 s.
@@ -89,6 +96,15 @@ internal sealed class Agent : IDisposable
     }
 
     public WindowModel Window { get; }
+
+    /// <summary>Starts to listen for the pause shortcut. False when another program already uses it.</summary>
+    public bool RegisterPauseKey()
+    {
+        var pressed = AgentWiring.PauseKey(
+            _server.StopPictures, _post, () => Window.SetPaused(!Window.IsPaused));
+        _pauseKey = _messages.Run(() => new PauseHotkey(pressed));
+        return _pauseKey.IsRegistered;
+    }
 
     public void Dispose()
     {
@@ -120,7 +136,12 @@ internal sealed class Agent : IDisposable
                 _penTimer.Dispose();
                 // Removing the pen's device ends a contact even when no lift worked.
                 _sink.Dispose();
-                _desktopWatch.Dispose();
+                _messages.Run(() =>
+                {
+                    _desktopWatch.Dispose();
+                    _pauseKey?.Dispose();
+                });
+                _messages.Dispose();
             }
         }
     }

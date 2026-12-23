@@ -63,6 +63,34 @@ public sealed class MirroringTests
         Assert.NotEqual(0, length);
     }
 
+    [Fact]
+    public void Nothing_of_a_picture_is_left_at_the_end()
+    {
+        var pictures = new MadeUpPictures();
+        Assert.True(pictures.Draw(0));
+        Assert.True(pictures.TryCompress(out _, out var jpeg));
+        var buffers = pictures.Buffers;
+        Assert.All(buffers, buffer => Assert.True(buffer.AsSpan().ContainsAnyExcept((byte)0)));
+
+        pictures.Dispose();
+
+        Assert.All(buffers, buffer => Assert.False(buffer.AsSpan().ContainsAnyExcept((byte)0)));
+        Assert.False(jpeg.Span.ContainsAnyExcept((byte)0));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Mirroring_stays_off_when_Windows_would_keep_pictures_in_crash_reports(bool isLeftOut)
+    {
+        var (isOn, told) = (false, new List<string>());
+
+        AgentWiring.TurnOnMirroring(() => isLeftOut, () => isOn = true, told.Add);
+
+        Assert.Equal(isLeftOut, isOn);
+        Assert.Equal(isLeftOut ? [] : [AgentWiring.NoMirroring], told);
+    }
+
     [Theory]
     [InlineData(true, "Umbrapen.exe", "--mirror-test")]
     [InlineData(false, "Umbrapen.exe")]

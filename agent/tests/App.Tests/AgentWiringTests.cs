@@ -27,6 +27,22 @@ public sealed class AgentWiringTests
         Assert.Equal(["wait", "store", AgentWiring.MayBeLost], _steps);
     }
 
+    [Fact]
+    public void The_pause_key_ends_the_pictures_before_it_waits_for_the_window()
+    {
+        Action? posted = null;
+
+        AgentWiring.PauseKey(() => _steps.Add("end"), action =>
+        {
+            _steps.Add("post");
+            posted = action;
+        }, () => _steps.Add("toggle"))();
+
+        Assert.Equal(["end", "post"], _steps);
+        posted!();
+        Assert.Equal("toggle", _steps[^1]);
+    }
+
     private void TakeApart(Action releasePen, bool isSaved) => AgentWiring.TakeApart(
         releasePen,
         () =>

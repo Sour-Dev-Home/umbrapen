@@ -20,6 +20,9 @@ internal sealed class MirrorSocket(
     // How long the sender waits when there is nothing to do; an answer wakes it sooner.
     private const int IdleWaitMs = 4;
 
+    // How often a send that is held up looks whether it must stop.
+    private const int LookEveryMs = 100;
+
     /// <summary>Told when a failure stopped the pictures, so that it isn't reported as one of the pen's.</summary>
     public Action<Exception>? Failed { get; init; }
 
@@ -117,9 +120,7 @@ internal sealed class MirrorSocket(
 
     private void Send(WebSocket socket, CancellationToken abort)
     {
-        // Two buffers for the whole connection, cleared at its end.
-        var inside = new byte[PictureCodec.MaxBytes];
-        var packet = new byte[PictureChannel.MaxFromAgentBytes];
+        var (inside, packet) = (mirroring.Buffers.Inside, mirroring.Buffers.Packet);
         IPictureSource? source = null;
         WaitHandle? turns = null;
         try
@@ -130,7 +131,7 @@ internal sealed class MirrorSocket(
             while (!mirroring.IsEnded && !abort.IsCancellationRequested)
             {
                 var nowUs = listener.Clock.NowMicros;
-                if (mirroring.IsOver(nowUs))
+                if (mirroring.MustStop(nowUs))
                     return;
                 var length = mirroring.MayMakePicture(nowUs) ? Make(source, nowUs, inside) : 0;
                 var isPicture = length > 0;
@@ -146,8 +147,7 @@ internal sealed class MirrorSocket(
         }
         finally
         {
-            Array.Clear(inside);
-            Array.Clear(packet);
+            mirroring.Buffers.Clear();
             turns?.Dispose();
             source?.Dispose();
         }
@@ -180,8 +180,15 @@ internal sealed class MirrorSocket(
         if (!mirroring.TrySeal(inside, packet, pictureFromUs, out var length))
             return false;
         var sealedUs = listener.Clock.NowMicros;
-        socket.SendAsync(packet.AsMemory(0, length), WebSocketMessageType.Binary, true, abort)
-            .AsTask().GetAwaiter().GetResult();
+        var sending = socket.SendAsync(packet.AsMemory(0, length), WebSocketMessageType.Binary, true, abort).AsTask();
+        // A reader that doesn't read holds this up, and the ticks that would notice may have stopped.
+        while (Task.WaitAny([sending], LookEveryMs, CancellationToken.None) < 0)
+        {
+            if (mirroring.MustStop(listener.Clock.NowMicros))
+                mirroring.End();
+        }
+
+        sending.GetAwaiter().GetResult();
         if (pictureFromUs is not null)
         {
             timings?.Add(MirrorStage.Seal, sealedUs - fromUs);

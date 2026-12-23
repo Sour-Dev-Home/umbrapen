@@ -1,4 +1,5 @@
 #if DEBUG
+using Umbrapen.Core.Keys;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Sessions;
@@ -13,13 +14,15 @@ public sealed class ServerMirroringTests : IDisposable
     private static readonly byte[] Key = [.. Enumerable.Repeat((byte)1, 32)];
 
     private readonly World _world = new();
+    private readonly CountingKeyboard _keyboard = new();
     private readonly SessionServer _server;
     private readonly List<TestClient> _clients = [];
 
     public ServerMirroringTests()
     {
         Assert.True(_world.TryAdd(Id, Key, "iPad"));
-        _server = new SessionServer(_world, _world, _world, _world, _world);
+        var taps = new TapKeys(_keyboard, _world) { IsOn = true, AreToolsOn = true };
+        _server = new SessionServer(_world, _world, _world, _world, _world, taps: taps);
         for (var i = 0; i < 20; i++)
             _server.Tick();
     }
@@ -32,20 +35,273 @@ public sealed class ServerMirroringTests : IDisposable
     }
 
     [Fact]
-    public void With_the_option_on_the_first_hello_is_answered_with_one_offer()
+    public void Only_a_yes_on_the_PC_makes_one_offer()
     {
         Enable();
         var client = Activate();
-
         Hello(client);
+        client.Send(_server, _world.PenFrame);
+        Assert.IsType<Message.HelloAck>(Assert.Single(client.Messages()));
 
-        var messages = client.Messages();
-        var offer = Assert.Single(messages.OfType<Message.MirrorOffer>());
-        Assert.IsType<Message.HelloAck>(messages[0]);
+        var question = Ask();
+        Assert.Empty(client.Messages());
+        Assert.False(_server.IsMirroring);
+        Assert.True(_server.AnswerMirroring(question, show: true));
+
+        var offer = Assert.IsType<Message.MirrorOffer>(Assert.Single(client.Messages()));
         Assert.False(offer.AgentKey.Span.SequenceEqual(offer.ClientKey.Span));
         Assert.Equal(offer.Mirroring, _server.CurrentMirroring!.Number);
+        Assert.True(_server.IsMirroring);
+        // The same yes counts once, and a second question waits for the end.
+        Assert.False(_server.AnswerMirroring(question, show: true));
+        Assert.Null(_server.AskToMirror());
         Hello(client);
-        Assert.Empty(client.Messages().OfType<Message.MirrorOffer>());
+        Assert.IsType<Message.HelloAck>(Assert.Single(client.Messages()));
+    }
+
+    [Fact]
+    public void A_no_offers_nothing_and_the_pen_draws_again()
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+
+        Assert.False(_server.AnswerMirroring(Ask(), show: false));
+
+        Assert.IsType<Message.HelloAck>(Assert.Single(client.Messages()));
+        Assert.False(_server.IsAskingToMirror);
+        client.Send(_server, _world.PenFrame);
+        Assert.Equal("PenFrame", _world.Input[^1]);
+        // After a no, the user may ask again.
+        _ = Ask();
+    }
+
+    [Fact]
+    public void While_the_question_is_open_the_pen_is_away_and_nothing_reaches_it()
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+        var lifts = _world.Interruptions;
+        _world.Input.Clear();
+
+        var question = Ask();
+        Assert.Equal(lifts + 1, _world.Interruptions);
+        client.Send(_server, _world.PenFrame);
+        client.Send(_server, seq => new Message.ToolEvent(
+            seq, (ulong)_world.NowMicros, ToolId.Undo, ButtonPhase.Ended));
+        Live(client, seconds: 1);
+        client.Send(_server, seq => new Message.ButtonEvent(
+            seq, (ulong)_world.NowMicros, ButtonKind.TwoFingerTap, ButtonPhase.Ended));
+
+        Assert.Empty(_world.Input);
+        Assert.Equal(0, _keyboard.Sent);
+        Assert.True(_server.AnswerMirroring(question, show: true));
+        client.Send(_server, _world.PenFrame);
+        Assert.Equal(["PenFrame"], _world.Input);
+        // The button does press keys when nothing is asked.
+        Live(client, seconds: 1);
+        client.Send(_server, seq => new Message.ToolEvent(
+            seq, (ulong)_world.NowMicros, ToolId.Undo, ButtonPhase.Ended));
+        Assert.Equal(1, _keyboard.Sent);
+    }
+
+    [Fact]
+    public void A_pen_that_cannot_be_lifted_opens_no_question()
+    {
+        Enable();
+        Hello(Activate());
+        _world.PenFails = true;
+
+        Assert.Throws<InvalidOperationException>(() => _server.AskToMirror());
+
+        Assert.False(_server.IsAskingToMirror);
+        _world.PenFails = false;
+    }
+
+    [Theory]
+    [InlineData("the option is off")]
+    [InlineData("no iPad")]
+    [InlineData("no hello yet")]
+    [InlineData("paused")]
+    [InlineData("a code is shown")]
+    [InlineData("just locked")]
+    [InlineData("the desktop is closed")]
+    [InlineData("the ticks stalled")]
+    [InlineData("a question is open")]
+    [InlineData("disposed")]
+    public void The_question_does_not_open_while(string state)
+    {
+        if (state != "the option is off")
+            Enable();
+        if (state != "no iPad")
+        {
+            var client = Activate();
+            if (state != "no hello yet")
+                Hello(client);
+        }
+
+        switch (state)
+        {
+            case "paused":
+                _server.Pause();
+                break;
+            case "a code is shown":
+                _server.ShowPairingCode();
+                break;
+            case "just locked":
+                _server.SessionChanged();
+                break;
+            case "the desktop is closed":
+                _world.IsOpen = false;
+                break;
+            case "the ticks stalled":
+                _world.NowMicros += 1_001 * Ms;
+                break;
+            case "a question is open":
+                _ = Ask();
+                break;
+            case "disposed":
+                _server.Dispose();
+                break;
+        }
+
+        Assert.Null(_server.AskToMirror());
+        Assert.Null(_server.CurrentMirroring);
+    }
+
+    [Theory]
+    [MemberData(nameof(Ends))]
+    public void Whatever_would_end_mirroring_answers_the_question_with_no(string end)
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+        var question = Ask();
+
+        if (end == "stale offer")
+            Live(client, seconds: 60);
+        else
+            End(end, client);
+
+        Assert.False(_server.IsAskingToMirror);
+        Assert.False(_server.AnswerMirroring(question, show: true));
+        Assert.Null(_server.CurrentMirroring);
+    }
+
+    [Theory]
+    [InlineData("locked")]
+    [InlineData("a minute over")]
+    public void A_yes_that_comes_before_the_next_tick_saw_it_does_not_count(string change)
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+        var question = Ask();
+        if (change == "locked")
+        {
+            _world.IsOpen = false;
+        }
+        else
+        {
+            Live(client, seconds: 59);
+            Assert.True(_server.IsAskingToMirror);
+            _world.NowMicros += 1_000 * Ms;
+        }
+
+        Assert.False(_server.AnswerMirroring(question, show: true));
+
+        Assert.Null(_server.CurrentMirroring);
+    }
+
+    [Fact]
+    public void It_ends_after_2_minutes_without_touch()
+    {
+        var (client, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+        Live(client, seconds: 100);
+        client.Send(_server, seq => Frame(seq, PenPhase.Down));
+        Live(client, seconds: 119);
+        Assert.True(_server.IsMirroring);
+
+        // What an iPad that nobody touches sends, or a finger, isn't touch.
+        client.Send(_server, seq => Frame(seq, PenPhase.Hover));
+        client.Send(_server, seq => Frame(seq, PenPhase.Leave));
+        client.Send(_server, seq => new Message.ButtonEvent(
+            seq, (ulong)_world.NowMicros, ButtonKind.TwoFingerTap, ButtonPhase.Ended));
+        client.Send(_server, seq => new Message.ToolEvent(
+            seq, (ulong)_world.NowMicros, ToolId.Undo, ButtonPhase.Ended));
+        Hello(client);
+        Assert.True(mirroring.TrySeal([2], new byte[64], pictureFromUs: null, out var _));
+        Assert.True(mirroring.TryReceive(Shown(iPad, 1), this));
+        Live(client, seconds: 1);
+
+        Assert.True(mirroring.IsEnded);
+        Assert.False(_server.IsMirroring);
+        // The pen goes on.
+        client.Send(_server, _world.PenFrame);
+        Assert.Equal("PenFrame", _world.Input[^1]);
+        Assert.Null(_server.CurrentMirroring);
+    }
+
+    [Fact]
+    public void Old_pen_input_is_no_touch()
+    {
+        var (client, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+        Live(client, seconds: 60);
+        var old = client.Seal(seq => Frame(seq, PenPhase.Move));
+        Live(client, seconds: 59);
+        _server.Receive(old, client);
+        Assert.False(mirroring.IsEnded);
+
+        Live(client, seconds: 1);
+
+        Assert.True(mirroring.IsEnded);
+    }
+
+    [Fact]
+    public void It_ends_after_30_minutes_however_much_the_pen_touches()
+    {
+        var (client, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+        for (var second = 0; second < (30 * 60) - 1; second++)
+        {
+            Live(client, seconds: 1);
+            client.Send(_server, seq => Frame(seq, PenPhase.Move));
+        }
+
+        Assert.True(_server.IsMirroring);
+        Live(client, seconds: 1);
+
+        Assert.True(mirroring.IsEnded);
+        Assert.False(_server.IsMirroring);
+    }
+
+    [Fact]
+    public void Stop_ends_the_pictures_without_waiting_for_the_lock_and_leaves_the_pen()
+    {
+        var (client, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        _world.OnHandle = _ =>
+        {
+            held.Set();
+            release.Wait(Patience);
+        };
+        var injection = Start(() => client.Send(_server, _world.PenFrame));
+        Assert.True(held.Wait(Patience, TestContext.Current.CancellationToken));
+
+        _server.StopPictures();
+
+        Assert.True(mirroring.IsEnded);
+        Assert.False(_server.IsMirroring);
+        // Stop came back while the pen call still holds the lock.
+        Assert.True(injection.IsAlive);
+        release.Set();
+        Assert.True(injection.Join(Patience));
+        Assert.Equal(Id, _server.Status.ConnectedKeyId);
     }
 
     [Fact]
@@ -58,18 +314,6 @@ public sealed class ServerMirroringTests : IDisposable
         Assert.Empty(client.Messages().OfType<Message.MirrorOffer>());
         Assert.Null(_server.CurrentMirroring);
         Assert.Null(_server.Pictures);
-    }
-
-    [Fact]
-    public void A_withheld_pen_is_offered_nothing()
-    {
-        Enable();
-        var client = Activate();
-        _server.SessionChanged();
-
-        Hello(client);
-
-        Assert.Empty(client.Messages().OfType<Message.MirrorOffer>());
     }
 
     public static TheoryData<string> Ends =>
@@ -85,7 +329,7 @@ public sealed class ServerMirroringTests : IDisposable
         Enable();
         var client = Activate();
         Hello(client);
-        var mirroring = _server.CurrentMirroring!;
+        var mirroring = Agree();
         Assert.False(mirroring.IsEnded);
 
         End(end, client);
@@ -116,7 +360,7 @@ public sealed class ServerMirroringTests : IDisposable
         Enable();
         var client = Activate();
         Hello(client);
-        var mirroring = _server.CurrentMirroring!;
+        var mirroring = Agree();
         _world.PenFails = true;
 
         Assert.Throws<InvalidOperationException>(_server.Pause);
@@ -136,16 +380,8 @@ public sealed class ServerMirroringTests : IDisposable
     [InlineData("remove")]
     public void An_end_stops_the_pictures_while_the_pen_holds_the_lock(string end)
     {
-        Enable();
-        var client = Activate();
-        Hello(client);
-        var mirroring = _server.CurrentMirroring!;
-        var offer = client.Messages().OfType<Message.MirrorOffer>().Single();
-        using var iPad = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
-        Span<byte> shown = stackalloc byte[Codec.MaxMessageBytes];
-        var packet = new byte[2_000];
-        Assert.True(iPad.TrySeal(shown[..Codec.Encode(new Message.PictureShown(0, 0), shown)], packet, out var length));
-        Assert.True(mirroring.TryReceive(packet.AsSpan(0, length), this));
+        var (client, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
         using var held = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         _world.OnHandle = message =>
@@ -178,27 +414,99 @@ public sealed class ServerMirroringTests : IDisposable
     {
         Enable();
         var client = Activate();
+        Hello(client);
+        var question = Ask();
         using var held = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
-        _world.OnHandle = message =>
+        _world.OnLook = () =>
         {
-            if (message is not Message.Hello)
-                return;
             held.Set();
             release.Wait(Patience);
         };
         bool? endedWhenSent = null;
         client.OnSend = () => endedWhenSent ??= _server.CurrentMirroring?.IsEnded;
-        var hello = Start(() => Hello(client));
+        var isOffered = false;
+        var answer = Start(() => isOffered = _server.AnswerMirroring(question, show: true));
         Assert.True(held.Wait(Patience, TestContext.Current.CancellationToken));
         var ending = Start(() => End(end, client));
         Assert.True(SpinWait.SpinUntil(() => ending.ThreadState.HasFlag(ThreadState.WaitSleepJoin), Patience));
 
         release.Set();
 
-        Assert.True(hello.Join(Patience));
+        Assert.True(answer.Join(Patience));
         Assert.True(ending.Join(Patience));
         Assert.Equal(isMarked, endedWhenSent);
+        Assert.Equal(!isMarked, isOffered);
+    }
+
+    [Fact]
+    public void A_stop_between_the_question_and_the_offer_marks_it_from_the_start()
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+        // One from before the question changes nothing.
+        _server.StopPictures();
+        var question = Ask();
+        bool? endedWhenSent = null;
+        client.OnSend = () => endedWhenSent ??= _server.CurrentMirroring?.IsEnded;
+
+        _server.StopPictures();
+
+        Assert.False(_server.AnswerMirroring(question, show: true));
+        Assert.True(endedWhenSent);
+        Assert.True(_server.CurrentMirroring!.IsEnded);
+        _server.Tick();
+        Assert.True(_server.AnswerMirroring(Ask(), show: true));
+    }
+
+    private MirrorQuestion Ask()
+    {
+        var question = _server.AskToMirror();
+        Assert.NotNull(question);
+        return question;
+    }
+
+    private Mirroring Agree()
+    {
+        Assert.True(_server.AnswerMirroring(Ask(), show: true));
+        return _server.CurrentMirroring!;
+    }
+
+    /// <summary>An iPad that was agreed to and has opened its picture connection.</summary>
+    private (TestClient Client, Mirroring Mirroring, PictureChannel IPad) Mirrored()
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+        var mirroring = Agree();
+        var offer = client.Messages().OfType<Message.MirrorOffer>().Single();
+        var iPad = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
+        Assert.True(mirroring.TryReceive(Shown(iPad, 0), this));
+        return (client, mirroring, iPad);
+    }
+
+    private static byte[] Shown(PictureChannel iPad, ulong count)
+    {
+        Span<byte> shown = stackalloc byte[Codec.MaxMessageBytes];
+        var packet = new byte[2_000];
+        Assert.True(iPad.TrySeal(
+            shown[..Codec.Encode(new Message.PictureShown((uint)count, count), shown)], packet, out var length));
+        return packet[..length];
+    }
+
+    private Message Frame(uint seq, PenPhase phase) => _world.PenFrame(seq, phase);
+
+    /// <summary>Time passes with the app's ticks, and the pen session stays alive.</summary>
+    private void Live(TestClient client, int seconds)
+    {
+        for (var i = 0; i < seconds; i++)
+        {
+            _world.NowMicros += 1_000 * Ms;
+            var now = (ulong)_world.NowMicros;
+            client.Send(_server, seq => new Message.Pong(seq, now, now, now));
+            _server.Tick();
+        }
     }
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
@@ -271,7 +579,8 @@ public sealed class ServerMirroringTests : IDisposable
         }
     }
 
-    private void Enable() => _server.EnableMirroring(() => throw new InvalidOperationException("No pictures here."));
+    private void Enable() =>
+        _server.EnableMirroring<NoPictures>(() => throw new InvalidOperationException("No pictures here."));
 
     private TestClient Activate()
     {
@@ -283,5 +592,33 @@ public sealed class ServerMirroringTests : IDisposable
 
     private void Hello(TestClient client) =>
         client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
+
+    /// <summary>Counts what it is given. No key is pressed.</summary>
+    private sealed class CountingKeyboard : IKeyboard
+    {
+        public int Sent { get; private set; }
+
+        public bool IsModifierHeld() => false;
+
+        public int Send(ReadOnlySpan<KeyStroke> strokes)
+        {
+            Sent++;
+            return strokes.Length;
+        }
+    }
+
+    private sealed class NoPictures : INamedPictureSource
+    {
+        public static string WhatItShows => "Nothing.";
+
+        public bool Draw(long nowUs) => false;
+
+        public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
+            throw new InvalidOperationException("No pictures here.");
+
+        public void Dispose()
+        {
+        }
+    }
 }
 #endif

@@ -11,12 +11,37 @@ internal static class AgentWiring
     public static Action<string> Notices(Action<Action> post, Func<WindowModel> window) =>
         notice => post(() => window().Report(notice));
 
+    /// <summary>
+    /// What the pause shortcut does, on the thread for messages: ends the pictures there, also when that means nothing
+    /// more than "resume", and leaves the rest to the window's thread, which may be waiting for something.
+    /// </summary>
+    /// <param name="endPictures">Must not wait.</param>
+    /// <param name="post">Runs an action on the window's thread later.</param>
+    /// <param name="toggle">Pauses or resumes.</param>
+    public static Action PauseKey(Action endPictures, Action<Action> post, Action toggle) => () =>
+    {
+        endPictures();
+        post(toggle);
+    };
+
 #if DEBUG
+    public const string NoMirroring =
+        "Mirroring is off, because Windows wouldn't keep pictures out of its crash reports. The pen works.";
+
     /// <summary>
     /// A notice for a failure of mirroring, which leaves the pen working: apart from the one report of the pen's own.
     /// </summary>
     public static Action<Exception> MirrorFailures(Action<string> tell) => failure => tell(
-        $"Mirroring stopped ({failure.GetType().Name}). The pen still works. To try again, quit and start Umbrapen.");
+        $"Mirroring stopped ({failure.GetType().Name}). The pen still works. To try again, choose it here again.");
+
+    /// <summary>Turns mirroring on, but not when Windows might put pictures into a crash report.</summary>
+    public static void TurnOnMirroring(Func<bool> leaveOutHeap, Action enable, Action<string> tell)
+    {
+        if (leaveOutHeap())
+            enable();
+        else
+            tell(NoMirroring);
+    }
 #endif
 
     /// <summary>

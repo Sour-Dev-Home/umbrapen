@@ -26,4 +26,9 @@ internal enum WindowPage
 
     /// <summary>The pen's feel and drawing area.</summary>
     Pen,
+
+#if DEBUG
+    /// <summary>"Show the main monitor on your iPad?"</summary>
+    MirrorQuestion,
+#endif
 }

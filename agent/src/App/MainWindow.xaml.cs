@@ -19,6 +19,7 @@ internal sealed partial class MainWindow : Window
         DataContext = model;
         model.PropertyChanged += OnModelChanged;
         model.NewDeviceConnected += StepAside;
+        AddMirroring();
     }
 
     /// <summary>Whether the app ends, so that closing the window really closes it.</summary>
@@ -87,7 +88,13 @@ internal sealed partial class MainWindow : Window
     {
         if (_model.Page == WindowPage.Question)
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () => Keyboard.Focus(Deny));
+        FocusCancel();
     }
+
+    // Mirroring exists in development builds only (MainWindow.Mirroring.cs). In a release these calls are gone.
+    partial void AddMirroring();
+
+    partial void FocusCancel();
 
     private void OnPause(object sender, RoutedEventArgs e) => _model.SetPaused(!_model.IsPaused);
 
@@ -107,9 +114,9 @@ internal sealed partial class MainWindow : Window
 
     private void OnRemove(object sender, RoutedEventArgs e)
     {
-        if (!_model.MayRemove())
-            return;
         var device = (DeviceRow)((FrameworkElement)sender).DataContext;
+        if (!_model.MayRemove(device))
+            return;
         var answer = MessageBox.Show(
             this,
             $"Remove {device.Name}? It can't control the pen until you pair it again.",

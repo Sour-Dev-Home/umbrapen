@@ -32,6 +32,10 @@
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
     <None Include="../../../web/dist/**" LinkBase="page" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Mirroring is for development builds only (ADR 0016). -->
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Page Remove="MirrorQuestionPage.xaml;MirrorSign.xaml" />
+  </ItemGroup>
   <!-- Copying never deletes, so files of an older page would stay and be served. -->
   <Target Name="ClearPage" BeforeTargets="PrepareForBuild" Condition="$(OutDir.StartsWith('bin\'))">
     <RemoveDir Directories="$(OutDir)page" />

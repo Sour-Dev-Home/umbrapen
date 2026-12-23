@@ -55,6 +55,15 @@ internal sealed class PenInput : IPenInput
         }
     }
 
+    public long? LastContactUs
+    {
+        get
+        {
+            lock (_turn)
+                return _follower.LastContactUs;
+        }
+    }
+
     public void Handle(Message message, long nowUs, long? ageUs = null, Arrival arrival = default)
     {
         lock (_turn)

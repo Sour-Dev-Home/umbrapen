@@ -12,10 +12,11 @@ namespace Umbrapen.Session.Sessions;
 /// One mirroring (spec-v0 §5, "Mirroring"; ADR 0016): its picture channel, the one connection it is bound to, what is
 /// on its way and when it is over. It starts once and never again. Any thread may use it. Its lock covers only
 /// checking, sealing and opening, never the making of a picture. <see cref="IsEnded"/>, <see cref="CanBind"/>,
-/// <see cref="IsOver"/>, <see cref="Mark"/> and <see cref="End"/> never take it, so the pen's threads never wait.
+/// <see cref="IsOver"/>, <see cref="MustStop"/>, <see cref="Ticked"/>, <see cref="Touched"/>, <see cref="Mark"/> and
+/// <see cref="End"/> never take it, so the pen's threads never wait.
 /// </summary>
 // The token source and the event are never disposed: another thread may be waiting on either when it ends. One
-// mirroring is made per start of the program, and the channel's keys are wiped at its end.
+// mirroring is made per agreement on the PC, and the channel's keys are wiped at its end.
 #pragma warning disable CA1001
 internal sealed class Mirroring
 #pragma warning restore CA1001
@@ -23,6 +24,13 @@ internal sealed class Mirroring
     public const int MaxOnTheirWay = 2;
     public const long MaxUnansweredUs = 3_000_000;
     public const long OfferLastsUs = 10_000_000;
+
+    // Both decided by the maintainer (ADR 0016, "Chosen"): short, because the pen can type.
+    public const long MaxUs = 30 * 60_000_000L;
+    public const long MaxWithoutTouchUs = 2 * 60_000_000L;
+
+    // As the server's own LongestTickGapUs: after that long without a tick the PC may have slept, or the pen hangs.
+    private const long MaxWithoutTickUs = 1_000_000;
     private const long KeepAliveEveryUs = 1_000_000;
     private const long PictureEveryUs = 1_000_000 / 60; // ADR 0016: at most 60 a second.
 
@@ -43,6 +51,11 @@ internal sealed class Mirroring
 
     // Past this it is over: the offer's limit, then 3 s after the oldest packet that waits for its answer.
     private long _deadlineUs;
+
+    // By the clock that counts sleep. Nothing moves the start.
+    private readonly long _startUs;
+    private long _touchUs;
+    private long _tickUs;
     private ulong _sent;
     private ulong _answered;
     private long _oldestUs;
@@ -54,10 +67,14 @@ internal sealed class Mirroring
     private Mirroring(uint number, IClock clock, MirrorTimings? timings, PictureChannel channel)
     {
         (Number, _clock, _timings, _channel) = (number, clock, timings, channel);
-        _deadlineUs = clock.NowMicros + OfferLastsUs;
+        _startUs = _touchUs = _tickUs = clock.NowMicros;
+        _deadlineUs = _startUs + OfferLastsUs;
     }
 
     public uint Number { get; }
+
+    /// <summary>For the thread that sends, which clears them at the end.</summary>
+    public PictureBuffers Buffers { get; } = new();
 
     /// <summary>The device it was offered to.</summary>
     public byte[]? KeyId { get; private init; }
@@ -108,7 +125,7 @@ internal sealed class Mirroring
                 return false;
             var nowUs = _clock.NowMicros;
             // A packet that arrives after a limit never revives it.
-            if (IsOver(nowUs))
+            if (MustStop(nowUs))
                 return Fail();
             Span<byte> inside = stackalloc byte[PictureChannel.MaxFromClientBytes - PictureChannel.OverheadBytes];
             if (!_channel.TryOpen(packet, inside, out var length))
@@ -147,7 +164,7 @@ internal sealed class Mirroring
         lock (_turn)
         {
             var nowUs = _clock.NowMicros;
-            if (!HasRoom() || IsOver(nowUs))
+            if (!HasRoom() || MustStop(nowUs))
                 return false;
             if (!_channel.TrySeal(plaintext, destination, out length))
                 return Fail();
@@ -169,7 +186,25 @@ internal sealed class Mirroring
         }
     }
 
-    public bool IsOver(long nowUs) => nowUs > Interlocked.Read(ref _deadlineUs);
+    /// <summary>Whether a limit has passed: of the offer, an answer, the whole or the time without touch.</summary>
+    public bool IsOver(long nowUs) => nowUs > Interlocked.Read(ref _deadlineUs)
+        || nowUs - _startUs >= MaxUs || nowUs - Interlocked.Read(ref _touchUs) >= MaxWithoutTouchUs;
+
+    /// <summary>
+    /// For the thread that sends: over, or the server's ticks stopped. Whatever holds those up would also hold up an
+    /// end.
+    /// </summary>
+    public bool MustStop(long nowUs) => IsOver(nowUs) || nowUs - Interlocked.Read(ref _tickUs) > MaxWithoutTickUs;
+
+    /// <summary>The server's tick is alive.</summary>
+    public void Ticked(long nowUs) => Interlocked.Exchange(ref _tickUs, nowUs);
+
+    /// <summary>The pen touched the glass. A touch after a limit never revives it.</summary>
+    public void Touched(long nowUs)
+    {
+        if (!IsOver(nowUs))
+            Interlocked.Exchange(ref _touchUs, nowUs);
+    }
 
     /// <summary>From now on nothing is sealed or taken. The connection is cut 100 ms later at the latest.</summary>
     public void Mark()

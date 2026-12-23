@@ -15,7 +15,6 @@ internal sealed partial class App : Application
 
     private Agent? _agent;
     private TrayIcon? _tray;
-    private PauseHotkey? _hotkey;
     private ShowSignal? _signal;
     private MainWindow? _window;
     private DispatcherTimer? _refresh;
@@ -51,17 +50,21 @@ internal sealed partial class App : Application
         }
 
         _agent = new Agent(store, Path.Combine(folder, "settings.json"), action => Dispatcher.BeginInvoke(action));
-        Show(_agent.Window);
+        Show(_agent, _agent.Window);
     }
 
-    private void Show(WindowModel model)
+    private void Show(Agent agent, WindowModel model)
     {
         _window = new MainWindow(model);
         _tray = new TrayIcon(model, _window.Open, Quit);
         _window.Hidden += _tray.ExplainHiding;
         _signal = ShowSignal.TryCreate(SignalName, OnAsked);
-        _hotkey = new PauseHotkey(() => model.SetPaused(!model.IsPaused));
-        model.SetPauseShortcut(_hotkey.IsRegistered);
+        model.SetPauseShortcut(agent.RegisterPauseKey());
+#if DEBUG
+        // Both here and not in the windows themselves: a test that makes one must never open it.
+        model.NeedsAttention += _window.Open;
+        MirrorSign.Follow(model);
+#endif
         _window.Open();
 
         model.PropertyChanged += (_, e) =>
@@ -108,7 +111,6 @@ internal sealed partial class App : Application
         finally
         {
             _signal?.Dispose();
-            _hotkey?.Dispose();
             _tray?.Dispose();
         }
 
@@ -142,11 +144,9 @@ internal sealed partial class App : Application
             reason += $"\n\nThe pen may not have been let go ({error.GetType().Name}). If it is stuck, restart Windows.";
         }
 
-        // Before the message, so that a new copy started behind it gets both.
+        // Before the message, so that a new copy started behind it gets it, as the agent's end gave back the shortcut.
         _signal?.Dispose();
         _signal = null;
-        _hotkey?.Dispose();
-        _hotkey = null;
         MessageBox.Show(reason, "Umbrapen", MessageBoxButton.OK, MessageBoxImage.Warning);
         Shutdown(1);
     }

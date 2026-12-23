@@ -56,7 +56,8 @@ To build before the tools, each with its own security review:
   no later problem; the window says why the pen is off after a cancelled sleep and while ticks stall; a test sends
   `Diagnostics` while the pen is withheld. The window's status no longer waits for the server's lock, so a tick or a
   pen that hangs inside it is shown as a stall. **Left:** Pause itself still waits for that lock before it lifts the
-  pen, and the window with it; only mirroring's end is marked before. Ticks that come only every 1 to 2 s take the pen
+  pen, and the window with it; only mirroring's end is marked before. The shortcut, lock and sleep messages no longer
+  wait with the window: they have their own thread (ADR 0016, step 3). Ticks that come only every 1 to 2 s take the pen
   away without a reason in the window.
 - **32:** The lines on the iPad can't be cleared, so the maintainer reloaded the page, which forgets the connection. Add a
   button that clears them. Surviving a reload means keeping a key in Safari: a security decision, not made.

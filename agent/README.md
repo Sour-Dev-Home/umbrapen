@@ -35,10 +35,10 @@ leftmost and topmost one.
 `dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.
 `timer minimised` does the same while a window of its own is minimised, as Umbrapen's is after a new iPad connects.
 
-**Trying the picture connection** (ADR 0016, step 2, by hand, with a paired iPad). A development build can send
+**Trying mirroring** (ADR 0016, steps 2 and 3, by hand, with a paired iPad). A development build can send
 made-up, moving pictures to the page: a page of fake writing with a grey square that moves for 20 s and stands still
-for 5 s. **Nothing looks at your screen.** There is no question, no sign on the PC and no time limit yet, so it is
-behind a start option that is off by default, and a release has none of it.
+for 5 s. **Nothing looks at your screen.** It is behind a start option that is off by default, and a release has none of
+it.
 
 **Start.** Quit Umbrapen first (tray icon, Quit), because a second start only shows the running one's window. Build the
 page (`pnpm build` in `web/`), then in this folder:
@@ -47,17 +47,51 @@ page (`pnpm build` in `web/`), then in this folder:
 dotnet run --project src/App -- --mirror-test
 ```
 
-Press "Add iPad", scan the code and allow the iPad. The pictures start by themselves, under your lines. **Once per start
-of Umbrapen:** after any end (Pause, a lock, a new code, a lost connection, leaving Safari), quit and start again, and
-add the iPad again.
+Press "Add iPad", scan the code and allow the iPad. The window steps aside. Nothing is shown on the iPad until you say yes
+on the PC.
 
-**Look at:**
+**The question:**
+1. Right-click the tray icon and choose "Show the main monitor on the iPad". Umbrapen's window comes to the front and
+   asks 'Show the main monitor on "..."?'. The button for it is also in the window.
+2. "Show the monitor" is grey for the first 2 s. "Cancel" has the focus, so Enter, Space and Esc all say no.
+3. While it asks, the pen does nothing on the PC. So neither can it press "Show the monitor".
+4. Switch to another window and back: the 2 s start again. Left alone, the question goes away after a minute.
+5. Try to choose "Show the main monitor on the iPad" with the pen: the window comes, says to put the pen down, and
+   doesn't ask.
+
+**The sign.** Say yes with the mouse. At the top edge of the main monitor stands "iPad sees this screen." with
+"Stop (Ctrl+Alt+P)":
+1. It is there before the first picture, and goes when the pictures go.
+2. Type in another program and click "Stop" in the sign: the pictures end, the pen still draws, and typing goes on in that
+   program without a click.
+3. It stays on top of other windows, and shows in a screenshot. Look whether a full-screen program covers it.
+4. While it shows, press Win+D, then go to another virtual desktop (Win+Ctrl+Right). Write down for each whether the sign
+   is still there. If it isn't while the pictures go on, that is a finding for step 4.
+5. While it shows, change the resolution, then the scaling, and with a second monitor unplug one or make the other one the
+   main monitor. The sign is back in the middle of the main monitor's top edge within a second.
+
+**The pictures:**
 1. The square moves smoothly, and for 5 s of every 25 it stands still; the picture stays through that.
-2. You can draw all along, with no new delay that you feel.
-3. Pause (Ctrl+Alt+P) and Win+L: the picture goes away at once. After resuming or unlocking it doesn't come back.
-4. **On the iPad,** top right, only while the pictures run: "Open ms" (decrypting one picture), "Decode ms", "Draw ms",
-   all medians.
-5. **On the PC,** under the delay table: make, compress, seal, send and answered (handed over to the iPad's answer).
+2. You can draw all along, with no new delay that you feel. New lines are dark with a light edge, so they show on any
+   picture. Lines from before the pictures keep their colour.
+3. **On the iPad,** top right, only while the pictures run: "Open ms" (decrypting one picture), "Decode ms", "Draw ms",
+   all medians. The text has a solid ground; it is easy to read in light and in dark mode.
+4. **On the PC,** under the delay table: make, compress, seal, send and answered (handed over to the iPad's answer).
+
+**Every end.** Start it again for each, with the question each time. The picture and the sign go away at once, and
+nothing comes back by itself:
+1. "Stop" in the sign, and "Stop mirroring" on the iPad. The pen goes on.
+2. Ctrl+Alt+P. The pen is off too; press it again to resume. Then once more while Umbrapen's window is busy: hold its
+   title bar with the mouse, as if to move it, and press Ctrl+Alt+P. The picture still goes at once.
+3. Win+L, on another try sleep, and on another an administrator prompt (start a program with "Run as administrator", then
+   say no): the pictures don't come back after it.
+4. "Add iPad" in the window: the pictures are gone before the code shows.
+5. "Remove" and yes; and closing the page or switching Safari to another app.
+6. Quit in the tray menu.
+7. **2 minutes without touch.** Leave the pen on the table: the pictures end after 2 minutes. On a second try let it touch
+   after a minute: the 2 minutes start again. A finger, hovering or the iPad's Undo and Redo
+   buttons don't count.
+8. **30 minutes.** Keep drawing now and then: it ends all the same, 30 minutes after the yes.
 
 **The two limits. Stop, and write the figures down, if either is crossed** (ADR 0016; then smaller pictures or the
 changed rectangle come first):
@@ -70,8 +104,9 @@ changed rectangle come first):
      the code with the iPad and allow it. In the delay table press "Start again", draw for one minute, and write down
      the Network p95.
   2. **With mirroring.** Quit Umbrapen (tray icon, Quit). Run `dotnet run --project src/App -- --mirror-test`. Press
-     "Add iPad", scan the new code and allow the iPad. When the square moves, press "Start again", draw the same way
-     for one minute, and write down the Network p95.
+     "Add iPad", scan the new code and allow the iPad. Choose "Show the main monitor on the iPad" and say yes. When
+     the square moves, open the window, press "Start again", draw the same way for one minute, and write down the Network
+     p95.
 
   The limit is crossed if the second figure is more than 5 ms above the first. "Pictures a second" under the table says
   how fast the pictures went.

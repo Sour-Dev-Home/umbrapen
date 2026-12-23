@@ -11,7 +11,7 @@ namespace Umbrapen.App;
 /// Pictures that this program draws itself, to try the picture connection (ADR 0016, step 2): a page of made-up
 /// writing with a square that moves for 20 s and stands still for 5. Nothing here looks at the screen or at a window.
 /// </summary>
-internal sealed class MadeUpPictures : IPictureSource
+internal sealed class MadeUpPictures : INamedPictureSource
 {
     private const int Width = 1920;
     private const int Height = 1080;
@@ -35,6 +35,8 @@ internal sealed class MadeUpPictures : IPictureSource
     private readonly byte[] _pixels = new byte[Stride * Height];
     private readonly MemoryStream _jpeg = new(PictureCodec.MaxBytes);
     private long? _startUs;
+
+    public static string WhatItShows => "This test version sends only made-up pictures, not your screen.";
 
     public MadeUpPictures()
     {
@@ -71,11 +73,13 @@ internal sealed class MadeUpPictures : IPictureSource
 
     public void Dispose()
     {
-        Array.Clear(_page);
-        Array.Clear(_pixels);
-        Array.Clear(_jpeg.GetBuffer());
+        foreach (var buffer in Buffers)
+            Array.Clear(buffer);
         _jpeg.Dispose();
     }
+
+    /// <summary>All that holds a picture here. WPF makes a copy of its own, which nobody can clear.</summary>
+    internal IReadOnlyList<byte[]> Buffers => [_page, _pixels, _jpeg.GetBuffer()];
 
     private void WritePage()
     {
@@ -97,7 +101,7 @@ internal sealed class MadeUpPictures : IPictureSource
     }
 }
 
-/// <summary>The start option that stands in for the question on the PC until step 3.</summary>
+/// <summary>The start option that brings mirroring into a development build. Each start still asks on the PC.</summary>
 internal static class MirrorOption
 {
     public const string Name = "--mirror-test";

@@ -16,9 +16,12 @@ case "$stage" in
   *) echo "usage: check.sh public|agent|web|fast|full" >&2; exit 2 ;;
 esac
 
-# On Windows `python3` can be the Store's stub, which exists but doesn't run.
+# On Windows `python3` can be the Store's stub, which isn't Python. Not even tried: it can hang for good.
 py=python3
-"$py" -c '' >/dev/null 2>&1 || py=python
+case "$(command -v python3)" in
+  */WindowsApps/*) py=python ;;
+  *) "$py" -c '' >/dev/null 2>&1 || py=python ;;
+esac
 
 failed=0
 step() {

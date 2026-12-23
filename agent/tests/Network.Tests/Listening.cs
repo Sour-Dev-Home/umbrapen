@@ -139,7 +139,10 @@ internal sealed class Listening : IDisposable
     }
 
     /// <param name="from">Another loopback address to connect from, so that the sender looks like another device.</param>
-    public async Task<ClientWebSocket> OpenAsync(IPAddress? from = null, string path = "/pen")
+    /// <param name="path">The WebSocket's path.</param>
+    /// <param name="receiveBytes">How much Windows keeps for a client that doesn't read. Only with an address.</param>
+    public async Task<ClientWebSocket> OpenAsync(
+        IPAddress? from = null, string path = "/pen", int? receiveBytes = null)
     {
         var socket = new ClientWebSocket();
         _owned.Add(socket);
@@ -156,6 +159,8 @@ internal sealed class Listening : IDisposable
             ConnectCallback = async (context, cancel) =>
             {
                 var bound = new Socket(from.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+                if (receiveBytes is { } bytes)
+                    bound.ReceiveBufferSize = bytes;
                 bound.Bind(new IPEndPoint(from, 0));
                 await bound.ConnectAsync(new IPEndPoint(Address, Listener.Port), cancel);
                 return new NetworkStream(bound, ownsSocket: true);
@@ -224,10 +229,10 @@ internal sealed class Listening : IDisposable
         return (socket, client);
     }
 
-    public async Task DrawAsync(WebSocket socket, TestClient client)
+    public async Task DrawAsync(WebSocket socket, TestClient client, PenPhase phase = PenPhase.Move)
     {
         var before = World.Input.Count;
-        await SendAsync(socket, client.Seal(World.PenFrame));
+        await SendAsync(socket, client.Seal(seq => World.PenFrame(seq, phase)));
         await Eventually(() => World.Input.Count > before);
     }
 
