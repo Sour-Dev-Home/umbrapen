@@ -8,6 +8,7 @@ import contextlib
 import io
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -169,6 +170,18 @@ class CheckCommand(unittest.TestCase):
         log = self.bin / "pnpm.txt"
         return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
 
+    def set_docker(self, failing: str = "nothing") -> None:
+        """A stub docker that logs its arguments and fails when they hold `failing`; `version` asks whether it runs."""
+        stub = self.bin / "docker"
+        stub.write_text('#!/usr/bin/env bash\n'
+                        'echo "$*" >> "${0%/*}/docker.txt"\n'
+                        f'[[ " $* " != *" {failing} "* ]]\n', encoding="utf-8", newline="\n")
+        stub.chmod(0o755)
+
+    def docker_calls(self) -> list[str]:
+        log = self.bin / "docker.txt"
+        return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         for name in ("tests/test_guards", "tests/test_check", "guards/check_sources", "guards/check_private",
@@ -183,6 +196,7 @@ class CheckCommand(unittest.TestCase):
         self.write("agent/src/Core/packages.lock.json", "{}")
         self.write("web/package.json", "{}")
         self.write("web/pnpm-lock.yaml", "")
+        self.write("Package.swift", "")
         for hook in ("pre-commit", "commit-msg"):
             self.write(f".git/hooks/{hook}", "")
         self.bin = pathlib.Path(tempfile.mkdtemp())
@@ -190,6 +204,7 @@ class CheckCommand(unittest.TestCase):
         self.set_gitleaks(0)
         self.set_dotnet()
         self.set_pnpm()
+        self.set_docker()
         self.env["PATH"] = str(self.bin) + os.pathsep + self.env["PATH"]
         self.git("add", "-A")
 
@@ -421,6 +436,82 @@ class CheckCommand(unittest.TestCase):
         self.assertEqual(self.run_check("public")[0], 0)
         self.assertEqual(self.run_check("agent")[0], 0)
         self.assertEqual(self.pnpm_calls(), [])
+
+    def test_the_swift_stage_checks_format_builds_and_tests_in_a_closed_container(self):
+        self.make_passing_repo()
+        code, out = self.run_check("swift")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.rstrip().endswith("check swift: PASSED"), out)
+        calls = self.docker_calls()
+        runs = [c for c in calls if c.startswith("run ")]
+        self.assertEqual([c.split(" swift ")[1].split()[0] for c in runs], ["format", "build", "test"])
+        for call in runs:
+            for part in ("--rm", "--pull never", "--network none", "--memory 4g", "--memory-swap 4g", "--cpus 4",
+                         "--cap-drop ALL", "--security-opt no-new-privileges"):
+                self.assertIn(f" {part} ", call)
+            self.assertRegex(call, r" --user \d+:\d+ ")
+            self.assertRegex(call, r" swift@sha256:[0-9a-f]{64} ")
+            for part in ("--privileged", "--mount", "--volume"):
+                self.assertNotIn(part, call)
+            # Never .git, whose hooks run on this PC. Only the build output can be written.
+            mounts = re.findall(r" -v (\S+)", call)
+            root = mounts[0].partition("/Package.swift:")[0]
+            self.assertEqual(mounts, [f"{root}/Package.swift:/src/Package.swift:ro", f"{root}/swift:/src/swift:ro",
+                                      f"{root}/docs/protocol/vectors:/src/docs/protocol/vectors:ro",
+                                      f"{root}/.build:/src/.build"])
+            self.assertTrue(os.path.samefile(root, self.tmp))
+        # Docker would make a missing folder itself, and on Linux as root.
+        self.assertTrue((self.tmp / ".build").is_dir())
+        self.assertEqual(self.dotnet_calls() + self.pnpm_calls(), [])
+
+    def test_each_failing_swift_step_fails_the_swift_and_full_stages(self):
+        self.make_passing_repo()
+        for command, step in (("format", "swift: format"), ("build", "swift: build"), ("test", "swift: tests")):
+            self.set_docker(failing=command)
+            for stage in ("swift", "full"):
+                with self.subTest(command=command, stage=stage):
+                    self.assert_failed_step(stage, step)
+
+    def test_a_missing_swift_image_is_fetched_once_and_nothing_runs_without_it(self):
+        self.make_passing_repo()
+        self.set_docker(failing="inspect")
+        self.assertEqual(self.run_check("swift")[0], 0)
+        self.assertEqual(len([c for c in self.docker_calls() if c.startswith("pull ")]), 1)
+        (self.bin / "docker.txt").unlink()
+        # Fails for `image inspect` and for `pull`.
+        stub = self.bin / "docker"
+        stub.write_text('#!/usr/bin/env bash\necho "$*" >> "${0%/*}/docker.txt"\n[ "$1" = version ]\n',
+                        encoding="utf-8", newline="\n")
+        self.assert_failed_step("swift", "swift: image")
+        self.assertEqual([c for c in self.docker_calls() if c.startswith("run ")], [])
+
+    def test_without_docker_the_swift_stage_fails_and_says_that_nothing_ran(self):
+        self.make_passing_repo()
+        self.set_docker(failing="version")
+        code, out = self.run_check("swift")
+        self.assertEqual(code, 1, out)
+        self.assertIn("Docker didn't answer", out)
+        self.assertIn("NOT CHECKED", out.rstrip().splitlines()[-1])
+        self.assertNotIn("PASSED", out)
+        self.assertEqual(len(self.docker_calls()), 1)
+
+    def test_a_full_run_without_docker_is_not_recorded_and_its_verdict_says_so(self):
+        self.make_passing_repo()
+        self.set_docker(failing="version")
+        code, out = self.run_check("full")
+        self.assertEqual(code, 0, out)
+        self.assertIn("skip  swift", out)
+        last = out.rstrip().splitlines()[-1]
+        self.assertIn("NOT RECORDED", last)
+        self.assertIn("swift was skipped: Docker didn't answer", last)
+        self.assertNotIn("PASSED", out)
+        self.assertEqual(self.records(), [])
+
+    def test_only_the_swift_and_full_stages_need_docker(self):
+        self.make_passing_repo()
+        for stage in ("public", "agent", "web", "fast"):
+            self.assertEqual(self.run_check(stage)[0], 0)
+        self.assertEqual(self.docker_calls(), [])
 
 
 def run_in_parallel() -> int:

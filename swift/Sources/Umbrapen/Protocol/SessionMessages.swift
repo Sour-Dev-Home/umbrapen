@@ -1,0 +1,158 @@
+// The messages that open, keep and end a session (spec-v0 §3).
+
+/// The client's versions, capabilities and surface size in points.
+public struct Hello: Sendable, Equatable {
+    public var minVersion: UInt8
+    public var maxVersion: UInt8
+    public var clientKind: ClientKind
+    public var capabilities: Capabilities
+    public var surfaceWidthPt: Float
+    public var surfaceHeightPt: Float
+
+    public init(
+        minVersion: UInt8, maxVersion: UInt8, clientKind: ClientKind, capabilities: Capabilities,
+        surfaceWidthPt: Float, surfaceHeightPt: Float
+    ) {
+        self.minVersion = minVersion
+        self.maxVersion = maxVersion
+        self.clientKind = clientKind
+        self.capabilities = capabilities
+        self.surfaceWidthPt = surfaceWidthPt
+        self.surfaceHeightPt = surfaceHeightPt
+    }
+}
+
+public enum ClientKind: UInt8, Sendable {
+    case web = 1
+    case native = 2
+}
+
+/// The `caps` of a `Hello`. Unknown bits are kept.
+public struct Capabilities: OptionSet, Sendable {
+    public let rawValue: UInt16
+
+    public init(rawValue: UInt16) {
+        self.rawValue = rawValue
+    }
+
+    public static let hover = Self(rawValue: 1 << 0)
+    public static let angles = Self(rawValue: 1 << 1)
+    public static let coalesced = Self(rawValue: 1 << 2)
+    public static let predicted = Self(rawValue: 1 << 3)
+    public static let estimates = Self(rawValue: 1 << 4)
+    public static let squeeze = Self(rawValue: 1 << 5)
+    public static let doubleTap = Self(rawValue: 1 << 6)
+}
+
+public struct HelloAck: Sendable, Equatable {
+    public var version: UInt8
+    public var maxRateHz: UInt16
+    public var contactTimeoutMs: UInt16
+    public var rangeTimeoutMs: UInt16
+
+    public init(version: UInt8, maxRateHz: UInt16, contactTimeoutMs: UInt16, rangeTimeoutMs: UInt16) {
+        self.version = version
+        self.maxRateHz = maxRateHz
+        self.contactTimeoutMs = contactTimeoutMs
+        self.rangeTimeoutMs = rangeTimeoutMs
+    }
+}
+
+/// The new device key.
+public struct PairingKey: Sendable, Equatable {
+    /// 16 bytes.
+    public var keyId: [UInt8]
+    public var key: SecretKey
+
+    public init(keyId: [UInt8], key: SecretKey) {
+        self.keyId = keyId
+        self.key = key
+    }
+}
+
+/// Sent once the client has stored the key.
+public struct PairingKeyAck: Sendable, Equatable {
+    /// 16 bytes.
+    public var keyId: [UInt8]
+
+    public init(keyId: [UInt8]) {
+        self.keyId = keyId
+    }
+}
+
+/// The device's own name, 1 to 64 bytes of UTF-8.
+public struct DeviceName: Sendable, Equatable {
+    public var name: String
+
+    public init(name: String) {
+        self.name = name
+    }
+}
+
+public struct Ping: Sendable, Equatable {
+    public var sentUs: UInt64
+
+    public init(sentUs: UInt64) {
+        self.sentUs = sentUs
+    }
+}
+
+public struct Pong: Sendable, Equatable {
+    /// The `sentUs` of the ping it answers, on the other side's clock.
+    public var pingUs: UInt64
+    public var receivedUs: UInt64
+    public var sentUs: UInt64
+
+    public init(pingUs: UInt64, receivedUs: UInt64, sentUs: UInt64) {
+        self.pingUs = pingUs
+        self.receivedUs = receivedUs
+        self.sentUs = sentUs
+    }
+}
+
+/// The end of the session.
+public struct Bye: Sendable, Equatable {
+    public var reason: ByeReason
+
+    public init(reason: ByeReason) {
+        self.reason = reason
+    }
+}
+
+/// Why a session ends. An unknown reason is kept; it means the same as `finished`.
+public struct ByeReason: RawRepresentable, Sendable, Equatable {
+    public let rawValue: UInt8
+
+    public init(rawValue: UInt8) {
+        self.rawValue = rawValue
+    }
+
+    public static let finished = Self(rawValue: 1)
+    public static let busy = Self(rawValue: 2)
+    public static let pairingDenied = Self(rawValue: 3)
+    public static let paused = Self(rawValue: 4)
+    public static let deviceRemoved = Self(rawValue: 5)
+    public static let backSoon = Self(rawValue: 6)
+}
+
+/// The keys of one mirroring, one per direction (spec-v0 §5, "Mirroring"). They must differ.
+public struct MirrorOffer: Sendable, Equatable {
+    public var mirroring: UInt32
+    public var agentKey: SecretKey
+    public var clientKey: SecretKey
+
+    public init(mirroring: UInt32, agentKey: SecretKey, clientKey: SecretKey) {
+        self.mirroring = mirroring
+        self.agentKey = agentKey
+        self.clientKey = clientKey
+    }
+}
+
+/// How many of the agent's packets on the picture connection the client has dealt with.
+public struct PictureShown: Sendable, Equatable {
+    public var shown: UInt64
+
+    public init(shown: UInt64) {
+        self.shown = shown
+    }
+}

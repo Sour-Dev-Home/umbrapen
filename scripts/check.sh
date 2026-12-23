@@ -3,17 +3,20 @@
 #   public  needs no secrets: script tests, source headers and protocol vectors. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
 #   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
+#   swift   the Swift core only: format, build, tests, in a container without a network. Not in CI yet.
 #   fast    public, agent and web, plus the installed hooks, personal information and signing material (needs the
 #           private list).
-#   full    fast, plus gitleaks over the staged changes and the full history. Records the pass for the staged tree.
+#   full    fast and swift, plus gitleaks over the staged changes and the full history. Records the pass for the staged
+#           tree. Only that record is a passed full check, not the exit code: when Docker doesn't answer, swift is
+#           skipped and nothing is recorded, but the code is 0, for PCs without Docker. The last line says so.
 # Every step runs even after a failure; the last line is the verdict.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 stage="${1:-}"
 case "$stage" in
-  public | agent | web | fast | full) ;;
-  *) echo "usage: check.sh public|agent|web|fast|full" >&2; exit 2 ;;
+  public | agent | web | swift | fast | full) ;;
+  *) echo "usage: check.sh public|agent|web|swift|fast|full" >&2; exit 2 ;;
 esac
 
 # On Windows `python3` can be the Store's stub, which isn't Python. Not even tried: it can hang for good.
@@ -132,6 +135,53 @@ web_steps() {
   step "web: build" web_pnpm run build
 }
 
+# The official image, tag 6.3.3-noble (DEPENDENCIES.md). The digest covers amd64 and arm64.
+swift_image="swift@sha256:d537278870c89bf370127584b7953f11885b9255b64970e681f7473a7cebfbc6"
+
+# Runs swift with only the files it needs, never .git, whose hooks run on this PC. It can write to .build/ alone, which
+# git ignores and nothing outside the container runs.
+swift_in_container() {
+  local folder
+  mkdir -p .build || return 1
+  # Docker Desktop wants a Windows path, which only Git Bash's pwd can give.
+  folder="$(pwd -W 2>/dev/null || pwd)"
+  # MSYS_NO_PATHCONV: Git Bash would turn /src into a Windows path. As this user, who owns .build/.
+  MSYS_NO_PATHCONV=1 docker run --rm --pull never --network none --memory 4g --memory-swap 4g --cpus 4 \
+    --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -v "$folder/Package.swift:/src/Package.swift:ro" -v "$folder/swift:/src/swift:ro" \
+    -v "$folder/docs/protocol/vectors:/src/docs/protocol/vectors:ro" -v "$folder/.build:/src/.build" \
+    -w /src "$swift_image" swift "$@"
+}
+
+swift_image_present() {
+  docker image inspect "$swift_image" >/dev/null 2>&1 || docker pull -q "$swift_image"
+}
+
+# Docker can hang while it starts, so it gets a few seconds to answer.
+docker_runs() { timeout 15 docker version --format '{{.Server.Version}}' >/dev/null 2>&1; }
+
+swift_skipped=0
+swift_steps() {
+  if ! docker_runs; then
+    echo "skip  swift: every step (Docker didn't answer)"
+    swift_skipped=1
+    return
+  fi
+  step "swift: image" swift_image_present
+  if [ "$last_failed" -ne 0 ]; then
+    echo "skip  swift: format, build and tests"
+    return
+  fi
+  step "swift: format" swift_in_container format lint --strict --recursive --configuration swift/.swift-format \
+    Package.swift swift
+  step "swift: build" swift_in_container build --build-tests
+  if [ "$last_failed" -ne 0 ]; then
+    echo "skip  swift: tests (they would run the previous build)"
+    return
+  fi
+  step "swift: tests" swift_in_container test --skip-build --quiet
+}
+
 hooks_installed() {
   local hook path
   for hook in pre-commit commit-msg; do
@@ -183,7 +233,7 @@ if [ "$local_stage" -eq 1 ] && ! hooks_installed; then
   exit 1
 fi
 
-if [ "$stage" != agent ] && [ "$stage" != web ]; then
+if [ "$stage" = public ] || [ "$local_stage" -eq 1 ]; then
   step "guard tests" "$py" scripts/tests/test_guards.py
   step "check tests" "$py" scripts/tests/test_check.py
   step "source headers" guard check_sources.py docs/raw-sources
@@ -194,8 +244,9 @@ if [ "$stage" != agent ] && [ "$stage" != web ]; then
   step "protocol vectors" "$py" docs/protocol/vectors/make_vectors.py --check
   step "session vectors" "$py" docs/protocol/vectors/noise/make_session_vectors.py --check
 fi
-if [ "$stage" != public ] && [ "$stage" != web ]; then agent_steps; fi
-if [ "$stage" != public ] && [ "$stage" != agent ]; then web_steps; fi
+if [ "$stage" = agent ] || [ "$local_stage" -eq 1 ]; then agent_steps; fi
+if [ "$stage" = web ] || [ "$local_stage" -eq 1 ]; then web_steps; fi
+if [ "$stage" = swift ] || [ "$stage" = full ]; then swift_steps; fi
 if [ "$local_stage" -eq 1 ]; then
   step "personal information and local paths" guard check_private.py
   step "signing material and file size" guard check_files.py
@@ -209,6 +260,14 @@ fi
 if [ "$failed" -ne 0 ]; then
   echo "check $stage: FAILED"
   exit 1
+fi
+if [ "$swift_skipped" -eq 1 ]; then
+  if [ "$stage" = swift ]; then
+    echo "check swift: NOT CHECKED (Docker didn't answer)"
+    exit 1
+  fi
+  echo "check $stage: other steps passed, NOT RECORDED (swift was skipped: Docker didn't answer)"
+  exit 0
 fi
 if [ "$stage" = full ]; then
   # Same tree before and after, or the pass would vouch for content the steps never read.

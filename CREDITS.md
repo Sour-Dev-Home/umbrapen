@@ -12,6 +12,7 @@ Adapted from `main` on 2026-12-21; the files were confirmed present at commit
 | Implementing-agent steps, adapted text | The maintainer's metaphor-accessibility project, `docs/agents/brief.md` and `docs/agents/workflow.md` | GPL-3.0 | `docs/agents/brief.md` (stays GPL-3.0) |
 | Hook that refuses sleep loops on log files | The maintainer's metaphor-accessibility project, `.claude/hooks/refuse-log-polling.sh` | GPL-3.0 | `.claude/hooks/refuse-log-polling.sh` (stays GPL-3.0) |
 | Test vector for the Noise handshake, one entry copied unchanged | [cacophony](https://github.com/haskell-cryptography/cacophony), `vectors/cacophony.txt` at `8ee9d41e34a1a596cfa3ab12aa4069ff87dc1247` | Unlicense | `docs/protocol/vectors/noise/cacophony-nnpsk0.json` |
+| SplitMix64, a random number generator, rewritten in Swift | Sebastiano Vigna, [`splitmix.c`](https://prng.di.unimi.it/splitmix.c) (2015), read 2026-12-23. The page names no commit; the file's SHA-256 was `920282fcf60da413d5d823b4049b4962db16816de59d5cc63507d816f2938742` | Public domain dedication, in the file | `swift/Tests/UmbrapenTests/RandomMessages.swift` (tests only) |
 
 ## Ideas borrowed (no code copied)
 

@@ -29,6 +29,8 @@ A pull request that adds or removes one changes this file too. Packages they pul
 | `vitest` (MIT) | vitest-dev | 5.1.2, `web/package.json` | Tests the page's code | Development only |
 | `actions/checkout` | GitHub | v7.0.1 by commit, `.github/workflows/` | Fetches the code in CI | A read-only token |
 | `actions/setup-dotnet` | GitHub | v6.1.0 by commit, `.github/workflows/agent.yml` | Installs the pinned SDK in CI | The CI machine |
+| `swift` Docker image, tag `6.3.3-noble` (Apache-2.0; Swift itself with a Runtime Library Exception; Ubuntu 24.04 packages under their own licences) | Swift project (swiftlang/swift-docker), a Docker Official Image | By digest, `scripts/check.sh` ([source](docs/raw-sources/swift-docker-image.md)) | Swift 6.3.3 and `swift format`, to build and test the Swift core. Xcode 26.6 also has Swift 6.3 | Reads `Package.swift`, `swift/` and `docs/protocol/vectors`; writes only `.build/`. No network and no extra rights |
+| Docker | Docker | Installed by each person, not pinned | Runs that image | The PC |
 | gitleaks | gitleaks | 8.30.1 by checksum, `.github/workflows/guards.yml` | Finds committed secrets | Reads the repository |
 | pre-commit | pre-commit | Installed by each person, not pinned | Runs the local hooks | Runs this repository's own scripts |
 
