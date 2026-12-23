@@ -2,7 +2,8 @@
 
 - Status: **Accepted** (2026-12-22, by the maintainer): the first table and the first six rows of "Chosen". The rest is the
   implementation's, corrected after the security review of the same day. **Steps 0 to 4 are built, in development builds
-  only. The capture of step 4 has never run:** see "Built so far"
+  only. The capture of step 4 was run by the maintainer once on 2026-12-23, who reports that mirroring works; the steps by
+  hand have no other answer yet:** see "Built so far"
 - Deciders: the maintainer
 - **Changed on the same day, by the maintainer:** the pen can type on Windows' touch keyboard, so mirroring got the
   limits that remote control has in the native app, see "The pen can type"
@@ -224,7 +225,7 @@ the two limits is checked yet.**
 | A lost picture | The source reports a loss with its reason, or "unknown" (`PictureLoss`). **Every one ends mirroring,** and the window says why. Tested with a fake source only |
 | Our own windows | With the start option, Umbrapen's window is kept out of captures (`WDA_EXCLUDEFROMCAPTURE`) for as long as it exists. **If Windows refuses, mirroring doesn't start.** The confirmation of "Remove" is a message box of Windows, which can't be kept out that way, so opening it ends the pictures. **For the user:** with the start option the window is missing from every screenshot, recording and screen sharing too, not only from mirroring. Without the option, in every build, it is left out only while a pairing code or the "Allow" question shows (the maintainer's decision, 2026-12-23; ADR 0011). The sign, the tray menu, tooltips and notifications are not kept out; none shows a code or a question |
 | Stop on the iPad | A button "Stop mirroring" on the page. There is none to start |
-| Ink on the iPad | The page's own lines are cleared when the first picture comes and when the pictures end: their colours differ, and pictures of the monitor will show the real lines, once it is captured (step 4). Nothing is sent to the PC. Old ink goes when the pictures come (tried by the maintainer on 2026-12-22, iPad Air 3) |
+| Ink on the iPad | The page's own lines are cleared when the first picture comes and when the pictures end. Nothing is sent to the PC. Old ink goes when the pictures come (tried by the maintainer on 2026-12-22, iPad Air 3). **While pictures show, the page draws no strokes of its own:** on 2026-12-23, with the real screen (Safari, iPad Air 3), the maintainer reported that the page's strokes and the real ones overlap, and asked for an option to hide the page's. A switch there, "Show my strokes", turns them on and off at once, also in a stroke: off takes away what was drawn, on shows only what comes next. The choice lasts while the page is open; nothing is stored. It takes a finger while the Pencil touches, unlike the bar, and needs the contact to go down and lift on it. **Instant ink (step 6) later replaces this** |
 | The limits | Counted on the PC. Only a fresh pen frame in which the Pencil touches, that the agent followed and that Windows took counts as touch, also when it is too light to draw ([ADR 0017](0017-adjustable-pressure-curve.md)): no hovering, no finger tap, no Undo or Redo button (`ToolEvent`), no keep-alive, and no Pencil that has rested on the glass since before the question |
 | Without the shortcut | If another program has Ctrl+Alt+P, mirroring doesn't start |
 | Memory | The agent's own picture buffers are cleared at the end. **WPF's encoder makes copies that nobody can clear:** of the made-up pictures the pixels too, of the screen's (step 4) pieces of the JPEG and whatever it keeps for itself. If Windows refuses the crash-report flag, mirroring stays off |
@@ -262,10 +263,13 @@ the two limits is checked yet.**
 - **Where the agreement might misfire:** a full-screen game that changes the resolution ends mirroring. That is the
   rule, not a mistake.
 
-**Step 4, the capture, built on 2026-12-23 and never run.** It has a start option of its own, `--mirror-screen`; with
-`--mirror-test` beside it the pictures are made up. **No capture call was ever made,** not in a test either: tests use a made-up
+**Step 4, the capture, built on 2026-12-23.** It has a start option of its own, `--mirror-screen`; with
+`--mirror-test` beside it the pictures are made up. **No test makes a capture call:** tests use a made-up
 monitor in the memory of Windows' software device, which has no screen, and a guard fails if one names the real calls (`scripts/guards/check_capture.py`). The first
 capture needs the maintainer's OK on the day (steps in `agent/README.md`).
+
+**First real capture, 2026-12-23:** the maintainer saw the real drawing area on the iPad and reports that mirroring works,
+and that the page's strokes and the real ones overlap ("Ink on the iPad" above). The other steps of the list have no answer yet, so the table and the open points below stand as written before it.
 
 | Part | As built |
 |---|---|

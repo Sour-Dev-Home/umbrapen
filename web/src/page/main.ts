@@ -1,6 +1,13 @@
 // Wiring only: the canvas, the bar, the connection and the timer around the pure parts.
 import { FrameBuilder } from "../frame/frameBuilder";
-import { listenForBar, listenForPen, listenForTouches, onPageInterrupted } from "../input/listen";
+import {
+  listenForBar,
+  listenForPen,
+  listenForSwitch,
+  listenForTouches,
+  onPageInterrupted,
+  takeContacts,
+} from "../input/listen";
 import { TapRecognizer } from "../input/taps";
 import { PenPhase, ToolId } from "../protocol/message";
 import { PageDelay } from "../session/pageDelay";
@@ -34,6 +41,9 @@ const mirrorReadout = {
   draw: element("#mirror-draw"),
 };
 const mirrorStop = element<HTMLElement>("#mirror-stop");
+const inkSwitch = element<HTMLElement>("#mirror-ink");
+/** Over pictures, which show the real lines: off until the switch turns it on, and kept while the page is open. */
+let showsOwnStrokes = false;
 
 // PointerEvent.timeStamp and performance.now() have the same zero [NEEDS VERIFICATION: in Safari].
 const nowUs = () => BigInt(Math.round(performance.now() * 1000));
@@ -45,7 +55,7 @@ const mirror = createMirrorView(
   () => new Worker(new URL("./mirrorWorker.ts", import.meta.url), { type: "module" }) as unknown as MirrorWorker,
   () => performance.now(),
   () => document.visibilityState === "hidden",
-  // Ink has other colours over a picture than on the paper, and pictures of the monitor will show the real lines. Only
+  // Ink has other colours over a picture than on the paper, and pictures of the monitor show the real lines. Only
   // the page's own trace goes: the program on the PC keeps what was drawn.
   clearInk,
 );
@@ -110,13 +120,14 @@ function measure(nowMs: number): void {
 const ink = new Ink();
 
 function draw(segment: Segment): void {
+  // A picture can be light or dark whatever the page's own colours are.
+  const isOverPicture = mirror.isShown();
+  if (isOverPicture && !showsOwnStrokes) return;
   const style = getComputedStyle(canvas);
   const token = (name: string) => parseFloat(style.getPropertyValue(name));
   const { width, height } = canvas.getBoundingClientRect();
   // The canvas is transparent over the paper, so what the eraser takes out of it shows the paper.
   const erases = builder.strokeErases;
-  // A picture can be light or dark whatever the page's own colours are.
-  const isOverPicture = mirror.isShown();
   context.globalCompositeOperation = erases ? "destination-out" : "source-over";
   context.strokeStyle = style.getPropertyValue(isOverPicture ? "--picture-ink" : "--ink");
   context.lineCap = "round";
@@ -151,13 +162,10 @@ function resize(): void {
   network.tick();
 }
 
-// The page's part of "Stop on either side" (ADR 0016): the connection closes, and that ends it on the PC. There is no
-// button to start. A touch makes no click here, because its default is prevented below.
-for (const type of ["pointerup", "click"]) mirrorStop.addEventListener(type, () => mirror.stop());
-
-/** The mirroring's own figures and its Stop button, only while pictures come. */
+/** The mirroring's own figures, switch and Stop button, only while pictures come. */
 function show(): void {
   mirrorStop.hidden = !mirror.isShown();
+  inkSwitch.hidden = !mirror.isShown();
   document.body.classList.toggle("mirroring", mirror.isShown());
   const figures = mirror.figures();
   mirrorReadout.list.hidden = figures === undefined;
@@ -170,7 +178,26 @@ function show(): void {
 
 const taps = new TapRecognizer();
 const rules = new BarRules();
-listenForTouches(canvas, nowUs, taps, (pointerId) => rules.isFromBar(pointerId));
+listenForTouches(canvas, nowUs, taps, (pointerId, isDown) => {
+  // As for the Pencil below: a finger that goes down here isn't the bar's, whatever its number.
+  if (isDown) rules.released(pointerId);
+  return rules.isFromBar(pointerId);
+});
+
+// The page's part of "Stop on either side" (ADR 0016): the connection closes, and that ends it on the PC. There is no
+// button to start. A touch makes no click here, because its default is prevented below.
+for (const type of ["pointerup", "click"]) mirrorStop.addEventListener(type, () => mirror.stop());
+const endLostContacts = [mirrorStop, inkSwitch].map((control) =>
+  takeContacts(document, control, rules, nowUs, penOffSurface),
+);
+
+listenForSwitch(inkSwitch, () => {
+  // The switch can outlast the pictures until `show` runs: the paper's ink isn't its business.
+  if (!mirror.isShown()) return;
+  showsOwnStrokes = !showsOwnStrokes;
+  inkSwitch.setAttribute("aria-pressed", String(showsOwnStrokes));
+  if (!showsOwnStrokes) clearInk();
+});
 
 const barArea = element<HTMLElement>("#bar-area");
 const bar = element<HTMLElement>("#bar");
@@ -259,12 +286,15 @@ const barControls = listenForBar(
       placeBar();
     },
   },
-  (phase, timeUs) => {
-    // As a new Down on the surface does: a stroke still open lost its end.
-    if (phase === PenPhase.Down) cancelStroke();
-    penContact(phase, timeUs);
-  },
+  penOffSurface,
 );
+
+/** The Pencil's contact with the bar or a control. */
+function penOffSurface(phase: PenPhase, timeUs: bigint): void {
+  // As a new Down on the surface does: a stroke still open lost its end.
+  if (phase === PenPhase.Down) cancelStroke();
+  penContact(phase, timeUs);
+}
 
 listenForPen(canvas, nowUs, (sample, pointerId, isPrimary, eventAtMs, handlerAtMs) => {
   // A contact that begins on the surface isn't the bar's, whatever its number. One that began on the bar and slid
@@ -304,6 +334,7 @@ resize();
 placeBar();
 setInterval(() => {
   builder.tick(nowUs());
+  for (const end of endLostContacts) end(nowUs());
   network.tick();
   const tap = taps.poll(nowUs());
   if (tap !== undefined) network.sendTap(tap.kind, tap.timeUs);

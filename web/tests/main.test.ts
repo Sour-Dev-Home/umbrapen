@@ -90,6 +90,7 @@ async function loadPage(hash = "", storage?: unknown) {
     "#mirror": { width: 0, height: 0, getContext: () => ({ drawImage: () => {}, clearRect: () => {} }) },
     "#mirror-readout": { hidden: true },
     "#mirror-stop": Object.assign(new EventTarget(), { hidden: true }),
+    "#mirror-ink": Object.assign(element(), { hidden: true }),
     "#mirror-pictures": { textContent: "" },
     "#mirror-open": { textContent: "" },
     "#mirror-decode": { textContent: "" },
@@ -127,8 +128,8 @@ async function loadPage(hash = "", storage?: unknown) {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
   await import("../src/page/main");
 
-  const pen = (type: string, clientX: number, pointerId = 1, isPrimary = true) => {
-    const fields = { pointerType: "pen", pointerId, isPrimary, clientX, clientY: 50, buttons: 1, pressure: 0.5 };
+  const pen = (type: string, clientX: number, pointerId = 1, isPrimary = true, extra: object = {}) => {
+    const fields = { pointerType: "pen", pointerId, isPrimary, clientX, clientY: 50, buttons: 1, pressure: 0.5, ...extra };
     const event = Object.assign(new Event(type), fields);
     Object.defineProperty(event, "timeStamp", { value: performance.now() });
     canvas.dispatchEvent(event);
@@ -250,6 +251,12 @@ function pair(sockets: FakeWebSocket[], seal: typeof encode) {
   };
 }
 
+/** A contact that goes down and lifts on the switch of the page's own strokes. */
+function tapSwitch(on: EventTarget, pointerType = "touch", types = ["pointerdown", "pointerup"], x = 10) {
+  for (const type of types)
+    on.dispatchEvent(Object.assign(new Event(type), { pointerType, pointerId: 9, clientX: x, clientY: 10 }));
+}
+
 const code = `#${btoa(String.fromCharCode(1, ...fromHex(QR_ID), ...QR_SECRET))
   .replace(/\+/g, "-")
   .replace(/\//g, "_")
@@ -358,6 +365,7 @@ describe("the page with a code", () => {
     pass(1_000);
 
     expect(stop.hidden).toBe(false);
+    tapSwitch(mirrorParts["#mirror-ink"]);
     expect(stroke()).toEqual(["source-over", "destination-over"]);
     pass(1_000);
     press("#bar-eraser");
@@ -957,6 +965,391 @@ describe("the bar on the page", () => {
     socket.onmessage!({ data: agent.channel.seal(bye)!.slice().buffer });
     expect(line.dataset["status"]).toBe("paused");
     expect(erasing()).toBe(false);
+  });
+});
+
+describe("the page's own strokes over the pictures", () => {
+  async function mirrored() {
+    const workers: { onmessage: (event: { data: unknown }) => void }[] = [];
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage = () => {};
+        constructor() {
+          workers.push(this);
+        }
+        postMessage() {}
+      },
+    );
+    const loaded = await loadPage(code);
+    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+    const session = pair(loaded.sockets, encode);
+    session.ack();
+    let mirroring = 7;
+    const startPictures = () => {
+      const keys = { agentKey: new Uint8Array(32), clientKey: new Uint8Array(32).fill(1) };
+      session.send({ type: "MirrorOffer", seq: 90 + mirroring, mirroring: mirroring++, ...keys });
+      const bitmap = { width: 64, height: 48, close: () => {} };
+      workers.at(-1)!.onmessage({ data: { type: "picture", bitmap, openMs: 3, decodeMs: 9 } });
+      loaded.pass(100);
+    };
+    const endPictures = () => {
+      workers.at(-1)!.onmessage({ data: { type: "ended" } });
+      loaded.pass(100);
+    };
+    const toggle = loaded.mirrorParts["#mirror-ink"];
+    /** Whether a new stroke appears on the page. */
+    const stroke = () => {
+      loaded.strokes.length = 0;
+      loaded.pen("pointerdown", 10);
+      loaded.pen("pointermove", 20);
+      loaded.pen("pointerup", 20);
+      return loaded.strokes.length > 0;
+    };
+    const ping = (seq: number) => session.send({ type: "Ping", seq, sentUs: 5n });
+    const captured: number[] = [];
+    for (const part of ["#mirror-ink", "#mirror-stop"] as const)
+      Object.assign(loaded.mirrorParts[part], { setPointerCapture: (id: number) => void captured.push(id) });
+    /** A pointer event at a control. The fake elements don't bubble, so the page is told after it. */
+    const contact = (part: "#mirror-ink" | "#mirror-stop", type: string, pointerType: string, buttons = 1) => {
+      for (const target of [loaded.mirrorParts[part], loaded.page]) {
+        const fields = { pointerType, pointerId: 9, clientX: 10, clientY: 10, buttons };
+        const event = Object.assign(new Event(type), fields);
+        Object.defineProperty(event, "timeStamp", { value: performance.now() });
+        target.dispatchEvent(event);
+      }
+    };
+    return { ...loaded, toggle, stroke, startPictures, endPictures, ping, contact, captured };
+  }
+
+  it("aren't drawn while pictures show, and the switch shows only then", async () => {
+    const t = await mirrored();
+    expect(t.toggle.hidden).toBe(true);
+    expect(t.stroke()).toBe(true);
+
+    t.startPictures();
+    expect(t.toggle.hidden).toBe(false);
+    expect(t.stroke()).toBe(false);
+
+    t.endPictures();
+    expect(t.toggle.hidden).toBe(true);
+    expect(t.stroke()).toBe(true);
+  });
+
+  it("send the PC the same whether they are shown or not", async () => {
+    const t = await mirrored();
+    t.startPictures();
+    let pingSeq = 200;
+    const run = () => {
+      t.pass(1_000);
+      // Each run begins with a PC that was just heard from.
+      t.ping(pingSeq++);
+      const before = t.frames().length;
+      t.stroke();
+      t.press("#bar-eraser", "pen");
+      t.stroke();
+      t.press("#bar-eraser", "pen");
+      t.press("#bar-undo", "pen");
+      t.pass(1_000);
+      t.twoFingerTap();
+      t.pass(500);
+      return t
+        .frames()
+        .slice(before)
+        .flatMap((message): unknown[] => {
+          if (message.type === "PenFrame")
+            return message.real.map(({ phase, x, y, pressure, flags }) => [phase, x, y, pressure, flags]);
+          const type = (message as Message).type;
+          return type === "Ping" || type === "Pong" || type === "Diagnostics" ? [] : [type];
+        });
+    };
+
+    const hidden = run();
+    expect(t.strokes).toEqual([]);
+    tapSwitch(t.toggle);
+    const shown = run();
+
+    expect(t.strokes.length).toBeGreaterThan(0);
+    expect(hidden.length).toBeGreaterThan(6);
+    expect(shown).toEqual(hidden);
+  });
+
+  it("are turned on and off at once in the middle of a stroke, and what was drawn goes", async () => {
+    const t = await mirrored();
+    t.startPictures();
+    t.strokes.length = 0;
+    t.pen("pointerdown", 10);
+    t.pen("pointermove", 20);
+    expect(t.strokes).toEqual([]);
+    const cleared = t.cleared();
+
+    tapSwitch(t.toggle);
+    expect(t.toggle.attributes["aria-pressed"]).toBe("true");
+    expect(t.cleared()).toBe(cleared);
+    t.lines.length = 0;
+    t.pen("pointermove", 30);
+    // From the last point on: what came before isn't drawn afterwards.
+    expect(t.lines).toEqual([{ from: 20, to: 30 }]);
+
+    tapSwitch(t.toggle);
+    expect(t.toggle.attributes["aria-pressed"]).toBe("false");
+    expect(t.cleared()).toBe(cleared + 1);
+    t.strokes.length = 0;
+    t.pen("pointermove", 40);
+    expect(t.strokes).toEqual([]);
+  });
+
+  it("stay as chosen in a second mirroring, and the ink still goes when pictures come and end", async () => {
+    const t = await mirrored();
+    t.startPictures();
+    tapSwitch(t.toggle);
+    let cleared = t.cleared();
+    t.endPictures();
+    expect(t.cleared()).toBe(++cleared);
+
+    t.startPictures();
+    expect(t.cleared()).toBe(++cleared);
+    expect(t.toggle.attributes["aria-pressed"]).toBe("true");
+    expect(t.stroke()).toBe(true);
+
+    tapSwitch(t.toggle);
+    t.endPictures();
+    expect(t.stroke()).toBe(true);
+    t.startPictures();
+    expect(t.stroke()).toBe(false);
+  });
+
+  it("aren't switched by a lift of a contact that began elsewhere, slid off or was broken off", async () => {
+    const t = await mirrored();
+    t.startPictures();
+
+    tapSwitch(t.toggle, "pen", ["pointerup"]);
+    tapSwitch(t.toggle, "touch", ["pointerdown", "pointercancel", "pointerup"]);
+    tapSwitch(t.toggle, "touch", ["pointerdown"]);
+    tapSwitch(t.toggle, "touch", ["pointerup"], 500);
+
+    expect(t.stroke()).toBe(false);
+  });
+
+  it("are switched by a keyboard or a screen reader, once for a click", async () => {
+    const t = await mirrored();
+    t.startPictures();
+
+    // A pointer's own click follows its lift.
+    tapSwitch(t.toggle);
+    t.toggle.dispatchEvent(Object.assign(new Event("click"), { detail: 1 }));
+    expect(t.stroke()).toBe(true);
+
+    t.toggle.dispatchEvent(Object.assign(new Event("click"), { detail: 0 }));
+    expect(t.stroke()).toBe(false);
+    const held = Object.assign(new Event("keydown", { cancelable: true }), { repeat: true });
+    t.toggle.dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
+  });
+
+  it("change nothing of a stroke that the switch is turned in twice, through its lift and copies", async () => {
+    const t = await mirrored();
+    t.startPictures();
+    let pingSeq = 200;
+    const tilted = { tiltX: 30, tiltY: -20 };
+    const run = (atEachStep: () => void) => {
+      t.pass(1_000);
+      t.ping(pingSeq++);
+      const before = t.frames().length;
+      t.pen("pointerdown", 10, 1, true, tilted);
+      t.pass(20);
+      atEachStep();
+      t.pen("pointermove", 20, 1, true, tilted);
+      t.pass(20);
+      atEachStep();
+      t.pen("pointermove", 30, 1, true, tilted);
+      t.pass(20);
+      t.pen("pointerup", 30, 1, true, tilted);
+      t.pass(100);
+      return t
+        .frames()
+        .slice(before)
+        .flatMap((message) => (message.type === "PenFrame" ? [message] : []));
+    };
+    const content = (frames: PenFrame[]) =>
+      frames.map(({ stroke, real }) => ({
+        stroke: stroke - frames[0]!.stroke,
+        samples: real.map(({ timeUs: _, ...sample }) => sample),
+      }));
+
+    const untoggled = run(() => {});
+    const toggled = run(() => tapSwitch(t.toggle));
+
+    expect(t.toggle.attributes["aria-pressed"]).toBe("false");
+    // More than the three contacts and the lift: its copies.
+    expect(untoggled.length).toBeGreaterThan(4);
+    expect(untoggled[0]!.real[0]!.altitudeRad).toBeGreaterThan(0);
+    expect(toggled[0]!.stroke).toBe(untoggled[0]!.stroke + 1);
+    expect(content(toggled)).toEqual(content(untoggled));
+  });
+
+  describe.each(["#mirror-ink", "#mirror-stop"] as const)("a contact that began on %s", (part) => {
+    async function resting(pointerType: "pen" | "touch") {
+      const t = await mirrored();
+      t.startPictures();
+      t.contact(part, "pointerdown", pointerType);
+      /** What the surface gets when the control no longer holds the contact: hidden, or slid off. */
+      const onSurface = (type: string) => {
+        t.pen(type, 20, 9);
+        t.pass(20);
+      };
+      const penFrames = () => t.frames().filter((message) => message.type === "PenFrame").length;
+      return { ...t, onSurface, penFrames };
+    }
+
+    it.each(["pen", "touch"] as const)("never draws, also when the pictures end under a resting %s", async (type) => {
+      const t = await resting(type);
+      t.endPictures();
+      const before = t.penFrames();
+
+      t.onSurface("pointermove");
+
+      expect(t.penFrames()).toBe(before);
+    });
+
+    it("never draws when it slides off, and keeps the pointer's events", async () => {
+      const t = await resting("pen");
+      const before = t.penFrames();
+
+      t.onSurface("pointermove");
+
+      expect(t.penFrames()).toBe(before);
+      expect(t.captured).toEqual([9]);
+    });
+
+    it.each(["pointerup", "pointercancel"])("is let go at %s, also after the pictures ended", async (end) => {
+      const t = await resting("pen");
+      t.endPictures();
+      t.contact(part, end, "pen");
+      const before = t.penFrames();
+
+      // A Move, which a taken pointer's wouldn't pass.
+      t.onSurface("pointermove");
+
+      expect(t.penFrames()).toBeGreaterThan(before);
+    });
+
+    it.each([0, 1])("stays taken when its capture is lost, with buttons %i", async (buttons) => {
+      const t = await resting("pen");
+      const before = t.penFrames();
+
+      t.contact(part, "lostpointercapture", "pen", buttons);
+      t.onSurface("pointermove");
+
+      expect(t.penFrames()).toBe(before);
+    });
+
+    /** How many two-finger taps the PC was told of, after one more of them. */
+    async function tapping(t: Awaited<ReturnType<typeof resting>>) {
+      t.twoFingerTap();
+      t.pass(300);
+      return t.frames().filter((message) => (message as Message).type === "ButtonEvent").length;
+    }
+
+    it("lets no tap count while the Pencil is on it, or just after its lift", async () => {
+      const t = await resting("pen");
+      expect(await tapping(t)).toBe(0);
+      t.contact(part, "pointerup", "pen");
+      expect(await tapping({ ...t, pass: () => t.pass(100) })).toBe(0);
+
+      t.pass(1_000);
+      expect(await tapping(t)).toBe(1);
+    });
+
+    it.each(["pointercancel", "lostpointercapture"])("counts the contact as ended at %s", async (end) => {
+      const t = await resting("pen");
+      t.contact(part, end, "pen");
+      expect(await tapping({ ...t, pass: () => t.pass(100) })).toBe(0);
+
+      t.pass(1_000);
+      expect(await tapping(t)).toBe(1);
+    });
+
+    it("counts a Pencil that still moves on it as touching again", async () => {
+      const t = await resting("pen");
+      t.contact(part, "lostpointercapture", "pen");
+      t.pass(1_000);
+
+      t.contact(part, "pointermove", "pen");
+
+      expect(await tapping(t)).toBe(0);
+    });
+
+    it("counts a contact with no end as touching for 10 s after its last event, not for ever", async () => {
+      const t = await resting("pen");
+      let seq = 200;
+      /** Time passes, and the PC stays heard from. */
+      const wait = (ms: number) => {
+        for (let passed = 0; passed < ms; passed += 1_000) {
+          t.pass(1_000);
+          t.ping(seq++);
+        }
+      };
+      wait(8_000);
+      expect(await tapping(t)).toBe(0);
+
+      wait(3_000);
+
+      expect(await tapping(t)).toBe(1);
+    });
+
+    it("ends a stroke whose lift was lost when the Pencil goes down on it", async () => {
+      const t = await mirrored();
+      t.startPictures();
+      t.pen("pointerdown", 10);
+      const phases = () =>
+        t.frames().flatMap((frame) => (frame.type === "PenFrame" ? frame.real.map((s) => s.phase) : []));
+      expect(phases()).not.toContain(Cancel);
+
+      t.contact(part, "pointerdown", "pen");
+
+      expect(phases().at(-1)).toBe(Cancel);
+    });
+
+    it("leaves a tap to two fingers, one of them with the number of a finger whose lift on it was lost", async () => {
+      const t = await resting("touch");
+
+      t.finger("pointerdown", 9);
+      t.finger("pointerdown", 8);
+      t.pass(80);
+      t.finger("pointerup", 9);
+      t.finger("pointerup", 8);
+      t.pass(300);
+
+      expect(t.frames().filter((message) => (message as Message).type === "ButtonEvent")).toHaveLength(1);
+    });
+
+    it("leaves the next stroke of the same pointer as usual", async () => {
+      const t = await resting("pen");
+      t.endPictures();
+      const before = t.penFrames();
+
+      // Even when the lift never came.
+      t.onSurface("pointerdown");
+      t.onSurface("pointerup");
+
+      expect(t.penFrames()).toBeGreaterThan(before);
+    });
+  });
+
+  it("leave the paper's ink alone when the switch is lifted after the pictures ended", async () => {
+    const t = await mirrored();
+    t.startPictures();
+    tapSwitch(t.toggle);
+    tapSwitch(t.toggle, "touch", ["pointerdown"]);
+    t.endPictures();
+    t.stroke();
+    const cleared = t.cleared();
+
+    tapSwitch(t.toggle, "touch", ["pointerup"]);
+
+    expect(t.cleared()).toBe(cleared);
+    expect(t.toggle.attributes["aria-pressed"]).toBe("true");
   });
 });
 
