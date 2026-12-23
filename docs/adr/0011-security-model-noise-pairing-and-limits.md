@@ -42,7 +42,11 @@ The handshake proves only that both sides know the QR secret. Someone on the net
 - **Relay the pairing,** if they can also alter traffic. Everything looks normal, and they hold a device key: they can
   read strokes and draw without the iPad, until that pairing is removed.
 
-The pairing window says to keep the code out of screen shares.
+The pairing window says to keep the code out of screen shares. Since 2026-12-23 (the maintainer's decision) every build
+also asks Windows to leave the window out of screenshots, recordings and screen shares while a code or the "Allow"
+question shows. That doesn't stop a camera, or a program that gets around it, and Windows gives "no guarantee"
+([saved page](../raw-sources/ms-window-visibility.md)). If Windows refuses, pairing works as before and the window says
+that others may see the code.
 
 ## The Safari page is a development tool
 

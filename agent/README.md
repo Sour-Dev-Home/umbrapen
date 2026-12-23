@@ -79,6 +79,28 @@ leftmost and topmost one.
 `dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.
 `timer minimised` does the same while a window of its own is minimised, as Umbrapen's is after a new iPad connects.
 
+**Checking that the code can't be captured** (by hand, any build, without `--mirror-test`, with an iPad). While a
+pairing code or the "Allow" question shows, Windows is asked to leave Umbrapen's window out of screenshots, recordings
+and screen shares. No test takes a capture, so only these steps show that it works. **Not done yet.**
+
+1. On the first page, take a screenshot (Win+Shift+S): the window is in it.
+2. Press "Add iPad". While the code shows, take a screenshot, record the screen (Snipping Tool) and share your screen in
+   the program you usually use: you see what is behind the window, never the code. On your own monitor it stays visible.
+3. Scan the code. While "Allow this iPad to control the pen?" shows, do the same.
+4. Allow the iPad, or choose "Deny". About half a second after the next page shows, the window is in screenshots again.
+5. Start the recording first, then press "Add iPad" and "Cancel" a few times, and close the window while a code shows.
+   Step through the recording picture by picture: no frame shows a code or part of one, also not as the window comes back.
+6. Press "Add iPad", minimise the window, wait until the code has expired (2 minutes) and restore it: no code appears in
+   the recording.
+7. The same, but restore it while the code is still valid: the code shows on your monitor, and not in the recording.
+8. While a code shows and you record, look at the small preview above Umbrapen's button in the taskbar, and at Alt+Tab.
+   Write down whether the code shows there, on your monitor and in the recording. The saved page doesn't say.
+
+It doesn't stop a camera pointed at the monitor, or a program that gets around this setting. Windows says that there is
+"no guarantee", and before Windows 10 version 2004 the window's place shows, without its content
+([the saved page](../docs/raw-sources/ms-window-visibility.md)). If Windows refuses, pairing still works and the code
+page says that others may see the code.
+
 **Trying mirroring** (ADR 0016, steps 2 and 3 and what must hold before step 4, by hand, with a paired iPad). A development build can send
 made-up, moving pictures to the page: a page of fake writing with a grey square that moves for 20 s and stands still
 for 5 s. **Nothing looks at your screen.** It is behind a start option that is off by default, and a release has none of
@@ -127,7 +149,8 @@ on the PC.
 **Our window stays out of pictures.** With the start option, open Umbrapen's window and take a screenshot (Win+Shift+S), also
 while the QR code or the question shows: the window isn't in it, and you see what is behind it. Do the same once in the program
 you share your screen with. Press "Remove" while the pictures run: they end as the confirmation opens, also if you say no.
-Without the start option, the window is in screenshots as always.
+Without the start option, the window is left out only while a code or the "Allow" question shows: see "Checking that the
+code can't be captured".
 
 **The pictures:**
 1. The square moves smoothly, and for 5 s of every 25 it stands still; the picture stays through that.

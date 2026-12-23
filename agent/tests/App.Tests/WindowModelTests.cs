@@ -1140,11 +1140,15 @@ public sealed partial class WindowModelTests : IDisposable
         ChangesTheCurve();
         KeepsCornerHandlesApart();
         SaysAFailedSave();
+        TheRealWindowIsKeptOutWhileTheCodeShows();
+        SaysThatOthersMaySeeTheCode();
+        _window.OpenPen();
         RefusesThePenOnThePenPage();
         ShowsHint("pen-pen", () => _window.Pen.ChooseSize(0.25));
         _window.Refresh();
 #if DEBUG
         AsksToMirror(Shows, ShowsHint);
+        AMirroringRunNeverLetsTheWindowBackIn();
 #endif
         Assert.False(app.HasAgent);
         Assert.DoesNotContain(true, app.Windows.OfType<System.Windows.Window>().Select(w => w.IsVisible));
@@ -1382,11 +1386,6 @@ public sealed partial class WindowModelTests : IDisposable
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetWindowRect(nint window, out Edges edges);
-
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetWindowDisplayAffinity(nint window, out uint affinity);
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
