@@ -122,10 +122,11 @@ export class TapRecognizer {
     this.penTouching = touching;
   }
 
-  /** A new session of the PC: no tap made or begun before it is sent. */
-  drop(): void {
+  /** The connection changed: no tap made or begun before that is sent, nor one that begins right after it. */
+  quiet(nowUs: bigint): void {
     this.held = undefined;
     this.spoiled = true;
+    this.quietUntilUs = nowUs + QUIET_AFTER_INTERRUPTION_US;
   }
 
   /** Events may have stopped arriving: whatever was under way is forgotten. */

@@ -240,7 +240,8 @@ function pair(sockets: FakeWebSocket[], seal: typeof encode) {
   const session = answer(deviceKey);
   return {
     ...session,
-    ack: () =>
+    /** Waits until fingers count again, unless told otherwise. */
+    ack: (waitMs = 1_000) => {
       session.send({
         type: "HelloAck",
         seq: seq++,
@@ -248,7 +249,9 @@ function pair(sockets: FakeWebSocket[], seal: typeof encode) {
         maxRateHz: 240,
         contactTimeoutMs: 100,
         rangeTimeoutMs: 250,
-      }),
+      });
+      vi.advanceTimersByTime(waitMs);
+    },
   };
 }
 
@@ -262,6 +265,36 @@ const code = `#${btoa(String.fromCharCode(1, ...fromHex(QR_ID), ...QR_SECRET))
   .replace(/\+/g, "-")
   .replace(/\//g, "_")
   .replace(/=/g, "")}`;
+
+/** The page with a session that takes input. */
+async function connectedPage() {
+  const loaded = await loadPage(code);
+  const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
+  const session = pair(loaded.sockets, encode);
+  session.ack();
+  let sessionId = 3;
+  /** The connection goes, and the page's next one is answered. */
+  const reconnect = () => {
+    // Nothing hears it when the page has left this one already.
+    loaded.sockets.at(-1)!.onclose!();
+    const before = loaded.sockets.length;
+    while (loaded.sockets.length === before) loaded.pass(100);
+    const socket = loaded.sockets.at(-1)!;
+    socket.onopen!();
+    const agent = respond(socket.sent[0]!, new Uint8Array(32).fill(0x22), { sessionId: sessionId++ });
+    socket.onmessage!({ data: agent.reply.slice().buffer });
+    let seq = 0;
+    const send = (message: Message) => socket.onmessage!({ data: agent.channel.seal(encode(message))!.slice().buffer });
+    return {
+      ack: () =>
+        send({ type: "HelloAck", seq: seq++, version: 0, maxRateHz: 240, contactTimeoutMs: 100, rangeTimeoutMs: 250 }),
+      ping: () => send({ type: "Ping", seq: seq++, sentUs: 1n }),
+    };
+  };
+  /** How many presses of Undo and Redo the page has sent. */
+  const tools = () => loaded.frames().filter((message) => (message as Message).type === "ToolEvent").length;
+  return { ...loaded, session, reconnect, tools };
+}
 
 describe("the page with a code", () => {
   it("sends its frames to the PC only once the session takes pen input", async () => {
@@ -371,6 +404,8 @@ describe("the page with a code", () => {
     pass(1_000);
     press("#bar-eraser");
     expect(stroke()).toEqual(["destination-out"]);
+    // The connection stays: losing it would hold the next finger back.
+    session.send({ type: "Ping", seq: 91, sentUs: 1n });
 
     stop.dispatchEvent(new Event("pointerup"));
     pass(100);
@@ -675,8 +710,62 @@ describe("the bar on the page", () => {
 
   const buttons = ["#bar-grip", "#bar-eraser", "#bar-undo", "#bar-redo", "#bar-clear", "#bar-fold"] as const;
 
+  it.each([
+    ["#bar-undo", "paused", 4],
+    ["#bar-redo", "paused", 4],
+    ["#bar-undo", "back soon", 6],
+  ] as const)("has %s unavailable while the PC is %s", async (part, _name, reason) => {
+    const { press, point, parts, pass, session, reconnect, tools } = await connectedPage();
+    const state = () => [parts[part].attributes["aria-disabled"], parts[part].dataset["press"], tools()];
+    press(part, "pen");
+    expect(state()).toEqual(["false", "done", 1]);
+    parts[part].dispatchEvent(new Event("animationend"));
+
+    session.send({ type: "Bye", seq: 100, reason });
+    // The Pencil, which no quiet time holds back.
+    point(part, "pointerdown", "pen");
+    expect(state()).toEqual(["true", undefined, 1]);
+    point(part, "pointerup", "pen");
+    parts[part].dispatchEvent(Object.assign(new Event("click"), { detail: 0 }));
+    expect(state()).toEqual(["true", undefined, 1]);
+
+    reconnect().ack();
+    pass(1_000);
+    press(part);
+    expect(state()).toEqual(["false", "done", 2]);
+  });
+
+  it.each(["touch", "pen"])("forgets a press of a %s on Undo when the connection changes under it", async (type) => {
+    const { point, parts, sockets, reconnect, tools } = await connectedPage();
+    const lit = () => parts["#bar-undo"].dataset["press"];
+    point("#bar-undo", "pointerdown", type);
+    expect(lit()).toBe("down");
+    sockets.at(-1)!.onclose!();
+    expect(lit()).toBeUndefined();
+    reconnect().ack();
+    point("#bar-undo", "pointerup", type);
+    expect([lit(), tools()]).toEqual([undefined, 0]);
+  });
+
+  it("counts no finger for a second after the connection is back, though a still Pencil sent nothing", async () => {
+    const { point, press, twoFingerTap, pass, reconnect, tools, frames } = await connectedPage();
+    const taps = () => frames().filter((message) => (message as Message).type === "ButtonEvent").length;
+    point("#bar", "pointerdown", "pen", 10, 10, 5);
+    reconnect().ack();
+    pass(600);
+    press("#bar-undo");
+    twoFingerTap();
+    pass(200);
+    expect([tools(), taps()]).toEqual([0, 0]);
+    pass(300);
+    press("#bar-undo");
+    twoFingerTap();
+    pass(200);
+    expect([tools(), taps()]).toEqual([1, 1]);
+  });
+
   it.each(buttons)("lights %s while it is pressed", async (part) => {
-    const { point, parts } = await loadPage();
+    const { point, parts } = await connectedPage();
     point(part, "pointerdown", "touch");
     expect(parts[part].dataset["press"]).toBe("down");
     point(part, "pointerup", "touch");
@@ -686,7 +775,7 @@ describe("the bar on the page", () => {
   it.each(["#bar-eraser", "#bar-undo", "#bar-redo", "#bar-clear", "#bar-fold"] as const)(
     "leaves %s glowing after a press that counted",
     async (part) => {
-      const { press, parts } = await loadPage();
+      const { press, parts } = await connectedPage();
       press(part, "pen");
       expect(parts[part].dataset["press"]).toBe("done");
       // Gone when the glow is over, so that a click without a pointer glows again.
@@ -698,7 +787,7 @@ describe("the bar on the page", () => {
   );
 
   it("doesn't light for a finger that is ignored because of the Pencil", async () => {
-    const { point, pen, pass, parts } = await loadPage();
+    const { point, pen, pass, parts } = await connectedPage();
     const lit = () => parts["#bar-undo"].dataset["press"];
     pen("pointerdown", 10);
     point("#bar-undo", "pointerdown", "touch");
@@ -713,7 +802,7 @@ describe("the bar on the page", () => {
   });
 
   it("goes out while the finger is off the button, and lights again when it is back", async () => {
-    const { point, parts } = await loadPage();
+    const { point, parts } = await connectedPage();
     const lit = () => parts["#bar-undo"].dataset["press"];
     point("#bar-undo", "pointerdown", "touch");
     point("#bar-undo", "pointermove", "touch", 300);
@@ -725,15 +814,30 @@ describe("the bar on the page", () => {
   });
 
   it.each(["pointercancel", "lostpointercapture"])("goes out, with no glow, at %s", async (type) => {
-    const { point, parts } = await loadPage();
+    const { point, parts } = await connectedPage();
     point("#bar-undo", "pointerdown", "touch");
     expect(parts["#bar-undo"].dataset["press"]).toBe("down");
     point("#bar-undo", type, "touch");
     expect(parts["#bar-undo"].dataset["press"]).toBeUndefined();
   });
 
+  it.each(["pointercancel", "lostpointercapture"])("puts the grip out and the bar back at %s", async (type) => {
+    const { point, parts } = await loadPage();
+    const { left, top } = parts["#bar"].style;
+    point("#bar-grip", "pointerdown", "touch", 0, 0);
+    point("#bar-grip", "pointermove", "touch", -500, 0);
+    expect(parts["#bar-grip"].dataset["press"]).toBe("down");
+    expect(parts["#bar"].style["left"]).not.toBe(left);
+
+    point("#bar-grip", type, "touch", -500, 0);
+
+    expect(parts["#bar-grip"].dataset["press"]).toBeUndefined();
+    expect(parts["#bar"].dataset["dragging"]).toBe("false");
+    expect(parts["#bar"].style).toMatchObject({ left, top });
+  });
+
   it("goes out when the Pencil takes over, and the Pencil's own press stays lit", async () => {
-    const { point, pen, parts } = await loadPage();
+    const { point, pen, parts } = await connectedPage();
     point("#bar-undo", "pointerdown", "touch");
     point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
     point("#bar-redo", "pointerdown", "pen", 10, 10, 2);
@@ -746,16 +850,18 @@ describe("the bar on the page", () => {
     pen("pointerdown", 10);
   });
 
-  it("puts every light out when the page is interrupted", async () => {
-    const { point, parts, view } = await loadPage();
-    point("#bar-undo", "pointerdown", "touch");
-    point("#bar-grip", "pointerdown", "touch", 0, 0, 11);
+  it.each(["touch", "pen"])("puts every light of a %s out when the page is interrupted", async (type) => {
+    const { point, parts, view } = await connectedPage();
+    point("#bar-undo", "pointerdown", type);
+    point("#bar-grip", "pointerdown", type, 0, 0, 11);
     expect([parts["#bar-undo"].dataset["press"], parts["#bar-grip"].dataset["press"]]).toEqual(["down", "down"]);
     view.dispatchEvent(new Event("blur"));
     expect([parts["#bar-undo"].dataset["press"], parts["#bar-grip"].dataset["press"]]).toEqual([undefined, undefined]);
-    // The press is over: a late lift does nothing.
-    point("#bar-undo", "pointerup", "touch");
+    // The press and the drag are over: a late lift does nothing.
+    point("#bar-undo", "pointerup", type);
+    point("#bar-grip", "pointerup", type, -950, 0, 11);
     expect(parts["#bar-undo"].dataset["press"]).toBeUndefined();
+    expect(parts["#bar"].dataset["edge"]).toBe("right");
   });
 
   it("doesn't let a key that is held on a button press it again", async () => {
@@ -940,7 +1046,8 @@ describe("the bar on the page", () => {
       reconnect({ type: "Bye", seq: 0, reason: byeReason });
       expect(line.dataset["status"]).toBe("paused");
     }
-    press("#bar-eraser");
+    // The Pencil: a finger is held back right after the connection changed.
+    press("#bar-eraser", "pen");
     expect(erasing()).toBe(true);
     reconnect({ type: "HelloAck", seq: 0, version: 0, maxRateHz: 240, contactTimeoutMs: 100, rangeTimeoutMs: 250 });
     expect(line.dataset["status"]).toBe("connected");
@@ -1299,6 +1406,103 @@ describe("the page's own strokes over the pictures", () => {
       expect(await tapping(t)).toBe(1);
     });
 
+    it("counts a Pencil that slides over the surface after its capture was lost as touching", async () => {
+      const t = await resting("pen");
+      t.contact(part, "lostpointercapture", "pen");
+      t.pass(1_000);
+
+      t.onSurface("pointermove");
+
+      expect(await tapping(t)).toBe(0);
+    });
+
+    it.each(["pointerup", "pointercancel"])("lets no tap count just after a %s that follows a lost capture", async (end) => {
+      const t = await resting("pen");
+      t.contact(part, "lostpointercapture", "pen");
+      t.pass(1_000);
+
+      t.contact(part, end, "pen");
+
+      expect(await tapping({ ...t, pass: () => t.pass(100) })).toBe(0);
+      t.pass(1_000);
+      expect(await tapping(t)).toBe(1);
+    });
+
+    describe("whose end got lost", () => {
+      /** The Pencil rests on the surface when the old contact's 10 s are over. How many taps count then. */
+      async function tapsLater(between: (t: Awaited<ReturnType<typeof resting>>) => void) {
+        const t = await resting("pen");
+        let seq = 200;
+        const wait = (seconds: number) => {
+          for (let i = 0; i < seconds; i++) {
+            t.pass(1_000);
+            t.ping(seq++);
+          }
+        };
+        wait(5);
+        between(t);
+        wait(6);
+        return tapping(t);
+      }
+
+      it("doesn't end the contact of a later stroke", async () => {
+        expect(await tapsLater((t) => t.pen("pointerdown", 20))).toBe(0);
+      });
+
+      it("doesn't end it when the Pencil went down on the bar", async () => {
+        expect(await tapsLater((t) => t.point("#bar", "pointerdown", "pen", 10, 10, 2))).toBe(0);
+      });
+
+      it.each(["blur", "pagehide"])("is forgotten at %s", async (type) => {
+        const taps = await tapsLater((t) => {
+          t.view.dispatchEvent(new Event(type));
+          t.pen("pointermove", 20);
+        });
+        expect(taps).toBe(0);
+      });
+
+      it("is forgotten when the page is hidden", async () => {
+        const taps = await tapsLater((t) => {
+          t.page.visibilityState = "hidden";
+          t.page.dispatchEvent(new Event("visibilitychange"));
+          t.page.visibilityState = "visible";
+          t.pen("pointermove", 20);
+        });
+        expect(taps).toBe(0);
+      });
+    });
+
+    it.each(["the connection is lost", "a session starts"])("is forgotten when %s", async (when) => {
+      const { mirrorParts, page, pen, press, erasing, sockets, pass, reconnect } = await connectedPage();
+      const down = () => {
+        for (const target of [mirrorParts[part], page]) {
+          const event = Object.assign(new Event("pointerdown"), { pointerType: "pen", pointerId: 9, buttons: 1 });
+          Object.defineProperty(event, "timeStamp", { value: performance.now() });
+          target.dispatchEvent(event);
+        }
+      };
+      let ping = () => {};
+      if (when === "a session starts") {
+        const session = reconnect();
+        down();
+        session.ack();
+        ping = session.ping;
+      } else {
+        down();
+        sockets.at(-1)!.onclose!();
+      }
+      // The Pencil still rests on the surface when the old contact's 10 s are over.
+      pen("pointermove", 20);
+      for (let i = 0; i < 11; i++) {
+        pass(1_000);
+        ping();
+      }
+
+      press("#bar-eraser");
+
+      expect(erasing()).toBe(false);
+    });
+
     it("ends a stroke whose lift was lost when the Pencil goes down on it", async () => {
       const t = await mirrored();
       t.startPictures();
@@ -1563,7 +1767,7 @@ describe("the page connecting again", () => {
       finger("pointerdown", 7);
       finger("pointerdown", 8);
     } else twoFingerTap();
-    session.ack();
+    session.ack(0);
     if (isStillDown) {
       finger("pointerup", 7);
       finger("pointerup", 8);
@@ -1576,7 +1780,8 @@ describe("the page connecting again", () => {
       return got;
     };
     expect(newTaps()).toHaveLength(0);
-    // The next tap counts as ever.
+    // Once the quiet time is over, a tap counts as ever.
+    pass(1_000);
     twoFingerTap();
     pass(150);
     expect(newTaps()).toHaveLength(1);
@@ -1643,6 +1848,28 @@ describe("the bar when events are lost", () => {
     pass(600);
     press("#bar-eraser");
     expect(erasing()).toBe(false);
+  });
+
+  it.each(["lostpointercapture", "pointerup", "pointercancel"])(
+    "doesn't end a stroke when an older contact's %s comes late",
+    async (type) => {
+      const { point, pen, press, erasing, pass } = await loadPage();
+      point("#bar", "pointerdown", "pen", 10, 10, 5);
+      pen("pointerdown", 20);
+      point("#bar", type, "pen", 10, 10, 5);
+      pass(600);
+      press("#bar-eraser");
+      expect(erasing()).toBe(false);
+    },
+  );
+
+  it("hears of a Pencil's lift on the bar once", async () => {
+    const { point } = await loadPage();
+    const { BarRules } = await import("../src/page/barRules");
+    const heard = vi.spyOn(BarRules.prototype, "pen");
+    point("#bar", "pointerdown", "pen", 10, 10, 5);
+    point("#bar", "pointerup", "pen", 10, 10, 5);
+    expect(heard.mock.calls.map(([phase]) => phase)).toEqual([Down, Up]);
   });
 
   it("ends a Pencil's contact whose end is lost when its capture goes", async () => {

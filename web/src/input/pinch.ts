@@ -98,9 +98,15 @@ export class PinchRecognizer {
     this.isPenTouching = isTouching;
   }
 
-  /** A new session of the PC: a gesture begun before it doesn't go on. */
+  /** The page has another size: a gesture begun before that doesn't go on. */
   drop(): void {
     this.finish("abort");
+  }
+
+  /** The connection changed: the same, and none begins right after it. */
+  quiet(nowUs: bigint): void {
+    this.drop();
+    this.quietUntilUs = nowUs + QUIET_AFTER_INTERRUPTION_US;
   }
 
   /** Events may have stopped arriving: a hand may lie there, forgotten. */

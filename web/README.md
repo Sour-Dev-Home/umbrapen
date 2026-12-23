@@ -52,7 +52,8 @@ A small bar holds a grip, **Eraser**, **Undo**, **Redo**, **Clear lines** and a 
 Clear lines goes. A button lights up while it is pressed, and Undo and Redo for a moment longer. Undo and Redo work
 while "Tools from the iPad" is on in the PC's window, as it is by default; the maintainer tried both in Krita on
 2026-12-22 and found that they work well (hand test:
-[`agent/README.md`](../agent/README.md), "Checking the buttons on the iPad"). Eraser makes the PC's pen an eraser
+[`agent/README.md`](../agent/README.md), "Checking the buttons on the iPad"). Both are grey, and do nothing, while the
+PC isn't connected. Eraser makes the PC's pen an eraser
 from the next stroke on, and takes away the lines on the iPad that it crosses. Clear lines clears only the picture on the iPad. The page stores the bar's place in
 `localStorage`, and nothing else.
 
@@ -71,6 +72,8 @@ has one more button, **Whole area**, which goes back; it stays when the bar is f
 5. While drawing, rest your palm on the bar and tap on it with a finger: nothing changes. Press Eraser with the Pencil:
    it changes. A stroke from the drawing surface goes on under the bar, and one that starts on the bar draws nothing.
 6. With Eraser on, pause on the PC and resume: Eraser is off. Turn it on, drop the Wi-Fi for a few seconds: it stays on.
+   Once the status line says that the connection is gone, Undo and Redo are grey and don't light up; when it is back,
+   they work.
 
 ## Known gaps
 
@@ -81,5 +84,12 @@ Apple Pencil 1 on an iPad Air 3, which has no barrel button and no hover:
   stroke is cancelled, 10 s after its last event.
 - **A late `pointerleave` from an earlier touch while another pen hovers:** the PC sees the pen leave until its next
   movement.
+
+This one can affect them:
+
+- **A Pencil that rests completely still on the bar or on a button of the mirroring while the connection changes, or
+  while the page loses focus:** it sends nothing, so it counts as lifted. Fingers do nothing for 1 s after the connection
+  changes, and don't tap or move the view for 1 s after the page loses focus. After that they count, until the Pencil
+  moves.
 
 Drawing from Safari on an iPad to the C# agent works (first tried on 2026-12-22). The cases above weren't provoked there.

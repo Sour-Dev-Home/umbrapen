@@ -199,11 +199,18 @@ describe("the gesture of two fingers", () => {
     expect(t.log).toEqual([]);
   });
 
-  it("begun in one session of the PC doesn't go on in the next", () => {
+  it("begun in one session of the PC doesn't go on in the next, and none begins right after it", () => {
     const t = twoDown();
     t.move(1, 50, 100, 1050);
-    t.pinch.drop();
+    t.pinch.quiet(ms(1060));
     t.move(1, 0, 100, 1100);
     expect(t.log).toEqual(["start", "abort"]);
+    for (const from of [2000, 2100]) {
+      t.up(1, 0, 100, from - 20);
+      t.up(2, 200, 100, from - 10);
+      twoDown(t, from);
+      t.move(1, 50, 100, from + 50);
+      expect(t.log.length).toBe(from === 2000 ? 2 : 3);
+    }
   });
 });
