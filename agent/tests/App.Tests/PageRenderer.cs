@@ -65,6 +65,10 @@ internal sealed class PageRenderer
     /// <summary>The texts, outside buttons, that are as dark or as light as the page behind them.</summary>
     public IReadOnlyList<string> Unreadable() => [.. UnreadableIn(_page)];
 
+    /// <summary>Where this part ends on the page, after a picture was taken.</summary>
+    public double BottomOf(FrameworkElement part) =>
+        part.TransformToAncestor(_page).Transform(new Point(0, part.ActualHeight)).Y;
+
     /// <summary>The visible parts of this kind, after a picture was taken.</summary>
     public IEnumerable<T> All<T>() => AllIn<T>(_page);
 

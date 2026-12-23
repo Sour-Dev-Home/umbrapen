@@ -250,7 +250,31 @@
       </StackPanel.Style>
       <TextBlock Text="Scan this with your iPad" Style="{StaticResource Title}" />
       <TextBlock Text="Open the Camera app and point it at the code. Don't let anyone else scan it, and stop sharing your screen first."
-                 Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
+                 Margin="{StaticResource GapBelow}">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding SeenByOthersText}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+      <!-- In its place when Windows wouldn't keep the window out of captures. -->
+      <TextBlock Text="{Binding SeenByOthersText, StringFormat='Open the Camera app and point it at the code. {0}'}"
+                 Margin="{StaticResource GapBelow}" AutomationProperties.LiveSetting="Polite">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding SeenByOthersText}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
       <Image Source="{Binding CodeText, Converter={StaticResource QrImage}}"
              Width="{StaticResource CodeSize}" Height="{StaticResource CodeSize}"
              AutomationProperties.Name="QR code for pairing" Margin="{StaticResource GapBelow}" />

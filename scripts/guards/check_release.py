@@ -40,7 +40,6 @@ MARKS = {
     "the agreement": b"MirrorScope\0",
     "the monitor's place": b"MonitorPlace\0",
     "the lost picture": b"PictureLoss\0",
-    "the window kept out of captures": b"CaptureShield\0",
 }
 
 

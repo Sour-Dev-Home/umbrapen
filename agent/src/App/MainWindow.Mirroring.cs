@@ -27,9 +27,13 @@ internal sealed partial class MainWindow
     {
         if (!_model.OffersMirroring)
             return;
-        // From its first moment on the screen, and once more before each question, which needs the answer.
-        SourceInitialized += (_, _) => _ = KeepOut();
-        _model.KeepsOutOfCaptures = KeepOut;
+        // From its first moment on the screen, and once more before each question, which needs the answer. A run that
+        // offers mirroring never lets the window back in.
+        _model.Captures.Always = true;
+        SourceInitialized += (_, _) => _ = KeepOut(keepOut: true);
+        // No handle made here: a question in a window that was never shown is one nobody sees.
+        _model.KeepsOutOfCaptures =
+            () => CaptureShield.TrySet(new WindowInteropHelper(this).Handle, keepOut: true);
         _mirrorPage = new MirrorQuestionPage();
         Root.Children.Add(_mirrorPage);
         var ask = new Button
@@ -43,8 +47,6 @@ internal sealed partial class MainWindow
         HomeExtra.Children.Add(ask);
         _model.MirroringStarted += StepAside;
     }
-
-    private bool KeepOut() => CaptureShield.TryKeepOut(new WindowInteropHelper(this).Handle);
 
     partial void FocusCancel()
     {

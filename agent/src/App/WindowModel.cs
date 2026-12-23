@@ -17,6 +17,8 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
     // Adding and allowing don't work while paused. Removing does, and a pause stops a pen someone else holds.
     private const string PauseFirst = "The pen was just used. Press Pause, wait two seconds, then try again.";
     private const string Shortcut = "Ctrl+Alt+P";
+    private const string OthersMaySee =
+        "Others may see this code: stop sharing or recording your screen, and don't let anyone else scan it.";
 
     private readonly SessionServer _server;
     private readonly DeviceStore _store;
@@ -40,6 +42,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
     {
         (_server, _store, _clock, _connection, Pen) = (server, store, clock, connection, pen);
         Delay = delay;
+        Captures = new CaptureRule(clock);
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
         if (pen.WasUnreadable)
@@ -60,6 +63,12 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
 
     public PenModel Pen { get; }
 
+    /// <summary>When the window is left out of screenshots, recordings and screen shares.</summary>
+    public CaptureRule Captures { get; }
+
+    /// <summary>That others may see the code, because Windows wouldn't keep the window out, or nothing.</summary>
+    public string? SeenByOthersText { get; private set => Set(ref field, value); }
+
     /// <summary>Shows the pen's feel and drawing area.</summary>
     public void OpenPen() => Page = WindowPage.Pen;
 
@@ -69,8 +78,14 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
         private set
         {
             if (value != field)
+            {
                 PenHint = null;
+                // Before the change: the window must be kept out before what comes is in it.
+                Captures.Shows(value);
+            }
+
             Set(ref field, value);
+            SeenByOthersText = Captures.IsRefused ? OthersMaySee : null;
         }
     }
 
@@ -178,6 +193,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
         SaveText = Pen.Problem;
         FollowPairing(status, devices);
         FollowMirroring();
+        Captures.Tick();
         Delay?.Refresh();
         // Not another iPad: while that one has the pen, the new one is turned away, and the user should see this page.
         if (Page == WindowPage.Paired && _newDevice!.KeyId.Span.SequenceEqual(status.ConnectedKeyId))
@@ -210,8 +226,9 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
         {
             case PairingStart.Ready ready:
                 _codeMadeUs = _clock.NowMicros;
-                CodeText = ready.Link;
+                // The page first: it keeps the window out of captures before the code is in the window.
                 Page = WindowPage.Code;
+                CodeText = ready.Link;
                 break;
             case PairingStart.Refused refused:
                 Explain(refused.Why);

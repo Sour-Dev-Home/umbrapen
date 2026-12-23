@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
@@ -19,7 +21,31 @@ internal sealed partial class MainWindow : Window
         DataContext = model;
         model.PropertyChanged += OnModelChanged;
         model.NewDeviceConnected += StepAside;
+        model.Captures.Apply = KeepOut;
+        IsVisibleChanged += (_, _) => AwaitFrames();
+        StateChanged += (_, _) => AwaitFrames();
         AddMirroring();
+    }
+
+    // The handle is made here if there is none yet: the setting must be on before the window is first shown.
+    private bool KeepOut(bool keepOut) =>
+        CaptureShield.TrySet(new WindowInteropHelper(this).EnsureHandle(), keepOut);
+
+    // Frames are asked for only while they count: asking may make WPF draw all the time [NEEDS VERIFICATION].
+    private void AwaitFrames()
+    {
+        CompositionTarget.Rendering -= OnFrame;
+        if (!IsOnScreen)
+            _model.Captures.Frame(isOnScreen: false);
+        else if (_model.Captures.AwaitsFrames)
+            CompositionTarget.Rendering += OnFrame;
+    }
+
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        _model.Captures.Frame(IsOnScreen);
+        if (!_model.Captures.AwaitsFrames)
+            CompositionTarget.Rendering -= OnFrame;
     }
 
     /// <summary>Whether the app ends, so that closing the window really closes it.</summary>
@@ -71,7 +97,10 @@ internal sealed partial class MainWindow : Window
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(WindowModel.Page) || !IsVisible)
+        if (e.PropertyName != nameof(WindowModel.Page))
+            return;
+        AwaitFrames();
+        if (!IsVisible)
             return;
         FocusDeny();
         if (SystemParameters.ClientAreaAnimation)
