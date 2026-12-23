@@ -600,6 +600,10 @@ public sealed class PenInputTests : IDisposable
         public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
             throw new InvalidOperationException("No pictures here.");
 
+        public void Clear()
+        {
+        }
+
         public void Dispose()
         {
         }

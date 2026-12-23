@@ -4,11 +4,22 @@ using Umbrapen.Core.Protocol;
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>
-/// Where a mirroring's pictures come from. Made for one agreed drawing area and used by one thread. In development
-/// builds only, and today only made-up pictures: nothing looks at the screen (ADR 0016, before step 4).
+/// Where a mirroring's pictures come from: made up, or the screen (ADR 0016). Made for one agreed drawing area and used
+/// by one thread, but for <see cref="Clear"/>. In development builds only.
 /// </summary>
 internal interface IPictureSource : IDisposable
 {
+    /// <summary>
+    /// Waits until there may be something new, for 100 ms at most. False when there isn't, or when the source lost its
+    /// access to the screen: <paramref name="loss"/> is as in <see cref="Draw"/>. Meanwhile it holds no picture that
+    /// <see cref="Clear"/> can't clear. A source without a wait of its own is asked to draw at once.
+    /// </summary>
+    bool WaitForChange(out PictureLoss? loss)
+    {
+        loss = null;
+        return true;
+    }
+
     /// <summary>
     /// Makes the picture for this moment. False when nothing changed since the last one, or when the source lost its
     /// access to the screen.
@@ -25,6 +36,12 @@ internal interface IPictureSource : IDisposable
     /// that reaches outside the agreed area ends the mirroring, and that picture isn't sent.
     /// </summary>
     bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg);
+
+    /// <summary>
+    /// Leaves nothing of a picture in the source's own memory. From any thread and more than once, also while
+    /// <see cref="WaitForChange"/> hangs and after the end, but never during the other calls.
+    /// </summary>
+    void Clear();
 }
 
 /// <summary>

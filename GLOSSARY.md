@@ -18,6 +18,19 @@ Terms and units used in code and documents.
 | **Curve point** (`CurvePoint`) | One of up to 6 points that the user puts on the pressure curve, which goes smoothly through them. **Along** is its place on the way from start to end, **up** the pressure the pen gives there, both 0..1 |
 | **Drawing area** (`DrawingArea`) | The part of the monitor that the iPad covers, as fractions 0..1 of the monitor's width and height |
 
+## Mirroring
+
+In development builds of the agent only, with a start option ([ADR 0016](docs/adr/0016-live-mirroring.md)).
+
+| Term | Meaning |
+|---|---|
+| **Mirroring** (`Mirroring`) | The iPad shows the drawing area of the main monitor, live, for as long as someone at the PC agreed to |
+| **Agreed area** (`MirrorScope`) | What a yes on the PC covers: one monitor as it was then, and the pixels of the drawing area on it. Any change to either ends mirroring |
+| **Source** (`IPictureSource`) | Where the pictures come from: made up (`MadeUpPictures`, `--mirror-test`) or the real screen (`ScreenPictures`, `--mirror-screen`) |
+| **Capture** (`ScreenCapture`) | Taking a picture of the real screen, with Windows' Desktop Duplication |
+| **Cut** (`MirrorScope.Cut`) | The agreed area in a picture of the monitor. The graphics card copies only that, so the agent never holds the rest |
+| **Loss** (`PictureLoss`) | The source can't read the screen any more. It always ends mirroring; the reason is "unknown" unless it is certain |
+
 ## Delay
 
 Measured by development builds of the agent only, per pen sample that Windows took. Held in memory, per session, and

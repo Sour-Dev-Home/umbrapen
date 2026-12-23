@@ -1,8 +1,8 @@
 # 0016. Live mirroring: the iPad shows the monitor it draws on
 
 - Status: **Accepted** (2026-12-22, by the maintainer): the first table and the first six rows of "Chosen". The rest is the
-  implementation's, corrected after the security review of the same day. **Steps 0 to 3, and what must hold before step 4,
-  are built, in development builds only and with made-up pictures:** see "Built so far"
+  implementation's, corrected after the security review of the same day. **Steps 0 to 4 are built, in development builds
+  only. The capture of step 4 has never run:** see "Built so far"
 - Deciders: the maintainer
 - **Changed on the same day, by the maintainer:** the pen can type on Windows' touch keyboard, so mirroring got the
   limits that remote control has in the native app, see "The pen can type"
@@ -12,7 +12,8 @@
 - Facts: [capture](../raw-sources/ms-screen-capture-apis.md),
   [encoders and crash reports](../raw-sources/ms-video-encoders-and-crash-dumps.md),
   [Safari and noble](../raw-sources/safari-video-decoder-canvas-and-noble-speed.md),
-  [visible windows and captures](../raw-sources/ms-window-visibility.md)
+  [visible windows and captures](../raw-sources/ms-window-visibility.md),
+  [duplication and copies](../raw-sources/ms-desktop-duplication-and-direct3d-copies.md)
 
 **Mirroring turns the pen into nearly full control.** Without a picture, a thief with the iPad draws blind. With one, they
 read the screen and hit every button. So it gets its own agreement on the PC, a time limit and a sign, like
@@ -114,8 +115,9 @@ The maintainer decided the first six rows, and approved the reviewer's rule belo
 ### The picture and the pen stay together
 
 - **The user agrees to one drawing area on one monitor.** The pen can't be anywhere else, and the agent cuts the picture to
-  it, so nothing outside ever leaves the PC. **Another monitor, or an area that isn't wholly inside the agreed one, ends
-  mirroring,** also when the iPad picks another setup (ADR 0014).
+  it, so nothing outside ever leaves the PC. **Another monitor or another area ends mirroring,** also when the iPad picks
+  another setup (ADR 0014). Until step 5 that includes a smaller area inside the agreed one: the picture would still show
+  the agreed one, while the pen covers the smaller. The view numbers of step 5 may let it go on.
 - **Moving the view with two fingers doesn't end it,** because the view stays inside the agreed area. It can show again what
   was agreed to, never more. A smaller view gets sharper.
 - The page puts each picture where it belongs in the current view, so an old picture during a two-finger move is blurry,
@@ -217,15 +219,15 @@ the two limits is checked yet.**
 | The pen | Lifted before the question opens, and away until the answer. It can't open or accept the question; it can cancel, and stop. **What this doesn't stop** (as in ADR 0015): a program that the pen started earlier and that now clicks "Show the monitor". It already runs as the user, and can see the screen without us |
 | The sign | "iPad sees this screen." and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, on top, without taking the focus, visible in screen sharing. It is placed again whenever it is drawn, when a resolution, a scaling or a monitor changes, and four times a second. **A sign that isn't where it says ends mirroring:** see below |
 | The order | A yes shows the sign, and **the iPad is offered nothing before WPF says that the sign was drawn** (`ContentRendered`) **and Windows finds nothing wrong with it.** The server then asks everything once more: the question, the session, the monitor and area, a stop or a pause meanwhile. If that takes over a second, nothing starts. The sign stays until the connection is cut. It stayed visible after Win+D, on another virtual desktop and over a full-screen video (tried by the maintainer on 2026-12-22, one monitor). **Not guaranteed:** that the user can see it, because another window that is also on top can cover it |
-| The agreement | **One monitor and one drawing area, as they were when the question opened** (`MirrorScope`): the monitor's name in Windows, its place, size and rotation, and the area's pixels. A yes is worth nothing if they changed since. Mirroring ends when the monitor changes in any of these, or when the area is no longer wholly inside the agreed one; a smaller one inside goes on, and so does the way back. It is looked at ten times a second, at once when Windows says that a monitor changed, and before the pen gets a new area. New scaling alone changes nothing. **It doesn't start** on a rotated monitor, or on one that changed since Umbrapen started: the pen would still draw on the old one |
-| Only from the area | Each picture says which part of the monitor it shows. One that reaches outside the agreed area isn't sent and ends mirroring. This trusts the source's own word: that a capture is really cut there is for step 4 |
+| The agreement | **One monitor and one drawing area, as they were when the question opened** (`MirrorScope`): the monitor's name in Windows, its place, size and rotation, and the area's pixels. A yes is worth nothing if they changed since. Mirroring ends when any of these changes, **the area also when it only gets smaller** (step 5 may change that). It is looked at ten times a second, at once when Windows says that a monitor changed, before the pen gets a new area, and before each picture is sent (step 4). New scaling alone changes nothing. **It doesn't start** on a rotated monitor, or on one that changed since Umbrapen started: the pen would still draw on the old one |
+| Only from the area | Each picture says which part of the monitor it shows. One that reaches outside the agreed area isn't sent and ends mirroring. This trusts the source's own word; the capture of step 4 is cut on the graphics card, before the agent can read a pixel |
 | A lost picture | The source reports a loss with its reason, or "unknown" (`PictureLoss`). **Every one ends mirroring,** and the window says why. Tested with a fake source only |
 | Our own windows | With the start option, Umbrapen's window is kept out of captures (`WDA_EXCLUDEFROMCAPTURE`) for as long as it exists. **If Windows refuses, mirroring doesn't start.** The confirmation of "Remove" is a message box of Windows, which can't be kept out that way, so opening it ends the pictures. **For the user:** with the start option the window is missing from every screenshot, recording and screen sharing too, not only from mirroring. Without the option, in every build, it is left out only while a pairing code or the "Allow" question shows (the maintainer's decision, 2026-12-23; ADR 0011). The sign, the tray menu, tooltips and notifications are not kept out; none shows a code or a question |
 | Stop on the iPad | A button "Stop mirroring" on the page. There is none to start |
 | Ink on the iPad | The page's own lines are cleared when the first picture comes and when the pictures end: their colours differ, and pictures of the monitor will show the real lines, once it is captured (step 4). Nothing is sent to the PC. Old ink goes when the pictures come (tried by the maintainer on 2026-12-22, iPad Air 3) |
 | The limits | Counted on the PC. Only a fresh pen frame in which the Pencil touches, that the agent followed and that Windows took counts as touch, also when it is too light to draw ([ADR 0017](0017-adjustable-pressure-curve.md)): no hovering, no finger tap, no Undo or Redo button (`ToolEvent`), no keep-alive, and no Pencil that has rested on the glass since before the question |
 | Without the shortcut | If another program has Ctrl+Alt+P, mirroring doesn't start |
-| Memory | The agent's own picture buffers are cleared at the end. **WPF's encoder makes copies that nobody can clear.** If Windows refuses the crash-report flag, mirroring stays off |
+| Memory | The agent's own picture buffers are cleared at the end. **WPF's encoder makes copies that nobody can clear:** of the made-up pictures the pixels too, of the screen's (step 4) pieces of the JPEG and whatever it keeps for itself. If Windows refuses the crash-report flag, mirroring stays off |
 
 **The conditions from the review of step 2:**
 - **The messages have their own thread:** Ctrl+Alt+P, a lock and a sleep no longer wait for the window's thread. The key
@@ -260,13 +262,35 @@ the two limits is checked yet.**
 - **Where the agreement might misfire:** a full-screen game that changes the resolution ends mirroring. That is the
   rule, not a mistake.
 
-**Left for step 4:**
-- The capture itself, cut to the agreed area, with the maintainer's OK on the day. With it: what `ACCESS_LOST` looks like for
-  each cause. Until a test shows one, the source reports "unknown".
-- By hand, with real pictures: our window doesn't show in them, also while it asks. Whether Desktop Duplication respects
-  `WDA_EXCLUDEFROMCAPTURE` is `[NEEDS VERIFICATION]`.
-- **When the user makes the area smaller during mirroring,** the picture is still of the agreed one, while the pen covers
-  the smaller. Step 5's view numbers settle that, or step 4 ends mirroring there too.
+**Step 4, the capture, built on 2026-12-23 and never run.** It has a start option of its own, `--mirror-screen`; with
+`--mirror-test` beside it the pictures are made up. **No capture call was ever made,** not in a test either: tests use a made-up
+monitor in the memory of Windows' software device, which has no screen, and a guard fails if one names the real calls (`scripts/guards/check_capture.py`). The first
+capture needs the maintainer's OK on the day (steps in `agent/README.md`).
+
+| Part | As built |
+|---|---|
+| The calls | `DuplicatedMonitor`, the only place that reads the screen: finds the output, starts Desktop Duplication, takes and gives back pictures. No package: each call goes to its place in the interface's table, counted in the headers of the Windows SDK. **Compiled only.** The Direct3D calls that copy and read (`GraphicsDevice`) did run, on the software device |
+| The monitor | The output must have the agreed monitor's name, place and size, and not be rotated (`OutputPlace`). Windows counts an output's place from the main monitor, the agreement from the corner of all monitors, so that corner is taken off. None that fits: it doesn't start |
+| The cut | **The graphics card copies only the agreed area** out of Windows' picture into a texture of just that size, which is the only one the agent reads. A picture of another size or format than the agreed monitor's isn't read. Tested on made-up pixels: none from around the area is in the buffer, in what the encoder gets or in the JPEG |
+| The size | An area of more than 1920 pixels on its longer side is made smaller on the processor, by the average of the pixels that each new one covers |
+| Nothing changed | The thread waits up to 100 ms for Windows. A mouse that only moved, or a change **outside the agreed area,** sends nothing: the new pixels are compared with the last ones. So the rhythm of the packets doesn't tell about the rest of the monitor either. Such a look counts for the 60 a second too, so a change in the area up to 17 ms after one waits for the next |
+| The last look | Before each picture is sealed: the monitor, its mode, place and rotation, the area, and that the PC isn't locked. That closes the 100 ms between two ticks. It takes 0.1 ms |
+| Loss | **Every result but "yes" and "nothing new in 100 ms" ends it,** `ACCESS_LOST` and a removed or reset graphics card included, and the reason is "unknown": no error proves its cause. Two reasons are known: Windows didn't start the capture, and **protected content.** Windows then says that it may have blacked something out, and mirroring ends rather than show a picture with a hole. Nothing is opened a second time |
+| Memory | The whole monitor's picture stays with Windows and is given back as soon as the copy of the area is finished and before it is read, though Microsoft advises to keep it until the next one. The copy is cleared as soon as it was read. The pixels, the JPEG and the packets are in memory that is used again for each picture and never moves; all of it is cleared at the end. **While a wait for the screen hangs, another thread clears them.** A hang in copying, compressing or closing can't be helped that way: the memory is in use |
+| The mouse pointer | Left out, except where Windows draws it into the picture, as chosen above |
+| A picture too large for a packet | Compressed again at quality 50, then 25, instead of 75. Made-up noise fits |
+| Speed | On the maintainer's PC with made-up pixels and the software device, median: 1920 × 1080 copy 1.0 ms, compress 4.4; 2560 × 1440 copy and make smaller 6.9, compress 5.2; 3840 × 2160 9.7 and 11.2, **so 4K can't reach 60 a second.** A real graphics card's copy isn't measured. `Umbrapen.Core` is now optimised in Debug builds too, without which the second took 61 ms |
+
+**Not verified before the first capture** `[NEEDS VERIFICATION]`:
+- Whether anything arrives: the places in the tables, the name of the output, and whether the first picture is the whole
+  desktop and not black. On a still screen, nothing may come before something moves.
+- Whether Desktop Duplication respects `WDA_EXCLUDEFROMCAPTURE`: our window mustn't show, also while it asks.
+- **Whether a window of ours that is kept out counts as protected content.** Then mirroring ends whenever Umbrapen's window is
+  open, and that rule needs another look.
+- What `ACCESS_LOST` looks like for a lock, an administrator prompt, a change of mode and a full-screen program, and how soon it comes.
+- Whether WPF's encoder keeps up at 60 a second on its thread with real pictures, and the time from the PC's light to the
+  iPad's, on film.
+- That WPF keeps a bitmap's memory in one place for as long as the bitmap lives: the tests rely on it and pass, no page is cited.
 
 ## What changes in older records
 

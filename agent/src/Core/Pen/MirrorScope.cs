@@ -22,10 +22,14 @@ public readonly record struct MirrorScope(MonitorPlace Monitor, PenRegion Area)
 
     /// <summary>
     /// Whether this agreement still covers what the pen can reach now: the same monitor in the same place, size and
-    /// rotation, and an area wholly inside the agreed one. Null, when nobody knows, is a no.
+    /// rotation, and the same area. Not a smaller one inside it either: the pictures would go on showing the agreed one,
+    /// until they carry a view's number (ADR 0016, step 5). Null, when nobody knows, is a no.
     /// </summary>
-    public bool Covers(MirrorScope? now) =>
-        now is { } scope && scope.Monitor == Monitor && Area.Contains(scope.Area);
+    public bool Covers(MirrorScope? now) => now == this;
+
+    /// <summary>The area in a picture of the monitor, whose pixels count from the monitor's own corner.</summary>
+    public PenRegion Cut =>
+        new(Area.Left - Monitor.Edges.Left, Area.Top - Monitor.Edges.Top, Area.Width, Area.Height);
 
     /// <summary>The header of a picture of this area.</summary>
     public PictureHeader Header(byte view, ushort width, ushort height)

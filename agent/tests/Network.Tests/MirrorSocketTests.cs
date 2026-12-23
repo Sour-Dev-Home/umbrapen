@@ -448,6 +448,73 @@ public sealed class MirrorSocketTests
     }
 
     [Fact]
+    public async Task A_screen_that_changes_only_outside_the_area_is_read_60_times_a_second_at_most()
+    {
+        using var mirror = await Mirror.StartAsync();
+        // It says each time that there may be something new, and then that there isn't.
+        mirror.Pictures.IsStill = true;
+        await mirror.OpenAsync();
+        await Listening.Eventually(() => mirror.Pictures.Asked > 0);
+
+        for (var reads = 1; reads < 5; reads++)
+        {
+            // The clock stands still, and the sender has many turns.
+            await Task.Delay(Settle, Listening.Patience());
+            Assert.Equal(reads, mirror.Pictures.Asked);
+            mirror.Later(16);
+            await Task.Delay(Settle, Listening.Patience());
+            Assert.Equal(reads, mirror.Pictures.Asked);
+            mirror.Later(1);
+            await Listening.Eventually(() => mirror.Pictures.Asked > reads);
+        }
+    }
+
+    [Fact]
+    public async Task A_change_in_the_area_goes_out_at_the_next_read_and_nothing_puts_that_off()
+    {
+        using var mirror = await Mirror.StartAsync();
+        var isEven = true;
+        // Every second read finds something new in the area.
+        mirror.Pictures.WhileDrawing = () => mirror.Pictures.IsStill = isEven = !isEven;
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        await mirror.AnswerAsync();
+
+        for (var pictures = 1; pictures < 5; pictures++)
+        {
+            Assert.Equal(pictures, mirror.Pictures.Made);
+            mirror.Later(17);
+            await Listening.Eventually(() => mirror.Pictures.Asked == 2 * pictures);
+            await Task.Delay(Settle, Listening.Patience());
+            // Nothing new, and no second read in the same turn.
+            Assert.Equal((2 * pictures, pictures), (mirror.Pictures.Asked, mirror.Pictures.Made));
+
+            // 17 ms after the read, not after more than that.
+            mirror.Later(17);
+            await mirror.ReceiveAsync();
+            await mirror.AnswerAsync();
+        }
+    }
+
+    [Fact]
+    public async Task A_change_after_a_quiet_time_goes_out_at_once()
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        await mirror.AnswerAsync();
+        mirror.Pictures.HasNothingNew = true;
+        mirror.Later(100);
+        await Task.Delay(Settle, Listening.Patience());
+
+        // The clock stands still from here.
+        mirror.Pictures.HasNothingNew = false;
+
+        await mirror.ReceiveAsync();
+        Assert.Equal(2, mirror.Pictures.Asked);
+    }
+
+    [Fact]
     public async Task The_given_timer_paces_the_pictures_and_goes_with_the_connection()
     {
         using var turns = new AutoResetEvent(false);
@@ -465,6 +532,8 @@ public sealed class MirrorSocketTests
     [InlineData((int)PictureLoss.ModeChanged)]
     [InlineData((int)PictureLoss.FullScreenProgram)]
     [InlineData((int)PictureLoss.AdministratorPrompt)]
+    [InlineData((int)PictureLoss.ProtectedContent)]
+    [InlineData((int)PictureLoss.NotStarted)]
     public async Task A_source_that_loses_its_access_ends_it_whatever_the_reason(int reason)
     {
         var lost = new ConcurrentQueue<PictureLoss>();
@@ -536,9 +605,150 @@ public sealed class MirrorSocketTests
         Assert.True(mirror.Mirroring.IsEnded);
     }
 
+    [Theory]
+    [InlineData("another resolution")]
+    [InlineData("another place")]
+    [InlineData("a rotation")]
+    [InlineData("another monitor")]
+    [InlineData("a smaller area")]
+    [InlineData("unknown")]
+    [InlineData("a lock")]
+    public async Task A_picture_that_was_being_made_when_the_screen_changed_is_never_sent(string change)
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        await mirror.AnswerAsync();
+        var made = mirror.Pictures.Made;
+        var world = mirror.Listening.World;
+        var agreed = world.Reach!.Value;
+        var monitor = agreed.Monitor;
+        // While it is compressed. No tick comes after it that would look at the screen.
+        mirror.Pictures.WhileMaking = () =>
+        {
+            world.IsOpen = change != "a lock";
+            world.Reach = change switch
+            {
+                "another resolution" => agreed with { Monitor = monitor with { Edges = new PenRegion(0, 0, 1280, 720) } },
+                "another place" => agreed with { Monitor = monitor with { Edges = new PenRegion(1, 0, 1920, 1080) } },
+                "a rotation" => agreed with { Monitor = monitor with { RotationDeg = 180 } },
+                "another monitor" => agreed with { Monitor = monitor with { Device = "two" } },
+                "a smaller area" => agreed with { Area = new PenRegion(0, 0, 960, 540) },
+                "unknown" => null,
+                _ => agreed,
+            };
+        };
+
+        mirror.Later(20);
+
+        Assert.Equal(0, await mirror.PicturesUntilClosedAsync());
+        Assert.Equal(made + 1, mirror.Pictures.Made);
+        Assert.True(mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
+    public async Task A_source_with_nothing_new_is_not_asked_to_draw_and_the_connection_stays()
+    {
+        using var mirror = await Mirror.StartAsync();
+        mirror.Pictures.HasNothingNew = true;
+        await mirror.OpenAsync();
+
+        await mirror.BeatAsync(1_000);
+
+        Assert.Equal([2], await mirror.ReceiveAsync());
+        Assert.Equal(0, mirror.Pictures.Asked);
+        Assert.False(mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
+    public async Task A_source_that_loses_its_access_while_it_waits_ends_it_too()
+    {
+        var lost = new ConcurrentQueue<PictureLoss>();
+        using var mirror = await Mirror.StartAsync(lost: lost.Enqueue);
+        mirror.Pictures.WhileWaiting = () => mirror.Pictures.LosesWaiting = PictureLoss.ProtectedContent;
+
+        await mirror.OpenAsync();
+
+        await mirror.ClosedAsync();
+        await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        Assert.Equal([PictureLoss.ProtectedContent], lost);
+        Assert.Equal(0, mirror.Pictures.Asked);
+        Assert.True(mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
+    public async Task A_wait_that_hangs_keeps_no_picture_in_memory_after_the_end()
+    {
+        using var mirror = await Mirror.StartAsync();
+        using var hanging = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        await mirror.AnswerAsync();
+        mirror.Pictures.WhileWaiting = () =>
+        {
+            hanging.Set();
+            release.Wait(Listening.Patience());
+        };
+        mirror.Later(20);
+        await Listening.Eventually(() => hanging.IsSet);
+        Assert.True(mirror.Mirroring.Buffers.Packet.AsSpan().ContainsAnyExcept((byte)0));
+        Assert.Equal(0, mirror.Pictures.Cleared);
+        var asked = mirror.Pictures.Asked;
+
+        mirror.Listening.Server.StopPictures();
+
+        await mirror.ClosedAsync();
+        await Listening.Eventually(() => mirror.Pictures.Cleared > 0);
+        AssertEmpty(mirror.Mirroring.Buffers);
+        Assert.False(mirror.Pictures.IsDisposed);
+        // What Windows gives after all is not drawn.
+        release.Set();
+        await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        Assert.Equal(asked, mirror.Pictures.Asked);
+        AssertEmpty(mirror.Mirroring.Buffers);
+    }
+
+    [Fact]
+    public async Task Waiting_for_the_screen_is_not_time_that_a_picture_took()
+    {
+        using var mirror = await Mirror.StartAsync();
+        mirror.Pictures.WhileWaiting = () => mirror.Listening.World.NowMicros += 50 * Ms;
+
+        await mirror.OpenAsync();
+
+        await mirror.ReceiveAsync();
+        await Listening.Eventually(() => mirror.Timings.Text().Contains("Send", StringComparison.Ordinal));
+        var make = mirror.Timings.Text().Split('\n').Single(line => line.StartsWith("Make", StringComparison.Ordinal));
+        Assert.Contains("p95 0.", make, StringComparison.Ordinal);
+        // And 60 a second counts from when it was there, not from when the waiting began. The clock stands still since.
+        await Task.Delay(Settle, Listening.Patience());
+        Assert.Equal(1, mirror.Pictures.Asked);
+    }
+
     /// <summary>Pictures without a screen or a drawing: eight bytes that stand for a JPEG.</summary>
     private sealed class FakePictures : INamedPictureSource
     {
+        private int _cleared;
+
+        public bool HasNothingNew { get; set; }
+
+        public Action? WhileWaiting { get; set; }
+
+        /// <summary>As <see cref="Loses"/>, while it waits.</summary>
+        public PictureLoss? LosesWaiting { get; set; }
+
+        public int Cleared => Volatile.Read(ref _cleared);
+
+        public bool WaitForChange(out PictureLoss? loss)
+        {
+            WhileWaiting?.Invoke();
+            loss = LosesWaiting;
+            return loss is null && !HasNothingNew;
+        }
+
+        public void Clear() => Interlocked.Increment(ref _cleared);
+
         public static string WhatItShows => "Eight bytes.";
 
         public static readonly byte[] Jpeg = [0xFF, 0xD8, 1, 2, 3, 4, 0xFF, 0xD9];

@@ -76,10 +76,15 @@ internal sealed class MadeUpPictures : INamedPictureSource
         return true;
     }
 
-    public void Dispose()
+    public void Clear()
     {
         foreach (var buffer in Buffers)
             Array.Clear(buffer);
+    }
+
+    public void Dispose()
+    {
+        Clear();
         _jpeg.Dispose();
     }
 
@@ -106,12 +111,20 @@ internal sealed class MadeUpPictures : INamedPictureSource
     }
 }
 
-/// <summary>The start option that brings mirroring into a development build. Each start still asks on the PC.</summary>
+/// <summary>
+/// The start options that bring mirroring into a development build: with made-up pictures, or with the real screen. Each
+/// mirroring still asks on the PC.
+/// </summary>
 internal static class MirrorOption
 {
     public const string Name = "--mirror-test";
+    public const string ScreenName = "--mirror-screen";
 
     /// <param name="arguments">As Windows gives them: the program's own name first.</param>
     public static bool IsAsked(IReadOnlyList<string> arguments) => arguments.Skip(1).Contains(Name);
+
+    /// <summary>Whether to capture the screen. With both options the pictures are made up.</summary>
+    public static bool IsScreenAsked(IReadOnlyList<string> arguments) =>
+        arguments.Skip(1).Contains(ScreenName) && !IsAsked(arguments);
 }
 #endif

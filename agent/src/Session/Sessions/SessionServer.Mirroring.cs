@@ -123,6 +123,26 @@ internal sealed partial class SessionServer
         }
     }
 
+    /// <summary>
+    /// The last look at the screen before a picture is given on: whether the agreement still covers it and the PC isn't
+    /// locked. Otherwise the pictures end, and this one isn't sent. The tick looks only ten times a second. On
+    /// mirroring's own thread, without the server's lock.
+    /// </summary>
+    public void LookBeforePicture()
+    {
+        var isOpen = false;
+        try
+        {
+            LookAtScreen();
+            isOpen = desktop.IsOpen;
+        }
+        finally
+        {
+            if (!isOpen)
+                EndPicturesNow();
+        }
+    }
+
     /// <summary>The sign was found in its place just now. Without that for 3 s, mirroring ends. It never waits.</summary>
     public void SignSeen() => _mirroring?.SignSeen(clock.NowMicros);
 

@@ -1,0 +1,89 @@
+#if DEBUG
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Umbrapen.Core.Protocol;
+
+namespace Umbrapen.App;
+
+/// <summary>
+/// One picture and its JPEG, by WPF's encoder, in the same two pieces of memory each time. WPF reads the pixels where
+/// they are, so there is no copy per picture that nobody could clear; what its encoder keeps for itself, nobody knows.
+/// Made and used by one thread, but for <see cref="Clear"/>.
+/// </summary>
+internal sealed unsafe class PictureJpeg
+{
+    private const int BytesPerPixel = 4;
+    private const double Dpi = 96; // Means nothing here, but WPF wants one.
+
+    // 75 as measured for ADR 0016. The others are only for a picture that wouldn't fit in a packet.
+    private static readonly int[] Qualities = [75, 50, 25];
+
+    private readonly WriteableBitmap _bitmap;
+    private readonly byte* _pixels;
+
+    public PictureJpeg(int width, int height)
+    {
+        _bitmap = new WriteableBitmap(width, height, Dpi, Dpi, PixelFormats.Bgr32, null);
+        if (_bitmap.BackBufferStride != width * BytesPerPixel)
+            throw new InvalidOperationException("WPF leaves space between the rows of a picture.");
+        // It stays where it is for as long as the bitmap lives, and that is as long as this object.
+        _pixels = (byte*)_bitmap.BackBuffer;
+        Length = _bitmap.BackBufferStride * height;
+    }
+
+    public int Length { get; }
+
+    /// <summary>Blue, green, red and a byte without meaning, without space between the rows.</summary>
+    public Span<byte> Pixels => new(_pixels, Length);
+
+    /// <summary>Where the JPEG goes. Never larger than what fits in a packet, and never moved.</summary>
+    public byte[] Bytes { get; } =
+        GC.AllocateArray<byte>(PictureCodec.MaxBytes - PictureCodec.HeaderBytes, pinned: true);
+
+    /// <summary>Compresses the pixels. False when they don't fit in a packet, however poor the quality.</summary>
+    public bool TryMake(out ReadOnlyMemory<byte> jpeg)
+    {
+        foreach (var quality in Qualities)
+        {
+            using var target = new Target(Bytes);
+            var encoder = new JpegBitmapEncoder { QualityLevel = quality };
+            encoder.Frames.Add(BitmapFrame.Create(_bitmap));
+            encoder.Save(target);
+            if (target.IsTooSmall)
+                continue;
+            jpeg = Bytes.AsMemory(0, (int)target.Position);
+            return true;
+        }
+
+        jpeg = default;
+        return false;
+    }
+
+    /// <summary>From any thread, but not while a picture is written or compressed.</summary>
+    public void Clear()
+    {
+        Pixels.Clear();
+        Array.Clear(Bytes);
+        GC.KeepAlive(this);
+    }
+
+    /// <summary>
+    /// Drops what doesn't fit. A stream that grew would leave its old memory behind, uncleared, and one that throws would
+    /// do so through WPF's own code.
+    /// </summary>
+    private sealed class Target(byte[] buffer) : MemoryStream(buffer, 0, buffer.Length, writable: true)
+    {
+        public bool IsTooSmall { get; private set; }
+
+        // The only way that WPF writes to a stream.
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (count > Capacity - Position)
+                IsTooSmall = true;
+            else
+                base.Write(buffer, offset, count);
+        }
+    }
+}
+#endif

@@ -32,6 +32,7 @@ public sealed class MirroringTests : IDisposable
     {
         Bind();
         var fromUs = _world.NowMicros;
+        _mirroring.Drawing(fromUs);
         _world.NowMicros += 12 * Ms; // Making and compressing.
         Assert.True(SendPicture(fromUs));
 

@@ -44,3 +44,9 @@ repos:
         language: system
         types_or: [file, symlink]
         files: ^docs/raw-sources/
+      - id: check-capture
+        name: no test names the calls that read the real screen
+        entry: python scripts/guards/check_capture.py
+        language: system
+        types_or: [file, symlink]
+        files: ^agent/tests/

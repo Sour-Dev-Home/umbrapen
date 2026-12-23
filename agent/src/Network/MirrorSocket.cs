@@ -25,6 +25,16 @@ internal sealed class MirrorSocket(
     // How often a send that is held up looks whether it must stop.
     private const int LookEveryMs = 100;
 
+    // Held while pictures are made, sealed and sent, but never while waiting for the screen: the one wait that can hang
+    // without anybody being able to end it.
+    private readonly Lock _memory = new();
+    private IPictureSource? _source;
+
+    /// <summary>
+    /// Looks at the screen once more before a picture is sealed, and ends the mirroring when it isn't the agreed one.
+    /// </summary>
+    public Action? Look { get; init; }
+
     /// <summary>Told when a failure stopped the pictures, so that it isn't reported as one of the pen's.</summary>
     public Action<Exception>? Failed { get; init; }
 
@@ -125,55 +135,90 @@ internal sealed class MirrorSocket(
 
     private void Send(WebSocket socket, CancellationToken abort)
     {
-        var (inside, packet) = (mirroring.Buffers.Inside, mirroring.Buffers.Packet);
-        IPictureSource? source = null;
         WaitHandle? turns = null;
+        // At the end, another thread clears what a wait for the screen that hangs would keep.
+        using var clearing = abort.Register(() => _ = Task.Run(Clear));
         try
         {
-            source = pictures(mirroring.Agreed);
+            var source = pictures(mirroring.Agreed);
+            lock (_memory)
+                _source = source;
             turns = Turns?.Invoke();
             WaitHandle[] waits = turns is null ? [mirroring.Wake] : [mirroring.Wake, turns];
             while (!mirroring.IsEnded && !abort.IsCancellationRequested)
             {
-                var nowUs = listener.Clock.NowMicros;
-                if (mirroring.MustStop(nowUs))
+                if (mirroring.MustStop(listener.Clock.NowMicros))
                     return;
-                var length = mirroring.MayMakePicture(nowUs) ? Make(source, nowUs, inside) : 0;
-                var isPicture = length > 0;
-                if (!isPicture && mirroring.KeepAliveDue(nowUs))
-                    length = PictureCodec.EncodeKeepAlive(inside);
-                // With the time before it was made: 60 a second counts from there, however long the making took.
-                if (length == 0
-                    || !SealAndSend(socket, inside.AsSpan(0, length), packet, isPicture ? nowUs : null, abort))
-                {
+                PictureLoss? loss = null;
+                var isNew = mirroring.MayMakePicture(listener.Clock.NowMicros) && source.WaitForChange(out loss);
+                if (IsLost(loss))
+                    return;
+                if (!TakeTurn(source, isNew, socket, abort))
                     WaitHandle.WaitAny(waits, IdleWaitMs);
-                }
             }
         }
         finally
         {
-            mirroring.Buffers.Clear();
             turns?.Dispose();
-            source?.Dispose();
+            lock (_memory)
+            {
+                mirroring.Buffers.Clear();
+                _source?.Dispose();
+            }
         }
+    }
+
+    /// <summary>Sends a picture or a keep-alive, if one is due. False when nothing was sent.</summary>
+    private bool TakeTurn(IPictureSource source, bool isNew, WebSocket socket, CancellationToken abort)
+    {
+        var (inside, packet) = (mirroring.Buffers.Inside, mirroring.Buffers.Packet);
+        lock (_memory)
+        {
+            // After a wait that took long, it may have ended and been cleared.
+            if (mirroring.IsEnded)
+                return false;
+            // The time after the wait and before it is made: 60 a second counts from there, however long the making took.
+            var nowUs = listener.Clock.NowMicros;
+            var length = isNew ? Make(source, nowUs, inside) : 0;
+            var isPicture = length > 0;
+            if (isPicture)
+                Look?.Invoke();
+            else if (mirroring.KeepAliveDue(nowUs))
+                length = PictureCodec.EncodeKeepAlive(inside);
+            return length > 0
+                && SealAndSend(socket, inside.AsSpan(0, length), packet, isPicture ? nowUs : null, abort);
+        }
+    }
+
+    private void Clear()
+    {
+        lock (_memory)
+        {
+            mirroring.Buffers.Clear();
+            _source?.Clear();
+        }
+    }
+
+    /// <summary>Ends the mirroring when the source lost the screen.</summary>
+    private bool IsLost(PictureLoss? loss)
+    {
+        if (loss is not { } reason)
+            return false;
+        // Whatever the reason (ADR 0016, "When unsure, it ends"). After another end, such as a lock, it is no news.
+        var isNews = !mirroring.IsEnded;
+        mirroring.End();
+        if (isNews)
+            Lost?.Invoke(reason);
+        return true;
     }
 
     /// <summary>The bytes of a new picture in <paramref name="inside"/>, or 0 when there is none.</summary>
     private int Make(IPictureSource source, long nowUs, byte[] inside)
     {
+        mirroring.Drawing(nowUs);
         var fromUs = listener.Clock.NowMicros;
         var isDrawn = source.Draw(nowUs, out var loss);
-        if (loss is { } reason)
-        {
-            // Whatever the reason (ADR 0016, "When unsure, it ends"). After another end, such as a lock, it is no news.
-            var isNews = !mirroring.IsEnded;
-            mirroring.End();
-            if (isNews)
-                Lost?.Invoke(reason);
-            return 0;
-        }
-
-        if (!isDrawn)
+        if (IsLost(loss) || !isDrawn)
             return 0;
         var drawnUs = listener.Clock.NowMicros;
         // One that doesn't fit in a packet is left out.

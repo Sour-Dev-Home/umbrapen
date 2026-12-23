@@ -74,7 +74,7 @@ public sealed class MirrorTimings
             }
         }
 
-        return text.Length == 0 ? "" : "Mirroring, made-up pictures:" + text;
+        return text.Length == 0 ? "" : "Mirroring:" + text;
     }
 }
 #endif

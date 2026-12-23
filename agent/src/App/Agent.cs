@@ -6,6 +6,9 @@ using Umbrapen.Core.Pen;
 using Umbrapen.Injection;
 using Umbrapen.Platform;
 using Umbrapen.Session.Sessions;
+#if DEBUG
+using Umbrapen.Platform.Capture;
+#endif
 
 namespace Umbrapen.App;
 
@@ -55,20 +58,31 @@ internal sealed class Agent : IDisposable
         _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay, taps);
         Func<string>? mirrorTimes = null;
 #if DEBUG
-        if (MirrorOption.IsAsked(Environment.GetCommandLineArgs()))
+        var arguments = Environment.GetCommandLineArgs();
+        var isScreen = MirrorOption.IsScreenAsked(arguments);
+        if (isScreen || MirrorOption.IsAsked(arguments))
         {
             var timings = new MirrorTimings();
             mirrorTimes = timings.Text;
             var tell = AgentWiring.Notices(post, () => Window!);
             var reach = new PenReach(MainMonitor.Read, monitor);
             choose = AgentWiring.EndsPicturesFirst(reach, _server.ScreenChanged, choose);
-            // 1 ms turns: a picture is due every 16.7 ms.
             AgentWiring.TurnOnMirroring(
                 CrashReports.LeaveOutHeap,
-                () => _server.EnableMirroring(
-                    agreed => new MadeUpPictures(agreed), reach.Now, timings, AgentWiring.MirrorFailures(tell),
-                    () => new WaitableTimer(1), AgentWiring.MirrorLosses(tell)),
+                () =>
+                {
+                    if (isScreen)
+                        Enable(agreed => new ScreenPictures(agreed, DuplicatedMonitor.Open));
+                    else
+                        Enable(agreed => new MadeUpPictures(agreed));
+                },
                 tell);
+
+            // 1 ms turns: a picture is due every 16.7 ms.
+            void Enable<TSource>(Func<MirrorScope, TSource> pictures)
+                where TSource : class, INamedPictureSource => _server.EnableMirroring(
+                    pictures, reach.Now, timings, AgentWiring.MirrorFailures(tell), () => new WaitableTimer(1),
+                    AgentWiring.MirrorLosses(tell));
         }
 #endif
         // Everything goes on after an error, and the user hears about the first one.

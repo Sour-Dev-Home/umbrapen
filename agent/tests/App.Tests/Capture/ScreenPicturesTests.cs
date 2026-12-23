@@ -1,0 +1,197 @@
+#if DEBUG
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Umbrapen.Core.Pen;
+using Umbrapen.Core.Protocol;
+using Umbrapen.Session.Sessions;
+
+namespace Umbrapen.App.Tests.Capture;
+
+/// <summary>From a monitor that doesn't exist to a JPEG. Colours are 0xAARRGGBB.</summary>
+public sealed class ScreenPicturesTests
+{
+    // As far apart as they can be, so that a trace of the outside would show, also after the compression.
+    private const uint Inside = 0xFF10_2040;
+    private const uint Outside = 0xFFFF_FFFF;
+
+    [Theory]
+    [InlineData(200, 150, 64, 32, 96, 80, 96, 80)] // As it is.
+    [InlineData(2560, 1440, 160, 90, 2240, 1260, 1920, 1080)] // Shrunk.
+    [InlineData(200, 2400, 33, 101, 101, 2200, 88, 1920)] // Shrunk by its height, at odd pixels.
+    public void A_picture_shows_the_agreed_area_and_nothing_from_around_it(
+        int monitorWidth, int monitorHeight, int left, int top, int width, int height, int pictureWidth, int pictureHeight)
+    {
+        var area = new PenRegion(left, top, width, height);
+        using var desktop = new FakeDesktop(monitorWidth, monitorHeight);
+        desktop.Paint(area, Inside, Outside);
+        var agreed = Scope(monitorWidth, monitorHeight, area);
+        var pictures = new ScreenPictures(agreed, _ => desktop);
+
+        var (header, jpeg) = Take(pictures);
+
+        Assert.Equal(agreed.Header(0, (ushort)pictureWidth, (ushort)pictureHeight), header);
+        Assert.True(agreed.Holds(header));
+        AssertAll(Inside, pictures.Pixels, tolerance: 0);
+        var (size, pixels) = Decode(jpeg);
+        Assert.Equal((pictureWidth, pictureHeight), size);
+        AssertAll(Inside, pixels, tolerance: 4);
+    }
+
+    [Fact]
+    public void A_picture_is_sent_only_when_the_agreed_area_changed()
+    {
+        var area = new PenRegion(64, 32, 96, 80);
+        using var desktop = new FakeDesktop(200, 150);
+        var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop);
+        // A black one too, as the buffer is at the start: it is the first.
+        desktop.Paint(area, 0, Outside);
+        AssertAll(0, Decode(Take(pictures).Jpeg).Pixels, tolerance: 4);
+
+        // Windows says that something changed, and it was elsewhere on the monitor.
+        desktop.Paint(area, 0, 0xFF12_3456);
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.False(pictures.Draw(0, out var loss));
+        Assert.Null(loss);
+
+        desktop.Paint(area, Inside, Outside);
+        AssertAll(Inside, Decode(Take(pictures).Jpeg).Pixels, tolerance: 4);
+        pictures.Dispose();
+    }
+
+    [Fact]
+    public void A_picture_full_of_noise_still_fits_in_a_packet()
+    {
+        var random = new Random(1);
+        using var desktop = new FakeDesktop(1920, 1080);
+        desktop.Paint((_, _) => (uint)random.Next());
+        var pictures = new ScreenPictures(Scope(1920, 1080, new PenRegion(0, 0, 1920, 1080)), _ => desktop);
+
+        var (_, jpeg) = Take(pictures);
+
+        Assert.InRange(jpeg.Length, 100_000, PictureCodec.MaxBytes - PictureCodec.HeaderBytes);
+        Assert.Equal((1920, 1080), Decode(jpeg).Size);
+        pictures.Dispose();
+    }
+
+    [Fact]
+    public void A_lost_screen_is_told_while_waiting_and_while_drawing()
+    {
+        using var desktop = new FakeDesktop(200, 150);
+        var pictures = new ScreenPictures(Scope(200, 150, new PenRegion(0, 0, 200, 150)), _ => desktop);
+        Assert.True(pictures.WaitForChange(out _));
+        desktop.ReleaseResult = FakeDesktop.AccessLost;
+
+        Assert.False(pictures.Draw(0, out var loss));
+
+        Assert.Equal(PictureLoss.Unknown, loss);
+        Assert.False(pictures.WaitForChange(out loss));
+        Assert.Equal(PictureLoss.Unknown, loss);
+    }
+
+    [Fact]
+    public async Task Another_thread_can_clear_it_while_Windows_does_not_answer()
+    {
+        using var hangs = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var desktop = new FakeDesktop(200, 150);
+        desktop.Paint((_, _) => Inside);
+        ScreenPictures? pictures = null;
+        var sender = Task.Run(
+            () =>
+            {
+                pictures = new ScreenPictures(Scope(200, 150, new PenRegion(1, 1, 90, 90)), _ => desktop);
+                _ = Take(pictures);
+                Assert.True(pictures.Pixels.ContainsAnyExcept((byte)0));
+                Assert.True(pictures.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
+                desktop.WhileWaiting = () =>
+                {
+                    hangs.Set();
+                    release.Wait(TimeSpan.FromSeconds(10));
+                };
+                _ = pictures.WaitForChange(out _);
+                pictures.Dispose();
+            },
+            TestContext.Current.CancellationToken);
+        Assert.True(hangs.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        pictures!.Clear();
+
+        Assert.False(sender.IsCompleted);
+        AssertEmpty(pictures);
+        release.Set();
+        await sender;
+    }
+
+    [Theory]
+    [InlineData(200, 150)]
+    [InlineData(2000, 150)] // Shrunk.
+    public void Nothing_of_a_picture_is_left_at_the_end(int width, int height)
+    {
+        using var desktop = new FakeDesktop(width, height);
+        desktop.Paint((_, _) => Inside);
+        var pictures = new ScreenPictures(Scope(width, height, new PenRegion(0, 0, width, height)), _ => desktop);
+        var jpeg = Take(pictures).Jpeg;
+        Assert.True(pictures.Pixels.ContainsAnyExcept((byte)0));
+
+        pictures.Dispose();
+
+        AssertEmpty(pictures);
+        Assert.False(jpeg.Span.ContainsAnyExcept((byte)0));
+        // Once more, as an end that comes from two sides does.
+        pictures.Clear();
+    }
+
+    [Fact]
+    public void The_question_says_that_it_is_the_real_screen_with_all_that_is_on_it()
+    {
+        Assert.StartsWith("This is your real screen", ScreenPictures.WhatItShows, StringComparison.Ordinal);
+        Assert.All(
+            ["other programs' windows", "messages", "passwords"],
+            seen => Assert.Contains(seen, ScreenPictures.WhatItShows, StringComparison.Ordinal));
+        Assert.DoesNotContain("made-up", ScreenPictures.WhatItShows, StringComparison.Ordinal);
+    }
+
+    private static MirrorScope Scope(int width, int height, PenRegion area) =>
+        new(new MonitorPlace("one", new PenRegion(0, 0, width, height), 0), area);
+
+    private static (PictureHeader Header, ReadOnlyMemory<byte> Jpeg) Take(ScreenPictures pictures)
+    {
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.True(pictures.Draw(0, out var loss));
+        Assert.Null(loss);
+        Assert.True(pictures.TryCompress(out var header, out var jpeg));
+        return (header, jpeg);
+    }
+
+    private static ((int Width, int Height) Size, byte[] Pixels) Decode(ReadOnlyMemory<byte> jpeg)
+    {
+        var frame = new JpegBitmapDecoder(
+            new MemoryStream(jpeg.ToArray()), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+        var bitmap = new FormatConvertedBitmap(frame, PixelFormats.Bgr32, null, 0);
+        var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+        return ((bitmap.PixelWidth, bitmap.PixelHeight), pixels);
+    }
+
+    private static void AssertAll(uint colour, ReadOnlySpan<byte> pixels, int tolerance)
+    {
+        Assert.NotEqual(0, pixels.Length);
+        var worst = 0;
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            // The fourth byte of a pixel means nothing.
+            if (i % 4 != 3)
+                worst = Math.Max(worst, Math.Abs(pixels[i] - (byte)(colour >> (i % 4 * 8))));
+        }
+
+        Assert.InRange(worst, 0, tolerance);
+    }
+
+    private static void AssertEmpty(ScreenPictures pictures)
+    {
+        Assert.False(pictures.Pixels.ContainsAnyExcept((byte)0));
+        Assert.False(pictures.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
+    }
+}
+#endif

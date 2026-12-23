@@ -26,6 +26,9 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="{StaticResource GapBelow}">
       <StackPanel Margin="{StaticResource ScrollBarRoom}">
         <TextBlock Text="{Binding MirrorTitle}" Style="{StaticResource Title}" />
+        <!-- From the source of the pictures, which knows. First, so that nobody has to scroll to it. -->
+        <TextBlock Text="{Binding WhatPicturesShow}" FontWeight="SemiBold"
+                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="Whoever holds that iPad sees everything in the drawing area: messages, notifications, passwords you make visible."
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="{Binding MirrorArea}" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
@@ -36,9 +39,7 @@
         <TextBlock Text="What was seen, done or installed by then stays." FontWeight="SemiBold"
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too."
-                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <!-- From the source of the pictures, which knows. -->
-        <TextBlock Text="{Binding WhatPicturesShow}" Style="{StaticResource Quiet}" />
+                   TextWrapping="Wrap" />
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

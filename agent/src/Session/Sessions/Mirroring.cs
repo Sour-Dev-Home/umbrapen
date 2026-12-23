@@ -66,7 +66,7 @@ internal sealed class Mirroring
     private ulong _answered;
     private long _oldestUs;
     private long _newestUs;
-    private long? _pictureUs;
+    private long? _drawnUs;
     private bool _isOldestPicture;
     private bool _isNewestPicture;
 
@@ -158,7 +158,17 @@ internal sealed class Mirroring
     public bool MayMakePicture(long nowUs)
     {
         lock (_turn)
-            return HasRoom() && (_pictureUs is not { } lastUs || nowUs - lastUs >= PictureEveryUs);
+            return HasRoom() && (_drawnUs is not { } lastUs || nowUs - lastUs >= PictureEveryUs);
+    }
+
+    /// <summary>
+    /// The source is asked to draw now. The next picture counts from here, also when this one shows nothing new and
+    /// isn't sent: the screen isn't read more often than pictures may go.
+    /// </summary>
+    public void Drawing(long nowUs)
+    {
+        lock (_turn)
+            _drawnUs = nowUs;
     }
 
     public bool KeepAliveDue(long nowUs)
@@ -188,10 +198,7 @@ internal sealed class Mirroring
             _sent++;
             (_newestUs, _isNewestPicture) = (nowUs, isPicture);
             if (pictureFromUs is { } fromUs)
-            {
-                _pictureUs = fromUs;
                 _timings?.AddPicture(fromUs);
-            }
 
             return true;
         }
