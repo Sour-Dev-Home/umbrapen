@@ -89,14 +89,24 @@ TestFlight, and wants the app built now ([ADR 0019](adr/0019-native-app-through-
 - **37:** WebSocket first, UDP only if the measurements ask for it (changes ADR 0010).
 - **39:** when the PC's address changes, the first version asks for a new pairing.
 - **40:** an empty app goes to TestFlight before the real one.
+- **38:** GitHub signs, with a third private repository. Xcode Cloud falls away, because it needs a trusted Mac once (ADR 0019,
+  "Who signs").
+- **42, in part:** agents get no second GitHub account; the maintainer's own is used.
 
 **Open, for the maintainer:**
-- **38:** Who signs: Xcode Cloud, or GitHub with a third private repository? Recommended: Xcode Cloud if a trusted Mac can be
-  used once, otherwise GitHub (ADR 0019, "Who signs"). Due before step 7.
 - **41:** Which answer does Apple's encryption question get? Only the maintainer can give it, perhaps with a lawyer (ADR 0004).
-- **42:** Is part 1 of `security-summary.md` accepted, including a GitHub identity of their own for agents (condition 2)?
+- **42, the rest:** Is part 1 of `security-summary.md` accepted, with a limited token on the PC in place of the second account
+  (condition 2, "The PC's token")? Recommended: yes, with what is weaker read first. Condition 2 is due before step 6,
+  the rest before step 7.
 - **43:** Before plan step 6, the security reviewer's instructions (`.claude/agents/security-reviewer.md`) need the
   conditions of `security-summary.md`, part 1. That is a change of its own, which the maintainer approves.
+- **44:** Does the signing repository get an owner of its own, a second organisation? Recommended: yes. A token reaches one
+  owner only, so the PC's could never reach it. The price is one more organisation to look after.
+- **45:** On which device is the signing key made? Recommended: on the one where the secrets are entered, so that it never lies on
+  the PC. Whether that device can make it is `[NEEDS VERIFICATION]`. Due before the certificate.
+
+**To do:**
+- **46:** The CI job of plan step 1 is still to be added.
 
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).

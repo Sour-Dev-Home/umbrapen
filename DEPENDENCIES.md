@@ -40,7 +40,7 @@ A pull request that adds or removes one changes this file too. Packages they pul
 
 ## Development of the iPad app
 
-Nothing more is used yet. Xcode on GitHub's runner, perhaps Xcode Cloud, and TestFlight come with the steps of
+Nothing more is used yet. Xcode on GitHub's runner and TestFlight come with the steps of
 [`docs/native-app-plan.md`](docs/native-app-plan.md), and each step adds its rows here. xtool, usbipd-win, the Xcode archive
 and the anisette server were dropped on 2026-12-23; their audit is in
 [`docs/security-summary.md`](docs/security-summary.md), part 2.
