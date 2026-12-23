@@ -1,9 +1,8 @@
-// The only DOM code for input: it hands each pen event to the pure mapping in capture.ts, each finger's to taps.ts, and
-// the bar's presses and drags to page/main.ts.
+// The only DOM code for input: it hands each pen event to the pure mapping in capture.ts, each finger's to taps.ts
+// and pinch.ts, and the bar's presses and drags to page/main.ts.
 import { STALE_CONTACT_US } from "../frame/frameBuilder";
 import { PenPhase, type PenSample } from "../protocol/message";
 import { sampleFrom } from "./capture";
-import type { TapRecognizer } from "./taps";
 
 const EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "lostpointercapture", "pointerleave"];
 
@@ -28,8 +27,16 @@ export function listenForPen(
   for (const type of EVENTS) surface.addEventListener(type, handle);
 }
 
+/** Hears of the fingers on the surface: taps.ts and pinch.ts. */
+export interface TouchListener {
+  down(id: number, x: number, y: number, timeUs: bigint): void;
+  move(id: number, x: number, y: number, timeUs: bigint): void;
+  up(id: number, x: number, y: number, timeUs: bigint): void;
+  cancel(id: number): void;
+}
+
 /**
- * Feeds every finger on the surface to `taps`. The surface fills the page. What lies over it and takes touches, the bar
+ * Feeds every finger on the surface to each of the listeners. The surface fills the page. What lies over it and takes touches, the bar
  * and the mirroring's buttons, keeps the pointers that begin on it. The page's own scrolling and zooming are stopped by `touch-action` in
  * styles.css and in main.ts. Whether Safari's three-finger gestures can be stopped is [NEEDS VERIFICATION: on the
  * iPad].
@@ -37,9 +44,9 @@ export function listenForPen(
 export function listenForTouches(
   surface: HTMLElement,
   nowUs: () => bigint,
-  taps: TapRecognizer,
+  listeners: readonly TouchListener[],
   /**
-   * True for a finger that went down somewhere else, so that it is no part of a tap. `isDown` says that it goes down
+   * True for a finger that went down somewhere else, so that it is no part of a tap or a gesture. `isDown` says that it goes down
    * here and now.
    */
   isElsewhere: (pointerId: number, isDown: boolean) => boolean,
@@ -48,10 +55,12 @@ export function listenForTouches(
     const { type, pointerType, pointerId, clientX, clientY, timeStamp } = event as PointerEvent;
     if (pointerType !== "touch" || isElsewhere(pointerId, type === "pointerdown")) return;
     const timeUs = timeUsOf(timeStamp, nowUs);
-    if (type === "pointerdown") taps.down(pointerId, clientX, clientY, timeUs);
-    else if (type === "pointermove") taps.move(pointerId, clientX, clientY, timeUs);
-    else if (type === "pointerup") taps.up(pointerId, clientX, clientY, timeUs);
-    else taps.cancel(pointerId);
+    for (const to of listeners) {
+      if (type === "pointerdown") to.down(pointerId, clientX, clientY, timeUs);
+      else if (type === "pointermove") to.move(pointerId, clientX, clientY, timeUs);
+      else if (type === "pointerup") to.up(pointerId, clientX, clientY, timeUs);
+      else to.cancel(pointerId);
+    }
   };
   for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
     surface.addEventListener(type, handle);

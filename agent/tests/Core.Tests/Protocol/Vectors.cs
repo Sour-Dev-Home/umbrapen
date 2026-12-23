@@ -51,6 +51,15 @@ internal static class Vectors
         ],
         Message.ButtonEvent m => [("t_us", U64(m.TimeUs)), ("kind", (int)m.Kind), ("phase", (int)m.Phase)],
         Message.ToolEvent m => [("t_us", U64(m.TimeUs)), ("tool", (int)m.Tool), ("phase", (int)m.Phase)],
+        Message.WantedView m =>
+        [
+            ("t_us", U64(m.TimeUs)), ("left", Number(m.Left)), ("top", Number(m.Top)), ("size", Number(m.Size)),
+        ],
+        Message.ShownView m =>
+        [
+            ("number", m.Number), ("answers", m.Answers), ("monitor_w", m.MonitorWidth),
+            ("monitor_h", m.MonitorHeight), ("area", Edges(m.Area)), ("view", Edges(m.View)),
+        ],
         Message.Diagnostics m =>
         [
             ("waited_frames", m.WaitedFrames), ("max_queued_bytes", m.MaxQueuedBytes),
@@ -71,6 +80,9 @@ internal static class Vectors
         Message.PictureShown m => [("shown", U64(m.Shown))],
         _ => throw new ArgumentException($"No vector format for {message.GetType().Name}", nameof(message)),
     };
+
+    private static JsonArray Edges(in PixelEdges edges) =>
+        [(int)edges.Left, (int)edges.Top, (int)edges.Right, (int)edges.Bottom];
 
     private static JsonObject Stage(in StageCounts stage) => new()
     {

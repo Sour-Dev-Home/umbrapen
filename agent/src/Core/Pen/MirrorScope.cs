@@ -22,8 +22,8 @@ public readonly record struct MirrorScope(MonitorPlace Monitor, PenRegion Area)
 
     /// <summary>
     /// Whether this agreement still covers what the pen can reach now: the same monitor in the same place, size and
-    /// rotation, and the same area. Not a smaller one inside it either: the pictures would go on showing the agreed one,
-    /// until they carry a view's number (ADR 0016, step 5). Null, when nobody knows, is a no.
+    /// rotation, and the same area. Not a smaller one inside it either, which is chosen on the PC like any other. The
+    /// view that two fingers move is no part of this: it never leaves the area. Null, when nobody knows, is a no.
     /// </summary>
     public bool Covers(MirrorScope? now) => now == this;
 
@@ -31,15 +31,19 @@ public readonly record struct MirrorScope(MonitorPlace Monitor, PenRegion Area)
     public PenRegion Cut =>
         new(Area.Left - Monitor.Edges.Left, Area.Top - Monitor.Edges.Top, Area.Width, Area.Height);
 
-    /// <summary>The header of a picture of this area.</summary>
-    public PictureHeader Header(byte view, ushort width, ushort height)
+    /// <summary>What a picture may show now: the view, or all of the area when the view isn't known or isn't in it.</summary>
+    public (byte Number, PenRegion Part) Shown(PenView? view) =>
+        view is not null && Area.Contains(view.Shown) ? (view.Number, view.Shown) : ((byte)0, Area);
+
+    /// <summary>The header of a picture of this part of the monitor.</summary>
+    public PictureHeader Header(byte view, PenRegion part, ushort width, ushort height)
     {
-        var (all, area) = (Monitor.Edges, Area);
+        var all = Monitor.Edges;
         return new PictureHeader(
             view, width, height,
-            Fraction(area.Left - all.Left, all.Width), Fraction(area.Top - all.Top, all.Height),
-            Fraction(area.Left - all.Left + area.Width, all.Width),
-            Fraction(area.Top - all.Top + area.Height, all.Height));
+            Fraction(part.Left - all.Left, all.Width), Fraction(part.Top - all.Top, all.Height),
+            Fraction(part.Left - all.Left + part.Width, all.Width),
+            Fraction(part.Top - all.Top + part.Height, all.Height));
     }
 
     /// <summary>Whether a picture shows nothing from outside the area, by its header. False for NaN.</summary>

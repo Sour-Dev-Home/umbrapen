@@ -369,6 +369,32 @@ describe("the pen session", () => {
     ]);
   });
 
+  it("sends a wished view once, says its number, and only in an open pen session", () => {
+    const t = setup();
+    const part = { left: 0.25, top: 0.5, size: 0.5 };
+    expect(t.client.sendView(part, 1n)).toBeUndefined(); // No session at all.
+    const session = t.connected();
+    t.socket().buffered = 100_000;
+    expect(t.client.sendView(part, 2n)).toBeUndefined(); // A backed-up socket would queue it.
+    t.socket().buffered = 0;
+    const seq = t.client.sendView(part, 3n);
+    t.pass(1_000);
+    expect(session.of("WantedView")).toEqual([expect.objectContaining({ ...part, timeUs: 3n, seq })]);
+  });
+
+  it("hands on the PC's view, and that there is none once the session is over", () => {
+    const t = setup();
+    const session = t.connected();
+    const area = { left: 0, top: 0, right: 1920, bottom: 1080 };
+    const view = { left: 0, top: 0, right: 960, bottom: 540 };
+    const shown = { type: "ShownView", number: 3, answers: 9, monitorWidth: 1920, monitorHeight: 1080, area, view } as const;
+    session.send(shown);
+    expect(t.views.at(-1)).toMatchObject({ number: 3, answers: 9, area, view });
+    t.socket().events.closed();
+    expect(t.views.at(-1)).toBeUndefined();
+    expect(t.views).toHaveLength(2);
+  });
+
   it("answers pings in any order, once each, and ignores forged packets", () => {
     const t = setup();
     const session = t.connected();

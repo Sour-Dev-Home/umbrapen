@@ -328,6 +328,11 @@
               Margin="{StaticResource GapBelowSmall}" />
     <TextBlock Text="The Undo and Redo buttons on the iPad's bar. The keys go to the program in front."
                Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
+    <TextBlock Text="Two fingers" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
+    <CheckBox Content="Zoom and move with two fingers" IsChecked="{Binding IsViewOn}"
+              Margin="{StaticResource GapBelowSmall}" />
+    <TextBlock Text="The iPad then covers a smaller part of your drawing area. The PC shows its edge for a moment. The button Whole area on the iPad's bar goes back."
+               Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
 
     <Button Content="Reset pen settings" HorizontalAlignment="Stretch" Margin="{StaticResource GapBelow}"
             Click="OnReset" />

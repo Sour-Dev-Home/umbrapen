@@ -1,5 +1,6 @@
 #if DEBUG
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Umbrapen.Core.Pen;
@@ -26,13 +27,16 @@ public sealed class ScreenPicturesTests
         using var desktop = new FakeDesktop(monitorWidth, monitorHeight);
         desktop.Paint(area, Inside, Outside);
         var agreed = Scope(monitorWidth, monitorHeight, area);
-        var pictures = new ScreenPictures(agreed, _ => desktop);
+        var pictures = new ScreenPictures(agreed, _ => desktop, () => null);
 
         var (header, jpeg) = Take(pictures);
 
-        Assert.Equal(agreed.Header(0, (ushort)pictureWidth, (ushort)pictureHeight), header);
+        Assert.Equal(agreed.Header(0, area, (ushort)pictureWidth, (ushort)pictureHeight), header);
         Assert.True(agreed.Holds(header));
-        AssertAll(Inside, pictures.Pixels, tolerance: 0);
+        // Beside the picture the buffer is still empty.
+        Assert.All(
+            MemoryMarshal.Cast<byte, uint>(pictures.Pixels).ToArray().Distinct(),
+            pixel => Assert.Contains(pixel & 0xFF_FFFF, new[] { Inside & 0xFF_FFFF, 0u }));
         var (size, pixels) = Decode(jpeg);
         Assert.Equal((pictureWidth, pictureHeight), size);
         AssertAll(Inside, pixels, tolerance: 4);
@@ -43,7 +47,7 @@ public sealed class ScreenPicturesTests
     {
         var area = new PenRegion(64, 32, 96, 80);
         using var desktop = new FakeDesktop(200, 150);
-        var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop);
+        var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => null);
         // A black one too, as the buffer is at the start: it is the first.
         desktop.Paint(area, 0, Outside);
         AssertAll(0, Decode(Take(pictures).Jpeg).Pixels, tolerance: 4);
@@ -59,13 +63,100 @@ public sealed class ScreenPicturesTests
         pictures.Dispose();
     }
 
+    [Theory]
+    [InlineData(1920, 1080, 480, 270, 960, 540, 960, 540)] // Sharper than the whole: nothing is left out.
+    [InlineData(3840, 2160, 801, 501, 2880, 1620, 1920, 1080)] // Still shrunk.
+    [InlineData(2160, 3840, 0, 1919, 1080, 1921, 1079, 1920)]
+    public void A_moved_view_shows_only_that_part_though_the_screen_stands_still(
+        int width, int height, int left, int top, int viewWidth, int viewHeight, int pictureWidth, int pictureHeight)
+    {
+        var area = new PenRegion(0, 0, width, height);
+        var part = new PenRegion(left, top, viewWidth, viewHeight);
+        PenView? view = null;
+        using var desktop = new FakeDesktop(width, height);
+        desktop.Paint(part, Inside, Outside);
+        var agreed = Scope(width, height, area);
+        var pictures = new ScreenPictures(agreed, _ => desktop, () => view);
+        _ = Take(pictures);
+        desktop.Result = FakeDesktop.WaitTimeout;
+        Assert.False(pictures.WaitForChange(out _));
+
+        view = new PenView(9, area, area, part);
+        var (header, jpeg) = Take(pictures);
+
+        Assert.InRange(desktop.WaitedMs, 0, 1);
+        Assert.Equal(agreed.Header(9, part, (ushort)pictureWidth, (ushort)pictureHeight), header);
+        var (size, pixels) = Decode(jpeg);
+        Assert.Equal((pictureWidth, pictureHeight), size);
+        AssertAll(Inside, pixels, tolerance: 4);
+        // And then nothing until something changes.
+        Assert.False(pictures.WaitForChange(out _));
+        pictures.Dispose();
+    }
+
+    [Fact]
+    public void A_change_beside_the_view_is_sent_only_once_the_view_goes_there()
+    {
+        var area = new PenRegion(0, 0, 200, 150);
+        var (one, two) = (new PenRegion(0, 0, 100, 75), new PenRegion(100, 75, 100, 75));
+        var view = new PenView(1, area, area, one);
+        using var desktop = new FakeDesktop(200, 150);
+        desktop.Paint(one, Inside, 0);
+        var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
+        _ = Take(pictures);
+
+        desktop.Paint(one, Inside, Outside);
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.False(pictures.Draw(0, out _));
+
+        desktop.Result = FakeDesktop.WaitTimeout;
+        view = view with { Number = 2, Shown = two };
+        AssertAll(Outside, Decode(Take(pictures).Jpeg).Pixels, tolerance: 4);
+        pictures.Dispose();
+    }
+
+    [Fact]
+    public void The_same_part_under_another_number_is_sent_again()
+    {
+        var area = new PenRegion(0, 0, 200, 150);
+        var view = new PenView(1, area, area, area);
+        using var desktop = new FakeDesktop(200, 150);
+        var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
+        Assert.Equal(1, Take(pictures).Header.View);
+
+        desktop.Result = FakeDesktop.WaitTimeout;
+        view = view with { Number = 2 };
+
+        Assert.Equal(2, Take(pictures).Header.View);
+        pictures.Dispose();
+    }
+
+    [Fact]
+    public void A_moved_view_shows_nothing_of_a_lost_screen()
+    {
+        var area = new PenRegion(0, 0, 200, 150);
+        var view = new PenView(1, area, area, area);
+        using var desktop = new FakeDesktop(200, 150);
+        var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
+        _ = Take(pictures);
+
+        desktop.Result = FakeDesktop.AccessLost;
+        view = view with { Number = 2, Shown = new PenRegion(0, 0, 100, 75) };
+
+        Assert.False(pictures.WaitForChange(out var loss));
+        Assert.Equal(PictureLoss.Unknown, loss);
+        Assert.False(pictures.Draw(0, out loss));
+        Assert.Equal(PictureLoss.Unknown, loss);
+        pictures.Dispose();
+    }
+
     [Fact]
     public void A_picture_full_of_noise_still_fits_in_a_packet()
     {
         var random = new Random(1);
         using var desktop = new FakeDesktop(1920, 1080);
         desktop.Paint((_, _) => (uint)random.Next());
-        var pictures = new ScreenPictures(Scope(1920, 1080, new PenRegion(0, 0, 1920, 1080)), _ => desktop);
+        var pictures = new ScreenPictures(Scope(1920, 1080, new PenRegion(0, 0, 1920, 1080)), _ => desktop, () => null);
 
         var (_, jpeg) = Take(pictures);
 
@@ -78,7 +169,7 @@ public sealed class ScreenPicturesTests
     public void A_lost_screen_is_told_while_waiting_and_while_drawing()
     {
         using var desktop = new FakeDesktop(200, 150);
-        var pictures = new ScreenPictures(Scope(200, 150, new PenRegion(0, 0, 200, 150)), _ => desktop);
+        var pictures = new ScreenPictures(Scope(200, 150, new PenRegion(0, 0, 200, 150)), _ => desktop, () => null);
         Assert.True(pictures.WaitForChange(out _));
         desktop.ReleaseResult = FakeDesktop.AccessLost;
 
@@ -100,7 +191,7 @@ public sealed class ScreenPicturesTests
         var sender = Task.Run(
             () =>
             {
-                pictures = new ScreenPictures(Scope(200, 150, new PenRegion(1, 1, 90, 90)), _ => desktop);
+                pictures = new ScreenPictures(Scope(200, 150, new PenRegion(1, 1, 90, 90)), _ => desktop, () => null);
                 _ = Take(pictures);
                 Assert.True(pictures.Pixels.ContainsAnyExcept((byte)0));
                 Assert.True(pictures.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
@@ -130,9 +221,10 @@ public sealed class ScreenPicturesTests
     {
         using var desktop = new FakeDesktop(width, height);
         desktop.Paint((_, _) => Inside);
-        var pictures = new ScreenPictures(Scope(width, height, new PenRegion(0, 0, width, height)), _ => desktop);
+        var pictures = new ScreenPictures(Scope(width, height, new PenRegion(0, 0, width, height)), _ => desktop, () => null);
         var jpeg = Take(pictures).Jpeg;
         Assert.True(pictures.Pixels.ContainsAnyExcept((byte)0));
+        Assert.True(pictures.Area.AsSpan().ContainsAnyExcept((byte)0));
 
         pictures.Dispose();
 
@@ -190,6 +282,7 @@ public sealed class ScreenPicturesTests
 
     private static void AssertEmpty(ScreenPictures pictures)
     {
+        Assert.False(pictures.Area.AsSpan().ContainsAnyExcept((byte)0));
         Assert.False(pictures.Pixels.ContainsAnyExcept((byte)0));
         Assert.False(pictures.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
     }

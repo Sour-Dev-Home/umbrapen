@@ -1,8 +1,8 @@
 # 0016. Live mirroring: the iPad shows the monitor it draws on
 
 - Status: **Accepted** (2026-12-22, by the maintainer): the first table and the first six rows of "Chosen". The rest is the
-  implementation's, corrected after the security review of the same day. **Steps 0 to 4 are built, in development builds
-  only. The capture of step 4 was run by the maintainer once on 2026-12-23, who reports that mirroring works; the steps by
+  implementation's, corrected after the security review of the same day. **Steps 0 to 5 are built, in development builds
+  only, but for the view of step 5, which works in every build. The capture of step 4 was run by the maintainer once on 2026-12-23, who reports that mirroring works; the steps by
   hand have no other answer yet:** see "Built so far"
 - Deciders: the maintainer
 - **Changed on the same day, by the maintainer:** the pen can type on Windows' touch keyboard, so mirroring got the
@@ -117,8 +117,8 @@ The maintainer decided the first six rows, and approved the reviewer's rule belo
 
 - **The user agrees to one drawing area on one monitor.** The pen can't be anywhere else, and the agent cuts the picture to
   it, so nothing outside ever leaves the PC. **Another monitor or another area ends mirroring,** also when the iPad picks
-  another setup (ADR 0014). Until step 5 that includes a smaller area inside the agreed one: the picture would still show
-  the agreed one, while the pen covers the smaller. The view numbers of step 5 may let it go on.
+  another setup (ADR 0014). That includes a smaller area inside the agreed one, also after step 5: the area is chosen on
+  the PC, and a yes covers the one that it named.
 - **Moving the view with two fingers doesn't end it,** because the view stays inside the agreed area. It can show again what
   was agreed to, never more. A smaller view gets sharper.
 - The page puts each picture where it belongs in the current view, so an old picture during a two-finger move is blurry,
@@ -220,7 +220,7 @@ the two limits is checked yet.**
 | The pen | Lifted before the question opens, and away until the answer. It can't open or accept the question; it can cancel, and stop. **What this doesn't stop** (as in ADR 0015): a program that the pen started earlier and that now clicks "Show the monitor". It already runs as the user, and can see the screen without us |
 | The sign | "iPad sees this screen." and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, on top, without taking the focus, visible in screen sharing. It is placed again whenever it is drawn, when a resolution, a scaling or a monitor changes, and four times a second. **A sign that isn't where it says ends mirroring:** see below |
 | The order | A yes shows the sign, and **the iPad is offered nothing before WPF says that the sign was drawn** (`ContentRendered`) **and Windows finds nothing wrong with it.** The server then asks everything once more: the question, the session, the monitor and area, a stop or a pause meanwhile. If that takes over a second, nothing starts. The sign stays until the connection is cut. It stayed visible after Win+D, on another virtual desktop and over a full-screen video (tried by the maintainer on 2026-12-22, one monitor). **Not guaranteed:** that the user can see it, because another window that is also on top can cover it |
-| The agreement | **One monitor and one drawing area, as they were when the question opened** (`MirrorScope`): the monitor's name in Windows, its place, size and rotation, and the area's pixels. A yes is worth nothing if they changed since. Mirroring ends when any of these changes, **the area also when it only gets smaller** (step 5 may change that). It is looked at ten times a second, at once when Windows says that a monitor changed, before the pen gets a new area, and before each picture is sent (step 4). New scaling alone changes nothing. **It doesn't start** on a rotated monitor, or on one that changed since Umbrapen started: the pen would still draw on the old one |
+| The agreement | **One monitor and one drawing area, as they were when the question opened** (`MirrorScope`): the monitor's name in Windows, its place, size and rotation, and the area's pixels. A yes is worth nothing if they changed since. Mirroring ends when any of these changes, **the area also when it only gets smaller.** The view of step 5 is no part of it. It is looked at ten times a second, at once when Windows says that a monitor changed, before the pen gets a new area, and before each picture is sent (step 4). New scaling alone changes nothing. **It doesn't start** on a rotated monitor, or on one that changed since Umbrapen started: the pen would still draw on the old one |
 | Only from the area | Each picture says which part of the monitor it shows. One that reaches outside the agreed area isn't sent and ends mirroring. This trusts the source's own word; the capture of step 4 is cut on the graphics card, before the agent can read a pixel |
 | A lost picture | The source reports a loss with its reason, or "unknown" (`PictureLoss`). **Every one ends mirroring,** and the window says why. Tested with a fake source only |
 | Our own windows | With the start option, Umbrapen's window is kept out of captures (`WDA_EXCLUDEFROMCAPTURE`) for as long as it exists. **If Windows refuses, mirroring doesn't start.** The confirmation of "Remove" is a message box of Windows, which can't be kept out that way, so opening it ends the pictures. **For the user:** with the start option the window is missing from every screenshot, recording and screen sharing too, not only from mirroring. Without the option, in every build, it is left out only while a pairing code or the "Allow" question shows (the maintainer's decision, 2026-12-23; ADR 0011). The sign, the tray menu, tooltips and notifications are not kept out; none shows a code or a question |
@@ -295,6 +295,19 @@ and that the page's strokes and the real ones overlap ("Ink on the iPad" above).
 - Whether WPF's encoder keeps up at 60 a second on its thread with real pictures, and the time from the PC's light to the
   iPad's, on film.
 - That WPF keeps a bitmap's memory in one place for as long as the bitmap lives: the tests rely on it and pass, no page is cited.
+
+**Step 5, the view, built on 2026-12-23.** The gesture and the PC's rules are in
+[0014](0014-tools-on-the-ipad.md), "Two fingers: the view", the messages in `spec-v0.md` §5, "The view". Tested with
+made-up pixels, fingers and a made-up browser; nothing was tried on an iPad or a real screen.
+
+| Part | As built |
+|---|---|
+| Picture and tip | `views.json` holds the corners of the view and of an older picture. The pen's calculation in C# and the page's placing both agree with it to under one pixel of the monitor |
+| A frame of another view | Dropped, also one without a number. The watchdog lifts a pen that this would leave down |
+| Pictures of the view | The graphics card still copies the whole agreed area, never more. **The agent now keeps that area in full size** for as long as mirroring runs, so that a moved view has its picture at once on a still screen. It is cleared with the other buffers. The view is cut out of it, and made smaller only if it is over 1920 pixels, so a smaller view is sharper |
+| What is sent | The view is looked at every 15 ms, and a new one gets a picture even if nothing moved. **A change on the screen outside the view sends nothing** |
+| The page | It moves the last picture under the fingers without a transition, and cuts off what lies outside the view. A part that the last picture doesn't hold stays empty until the next one, as after zooming out |
+| Speed | The copy of the area in full size is one more per picture; its time isn't measured |
 
 ## What changes in older records
 

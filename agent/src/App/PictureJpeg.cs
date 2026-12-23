@@ -1,5 +1,6 @@
 #if DEBUG
 using System.IO;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Umbrapen.Core.Protocol;
@@ -22,8 +23,11 @@ internal sealed unsafe class PictureJpeg
     private readonly WriteableBitmap _bitmap;
     private readonly byte* _pixels;
 
+    /// <param name="width">The widest that a picture may be.</param>
+    /// <param name="height">The highest that a picture may be.</param>
     public PictureJpeg(int width, int height)
     {
+        Stride = width * BytesPerPixel;
         _bitmap = new WriteableBitmap(width, height, Dpi, Dpi, PixelFormats.Bgr32, null);
         if (_bitmap.BackBufferStride != width * BytesPerPixel)
             throw new InvalidOperationException("WPF leaves space between the rows of a picture.");
@@ -34,21 +38,25 @@ internal sealed unsafe class PictureJpeg
 
     public int Length { get; }
 
-    /// <summary>Blue, green, red and a byte without meaning, without space between the rows.</summary>
+    /// <summary>Bytes from one row to the next, however wide the picture is.</summary>
+    public int Stride { get; }
+
+    /// <summary>Blue, green, red and a byte without meaning. A picture fills the upper left corner.</summary>
     public Span<byte> Pixels => new(_pixels, Length);
 
     /// <summary>Where the JPEG goes. Never larger than what fits in a packet, and never moved.</summary>
     public byte[] Bytes { get; } =
         GC.AllocateArray<byte>(PictureCodec.MaxBytes - PictureCodec.HeaderBytes, pinned: true);
 
-    /// <summary>Compresses the pixels. False when they don't fit in a packet, however poor the quality.</summary>
-    public bool TryMake(out ReadOnlyMemory<byte> jpeg)
+    /// <summary>Compresses the corner. False when it doesn't fit in a packet, however poor the quality.</summary>
+    public bool TryMake(int width, int height, out ReadOnlyMemory<byte> jpeg)
     {
+        var corner = new CroppedBitmap(_bitmap, new Int32Rect(0, 0, width, height));
         foreach (var quality in Qualities)
         {
             using var target = new Target(Bytes);
             var encoder = new JpegBitmapEncoder { QualityLevel = quality };
-            encoder.Frames.Add(BitmapFrame.Create(_bitmap));
+            encoder.Frames.Add(BitmapFrame.Create(corner));
             encoder.Save(target);
             if (target.IsTooSmall)
                 continue;

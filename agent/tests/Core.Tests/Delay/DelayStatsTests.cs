@@ -1,4 +1,5 @@
 using Umbrapen.Core.Delay;
+using Umbrapen.Tests.Shared;
 
 namespace Umbrapen.Core.Tests.Delay;
 
@@ -183,15 +184,15 @@ public sealed class DelayStatsTests
     [Fact]
     public void Recording_allocates_nothing()
     {
-        _stats.Record(0, 0, 0, 0, 0);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 1; i <= 1_000; i++)
+        var rounds = Allocations.AssertNone(_ => () =>
         {
-            _stats.Record(i, i, i, i, i);
-            _stats.Skip(1);
-        }
+            for (var i = 1; i <= 1_000; i++)
+            {
+                _stats.Record(i, i, i, i, i);
+                _stats.Skip(1);
+            }
+        });
 
-        Assert.Equal(before, GC.GetAllocatedBytesForCurrentThread());
-        Assert.Equal(1_001, _stats.Summarise().Injected);
+        Assert.Equal(rounds * 1_000, _stats.Summarise().Injected);
     }
 }

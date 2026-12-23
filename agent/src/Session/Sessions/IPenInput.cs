@@ -1,3 +1,4 @@
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Session.Sessions;
@@ -11,7 +12,7 @@ internal interface IPenInput
     /// <summary>
     /// A <c>PenFrame</c> or <c>ButtonEvent</c> that passed the age limit, or an <c>EstimateUpdate</c>, which carries
     /// no time: it can be old, so it may only change samples that haven't been injected yet. Or a <c>Hello</c>, with
-    /// the size of the surface.
+    /// the size of the surface, or a <c>WantedView</c>.
     /// </summary>
     /// <param name="message">The message.</param>
     /// <param name="nowUs">When the server took it.</param>
@@ -21,6 +22,9 @@ internal interface IPenInput
 
     /// <summary>A <c>PenFrame</c> that was too old for the pen. Only for counting.</summary>
     void Skip(Message.PenFrame frame);
+
+    /// <summary>What the iPad covers now, or null before its surface is known. It never waits for the pen's lock.</summary>
+    PenView? View { get; }
 
     /// <summary>
     /// When the pen last did anything in Windows, or null: a touch, a move, hovering, and being raised or taken away,

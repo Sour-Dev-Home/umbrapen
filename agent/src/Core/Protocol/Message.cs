@@ -21,7 +21,7 @@ public abstract record Message(uint Seq)
 
     /// <summary>
     /// 1 to 32 samples in all: the real ones, oldest first, then the predicted ones. <c>View</c> is the number of the
-    /// mirrored view the pen was drawn on, 0 for none. Nothing reads it yet (ADR 0016, step 5).
+    /// view the pen was drawn on, 0 for none. The agent drops a frame that names another than its own.
     /// </summary>
     public sealed record PenFrame(
         uint Seq, ushort Stroke, ulong SentUs, ReadOnlyMemory<PenSample> Real, ReadOnlyMemory<PenSample> Predicted,
@@ -35,6 +35,20 @@ public abstract record Message(uint Seq)
 
     /// <summary>A press of a button on the iPad's bar (spec-v0 §3).</summary>
     public sealed record ToolEvent(uint Seq, ulong TimeUs, ToolId Tool, ButtonPhase Phase) : Message(Seq);
+
+    /// <summary>
+    /// The part of the drawing area that the iPad wants to cover (ADR 0014, "Two fingers"), in fractions of the area:
+    /// finite, but anywhere and of any size. The agent moves it inside.
+    /// </summary>
+    public sealed record WantedView(uint Seq, ulong TimeUs, float Left, float Top, float Size) : Message(Seq);
+
+    /// <summary>
+    /// The view that counts now, in pixels (spec-v0 §5, "The view"). <c>Number</c> is never 0; <c>Answers</c> is the
+    /// <c>Seq</c> of the newest <see cref="WantedView"/> that was looked at, 0 for none.
+    /// </summary>
+    public sealed record ShownView(
+        uint Seq, byte Number, uint Answers, ushort MonitorWidth, ushort MonitorHeight, PixelEdges Area,
+        PixelEdges View) : Message(Seq);
 
     /// <summary>
     /// What the page measured about its own delay since its last report: counts and durations only (spec-v0 §3,

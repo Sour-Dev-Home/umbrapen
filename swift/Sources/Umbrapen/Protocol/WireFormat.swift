@@ -19,6 +19,8 @@ enum WireFormat {
         case buttonEvent = 0x12
         case diagnostics = 0x13
         case toolEvent = 0x14
+        case wantedView = 0x15
+        case shownView = 0x16
         case ping = 0x20
         case pong = 0x21
         case bye = 0x30

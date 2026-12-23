@@ -55,6 +55,10 @@ function bodyBytes(m: Message): number {
     case "ButtonEvent":
     case "ToolEvent":
       return 10;
+    case "WantedView":
+      return 20;
+    case "ShownView":
+      return 25;
     case "Diagnostics":
       return DIAGNOSTICS_BYTES;
     case "Ping":
@@ -124,6 +128,19 @@ function writeBody(m: Message, w: Writer): void {
       w.u64(m.timeUs);
       w.u8(m.tool);
       w.u8(m.phase);
+      break;
+    case "WantedView":
+      w.u64(m.timeUs);
+      w.f32(m.left);
+      w.f32(m.top);
+      w.f32(m.size);
+      break;
+    case "ShownView":
+      w.u8(m.number);
+      w.u32(m.answers);
+      w.u16(m.monitorWidth);
+      w.u16(m.monitorHeight);
+      for (const { left, top, right, bottom } of [m.area, m.view]) for (const at of [left, top, right, bottom]) w.u16(at);
       break;
     case "Diagnostics":
       writeDiagnostics(m, w);

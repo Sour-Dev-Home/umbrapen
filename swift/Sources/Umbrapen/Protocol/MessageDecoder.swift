@@ -38,6 +38,8 @@ enum MessageDecoder {
         case .buttonEvent: .buttonEvent(try buttonEvent(&r))
         case .diagnostics: .diagnostics(try diagnostics(&r))
         case .toolEvent: .toolEvent(try toolEvent(&r))
+        case .wantedView: .wantedView(try wantedView(&r))
+        case .shownView: .shownView(try shownView(&r))
         case .ping: .ping(try whole(&r) { Ping(sentUs: $0.integer()) })
         case .pong:
             .pong(try whole(&r) { Pong(pingUs: $0.integer(), receivedUs: $0.integer(), sentUs: $0.integer()) })
@@ -112,6 +114,32 @@ enum MessageDecoder {
         // Undo and redo are pressed once: neither is held, so they have no beginning.
         try require(event.phase == .ended)
         return event
+    }
+
+    private static func wantedView(_ r: inout BodyReader) throws(DecodeError) -> WantedView {
+        let wanted = try whole(&r) {
+            WantedView(timeUs: $0.integer(), left: $0.float(), top: $0.float(), size: $0.float())
+        }
+        for value in [wanted.left, wanted.top, wanted.size] {
+            guard !value.isNaN else { throw .notANumber }
+            try require(value.isFinite)
+        }
+        return wanted
+    }
+
+    private static func shownView(_ r: inout BodyReader) throws(DecodeError) -> ShownView {
+        let shown = try whole(&r) {
+            ShownView(
+                number: $0.integer(), answers: $0.integer(), monitorWidth: $0.integer(), monitorHeight: $0.integer(),
+                area: edges(&$0), view: edges(&$0))
+        }
+        let monitor = PixelEdges(left: 0, top: 0, right: shown.monitorWidth, bottom: shown.monitorHeight)
+        try require(shown.number != 0 && shown.area.isWithin(monitor) && shown.view.isWithin(shown.area))
+        return shown
+    }
+
+    private static func edges(_ r: inout BodyReader) -> PixelEdges {
+        PixelEdges(left: r.integer(), top: r.integer(), right: r.integer(), bottom: r.integer())
     }
 
     private static func mirrorOffer(_ r: inout BodyReader) throws(DecodeError) -> MirrorOffer {

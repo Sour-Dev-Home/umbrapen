@@ -8,15 +8,18 @@ import {
   onPageInterrupted,
   takeContacts,
 } from "../input/listen";
+import { PinchRecognizer } from "../input/pinch";
 import { TapRecognizer } from "../input/taps";
-import { PenPhase, ToolId } from "../protocol/message";
+import { PenPhase, ToolId, type Edges, type ShownView } from "../protocol/message";
 import { PageDelay } from "../session/pageDelay";
 import { inside, loadPlace, position, savePlace, snap, type PlaceStore, type Point } from "./barPlace";
 import { BarRules, endsEraser } from "./barRules";
 import { Ink, strokeWidth, type Segment } from "./ink";
-import { createMirrorView, type MirrorWorker } from "./mirrorView";
+import { createMirrorView, type MirrorWorker, type Placing } from "./mirrorView";
 import { startNetwork } from "./network";
 import "./styles.css";
+import { ViewMover } from "./viewMover";
+import { isWhole, placed, viewBox } from "./viewPlace";
 
 /** Well under the 8 ms between the copies of a terminal sample. */
 const TICK_MS = 4;
@@ -58,6 +61,7 @@ const mirror = createMirrorView(
   // Ink has other colours over a picture than on the paper, and pictures of the monitor show the real lines. Only
   // the page's own trace goes: the program on the PC keeps what was drawn.
   clearInk,
+  placeOfPicture,
 );
 // A hidden page shows nothing, and ends it: it never starts again by itself.
 document.addEventListener("visibilitychange", () => {
@@ -66,6 +70,33 @@ document.addEventListener("visibilitychange", () => {
 
 /** The drawing surface in CSS pixels, as the PC is told it. */
 let size = { width: 0, height: 0 };
+/** The part of the drawing area that the iPad shows. The last picture goes with it at once. */
+const mover = new ViewMover({
+  send: (part) => network.sendView(part, nowUs()),
+  onChange: () => mirror.place(),
+});
+
+function placeOfPicture(edges: Edges): Placing | undefined {
+  const { shown, monitor } = mover;
+  if (shown === undefined || monitor === undefined) return undefined;
+  return { box: placed(edges, monitor, shown, size), clip: viewBox(shown, size) };
+}
+
+/** The PC's last view, also of a session that is over: the page's own lines were drawn in it. */
+let lastView: Edges | undefined;
+
+/** The PC's word on the view, or that the session it belonged to is over. */
+function onView(view: ShownView | undefined): void {
+  mover.told(view);
+  builder.view = mover.number;
+  showViewButton();
+  if (view === undefined) return;
+  const isMoved = lastView !== undefined && !isWhole(view.view, lastView);
+  lastView = view.view;
+  // The lines lie where the pen was on the glass, and that is another place of the drawing now.
+  if (isMoved) clearInk();
+}
+
 /** From a "paused" until the next "connected". */
 let wasPaused = false;
 // Before anything else happens with the page: it takes the code out of the address bar.
@@ -74,6 +105,7 @@ const network = startNetwork(window, element<HTMLElement>("#status"), {
   surface: () => size,
   onMirrorOffer: (offer, url) => mirror.start(offer, url),
   onMirrorEnd: () => mirror.stop(),
+  onView,
   // Only statuses of a connection turn it off, and those come after `builder` below exists.
   onStatus: (status) => {
     // The eraser may have been pressed during a pause, and the client doesn't repeat "paused".
@@ -84,6 +116,7 @@ const network = startNetwork(window, element<HTMLElement>("#status"), {
     if (status === "connected") {
       builder.abandon();
       taps.drop();
+      pinch.drop();
       ink.reset();
       document.body.classList.remove("drawing");
     }
@@ -158,6 +191,10 @@ function resize(): void {
   canvas.width = Math.round(width * devicePixelRatio);
   canvas.height = Math.round(height * devicePixelRatio);
   context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  // What the fingers did was meant for the old size.
+  pinch.drop();
+  mover.abort();
+  mirror.place();
   // At once: the PC maps what comes next with the size it knows.
   network.tick();
 }
@@ -177,8 +214,14 @@ function show(): void {
 }
 
 const taps = new TapRecognizer();
+const pinch = new PinchRecognizer({
+  start: (from) => mover.start(from, size, nowUs()),
+  move: (to) => mover.move(to),
+  end: () => mover.end(nowUs()),
+  abort: () => mover.abort(),
+});
 const rules = new BarRules();
-listenForTouches(canvas, nowUs, taps, (pointerId, isDown) => {
+listenForTouches(canvas, nowUs, [taps, pinch], (pointerId, isDown) => {
   // As for the Pencil below: a finger that goes down here isn't the bar's, whatever its number.
   if (isDown) rules.released(pointerId);
   return rules.isFromBar(pointerId);
@@ -204,6 +247,7 @@ const bar = element<HTMLElement>("#bar");
 const eraserButton = element<HTMLElement>("#bar-eraser");
 const clearButton = element<HTMLElement>("#bar-clear");
 const foldButton = element<HTMLElement>("#bar-fold");
+const viewButton = element<HTMLElement>("#bar-view");
 /** The bar's place is all that the page stores (ADR 0014). */
 const store: PlaceStore = () => window.localStorage;
 let place = loadPlace(store);
@@ -236,11 +280,23 @@ function fold(): void {
   placeBar();
 }
 
-/** Every contact of the Pencil, on the surface or on the bar: fingers then neither press nor tap. */
+/** The button that goes back to the whole area is there only while the PC's view is a part of it. */
+function showViewButton(): void {
+  if (viewButton.hidden === mover.isWhole) return;
+  viewButton.hidden = mover.isWhole;
+  // The bar's size is another now. A drag places it at its end.
+  if (dragged === undefined) placeBar();
+}
+
+/** Every contact of the Pencil, on the surface or on the bar: fingers then neither press, tap nor move the view. */
 function penContact(phase: PenPhase, timeUs: bigint): void {
   rules.pen(phase, timeUs);
   taps.pen(phase, timeUs);
-  if (phase === PenPhase.Down || phase === PenPhase.Move) barControls.penTouches();
+  pinch.pen(phase, timeUs);
+  if (phase !== PenPhase.Down && phase !== PenPhase.Move) return;
+  barControls.penTouches();
+  // The pen draws in the PC's own view, so that is the one to see.
+  mover.abort();
 }
 
 /** Ends an open stroke whose own end may never come. */
@@ -261,6 +317,7 @@ const barControls = listenForBar(
       [element<HTMLElement>("#bar-redo"), (timeUs) => network.sendTool(ToolId.Redo, timeUs)],
       [clearButton, clearInk],
       [foldButton, fold],
+      [viewButton, () => mover.whole(nowUs())],
     ],
   },
   rules,
@@ -316,6 +373,7 @@ onPageInterrupted(document, window, () => {
   delay.interrupted();
   cancelStroke();
   taps.interrupted(nowUs());
+  pinch.interrupted(nowUs());
   rules.interrupted(nowUs());
   barControls.interrupted();
 });
@@ -336,6 +394,7 @@ setInterval(() => {
   builder.tick(nowUs());
   for (const end of endLostContacts) end(nowUs());
   network.tick();
+  mover.tick(nowUs(), network.buffered() === 0);
   const tap = taps.poll(nowUs());
   if (tap !== undefined) network.sendTap(tap.kind, tap.timeUs);
   measure(performance.now());

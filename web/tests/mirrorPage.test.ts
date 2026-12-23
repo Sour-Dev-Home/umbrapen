@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { serveMirror, type WorkerScope } from "../src/page/mirrorHost";
-import { createMirrorView, type MirrorWorker } from "../src/page/mirrorView";
+import { createMirrorView, type MirrorWorker, type Placing } from "../src/page/mirrorView";
 import { startNetwork, type View } from "../src/page/network";
 import { decode } from "../src/protocol/decode";
 import { encode } from "../src/protocol/encode";
+import type { Edges } from "../src/protocol/message";
 import type { Picture } from "../src/protocol/picture";
 import type { MirrorKeys } from "../src/session/client";
 import { MirrorReader } from "../src/session/mirrorReader";
@@ -227,6 +228,7 @@ describe("the worker", () => {
 
     expect(t.posted.map((p) => p.message.type)).toEqual(["picture"]);
     expect(t.posted[0]!.message.bitmap).toBe(t.bitmap);
+    expect(t.posted[0]!.message.edges).toEqual({ left: 0, top: 0, right: 1, bottom: 1 });
     expect(t.posted[0]!.transfer).toEqual([t.bitmap]);
     expect(t.socket().sent).toHaveLength(1); // The opening one.
     t.scope.onmessage?.({ data: { type: "drawn" } });
@@ -260,8 +262,11 @@ describe("the page's side of the worker", () => {
     const drawn: unknown[] = [];
     let cleared = 0;
     const context = { drawImage: (image: unknown) => void drawn.push(image), clearRect: () => void cleared++ };
-    const canvas = { width: 300, height: 150, getContext: () => context } as unknown as HTMLCanvasElement;
+    const style: Record<string, string> = {};
+    const canvas = { width: 300, height: 150, style, getContext: () => context } as unknown as HTMLCanvasElement;
     let nowMs = 0;
+    /** What the page says of a picture's place, and which it was asked about. */
+    const places = { now: undefined as Placing | undefined, asked: [] as Edges[] };
     const made = createMirrorView(
       canvas,
       () => {
@@ -279,16 +284,20 @@ describe("the page's side of the worker", () => {
       () => (nowMs += 2),
       () => page.hidden,
       () => changes.push(made.isShown()),
+      (edges) => {
+        places.asked.push(edges);
+        return places.now;
+      },
     );
     const changes: boolean[] = [];
     const page = { hidden: false };
     let bitmapsClosed = 0;
-    const picture = (at = 0, openMs = 3) => {
+    const picture = (at = 0, openMs = 3, edges = { left: 0, top: 0, right: 1, bottom: 1 }) => {
       const bitmap = { width: 64, height: 48, close: () => void bitmapsClosed++ };
-      workers[at]!.onmessage?.({ data: { type: "picture", bitmap, openMs, decodeMs: 9 } });
+      workers[at]!.onmessage?.({ data: { type: "picture", bitmap, edges, openMs, decodeMs: 9 } });
       return bitmap;
     };
-    return { made, page, workers, canvas, drawn, picture, changes, cleared: () => cleared, bitmapsClosed: () => bitmapsClosed };
+    return { style, places, made, page, workers, canvas, drawn, picture, changes, cleared: () => cleared, bitmapsClosed: () => bitmapsClosed };
   }
 
   it("hands the keys over by name, so that the copy holds them", () => {
@@ -315,6 +324,40 @@ describe("the page's side of the worker", () => {
     expect(t.workers[0]!.posted.filter((m) => m.type === "drawn")).toHaveLength(3);
     expect(t.bitmapsClosed()).toBe(3);
     expect(t.made.figures()).toEqual({ pictures: 3, openMs: 5, decodeMs: 9, drawMs: 2 });
+  });
+
+  it("puts each picture where its part of the monitor lies, and the last one again when the view moves", () => {
+    const t = view();
+    const edges = { left: 0.25, top: 0, right: 0.75, bottom: 0.5 };
+    t.made.start(offer(), "ws://localhost/mirror");
+    t.made.place();
+    expect(t.places.asked).toEqual([]);
+
+    t.places.now = {
+      box: { left: -100, top: 20, width: 800, height: 600 },
+      clip: { left: 0, top: 50, width: 640, height: 480 },
+    };
+    t.picture(0, 3, edges);
+
+    expect(t.places.asked).toEqual([edges]);
+    // Beside the view nothing shows: the inset is from the picture's own edges.
+    expect(t.style).toEqual({
+      left: "-100px", top: "20px", width: "800px", height: "600px", objectFit: "fill",
+      clipPath: "inset(30px 60px 90px 100px)",
+    });
+
+    t.places.now = {
+      box: { left: 10, top: 60, width: 80, height: 60 },
+      clip: { left: 0, top: 50, width: 640, height: 480 },
+    };
+    t.made.place();
+    expect(t.places.asked).toEqual([edges, edges]);
+    expect(t.style).toMatchObject({ left: "10px", width: "80px", clipPath: "inset(0px 0px 0px 0px)" });
+
+    // Without a view, as styles.css has it.
+    t.places.now = undefined;
+    t.made.place();
+    expect(Object.values(t.style).join("")).toBe("");
   });
 
   it.each([

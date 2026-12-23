@@ -29,6 +29,8 @@ enum MessageEncoder {
         case .buttonEvent: .buttonEvent
         case .diagnostics: .diagnostics
         case .toolEvent: .toolEvent
+        case .wantedView: .wantedView
+        case .shownView: .shownView
         case .ping: .ping
         case .pong: .pong
         case .bye: .bye
@@ -64,7 +66,8 @@ enum MessageEncoder {
             for sample in m.predicted {
                 try require(isNear(sample.timeUs, m.sentUs), or: .sampleTooFarInTime)
             }
-        case .hello, .helloAck, .estimateUpdate, .buttonEvent, .toolEvent, .ping, .pong, .bye, .pictureShown:
+        case .hello, .helloAck, .estimateUpdate, .buttonEvent, .toolEvent, .wantedView, .shownView, .ping, .pong, .bye,
+            .pictureShown:
             break
         }
     }
@@ -118,6 +121,18 @@ enum MessageEncoder {
             buffer.append(m.timeUs)
             buffer.append(m.tool.rawValue)
             buffer.append(m.phase.rawValue)
+        case .wantedView(let m):
+            buffer.append(m.timeUs)
+            buffer.append(m.left)
+            buffer.append(m.top)
+            buffer.append(m.size)
+        case .shownView(let m):
+            buffer.append(m.number)
+            buffer.append(m.answers)
+            buffer.append(m.monitorWidth)
+            buffer.append(m.monitorHeight)
+            appendEdges(m.area, to: &buffer)
+            appendEdges(m.view, to: &buffer)
         case .ping(let m):
             buffer.append(m.sentUs)
         case .pong(let m):
@@ -133,6 +148,13 @@ enum MessageEncoder {
         case .pictureShown(let m):
             buffer.append(m.shown)
         }
+    }
+
+    private static func appendEdges(_ edges: PixelEdges, to buffer: inout [UInt8]) {
+        buffer.append(edges.left)
+        buffer.append(edges.top)
+        buffer.append(edges.right)
+        buffer.append(edges.bottom)
     }
 
     private static func appendDiagnostics(_ m: Diagnostics, to buffer: inout [UInt8]) {

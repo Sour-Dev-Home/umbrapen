@@ -1,0 +1,12 @@
+<!-- The edge of the part that the iPad covers, on the monitor while two fingers move it (ADR 0014). -->
+<Window x:Class="Umbrapen.App.ViewOutline"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:ClassModifier="internal"
+        Title="Umbrapen: what the iPad covers"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="{x:Null}"
+        Topmost="True" ShowActivated="False" ShowInTaskbar="False" Focusable="False" IsHitTestVisible="False">
+  <Border x:Name="Edge" Opacity="0" BorderThickness="{StaticResource OutlineEdge}"
+          CornerRadius="{StaticResource CardRadius}"
+          BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
+</Window>

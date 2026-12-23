@@ -20,7 +20,7 @@ public sealed class MirroringTests
     public void A_made_up_picture_says_that_it_is_of_the_agreed_area()
     {
         var agreed = Whole with { Area = new PenRegion(640, 360, 1280, 720) };
-        using var pictures = new MadeUpPictures(agreed);
+        using var pictures = new MadeUpPictures(agreed, () => null);
 
         Assert.True(pictures.Draw(0, out var loss));
         Assert.True(pictures.TryCompress(out var header, out _));
@@ -30,9 +30,28 @@ public sealed class MirroringTests
     }
 
     [Fact]
+    public void A_moved_view_shows_that_part_of_the_page_also_while_it_stands_still()
+    {
+        PenView? view = null;
+        using var pictures = new MadeUpPictures(Whole, () => view);
+        Assert.True(pictures.Draw(0, out _));
+        Assert.False(pictures.Draw(21 * Second, out _));
+
+        view = new PenView(4, Monitor, Monitor, new PenRegion(640, 360, 1280, 720));
+
+        Assert.True(pictures.Draw(21 * Second, out _));
+        Assert.True(pictures.TryCompress(out var header, out var jpeg));
+        Assert.Equal(new PictureHeader(4, 960, 540, 0.25f, 0.25f, 0.75f, 0.75f), header);
+        var frame = new JpegBitmapDecoder(
+            new MemoryStream(jpeg.ToArray()), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+        Assert.Equal((960, 540), (frame.PixelWidth, frame.PixelHeight));
+        Assert.False(pictures.Draw(22 * Second, out _));
+    }
+
+    [Fact]
     public void A_made_up_picture_is_a_jpeg_of_1920_by_1080_that_fits_in_a_packet()
     {
-        using var pictures = new MadeUpPictures(Whole);
+        using var pictures = new MadeUpPictures(Whole, () => null);
 
         Assert.True(pictures.Draw(0, out _));
         Assert.True(pictures.TryCompress(out var header, out var jpeg));
@@ -48,7 +67,7 @@ public sealed class MirroringTests
     [Fact]
     public void The_picture_moves_for_a_while_and_then_stays_still()
     {
-        using var pictures = new MadeUpPictures(Whole);
+        using var pictures = new MadeUpPictures(Whole, () => null);
         Assert.True(pictures.Draw(100 * Second, out _));
         Assert.True(pictures.TryCompress(out _, out var first));
         var before = first.ToArray();
@@ -70,7 +89,7 @@ public sealed class MirroringTests
         var length = 0;
         var thread = new Thread(() =>
         {
-            using var pictures = new MadeUpPictures(Whole);
+            using var pictures = new MadeUpPictures(Whole, () => null);
             if (pictures.Draw(0, out _) && pictures.TryCompress(out _, out var jpeg))
                 length = jpeg.Length;
         });
@@ -84,7 +103,7 @@ public sealed class MirroringTests
     [Fact]
     public void Nothing_of_a_picture_is_left_at_the_end()
     {
-        var pictures = new MadeUpPictures(Whole);
+        var pictures = new MadeUpPictures(Whole, () => null);
         Assert.True(pictures.Draw(0, out _));
         Assert.True(pictures.TryCompress(out _, out var jpeg));
         var buffers = pictures.Buffers;

@@ -588,5 +588,125 @@
   "name": "tool event one byte short",
   "hex": "0014110001000000000000000000000000",
   "error": "Truncated"
+ },
+ {
+  "name": "wanted view one byte short",
+  "hex": "00151b000100000040420f00000000000000803e0000003f0000c0",
+  "error": "Truncated"
+ },
+ {
+  "name": "wanted view with a NaN left",
+  "hex": "00151c000100000040420f00000000000000c07f0000003f0000c03e",
+  "error": "NotANumber"
+ },
+ {
+  "name": "wanted view with an infinite left",
+  "hex": "00151c000100000040420f00000000000000807f0000003f0000c03e",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "wanted view with a left of minus infinity",
+  "hex": "00151c000100000040420f0000000000000080ff0000003f0000c03e",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "wanted view with a NaN top",
+  "hex": "00151c000100000040420f00000000000000803e0000c07f0000c03e",
+  "error": "NotANumber"
+ },
+ {
+  "name": "wanted view with an infinite top",
+  "hex": "00151c000100000040420f00000000000000803e0000807f0000c03e",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "wanted view with a top of minus infinity",
+  "hex": "00151c000100000040420f00000000000000803e000080ff0000c03e",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "wanted view with a NaN size",
+  "hex": "00151c000100000040420f00000000000000803e0000003f0000c07f",
+  "error": "NotANumber"
+ },
+ {
+  "name": "wanted view with an infinite size",
+  "hex": "00151c000100000040420f00000000000000803e0000003f0000807f",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "wanted view with a size of minus infinity",
+  "hex": "00151c000100000040420f00000000000000803e0000003f000080ff",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view one byte short",
+  "hex": "0016200001000000030900000080073804f00087009006b10358021c0274044c",
+  "error": "Truncated"
+ },
+ {
+  "name": "shown view with number 0",
+  "hex": "0016210001000000000900000080073804f00087009006b10358021c0274044c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with no monitor width",
+  "hex": "0016210001000000030900000000003804f00087009006b10358021c0274044c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with no monitor height",
+  "hex": "0016210001000000030900000080070000f00087009006b10358021c0274044c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with an area past the monitor's right edge",
+  "hex": "0016210001000000030900000080073804f00087008107b10358021c0274044c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with an area past the monitor's bottom",
+  "hex": "0016210001000000030900000080073804f00087009006390458021c0274044c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with an area without width",
+  "hex": "0016210001000000030900000080073804580287005802b10358021c0258024c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with an area upside down",
+  "hex": "0016210001000000030900000080073804f000b1039006870058021c0274044c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with a view left of its area",
+  "hex": "0016210001000000030900000080073804f00087009006b103ef001c0274044c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with a view above its area",
+  "hex": "0016210001000000030900000080073804f00087009006b1035802860074044c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with a view past its area's right edge",
+  "hex": "0016210001000000030900000080073804f00087009006b10358021c0291064c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with a view past its area's bottom",
+  "hex": "0016210001000000030900000080073804f00087009006b10358021c027404b203",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with a view without width",
+  "hex": "0016210001000000030900000080073804f00087009006b10358021c0258024c03",
+  "error": "OutOfRange"
+ },
+ {
+  "name": "shown view with a view without height",
+  "hex": "0016210001000000030900000080073804f00087009006b10358021c0274041c02",
+  "error": "OutOfRange"
  }
 ]

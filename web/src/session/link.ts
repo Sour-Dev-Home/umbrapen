@@ -32,8 +32,11 @@ export class Link {
     return this.usedUp || nowUs - this.lastHeardUs > MAX_SILENCE_US;
   }
 
-  send(body: Body): void {
-    this.seal(encode({ ...body, seq: this.nextSeq() } as Message));
+  /** Gives the message's `seq`, which an answer names. */
+  send(body: Body): number {
+    const seq = this.nextSeq();
+    this.seal(encode({ ...body, seq } as Message));
+    return seq;
   }
 
   /** Sends an encoded message under this session's own `seq`. The caller's bytes stay as they are. */

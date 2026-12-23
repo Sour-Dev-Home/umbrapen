@@ -377,7 +377,8 @@ public sealed class LockTests : IDisposable
     {
         var now = (ulong)_world.NowMicros;
         var sample = new PenSample(now, 0.5f, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, phase, default, 0);
-        return new Message.PenFrame(seq, stroke, now, new[] { sample }, ReadOnlyMemory<PenSample>.Empty);
+        return new Message.PenFrame(
+            seq, stroke, now, new[] { sample }, ReadOnlyMemory<PenSample>.Empty, _input.View?.Number ?? 0);
     });
 
     private TestClient Client(QrSecret code)

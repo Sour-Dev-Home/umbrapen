@@ -39,6 +39,8 @@ interface Copy {
 }
 
 export class FrameBuilder {
+  /** The number of the PC's view that the pen draws in. The PC drops a frame that names another one. */
+  view = 0;
   private seq = 0;
   private stroke = 0;
   private lastSentUs = 0n;
@@ -232,7 +234,7 @@ export class FrameBuilder {
       this.lastSampleUs = sample.timeUs;
       return sample;
     });
-    const frame = encode({ type: "PenFrame", seq: this.seq, stroke, sentUs: nowUs, real, predicted: [] });
+    const frame = encode({ type: "PenFrame", seq: this.seq, stroke, sentUs: nowUs, real, predicted: [], view: this.view });
     this.seq = (this.seq + 1) >>> 0;
     this.lastSentUs = nowUs;
     this.sink(frame, real.some((sample) => sample.phase >= PenPhase.Up));

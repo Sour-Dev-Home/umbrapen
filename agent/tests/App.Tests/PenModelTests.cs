@@ -180,6 +180,41 @@ public sealed class PenModelTests : IDisposable
     }
 
     [Fact]
+    public void Two_fingers_move_the_view_until_switched_off_and_reset_switches_it_on()
+    {
+        var pen = Model();
+        Assert.True(pen.IsViewOn);
+        var changed = Changes(pen);
+
+        pen.IsViewOn = false;
+
+        Assert.Equal((false, true), (_applied[^1].ViewFromIPad, _applied[^1].ToolsFromIPad));
+        Assert.False(SettingsFile.Read(_path, out _).ViewFromIPad);
+        Assert.Contains(nameof(PenModel.IsViewOn), changed);
+        Assert.False(Model().IsViewOn);
+
+        pen.Reset();
+
+        Assert.True(pen.IsViewOn);
+        Assert.True(_applied[^1].ViewFromIPad);
+    }
+
+    [Fact]
+    public void The_pen_cannot_let_two_fingers_move_the_view()
+    {
+        Assert.True(SettingsFile.TryWrite(_path, PenSettings.Default with { ViewFromIPad = false }));
+        var pen = Model();
+        var changed = Changes(pen);
+        _lastPenInputUs = _clock.NowMicros;
+
+        pen.IsViewOn = true;
+
+        Assert.False(pen.IsViewOn);
+        Assert.False(_applied[^1].ViewFromIPad);
+        Assert.Contains(nameof(PenModel.IsViewOn), changed);
+    }
+
+    [Fact]
     public void The_pen_cannot_switch_the_iPads_buttons_on()
     {
         Assert.True(SettingsFile.TryWrite(_path, PenSettings.Default with { ToolsFromIPad = false }));

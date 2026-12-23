@@ -2,7 +2,7 @@
 
 - Status: **Accepted** (2026-12-22, by the maintainer): the decisions in the first table. The rules below them are the
   implementation's, from the security review of the same day. Nothing here is built, except where it says so ("Eraser",
-  "Undo, redo and brush size")
+  "Undo, redo and brush size", "Two fingers: the view")
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches" and "Screen mapping", and
   [0013](0013-undo-and-redo-by-finger-taps.md), "Two commands: undo and redo"
@@ -140,6 +140,20 @@ every program and gives the iPad no new power, because the pen stays inside the 
   area, and so does the end of the session: the view is never saved from a gesture.
 - **It breaks the aim that the user has learned,** so the bar shows when the view isn't the whole area, and the PC has a
   switch for the gesture.
+
+**Built on 2026-12-23** (`spec-v0.md` §5, "The view"), except quiet mode, which doesn't exist yet. Not tried on an iPad.
+The numbers are first guesses `[NEEDS VERIFICATION: by hand, steps in agent/README.md]`.
+
+| Part | As built |
+|---|---|
+| The gesture | `web/src/input/pinch.ts`, beside the taps, which didn't change. Exactly two fingers that land within 300 ms of each other; it begins when one has moved over 24 px, the limit that spoils a tap, so **one touch is never both.** It ends when a finger lifts or a third lands, and the next needs all fingers off the glass first |
+| The Pencil and the palm | No gesture while the Pencil touches, or for 300 ms after. A touch of the Pencil breaks one off, and the PC's own view shows again. The PC hears of a gesture only after its first 100 ms, so a hand that lands just before the Pencil moves nothing there. Fingers that rest for a second before they move are a palm. **Known gap:** a palm that counts as two fingers and slides for over 100 ms before the Pencil lands does move the view, and it stays moved; "Whole area" goes back |
+| Zoom and place | What lies between the fingers stays between them. The iPad shows it at once; the PC's answer then counts |
+| The PC | `PenView` puts a wish inside the area; `StrokeFollower` holds the view and its number. Height is kept to a tenth too, since the proportions stay |
+| The outline | A thin line at the view's edge for a second after it moved. It is kept out of captures and lets clicks through `[NEEDS VERIFICATION: by hand, also for the pen]` |
+| The way back | **"Whole area"** on the bar, there only while the view isn't whole, also when the bar is folded |
+| The switch | "Zoom and move with two fingers" on the pen's page, on by default. Off, the view is whole at once, or after the open stroke. It is off when the settings file can't be read, like the other two |
+| The iPad's own lines | They are cleared when the PC's view shows another part: they lie where the pen was on the glass |
 
 **Settings** live in the file of `spec-v0.md` §8. Only the Umbrapen window writes it, and no message
 changes it. The pen can click in that window too: [0015](0015-remote-control.md), "The pen and our own window".

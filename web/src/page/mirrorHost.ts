@@ -1,5 +1,6 @@
 // The worker's side of the picture connection: its own WebSocket, decryption and JPEG decoding off the page's thread
 // (ADR 0016). The page draws, and says so. It runs once: when the connection ends, the worker closes.
+import type { Edges } from "../protocol/message";
 import { MirrorReader } from "../session/mirrorReader";
 import { PictureChannel } from "../session/pictureChannel";
 
@@ -16,7 +17,8 @@ export type ToWorker =
   | { type: "stop" };
 
 export type FromWorker =
-  | { type: "picture"; bitmap: ImageBitmap; openMs: number; decodeMs: number }
+  /** `edges` is the part of the monitor that it shows, in fractions of the monitor. */
+  | { type: "picture"; bitmap: ImageBitmap; edges: Edges; openMs: number; decodeMs: number }
   | { type: "ended" };
 
 export function serveMirror(
@@ -50,12 +52,12 @@ export function serveMirror(
       send: (packet) => own.send(packet as Uint8Array<ArrayBuffer>),
       close: end,
       nowMs,
-      draw: async ({ jpeg }, openMs) => {
+      draw: async ({ jpeg, left, top, right, bottom }, openMs) => {
         const fromMs = nowMs();
         const bitmap = await decode(new Blob([jpeg as Uint8Array<ArrayBuffer>], { type: "image/jpeg" }));
         const decodeMs = nowMs() - fromMs;
         const shown = new Promise<void>((resolve) => (drawn = resolve));
-        post({ type: "picture", bitmap, openMs, decodeMs }, [bitmap]);
+        post({ type: "picture", bitmap, edges: { left, top, right, bottom }, openMs, decodeMs }, [bitmap]);
         await shown;
       },
     }));

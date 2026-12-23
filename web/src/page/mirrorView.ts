@@ -1,7 +1,9 @@
 // The page's side of the picture connection: starts one worker per offer, draws what it hands over on the canvas under
 // the ink, and keeps the times in memory.
 import type { MirrorKeys } from "../session/client";
+import type { Edges } from "../protocol/message";
 import type { FromWorker, ToWorker } from "./mirrorHost";
+import type { Box } from "./viewPlace";
 
 export interface MirrorWorker {
   onmessage: ((event: { data: any }) => void) | null;
@@ -16,6 +18,23 @@ export interface Figures {
   drawMs: number;
 }
 
+/** Where a picture lies on the page, and the box outside which none of it shows. */
+export interface Placing {
+  box: Box;
+  clip: Box;
+}
+
+/** How far the clip's edges lie inside the box's, as CSS takes them. */
+function clipPath({ box, clip }: Placing): string {
+  const insets = [
+    clip.top - box.top,
+    box.left + box.width - (clip.left + clip.width),
+    box.top + box.height - (clip.top + clip.height),
+    clip.left - box.left,
+  ];
+  return `inset(${insets.map((inset) => `${Math.max(0, inset)}px`).join(" ")})`;
+}
+
 /** How many of the latest pictures the medians are of: ten seconds at 60 a second. */
 const KEPT = 600;
 
@@ -28,7 +47,11 @@ export function createMirrorView(
   isHidden: () => boolean,
   /** The first picture came, or the pictures ended. */
   onShownChange: () => void,
+  /** The place of a picture of this part of the monitor. Undefined while no view is known. */
+  placeOf: (edges: Edges) => Placing | undefined,
 ) {
+  /** Of the last picture. */
+  let edges: Edges | undefined;
   let worker: MirrorWorker | undefined;
   let pictures = 0;
   let isShown = false;
@@ -47,12 +70,31 @@ export function createMirrorView(
   const clear = () => {
     // The picture first: it goes whatever the ink does.
     canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+    edges = undefined;
     setShown(false);
   };
   const tell = (to: MirrorWorker, message: ToWorker) => to.postMessage(message);
 
-  function show(from: MirrorWorker, { bitmap, openMs, decodeMs }: Extract<FromWorker, { type: "picture" }>): void {
+  function place(): void {
+    if (edges === undefined) return;
+    const at = placeOf(edges);
+    const px = (value: number | undefined) => (value === undefined ? "" : `${value}px`);
+    Object.assign(canvas.style, {
+      left: px(at?.box.left),
+      top: px(at?.box.top),
+      width: px(at?.box.width),
+      height: px(at?.box.height),
+      // The picture's own pixels are rounded, so its shape may differ a little from its place.
+      objectFit: at === undefined ? "" : "fill",
+      clipPath: at === undefined ? "" : clipPath(at),
+    });
+  }
+
+  function show(from: MirrorWorker, picture: Extract<FromWorker, { type: "picture" }>): void {
+    const { bitmap, openMs, decodeMs } = picture;
     const fromMs = nowMs();
+    edges = picture.edges;
+    place();
     // Setting a size clears the canvas, so only when it differs.
     if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
       canvas.width = bitmap.width;
@@ -98,6 +140,8 @@ export function createMirrorView(
       tell(own, { type: "start", url, mirroring, agentKey, clientKey });
     },
     stop,
+    /** Puts the last picture where it belongs in the view that shows now. */
+    place,
     /** Whether a picture lies under the ink. */
     isShown: () => isShown,
     /** Undefined when nothing is mirrored, or no picture came yet. */

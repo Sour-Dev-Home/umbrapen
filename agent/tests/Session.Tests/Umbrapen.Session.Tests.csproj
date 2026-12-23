@@ -11,6 +11,9 @@
     <None Include="../../../docs/protocol/vectors/noise/*.json" LinkBase="noise" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Allocations.cs" Link="Allocations.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Session/Umbrapen.Session.csproj" />
   </ItemGroup>
 </Project>

@@ -21,6 +21,8 @@ public enum MessageBody: Sendable, Equatable {
     case buttonEvent(ButtonEvent)
     case diagnostics(Diagnostics)
     case toolEvent(ToolEvent)
+    case wantedView(WantedView)
+    case shownView(ShownView)
     case ping(Ping)
     case pong(Pong)
     case bye(Bye)

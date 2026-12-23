@@ -3,8 +3,8 @@
 A development tool, never released, to be replaced by the native app (ADR 0001). Keep it small.
 
 - **Check:** `bash scripts/check.sh web` from the repository root: frozen install, type check, tests, build.
-- **`src/protocol`, `src/input/capture.ts`, `src/input/taps.ts`, `src/frame` and `src/session` are pure:** no DOM, no
-  clock; the time, the randomness and the socket are passed in. `session/transport.ts` wraps the WebSocket it is given.
+- **`src/protocol`, `src/input/capture.ts`, `src/input/taps.ts`, `src/input/pinch.ts`, `src/page/viewPlace.ts`,
+  `src/page/viewMover.ts`, `src/frame` and `src/session` are pure:** no DOM, no clock; the time, the randomness and the socket are passed in. `session/transport.ts` wraps the WebSocket it is given.
   `input/listen.ts`, `page/main.ts`, `page/network.ts`, `page/mirrorView.ts` and `page/mirrorWorker.ts` are the only
   code that touches the browser, and stay thin.
 - **The only network traffic is one WebSocket** to the page's own host, on `/pen`, plus, only when a development build

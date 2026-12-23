@@ -9,15 +9,19 @@ namespace Umbrapen.Core.Pen;
 /// <param name="TapsUndo">Whether finger taps undo and redo (ADR 0013). On until the user switches it off.</param>
 /// <param name="ToolsFromIPad">Whether the iPad's buttons act (ADR 0014). On until the user switches it off.</param>
 /// <param name="Custom">The curve the user made, also while another feel is chosen. Null when there is none.</param>
+/// <param name="ViewFromIPad">Whether two fingers move the view (ADR 0014). On until the user switches it off.</param>
 public sealed record PenSettings(
-    PenFeel Feel, DrawingArea Area, bool TapsUndo = false, bool ToolsFromIPad = false, PressureCurve? Custom = null)
+    PenFeel Feel, DrawingArea Area, bool TapsUndo = false, bool ToolsFromIPad = false, PressureCurve? Custom = null,
+    bool ViewFromIPad = false)
 {
     /// <summary>What a new user starts with, and what Reset goes back to.</summary>
     public static PenSettings Default { get; } =
-        new(PenFeel.Normal, DrawingArea.Whole, TapsUndo: true, ToolsFromIPad: true);
+        new(PenFeel.Normal, DrawingArea.Whole, TapsUndo: true, ToolsFromIPad: true, ViewFromIPad: true);
 
-    /// <summary>For when the saved choice can't be read: nothing that sends keys is on, as it may have been off.</summary>
-    public static PenSettings Unknown { get; } = Default with { TapsUndo = false, ToolsFromIPad = false };
+    /// <summary>For when the saved choice can't be read: nothing that the iPad can do besides drawing is on, as it may
+    /// have been off.</summary>
+    public static PenSettings Unknown { get; } =
+        Default with { TapsUndo = false, ToolsFromIPad = false, ViewFromIPad = false };
 
     /// <summary>The curve of the chosen feel.</summary>
     public PressureCurve Curve => Feel switch

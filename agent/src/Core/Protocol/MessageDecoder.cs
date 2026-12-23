@@ -59,6 +59,10 @@ internal static class MessageDecoder
                 seq, reader.U64(), (ButtonKind)reader.U8(), (ButtonPhase)reader.U8()),
             WireFormat.ToolEvent => new Message.ToolEvent(
                 seq, reader.U64(), (ToolId)reader.U8(), (ButtonPhase)reader.U8()),
+            WireFormat.WantedView => new Message.WantedView(
+                seq, reader.U64(), reader.F32(), reader.F32(), reader.F32()),
+            WireFormat.ShownView => new Message.ShownView(
+                seq, reader.U8(), reader.U32(), reader.U16(), reader.U16(), Edges(ref reader), Edges(ref reader)),
             WireFormat.Ping => new Message.Ping(seq, reader.U64()),
             WireFormat.Pong => new Message.Pong(seq, reader.U64(), reader.U64(), reader.U64()),
             WireFormat.Bye => new Message.Bye(seq, reader.U8()),
@@ -95,6 +99,10 @@ internal static class MessageDecoder
         Message.ToolEvent m => First(
             Require(m.Tool is ToolId.Undo or ToolId.Redo),
             Require(m.Phase == ButtonPhase.Ended)),
+        Message.WantedView m => First(Finite(m.Left), Finite(m.Top), Finite(m.Size)),
+        Message.ShownView m => Require(
+            m.Number != 0 && m.Area.IsWithin(new PixelEdges(0, 0, m.MonitorWidth, m.MonitorHeight))
+            && m.View.IsWithin(m.Area)),
         // With one key for both directions, the two sides would use the same nonces.
         Message.MirrorOffer m => Require(!m.AgentKey.Span.SequenceEqual(m.ClientKey.Span)),
         _ => DecodeError.None,
@@ -128,6 +136,9 @@ internal static class MessageDecoder
             && IsInRange(message.Encrypt) && IsInRange(message.Wait);
         return (message, Require(valid));
     }
+
+    private static PixelEdges Edges(ref BodyReader reader) =>
+        new(reader.U16(), reader.U16(), reader.U16(), reader.U16());
 
     private static StageCounts Stage(ref BodyReader reader)
     {
@@ -204,6 +215,9 @@ internal static class MessageDecoder
 
     private static DecodeError OptionalInRange(float value, float max) =>
         float.IsNaN(value) ? DecodeError.None : InRange(value, max);
+
+    private static DecodeError Finite(float value) =>
+        float.IsNaN(value) ? DecodeError.NotANumber : Require(float.IsFinite(value));
 
     private static DecodeError Size(float value) =>
         float.IsNaN(value) ? DecodeError.NotANumber : Require(value > 0 && float.IsFinite(value));

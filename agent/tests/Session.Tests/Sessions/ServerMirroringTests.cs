@@ -122,6 +122,26 @@ public sealed class ServerMirroringTests : IDisposable
     }
 
     [Fact]
+    public void A_moved_view_ends_no_mirroring_and_is_held_back_while_the_question_is_open()
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+        var question = Ask();
+        client.Send(_server, Wish);
+        Assert.DoesNotContain("WantedView", _world.Input);
+        Assert.True(_server.AnswerMirroring(question, show: true));
+
+        client.Send(_server, Wish);
+        _server.Tick();
+
+        Assert.Equal("WantedView", _world.Input[^1]);
+        Assert.True(_server.IsMirroring);
+
+        Message Wish(uint seq) => new Message.WantedView(seq, (ulong)_world.NowMicros, 0.5f, 0.5f, 0.5f);
+    }
+
+    [Fact]
     public void A_pen_that_cannot_be_lifted_opens_no_question()
     {
         Enable();

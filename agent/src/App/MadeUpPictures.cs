@@ -1,5 +1,6 @@
 #if DEBUG
 using System.IO;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Umbrapen.Core.Pen;
@@ -35,15 +36,21 @@ internal sealed class MadeUpPictures : INamedPictureSource
     private readonly byte[] _page = new byte[Stride * Height];
     private readonly byte[] _pixels = new byte[Stride * Height];
     private readonly MemoryStream _jpeg = new(PictureCodec.MaxBytes);
-    private readonly PictureHeader _header;
+    private readonly MirrorScope _agreed;
+    private readonly Func<PenView?> _view;
+    private PenView? _shown;
+    private Int32Rect _part = new(0, 0, Width, Height);
+    private PictureHeader _header;
     private long? _startUs;
 
     public static string WhatItShows => "This test version sends only made-up pictures, not your screen.";
 
     /// <param name="agreed">What the user agreed to show. The pictures say that they are of that part.</param>
-    public MadeUpPictures(MirrorScope agreed)
+    /// <param name="view">What the iPad covers now, or null when nobody knows.</param>
+    public MadeUpPictures(MirrorScope agreed, Func<PenView?> view)
     {
-        _header = agreed.Header(view: 0, Width, Height);
+        (_agreed, _view) = (agreed, view);
+        Show(view());
         WritePage();
         _page.CopyTo(_pixels.AsSpan());
     }
@@ -53,8 +60,12 @@ internal sealed class MadeUpPictures : INamedPictureSource
         loss = null;
         _startUs ??= nowUs;
         var intoUs = (nowUs - _startUs.Value) % (MovingUs + StillUs);
+        var view = _view();
+        var isMoved = !ReferenceEquals(view, _shown);
+        if (isMoved)
+            Show(view);
         if (intoUs >= MovingUs)
-            return false;
+            return isMoved;
 
         // The square's rows are put back, and drawn again further right.
         _page.AsSpan(SquareTopPx * Stride, SquarePx * Stride).CopyTo(_pixels.AsSpan(SquareTopPx * Stride));
@@ -68,7 +79,7 @@ internal sealed class MadeUpPictures : INamedPictureSource
     {
         var bitmap = BitmapSource.Create(Width, Height, 96, 96, PixelFormats.Bgr32, null, _pixels, Stride);
         var encoder = new JpegBitmapEncoder { QualityLevel = Quality };
-        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        encoder.Frames.Add(BitmapFrame.Create(new CroppedBitmap(bitmap, _part)));
         _jpeg.SetLength(0);
         encoder.Save(_jpeg);
         picture = _header;
@@ -90,6 +101,25 @@ internal sealed class MadeUpPictures : INamedPictureSource
 
     /// <summary>All that holds a picture here. WPF makes a copy of its own, which nobody can clear.</summary>
     internal IReadOnlyList<byte[]> Buffers => [_page, _pixels, _jpeg.GetBuffer()];
+
+    /// <summary>The page lies over the agreed area, so the view shows a part of the page.</summary>
+    private void Show(PenView? view)
+    {
+        _shown = view;
+        var (number, part) = _agreed.Shown(view);
+        var area = _agreed.Area;
+        var (left, width) = Along(part.Left - area.Left, part.Width, area.Width, Width);
+        var (top, height) = Along(part.Top - area.Top, part.Height, area.Height, Height);
+        _part = new Int32Rect(left, top, width, height);
+        _header = _agreed.Header(number, part, (ushort)width, (ushort)height);
+
+        static (int From, int Size) Along(int from, int size, int of, int page)
+        {
+            var start = Math.Min((int)Math.Round((double)from * page / of), page - 1);
+            var end = (int)Math.Round((double)(from + size) * page / of);
+            return (start, Math.Max(1, end - start));
+        }
+    }
 
     private void WritePage()
     {

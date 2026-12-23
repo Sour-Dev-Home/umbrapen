@@ -10,6 +10,7 @@ import {
   MAX_AZIMUTH_RAD,
   MAX_SAMPLES,
   PenPhase,
+  type Edges,
   type Message,
   type PenSample,
 } from "../src/protocol/message";
@@ -27,6 +28,7 @@ const invalid = invalidFile as { name: string; hex: string; error: string }[];
 const fromHex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 const number = (value: number) => (Number.isNaN(value) ? null : value);
+const edges = ({ left, top, right, bottom }: Edges) => [left, top, right, bottom];
 
 /** A decoded message, written the way the vector files write it (spec-v0 §9). */
 function toVector(m: Message): unknown {
@@ -90,6 +92,18 @@ function toVector(m: Message): unknown {
       return { ...head, t_us: String(m.timeUs), kind: m.kind, phase: m.phase };
     case "ToolEvent":
       return { ...head, t_us: String(m.timeUs), tool: m.tool, phase: m.phase };
+    case "WantedView":
+      return { ...head, t_us: String(m.timeUs), left: number(m.left), top: number(m.top), size: number(m.size) };
+    case "ShownView":
+      return {
+        ...head,
+        number: m.number,
+        answers: m.answers,
+        monitor_w: m.monitorWidth,
+        monitor_h: m.monitorHeight,
+        area: edges(m.area),
+        view: edges(m.view),
+      };
     case "Diagnostics": {
       const stage = (s: StageCounts) => ({ max_us: s.maxUs, counts: s.counts });
       return {

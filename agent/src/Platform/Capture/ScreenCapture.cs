@@ -38,7 +38,10 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
     /// Waits until the monitor shows something new, for 100 ms at most. True when there is a picture to
     /// <see cref="Read"/>.
     /// </summary>
-    public bool WaitForChange(out PictureLoss? loss)
+    public bool WaitForChange(out PictureLoss? loss) => WaitForChange(LongestWaitMs, out loss);
+
+    /// <summary>The same with a shorter wait, for a caller that has something else to look at.</summary>
+    public bool WaitForChange(int waitMs, out PictureLoss? loss)
     {
         loss = _lost;
         if (loss is not null)
@@ -48,7 +51,7 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
         if (_frames is null && !TryOpen())
             return Lose(PictureLoss.NotStarted, out loss);
 
-        var result = _frames!.Acquire(LongestWaitMs, out var info, out var frame);
+        var result = _frames!.Acquire(waitMs, out var info, out var frame);
         if (result == WaitTimeout)
             return false;
         // No error proves its cause, so none is named (ADR 0016, "When unsure, it ends").

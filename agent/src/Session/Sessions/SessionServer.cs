@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Umbrapen.Core;
 using Umbrapen.Core.Delay;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Pairing;
@@ -591,6 +592,8 @@ internal sealed partial class SessionServer(
             case Message.Hello hello:
                 pen.Handle(message, nowUs);
                 active.Say(hello);
+                // Before the answer, after which the page sends pen frames: they need the view's number.
+                TellView(active);
                 var ack = active.Link.Send(seq =>
                     new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs));
                 if (ack is not null)
@@ -606,6 +609,11 @@ internal sealed partial class SessionServer(
 
                 pen.Handle(message, nowUs, ageUs, _arrival with { ClockErrorUs = active.Link.ClockErrorUs });
                 TouchMirroring(nowUs);
+                TellChangedView(active);
+                TellViewAgain(active, frame);
+                break;
+            case Message.WantedView wanted:
+                Move(active, wanted, nowUs);
                 break;
             case Message.ButtonEvent button when active.Link.IsFresh(button.TimeUs, nowUs):
             case Message.EstimateUpdate when active.Link.KnowsClock(nowUs):
@@ -633,8 +641,13 @@ internal sealed partial class SessionServer(
 
     private void SendDue(long nowUs)
     {
-        if (_active is { } active && active.Link.DuePing(nowUs) is { } ping)
-            active.Peer.Send(ping);
+        if (_active is { } active)
+        {
+            if (active.Link.DuePing(nowUs) is { } ping)
+                active.Peer.Send(ping);
+            TellChangedView(active);
+        }
+
         if (_pairing is not { } pairing)
             return;
         if (pairing.Link.DuePing(nowUs) is { } pairingPing)
@@ -730,6 +743,15 @@ internal sealed partial class SessionServer(
 
         /// <summary>Whether the device said how large its surface is.</summary>
         public bool SaidHello { get; set; }
+
+        /// <summary>The view that the device was last told of.</summary>
+        public PenView? ToldView { get; set; }
+
+        /// <summary>When that was, on the agent's clock.</summary>
+        public long ToldUs { get; set; }
+
+        /// <summary>The number of the newest <c>WantedView</c> that was looked at.</summary>
+        public uint? LastWish { get; set; }
 
         /// <summary>The surface from the newest Hello, with that message's number.</summary>
         public (uint Seq, float Width, float Height)? Surface { get; private set; }
