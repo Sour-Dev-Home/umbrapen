@@ -6,9 +6,16 @@ let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
 let package = Package(
     name: "Umbrapen",
+    // CryptoKit needs newer systems than SwiftPM's defaults. iPadOS 26 is the app's lowest (ADR 0009); macOS is for tests.
+    platforms: [.iOS(.v26), .macOS(.v26)],
     products: [.library(name: "Umbrapen", targets: ["Umbrapen"])],
+    dependencies: [.package(url: "https://github.com/apple/swift-crypto.git", exact: "5.4.0")],
     targets: [
-        .target(name: "Umbrapen", path: "swift/Sources/Umbrapen", swiftSettings: strict),
+        .target(
+            name: "Umbrapen",
+            // On Apple systems CryptoKit takes its place, and nothing of the package is built.
+            dependencies: [.product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux]))],
+            path: "swift/Sources/Umbrapen", swiftSettings: strict),
         .testTarget(
             name: "UmbrapenTests", dependencies: ["Umbrapen"], path: "swift/Tests/UmbrapenTests",
             swiftSettings: strict),

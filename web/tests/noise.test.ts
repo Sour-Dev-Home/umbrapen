@@ -107,6 +107,13 @@ describe("the handshake", () => {
     expect(attempt.accept(reply)).toBeDefined();
   });
 
+  // The agent repeats its reply. A second channel would start the counters at 0 again with the same keys.
+  it("never gives a second channel for a repeated reply", () => {
+    const attempt = handshake();
+    expect(attempt.accept(reply)).toBeDefined();
+    expect(attempt.accept(reply)).toBeUndefined();
+  });
+
   it("ignores a reply of the wrong length", () => {
     const attempt = handshake();
     expect(attempt.accept(reply.slice(0, -1))).toBeUndefined();

@@ -28,20 +28,26 @@ const isFor = (packet: Uint8Array, kind: number, size: number, keyId: Uint8Array
 export class Handshake {
   readonly packet: Uint8Array;
   private readonly keyId: Uint8Array;
-  private readonly noise: ReturnType<typeof startInitiator>;
+  /** Undefined once a reply was accepted. */
+  private finish: ReturnType<typeof startInitiator>["finish"] | undefined;
 
   /** `ephemeral` is 32 fresh random bytes. */
   constructor(keys: PairingKeys, ephemeral: Uint8Array) {
     this.keyId = keys.keyId.slice();
-    this.noise = startInitiator(prologue(this.keyId), keys.key, ephemeral, new Uint8Array());
-    this.packet = Uint8Array.from([Kind.HandshakeInit, SUITE_1, ...this.keyId, ...this.noise.message]);
+    const noise = startInitiator(prologue(this.keyId), keys.key, ephemeral, new Uint8Array());
+    this.finish = noise.finish;
+    this.packet = Uint8Array.from([Kind.HandshakeInit, SUITE_1, ...this.keyId, ...noise.message]);
   }
 
-  /** The channel, when this is the agent's true reply to `packet`. Anything else changes nothing. */
+  /**
+   * The channel, when this is the agent's true reply to `packet`. Anything else changes nothing. There is never a second
+   * channel: with the same keys it would start its counters again.
+   */
   accept(datagram: Uint8Array): Channel | undefined {
     if (!isFor(datagram, Kind.HandshakeReply, REPLY_BYTES, this.keyId)) return undefined;
-    const keys = this.noise.finish(datagram.subarray(1 + KEY_ID_BYTES));
+    const keys = this.finish?.(datagram.subarray(1 + KEY_ID_BYTES));
     if (keys === undefined || keys.payload.length !== 4) return undefined;
+    this.finish = undefined;
     const sessionId = new DataView(keys.payload.buffer, keys.payload.byteOffset).getUint32(0, true);
     return new Channel(sessionId, keys.sendKey, keys.receiveKey, keys.handshakeHash);
   }

@@ -1,7 +1,9 @@
 # The shared Swift core (Swift 6.3, language mode 6)
 
-What the iPad app will build on. So far only the protocol's messages: `Sources/Umbrapen/Protocol`, with `Codec` as the way
-in. The manifest is [`Package.swift`](../Package.swift) at the root (ADR 0006).
+What the iPad app will build on. So far the protocol's messages, `Sources/Umbrapen/Protocol`, with `Codec` as the way in;
+and the client's handshake and encrypted channel, `Sources/Umbrapen/Session`, with `Handshake` and `SecureChannel`, which are
+internal until the session (step 3 of the plan) uses them. The manifest is [`Package.swift`](../Package.swift) at the root
+(ADR 0006).
 
 - **Check:** `bash scripts/check.sh swift` from the repository root: format, build, tests, in the pinned Docker image,
   without a network. It needs Docker to be running, and fetches the image (1.3 GB to download) the first time.
@@ -9,12 +11,56 @@ in. The manifest is [`Package.swift`](../Package.swift) at the root (ADR 0006).
 - **Fix the format:** by hand the `docker run` line of `swift_in_container` in `scripts/check.sh`, without the two `:ro`
   of `Package.swift` and `swift`, and with
   `format --in-place --recursive --configuration swift/.swift-format Package.swift swift`.
-- **No UIKit and no dependencies.** It builds on Linux and on Apple systems. Foundation only in the tests.
+- **No UIKit, and one dependency:** swift-crypto, on Linux only. It builds on Linux and on Apple systems. Foundation only in
+  the tests.
 - **No bytes from the network may crash it:** no `!`, no `try!`, no `as!`, no index or arithmetic that such a byte could
   push out of range. Errors are typed values.
 - **`Float.pi / 2` is not the protocol's limit:** Swift rounds `Float.pi` down. Take `Float(Double.pi / 2)`.
 - **An API newer than the app's lowest iPadOS, 26 (ADR 0009), compiles on Linux without a warning.** Check its
   availability in Apple's documentation.
-- **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §2, §3 and §7; the code rules are in
+- **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §2, §3, §5 and §7; the code rules are in
   [`code-design.md`](../docs/agents/code-design.md). The codec runs `valid.json` and `invalid.json` of
-  `docs/protocol/vectors/`; `pictures.json` waits for mirroring.
+  `docs/protocol/vectors/`, the handshake and channel `noise/cacophony-nnpsk0.json` and `noise/session.json`;
+  `pictures.json` and `noise/mirroring.json` wait for mirroring.
+
+## Cryptography
+
+- **Only `Session/Noise/ProtectedKey.swift` imports the crypto library** (ADR 0007): CryptoKit on Apple systems, swift-crypto
+  on Linux. `scripts/guards/check_crypto_import.py` lists the modules each file may import, and reads comments too: one
+  that says "import" before another word fails.
+- **A value that holds a secret is a `ProtectedKey` or takes `HiddenContent`,** so that no text form or dump shows it.
+- **`Handshake` and `SecureChannel` are classes** because a copy would use a counter again with the same key.
+- **What is cleared from memory:** the storage of a `SymmetricKey`, when its last holder is gone
+  ([source](../docs/raw-sources/swift-crypto-5.4.0-and-cryptokit.md)). `SecureChannel.close()` and an accepted reply drop
+  them, **but that doesn't remove every trace.** Not cleared, because Swift can't promise it for an array, or for a plain
+  value and the copies that the compiler makes:
+  - `extracted` in `ProtectedKey.derive`, the pseudorandom key of HKDF, a `HashedAuthenticationCode`. The one of
+    `SymmetricState.split()` alone gives the keys of both directions;
+  - the library's HMAC state, two hash states that hold the chaining key or that pseudorandom key in mixed form
+    (swift-crypto 5.4.0, `Sources/Crypto/Message Authentication Codes/HMAC/HMAC.swift`). CryptoKit's isn't known;
+  - in swift-crypto 5.4.0, each 32-byte output of `HKDF.expand`, so a chaining or direction key itself (`HKDF.swift`), and
+    the raw copy of the direction's key that every `seal` and `open` makes (`ChaChaPoly_boring.swift`, `AEADContext`).
+    CryptoKit's aren't known;
+  - `SecretKey.bytes`, so the device's key and the QR secret, in every copy;
+  - an opened message, and the `PairingKey` or `MirrorOffer` decoded from it;
+  - the buffer given to `Codec.encode`, after success. The channel doesn't own it. The client sends no message that
+    holds a key; whoever encodes one overwrites the buffer.
+
+## The packages, and what runs with a network
+
+`check.sh` does it in two containers, and `scripts/tests/test_check.py` holds the flags of both.
+
+1. **With a network: git, and nothing else.** It clones the two packages of `Package.resolved` at their tags and refuses a tag
+   that isn't at the pinned commit. `scripts/guards/swift_pins.py` first refuses anything but Apple's packages on GitHub.
+   The container gets one empty folder in `.build/` and no file of this repository. It is skipped while
+   `.build/packages/` holds a folder named after these pins.
+2. **Without a network: Swift.** SwiftPM runs package manifests, ours and theirs, and a manifest is a program. So they, the
+   build and the tests run here, and git gives SwiftPM the clones in place of GitHub. They can't change the clones, which
+   are mounted read-only; they can change the rest of `.build/`, SwiftPM's own copies included. So **delete `.build/` after a
+   pin that turned out to be bad.**
+
+**The clone with a network is acceptable** because it reads from two fixed addresses, has nothing to give away, and runs no
+code it fetched. **Not covered:** Xcode, or `swift build` by hand, fetches and runs the manifests with a network.
+
+**To change a version:** put it in `Package.swift`, and its tag and commit in `Package.resolved` by hand. Look at the
+package's advisories and at the packages it names first. The build fails when the two files don't fit.
