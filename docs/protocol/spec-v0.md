@@ -255,9 +255,9 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 
 **Pairing:**
 1. The PC shows a QR code holding its address, a random `key_id` and a 256-bit secret. It expires after 2 minutes.
-   Its text is the address, `#`, and 49 bytes in base64url without padding: the version (1), `key_id` and the secret.
-   **Development builds only.** A release needs another form that isn't a web address or any other link, for the native app
-   alone (threat 14, ADR 0019). It isn't defined yet; step 3 of [`native-app-plan.md`](../native-app-plan.md) defines it here.
+   **In development builds** its text is the address, `#`, and 49 bytes in base64url without padding: the version (1),
+   `key_id` and the secret. **In a release** (no build shows it yet) it isn't a web address or any other link, for
+   the native app alone (threat 14, ADR 0019); see "The release's pairing code" below.
 2. The client runs the handshake with that secret as the PSK. **The first session to become active spends the secret:**
    in one atomic step the agent deletes it and discards every other half-open handshake for that `key_id`. Until the
    2 minutes are over, it answers later attempts with that `key_id` with `Refused` (code already used).
@@ -278,6 +278,26 @@ silence it starts a new handshake, and the `Refused` it then gets says that the 
 **In a pairing session the agent accepts only `DeviceName`, `PairingKeyAck`, `Ping`, `Pong` and `Bye`,** never pen
 input. Pairing a device again adds a second entry; the list shows when each was created and last seen, and the user
 removes the old one. Revoking discards the device's half-open handshakes too.
+
+**The release's pairing code.** Plain text that only our app understands, not a web address, and the Camera app is tried
+before a release shows it (decided by the maintainer, 2026-12-23). The limits on addresses below are proposed. The text is
+`UMBRAPEN`, one space, and 55 bytes in base64url without padding (74 characters, 83 in all):
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 0 | `version` | u8 | 1 |
+| 1 | `key_id` | 16 bytes | |
+| 17 | secret | 32 bytes | |
+| 49 | address | 4 bytes | IPv4, the first number first: the PC listens on nothing else |
+| 53 | `port` | u16 | Little-endian, not 0 |
+
+- **It has no `:`, `/`, `.` or `@`,** so that no part of it, the address included, looks like a link. What the Camera app
+  offers for plain text, a web search for example, is `[NEEDS VERIFICATION: step 13 of the plan]`: such a search would send
+  the secret away, though it works once and for 2 minutes only.
+- **A reader refuses everything else:** other letters, spaces around it, another version or length, padding, and unused bits
+  that aren't 0. Of web addresses it takes only `http://`, an IPv4 address, `:`, the port, `/#` and the 66 characters of a
+  development build's code, with each number written the shortest way. In both forms it refuses port 0 and an address that
+  starts with 0 or with 224 or more. `vectors/pairing-codes.json` has both forms and what must be refused.
 
 **The Safari page** (development only, ADR 0011) takes the QR secret from the URL fragment, which isn't sent to the
 server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the address bar as soon as its script runs. A new secret in an open page loads the page again first, so that it is the one the agent serves now. It keeps its keys in memory only. `crypto.subtle` is unavailable there
@@ -300,6 +320,70 @@ server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the add
   end of a stroke is always sent.
 - `HelloAck` doesn't say which `Hello` it answers. That is enough on a WebSocket, which keeps the order; a client on UDP
   could take an old one for the answer to its new size.
+
+**The native app** (`swift/Sources/Umbrapen/Session`, tested against a fake agent only) stores one pairing: the PC's
+address, `key_id` and key. The maintainer decided the points marked **M** on 2026-12-23; the rest is proposed.
+- **It remembers one PC (M),** and asks before a new code replaces it.
+
+It does as the page does, except:
+- **It stores the key before it sends `PairingKeyAck`.** When storing fails it sends none, and tries again with each copy of
+  the key.
+- **It never gives up while it is in front (M):** the waits after a lost connection grow from 0.5 s to 30 s and go on.
+  After 5 tries without success it says that it can't find the PC. Known cost: someone who watches another network can
+  recognise the iPad there by its constant `key_id`.
+- **While it can't open any connection with a code,** it goes on for 2 minutes, because the user may still be answering
+  iPadOS's question about the local network. Once a connection opened, a handshake has its 5 s.
+- Its time limits use a clock that goes on while the iPad sleeps, so it doesn't look at the date. The times it sends are of
+  the clock of the pen's samples.
+- A reply that comes after a handshake's 5 s isn't taken. When the user leaves, it sends `Bye` (finished), which also closes
+  the question on the PC.
+- **After a `Refused` 2 in a pairing, coming to the front or a network that is back starts no new try:** that would lose the
+  warning to choose Deny. `Refused` isn't authenticated, so a forged one also makes the app skip that try. The running
+  handshake goes on to its 5 s and still takes the PC's real reply.
+- It takes a `HelloAck` only with the version it offered.
+- **When a key that must go can't be deleted, the app says so** until it is, also after a refused or failed pairing. Only
+  the warning to choose Deny, and going on with the other of two keys, come first. The key isn't used meanwhile, but only
+  the running app knows that: closed before then, it uses the key again at its next start.
+- It takes no new key whose `key_id` is that of the earlier pairing: ids are sent in the clear, so a false PC could name one.
+- It sends each `PenFrame` with the number of the last `ShownView` of the same pen session, and 0 before the first.
+
+| `Bye` | In the pen session | The stored key |
+|---|---|---|
+| 1 finished, 3 pairing denied, and every unknown reason | Says that the PC closed the connection, and tries every 30 s. The agent sends 1 whenever its port closes, and the port can open again at any time | Stays |
+| 2 busy | Tries after ever longer waits, up to 30 s | Stays |
+| 4 paused | Tries after at most 2 s | Stays |
+| 5 device removed | Stops, or goes on with the other one of two stored keys (proposed) | **This session's key is deleted.** If that fails, the app says so, doesn't use it, and tries again every second |
+| 6 back soon | Tries 10 s after each try. After 10 minutes without a session that worked, it goes on as after a lost connection | Stays |
+
+In a pairing session, 1, 6 and every unknown reason after the key was stored mean that the PC saved the device: the app
+connects with the new key. After 2, 3, 4 or 5, and after any `Bye` without a stored key, the pairing has failed: the new
+key is deleted and the app goes back to the earlier pairing (M). When the connection breaks off instead, nobody knows
+whether the PC saved the device, so the new key stays and is tried.
+
+**Two stored pairings** (proposed). A new pairing is stored beside the earlier one, in one step, as "unproven": the app can be
+killed before the PC has its `PairingKeyAck`. A third pairing takes the place of the unproven one, unless that is the only
+one.
+- **Which is tried:** the new one first. After each handshake without a valid reply in its 5 s the other one is next, in
+  turn, with the usual waits between tries.
+- **The new one alone stays** after `Bye` 1, 6 or an unknown reason in its pairing session, or after a `HelloAck` in a pen
+  session opened with it.
+- **The earlier one alone stays** after `Bye` 2 to 5 in the pairing session, or after a `HelloAck` in a pen session opened
+  with it, if the new one has the same address, never had a valid reply, and was silent in two tries. Otherwise both stay.
+- **A try is silent** when its handshake was sent for at least 2 s on one open connection, without a valid reply or a
+  `Refused`. That the new key once had a valid reply is stored with it at once, and the number of silent tries at a
+  `HelloAck` with the earlier one, so that both hold after a restart.
+- **`Bye` 5 in a pen session deletes that session's key alone,** because the PC sends it for one `key_id`. The app goes on
+  with the other one. **When the user removes the PC, both go.**
+- **Silence, a `Refused` or any other unauthenticated packet alone deletes neither.** But a `HelloAck` with the earlier key
+  proves only that its sender is the PC, **or whoever holds the earlier key.** Such a person can hold back the new key's
+  packets, answer the earlier one, and so make the app drop the new key and stay with them. **After a suspected theft,
+  remove the PC in the app before pairing again.**
+- **A paused PC answers nothing,** which looks the same as not knowing the key. When it is paused for two tries with the new
+  key and resumes before one with the earlier key, the app drops a new key that the PC may have saved, and goes on with the
+  earlier one, which the PC has just accepted.
+- **This fits one stored PC only:** the same address isn't always the same PC. With several, a pairing needs a mark of its PC.
+- When storing the outcome of a `HelloAck` or a `Bye` 1 fails, both stay, and the next `HelloAck` settles it. A key that was
+  refused or removed is owed to go, as above.
 
 **Delay figures** (development builds only; a release measures and shows nothing). The agent takes `Diagnostics` only
 from the open pen session, adds it to its figures where it measures, and otherwise ignores it. It never moves the pen
@@ -597,9 +681,14 @@ public protocol PenCapture: Sendable {           // UIKit view; the only file th
     var estimateUpdates: AsyncStream<EstimateUpdate> { get }
 }
 
-public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (length-prefixed), WebRTC / WebSocket (web)
-    func send(_ bytes: [UInt8]) async throws
-    var incoming: AsyncStream<[UInt8]> { get }
+public protocol FrameTransport: AnyObject {      // One connection: WebSocket, UDP (LAN), usbmux TCP (length-prefixed)
+    func send(_ datagram: [UInt8])               // No call waits: a queue in front of the pen would hide late frames
+    var bufferedBytes: Int { get }
+    func close()
+}
+
+public protocol TransportOpener {                // Opened, received a datagram, closed: also from inside a call
+    func open(_ address: PCAddress, onEvent: @escaping (TransportEvent) -> Void) -> any FrameTransport
 }
 ```
 
@@ -651,6 +740,8 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
 - `"reencodes": false` marks a valid input that an encoder would write differently (extra bytes, another NaN).
 - `pictures.json` holds what the agent's mirroring packets carry (§5, "Mirroring"): `{ "name", "hex", "picture" }`
   (null for a keep-alive or an unknown type) or `{ "name", "hex", "error" }`, with `"reencodes": false` as above.
+- `pairing-codes.json` holds texts of QR codes (§5, "Pairing"): `{ "name", "text", "code" }`, with a `code` of null when
+  the text must be refused. The app's reader runs it.
 - `views.json` holds views and where things lie in them (§5, "The view"): the `monitor`'s size, the drawing `area`, the
   part that was `wanted` (left, top, size), the `view` that comes of it, the `surface`'s size, and an older `picture`.
   `points` pairs a `pixel` of the monitor with the place `at` on the surface, 0..1: the view's corners (top left, top

@@ -119,6 +119,9 @@ before the real app waits for it.
 
 - **Builds:** the key storage; the WebSocket on Apple's Network framework as a `FrameTransport`; the camera view that reads
   the code; the texts for the camera and the local network; the messages for each state.
+- **Asks first:** when a pairing is stored, a new code pairs only after the app has shown the PC's address from the code and
+  the user has agreed to replace the pairing. The question also offers to remove the PC first, for when someone may have
+  stolen the earlier key (`spec-v0.md` §5, "Two stored pairings").
 - **Proven by, in the simulator:** a key is stored, read, replaced and deleted, with the right protection class and never synchronised; a first launch wipes a key left
   by an earlier installation, and an update doesn't; the socket
   sends `Origin` and one message per datagram to a small test server; the same bytes as from the camera pair with the fake
@@ -161,8 +164,8 @@ With a development build of the PC program. The maintainer's list, results in th
   (rows 10, 14 and 20).
 - **Proven by:** the listener's tests, run against a listener without a page: every path but `/pen` answers 404. The guard in
   CI finds the page's marks in the development build and none in the release. A release's pairing code is in the form from
-  step 3 and holds no web address; the maintainer scans one with the Camera app, which must offer nothing to open
-  `[NEEDS VERIFICATION: what it does with plain text]`.
+  step 3 and holds no web address. **Before any release shows a code,** the maintainer scans a made-up one with the Camera
+  app, which must offer nothing to open, a web search included `[NEEDS VERIFICATION: what it does with plain text]`.
 
 ## What the maintainer does, in order
 

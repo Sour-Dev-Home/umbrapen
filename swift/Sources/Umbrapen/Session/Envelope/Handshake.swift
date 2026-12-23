@@ -1,7 +1,7 @@
 /// A key id and the pre-shared key that goes with it: from the QR code, or a paired device's own.
 struct PairingKeys: Sendable {
     var keyId: [UInt8]
-    var key: SecretKey
+    var key: ProtectedKey
 }
 
 /// Why a handshake can't start.
@@ -23,13 +23,12 @@ final class Handshake {
 
     /// Only tests pass an ephemeral key.
     init(keys: PairingKeys, ephemeral: EphemeralKey = EphemeralKey()) throws(HandshakeError) {
-        guard keys.keyId.count == WireFormat.keyIdBytes, keys.key.bytes.count == WireFormat.keyBytes else {
+        guard keys.keyId.count == WireFormat.keyIdBytes, keys.key.hasRightSize else {
             throw .wrongKeySize
         }
         guard
             let noise = NoiseInitiator(
-                prologue: Datagram.prologue(keyId: keys.keyId), psk: ProtectedKey(keys.key.bytes), ephemeral: ephemeral,
-                payload: [])
+                prologue: Datagram.prologue(keyId: keys.keyId), psk: keys.key, ephemeral: ephemeral, payload: [])
         else { throw .failed }
         keyId = keys.keyId
         packet = Datagram.handshakeInit(keyId: keys.keyId, noiseMessage: noise.message)

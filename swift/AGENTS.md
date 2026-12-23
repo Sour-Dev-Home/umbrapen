@@ -1,8 +1,8 @@
 # The shared Swift core (Swift 6.3, language mode 6)
 
 What the iPad app will build on. So far the protocol's messages, `Sources/Umbrapen/Protocol`, with `Codec` as the way in;
-and the client's handshake and encrypted channel, `Sources/Umbrapen/Session`, with `Handshake` and `SecureChannel`, which are
-internal until the session (step 3 of the plan) uses them. The manifest is [`Package.swift`](../Package.swift) at the root
+and the client's session, `Sources/Umbrapen/Session`, with `PairingCode` and `ClientSession` as the way in. Its handshake and
+encrypted channel, `Handshake` and `SecureChannel`, stay internal. The manifest is [`Package.swift`](../Package.swift) at the root
 (ADR 0006).
 
 - **Check:** `bash scripts/check.sh swift` from the repository root: format, build, tests, in the pinned Docker image,
@@ -20,8 +20,9 @@ internal until the session (step 3 of the plan) uses them. The manifest is [`Pac
   availability in Apple's documentation.
 - **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §2, §3, §5 and §7; the code rules are in
   [`code-design.md`](../docs/agents/code-design.md). The codec runs `valid.json` and `invalid.json` of
-  `docs/protocol/vectors/`, the handshake and channel `noise/cacophony-nnpsk0.json` and `noise/session.json`;
-  `pictures.json` and `noise/mirroring.json` wait for mirroring, `views.json` for the view.
+  `docs/protocol/vectors/`, `PairingCode` runs `pairing-codes.json`, the handshake and channel
+  `noise/cacophony-nnpsk0.json` and `noise/session.json`; `pictures.json` and `noise/mirroring.json` wait for mirroring,
+  `views.json` for the view.
 
 ## Cryptography
 
@@ -29,6 +30,11 @@ internal until the session (step 3 of the plan) uses them. The manifest is [`Pac
   on Linux. `scripts/guards/check_crypto_import.py` lists the modules each file may import, and reads comments too: one
   that says "import" before another word fails.
 - **A value that holds a secret is a `ProtectedKey` or takes `HiddenContent`,** so that no text form or dump shows it.
+- **What the session holds in memory:** the code's secret until the pairing ends, for about 2 minutes plus the wait for the
+  answer on the PC; the device key, or both while two pairings are stored, from `connect()` or its arrival until `stop()`, a
+  removal or a new pairing. All are `ProtectedKey`s. The text of a code and what `PairingStorage` hands over belong to the
+  app; the session keeps what it loads, as `SecretKey`s, only during the call.
+- **The app can't pass its own random numbers:** a repeated ephemeral key would break the encryption.
 - **`Handshake` and `SecureChannel` are classes** because a copy would use a counter again with the same key.
 - **What is cleared from memory:** the storage of a `SymmetricKey`, when its last holder is gone
   ([source](../docs/raw-sources/swift-crypto-5.4.0-and-cryptokit.md)). `SecureChannel.close()` and an accepted reply drop
@@ -41,7 +47,7 @@ internal until the session (step 3 of the plan) uses them. The manifest is [`Pac
   - in swift-crypto 5.4.0, each 32-byte output of `HKDF.expand`, so a chaining or direction key itself (`HKDF.swift`), and
     the raw copy of the direction's key that every `seal` and `open` makes (`ChaChaPoly_boring.swift`, `AEADContext`).
     CryptoKit's aren't known;
-  - `SecretKey.bytes`, so the device's key and the QR secret, in every copy;
+  - `SecretKey.bytes`, so the device's key, in every copy, and the bytes of a pairing code while it is read;
   - an opened message, and the `PairingKey` or `MirrorOffer` decoded from it;
   - the buffer given to `Codec.encode`, after success. The channel doesn't own it. The client sends no message that
     holds a key; whoever encodes one overwrites the buffer.

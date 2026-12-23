@@ -1,0 +1,269 @@
+/// The client's side of spec-v0 §5: it pairs with a code, comes back with the stored key and keeps the pen session going.
+/// The page's twin is web/src/session/client.ts. What it does otherwise is in the spec, "The native app".
+///
+/// It starts nothing by itself: the app calls `tick` every few milliseconds while it is in front. Not `Sendable`, so the
+/// compiler keeps it on one actor, such as the main one. What the PC sends is handled in ClientSession+Events.swift.
+public final class ClientSession {
+    enum State {
+        case off
+        case handshake(HandshakeAttempt)
+        case pairing(PairingPhase)
+        case pen(PenSession)
+        case waiting(until: Duration)
+    }
+
+    /// How long a code works (spec-v0 §5, "Pairing"), counted from its scan because its age isn't known.
+    private static let codeLifetime = Duration.seconds(120)
+    /// A wake this soon after one that made a try is put off.
+    private static let wakeGap = Duration.seconds(1)
+
+    let clock: any SessionClock
+    let ephemeralKeys: any EphemeralKeySource
+    let deviceName: String
+    let capabilities: Capabilities
+    private let surface: () -> SurfaceSize
+    private let onStatus: (SessionStatus) -> Void
+    private let onView: (ShownView?) -> Void
+
+    var state = State.off
+    var connection: PCConnection
+    var keeper: PairingKeeper
+    var code: PairingCode?
+    private(set) var codeUntil = Duration.zero
+    var codeRetried = false
+    var devices = DeviceKeys()
+    var plan = RetryPlan()
+    /// What to say once a deletion that failed has worked.
+    private var afterDeletion = SessionStatus.notPaired
+    private var wokenAt: Duration?
+    /// The Wi-Fi may only be back now, so a wake that was put off is made up for.
+    private var wakeOwed = false
+    private var status: SessionStatus?
+    private var toldView: ShownView?
+    private var isRunning = false
+    private var events: [PCConnection.Event] = []
+
+    /// `deviceName` is what the PC's user is asked to allow. It is cut to 64 bytes. `surface` is asked at every `tick`, and
+    /// `onStatus` told of every change. `onView` gets the PC's view of the drawing area, and nil once its session is over.
+    public convenience init(
+        opener: any TransportOpener, clock: any SessionClock, storage: any PairingStorage, deviceName: String,
+        capabilities: Capabilities, surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,
+        onView: @escaping (ShownView?) -> Void
+    ) {
+        self.init(
+            opener: opener, clock: clock, storage: storage, ephemeralKeys: SystemEphemeralKeys(),
+            deviceName: deviceName, capabilities: capabilities, surface: surface, onStatus: onStatus, onView: onView)
+    }
+
+    /// Only tests pass their own ephemeral keys.
+    init(
+        opener: any TransportOpener, clock: any SessionClock, storage: any PairingStorage,
+        ephemeralKeys: any EphemeralKeySource, deviceName: String, capabilities: Capabilities,
+        surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,
+        onView: @escaping (ShownView?) -> Void
+    ) {
+        connection = PCConnection(opener)
+        self.clock = clock
+        keeper = PairingKeeper(storage)
+        self.ephemeralKeys = ephemeralKeys
+        self.deviceName = PairingPhase.fitting(deviceName)
+        self.capabilities = capabilities
+        self.surface = surface
+        self.onStatus = onStatus
+        self.onView = onView
+    }
+
+    // MARK: What the app asks for
+
+    /// Pairs with a code, in place of whatever is going on. An earlier pairing stays stored until the PC has saved this one.
+    public func pair(with code: PairingCode) {
+        run {
+            end()
+            self.code = code
+            codeUntil = clock.continuous + Self.codeLifetime
+            codeRetried = false
+            shake(pairing: true)
+            show(.connecting)
+        }
+    }
+
+    /// Connects with the stored pairing, and goes on trying until `stop`. Does nothing when something is going on already.
+    public func connect() {
+        run {
+            guard case .off = state else { return }
+            keeper.pay(clock.continuous)
+            do {
+                devices = DeviceKeys(try keeper.load())
+            } catch {
+                return show(keeper.owesDeletion ? .keyNotDeleted : .keyNotReadable)
+            }
+            guard devices.current != nil else { return show(keeper.owesDeletion ? .keyNotDeleted : .notPaired) }
+            plan = RetryPlan()
+            shake(pairing: false)
+            show(.connecting)
+        }
+    }
+
+    /// The app is in front again, or the network is back: a try that waits or is under way is made now. It costs none of the
+    /// waits.
+    public func wake() {
+        run { wakeNow() }
+    }
+
+    /// Sends what is due and applies the limits.
+    public func tick() {
+        run { tickNow() }
+    }
+
+    /// Ends whatever is going on and drops the keys from memory. What is stored stays. For when the app leaves the front.
+    public func stop() {
+        run { end() }
+    }
+
+    /// The user removes the PC: ends everything and deletes what is stored. This iPad stays in the PC's own list. When
+    /// deleting fails, the status says so.
+    public func removePC() {
+        run {
+            end()
+            keeper.deleteEverything(clock.continuous)
+            showEnd(.notPaired)
+        }
+    }
+
+    // MARK: Turns
+
+    /// Every way in goes through here. What a transport reports meanwhile, from inside a call to it, waits until the call is
+    /// done: it could change the state under the code that is using it.
+    @discardableResult
+    func run<T>(_ work: () -> T) -> T {
+        // From inside `onStatus` or `onView`.
+        guard !isRunning else { return work() }
+        isRunning = true
+        defer { isRunning = false }
+        let result = work()
+        tellView()
+        while !events.isEmpty {
+            handle(events.removeFirst())
+            tellView()
+        }
+        return result
+    }
+
+    func open(_ address: PCAddress) {
+        connection.open(address) { [weak self] event in
+            guard let self else { return }
+            events.append(event)
+            run {}
+        }
+    }
+
+    private func tellView() {
+        let view: ShownView? = if case .pen(let session) = state { session.view } else { nil }
+        guard view != toldView else { return }
+        toldView = view
+        onView(view)
+    }
+
+    func show(_ new: SessionStatus) {
+        guard new != status else { return }
+        status = new
+        onStatus(new)
+    }
+
+    // MARK: Time
+
+    func tickNow() {
+        let now = clock.continuous
+        if keeper.owesDeletion {
+            keeper.tick(now)
+            if !keeper.owesDeletion, status == .keyNotDeleted { show(afterDeletion) }
+        }
+        if wakeOwed, let wokenAt, now - wokenAt >= Self.wakeGap {
+            wakeOwed = false
+            // A try that has reached the PC goes on.
+            if case .handshake(let attempt) = state, attempt.hasReachedPC {} else { wakeNow() }
+        }
+        switch state {
+        case .off:
+            break
+        case .waiting(let until):
+            if now >= until { shake(pairing: false) }
+        case .handshake(let attempt):
+            tickHandshake(attempt, now)
+        case .pairing(var phase):
+            guard !phase.link.isOver else { return lost() }
+            phase.tick(now)
+            state = .pairing(phase)
+        case .pen(var session):
+            guard !session.link.isOver else { return lost() }
+            session.tick(now, surface: surface())
+            state = .pen(session)
+        }
+    }
+
+    private func wakeNow() {
+        let now = clock.continuous
+        // Both can come at once, and a try that has only begun must not be thrown away.
+        if let wokenAt, now - wokenAt < Self.wakeGap {
+            wakeOwed = true
+            return
+        }
+        wakeOwed = false
+        if let link, link.isOver {
+            lost()
+            // Leaving it may have tried again already.
+            if case .handshake = state {
+                wokenAt = now
+                return
+            }
+        }
+        switch state {
+        case .handshake(let attempt):
+            // A new try would lose the warning to choose Deny.
+            guard attempt.hint != .codeAlreadyUsed else { return }
+            shake(pairing: attempt.isPairing)
+        case .waiting:
+            plan.giveBack()
+            shake(pairing: false)
+        case .off, .pairing, .pen:
+            return
+        }
+        wokenAt = now
+    }
+
+    // MARK: Leaving
+
+    var link: SessionLink? {
+        switch state {
+        case .pairing(let phase): phase.link
+        case .pen(let session): session.link
+        case .off, .handshake, .waiting: nil
+        }
+    }
+
+    private func end() {
+        if let link, !link.isOver { link.send(.bye(Bye(reason: .finished))) }
+        leave()
+    }
+
+    /// Drops the connection and every key in memory.
+    func leave() {
+        drop()
+        state = .off
+        code = nil
+        devices = DeviceKeys()
+        wakeOwed = false
+    }
+
+    /// Drops the session's keys and the connection. The caller sets the next state.
+    func drop() {
+        link?.close()
+        connection.leave()
+    }
+
+    /// Why it has stopped. While a key that must go is still stored, that is said first, but for the warning to choose Deny.
+    func showEnd(_ status: SessionStatus) {
+        afterDeletion = status
+        show(keeper.owesDeletion && status != .codeAlreadyUsed ? .keyNotDeleted : status)
+    }
+}
