@@ -11,6 +11,10 @@ public sealed class PenSettingsFollowerTests : IDisposable
 
     private static readonly PenSettings Firm = new(PenFeel.Firm, new DrawingArea(0.5, 0.5, 0.5, 0.5));
 
+    // Draws from a fifth of the pressure on, and is straight: 0.6 gives half.
+    private static readonly PenSettings FromAFifth =
+        new(PenFeel.Custom, DrawingArea.Whole, Custom: new PressureCurve(0.2f, 1, 1));
+
     private readonly RecordingSink _pen = new();
     private readonly StrokeFollower _follower;
     private uint _seq = 100;
@@ -115,6 +119,208 @@ public sealed class PenSettingsFollowerTests : IDisposable
         Frame(1, PenPhase.Down, 0.2f, 0);
 
         Assert.Equal(["touch 200 0"], _pen.Log);
+    }
+
+    [Fact]
+    public void Below_the_start_the_pen_hovers_and_it_draws_only_while_pressed_harder()
+    {
+        _follower.Choose(FromAFifth);
+
+        foreach (var (x, pressure) in new[] { (0.1f, 0.1f), (0.2f, 0.2f), (0.3f, 0.6f), (0.4f, 0.1f), (0.5f, 0.1f), (0.6f, 0.6f) })
+            Frame(1, x == 0.1f ? PenPhase.Down : PenPhase.Move, x, pressure);
+        Frame(1, PenPhase.Up, 0.6f, 0);
+
+        // The contact ends where it last drew, and the pen follows from the next sample on.
+        Assert.Equal(
+            ["hover 100", "hover 200", "touch 300 512", "hover 300", "hover 500", "touch 600 512", "hover 600"],
+            _pen.Log);
+    }
+
+    [Fact]
+    public void Just_above_the_start_a_touch_never_has_no_pressure()
+    {
+        _follower.Choose(FromAFifth with { Custom = new PressureCurve(0.2f, 1, PressureCurve.MaxPower) });
+
+        Frame(1, PenPhase.Down, 0.1f, MathF.BitIncrement(0.2f));
+        Frame(2, PenPhase.Down, 0.1f, 0.21f);
+
+        Assert.Equal(["touch 100 1", "hover 100", "touch 100 1"], _pen.Log);
+    }
+
+    [Theory]
+    [InlineData(PenPhase.Up)]
+    [InlineData(PenPhase.Cancel)]
+    public void A_stroke_that_never_pressed_hard_enough_ends_without_a_touch(PenPhase end)
+    {
+        _follower.Choose(FromAFifth);
+
+        Frame(1, PenPhase.Down, 0.1f, 0.1f);
+        Assert.True(_follower.IsStrokeOpen(Now));
+        Frame(1, end, 0.1f, 0);
+
+        Assert.False(_follower.IsStrokeOpen(Now));
+        // Ended for good: what comes late for it doesn't draw.
+        Frame(1, PenPhase.Move, 0.2f, 0.9f);
+        Assert.Equal(["hover 100"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_light_touch_counts_as_an_open_stroke_for_taps_and_leaves_with_the_watchdog()
+    {
+        _follower.Choose(FromAFifth);
+        Frame(1, PenPhase.Down, 0.1f, 0.6f);
+        Frame(1, PenPhase.Move, 0.1f, 0.1f);
+        Assert.Equal(PenContact.Hover, _pen.Last.Contact);
+
+        _follower.Tick(Now + 249_999);
+        Assert.True(_follower.IsStrokeOpen(Now + 249_999));
+        _follower.Tick(Now + 250_000);
+
+        Assert.False(_follower.IsStrokeOpen(Now + 250_000));
+        Assert.Equal(["touch 100 512", "hover 100", "away"], _pen.Log);
+    }
+
+    [Fact]
+    public void The_sample_that_becomes_too_light_to_draw_is_still_a_touch()
+    {
+        _follower.Choose(FromAFifth);
+        Frame(1, PenPhase.Down, 0.1f, 0.6f);
+        var before = _follower.LastContactUs;
+
+        _follower.Apply(Make(1, Sample(PenPhase.Move, 0.1f, 0.1f)), Now + 1_000);
+
+        Assert.Equal(before + 1_000, _follower.LastContactUs);
+    }
+
+    [Fact]
+    public void An_interrupted_light_touch_does_not_draw_when_it_is_pressed_harder()
+    {
+        _follower.Choose(FromAFifth);
+        Frame(1, PenPhase.Down, 0.1f, 0.1f);
+
+        _follower.Interrupt();
+        Frame(1, PenPhase.Move, 0.2f, 0.9f);
+
+        Assert.Equal(["hover 100", "away"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_raise_at_the_start_that_fails_is_made_good_and_no_contact_stays()
+    {
+        _follower.Choose(FromAFifth);
+        Frame(1, PenPhase.Down, 0.1f, 0.6f);
+        _pen.FailsToHover = true;
+        Assert.Throws<InvalidOperationException>(() => Frame(1, PenPhase.Move, 0.1f, 0.1f));
+        _pen.FailsToHover = false;
+
+        _follower.Tick(Now + 10_000);
+
+        Assert.Equal(["touch 100 512", "hover 100"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_light_start_already_decides_the_tool()
+    {
+        _follower.Choose(FromAFifth);
+        _follower.Apply(
+            Make(1, Sample(PenPhase.Down, 0.1f, 0.1f) with { Traits = SampleTraits.Eraser }, Sample(PenPhase.Move, 0.2f, 0.6f)),
+            Now);
+
+        Assert.Equal(["hover 100", "touch 200 512"], _pen.Log);
+        Assert.All(_pen.States, s => Assert.Equal(PenButtons.Eraser, s.Buttons));
+    }
+
+    [Fact]
+    public void How_hard_the_Pencil_presses_can_be_read_while_it_touches_only()
+    {
+        _follower.Choose(FromAFifth);
+        Assert.Null(_follower.Pressing01);
+
+        // The Pencil's own pressure, also where it doesn't draw.
+        Frame(1, PenPhase.Down, 0.1f, 0.1f);
+        Assert.Equal(0.1f, _follower.Pressing01);
+        Frame(1, PenPhase.Move, 0.1f, 0.6f);
+        Assert.Equal(0.6f, _follower.Pressing01);
+        Frame(1, PenPhase.Move, 0.1f, 0.05f);
+        Assert.Equal(0.05f, _follower.Pressing01);
+    }
+
+    [Theory]
+    [InlineData("up", 0.6f)]
+    [InlineData("up", 0.1f)]
+    [InlineData("hover", 0.6f)]
+    [InlineData("leave", 0.6f)]
+    [InlineData("silence", 0.6f)]
+    [InlineData("silence", 0.1f)]
+    [InlineData("interrupt", 0.6f)]
+    [InlineData("interrupted move", 0.6f)]
+    [InlineData("end", 0.6f)]
+    [InlineData("end", 0.1f)]
+    public void Once_the_Pencil_is_gone_nothing_can_be_read(string how, float pressure)
+    {
+        _follower.Choose(FromAFifth);
+        Frame(1, PenPhase.Down, 0.1f, pressure);
+        Assert.NotNull(_follower.Pressing01);
+
+        switch (how)
+        {
+            case "up":
+                Frame(1, PenPhase.Up, 0.1f, 0);
+                break;
+            case "hover":
+                Frame(1, PenPhase.Hover, 0.1f, 0);
+                break;
+            case "leave":
+                Frame(1, PenPhase.Leave, 0.1f, 0);
+                break;
+            case "silence":
+                _follower.Tick(Now + 100_000);
+                break;
+            case "end":
+                _follower.End();
+                break;
+            default:
+                _follower.Interrupt();
+                if (how == "interrupted move")
+                    Frame(1, PenPhase.Move, 0.1f, pressure);
+                break;
+        }
+
+        Assert.Null(_follower.Pressing01);
+    }
+
+    [Fact]
+    public void A_sample_allocates_nothing_whatever_the_curve()
+    {
+        _follower.Choose(FromAFifth);
+        var quiet = new StrokeFollower(new SilentSink(), new PenRegion(0, 0, 1000, 1000));
+        quiet.SetSurface(1, 100, 100);
+        quiet.Choose(FromAFifth);
+        Message.PenFrame[] frames =
+        [
+            .. Enumerable.Range(0, 200).Select(i => Make(1, Sample(
+                i == 0 ? PenPhase.Down : PenPhase.Move, 0.1f, i % 2 == 0 ? 0.1f : 0.6f))),
+        ];
+        quiet.Apply(frames[0], Now);
+        quiet.Apply(frames[1], Now);
+        quiet.Apply(frames[2], Now);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var frame in frames.AsSpan(3))
+            quiet.Apply(frame, Now);
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    private sealed class SilentSink : IPenSink
+    {
+        public bool Apply(in PenState state) => true;
+
+        public bool Lift() => true;
+
+        public void Dispose()
+        {
+        }
     }
 
     private static PenSample Sample(PenPhase phase, float x, float pressure) =>

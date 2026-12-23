@@ -6,13 +6,27 @@ key and decide which one has the pen. Its window and tray icon (`src/App`) work.
 opens TCP port 47810 on a private network, and so does resuming after a pause that sent an iPad away (ADR 0012). It needs the rule of `scripts/firewall-allow.ps1` and a debug
 build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program.
 
-**Pen settings** (in the window): the feel (Soft, Normal or Firm: how hard the Pencil has to be pressed) and the
+**Pen settings** (in the window): the feel (Soft, Normal, Firm or your own pressure curve, "Custom") and the
 drawing area (the part of the main monitor that the iPad covers). A change counts from the next stroke, without
 reconnecting. Two switches, "Undo and redo by finger taps" and "Tools from the iPad" (the Undo and Redo buttons on its
 bar), count at once. Both are on until you turn them off. All are
 saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
 seconds.
+
+**Trying the pressure curve** (ADR 0017, by hand, with a paired iPad and a drawing program that shows pressure as line
+width). Press "Pen settings" and keep the window beside the drawing:
+1. **The dot.** Draw with "Normal". A dot moves along the line, further right the harder you press, and goes when you
+   lift the Pencil. Drawing feels the same with the page open as with it closed.
+2. **The line.** Put the Pencil down and wait two seconds. Drag the line up with the mouse: the feel becomes "Custom",
+   and your next stroke is stronger for the same press. Escape during a drag puts the line back.
+3. **The keyboard.** Press Tab until the picture has a border, then use the arrow keys. The sliders take them too.
+4. **The lightest press.** Move the upper slider to about 10%. A lighter touch only moves the pointer; pressing harder
+   draws. Look for lines that break up while you press lightly: that is the known weak spot.
+5. **Full pressure.** Move the lower slider left until a comfortable firm press gives the widest line.
+6. **Keeping it.** Choose "Soft", then "Custom": your curve is back. Quit and start Umbrapen: it is still there. "Reset
+   pen settings" removes it.
+7. **The iPad's pen.** Try to drag the line with the Pencil: nothing changes, and the page says why. The dot still moves.
 
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 

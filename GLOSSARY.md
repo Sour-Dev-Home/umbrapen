@@ -6,7 +6,8 @@ Terms and units used in code and documents.
 
 | Term | Meaning |
 |---|---|
-| **Feel** (`PenFeel`) | Soft, Normal or Firm: the pressure curve the user chose. Pressure 0..1 in and out |
+| **Feel** (`PenFeel`) | Soft, Normal, Firm or Custom: the pressure curve the user chose |
+| **Pressure curve** (`PressureCurve`) | Turns the Pencil's pressure into the pen's, 0..1 in and out. Up to its **start** the pen doesn't draw, from its **end** on it gives full pressure, and its **power** bends the line between them (ADR 0017) |
 | **Drawing area** (`DrawingArea`) | The part of the monitor that the iPad covers, as fractions 0..1 of the monitor's width and height |
 
 ## Delay

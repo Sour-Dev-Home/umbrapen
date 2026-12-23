@@ -19,6 +19,13 @@
   <sys:Double x:Key="HandleSize">12</sys:Double>
   <sys:Double x:Key="FrameOpacity">0.35</sys:Double>
   <Duration x:Key="FrameGlide">0:0:0.2</Duration>
+  <!-- The picture of the pressure curve. Its edge keeps the handle and the dot inside. -->
+  <sys:Double x:Key="CurveWidth">288</sys:Double>
+  <sys:Double x:Key="CurveHeight">144</sys:Double>
+  <sys:Double x:Key="CurveLine">2</sys:Double>
+  <sys:Double x:Key="CurveDotSize">12</sys:Double>
+  <Thickness x:Key="CurveEdge">8</Thickness>
+  <Duration x:Key="CurveGlide">0:0:0.2</Duration>
   <CornerRadius x:Key="CardRadius">8</CornerRadius>
   <sys:Double x:Key="TitleSize">20</sys:Double>
   <sys:Double x:Key="CodeSize">248</sys:Double>

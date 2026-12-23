@@ -46,6 +46,12 @@ internal sealed class PenInput : IPenInput
     // server's status.
     public long? LastInputUs => _sink.LastUs;
 
+    /// <summary>
+    /// How hard the Pencil presses now, 0..1 as it sends it, or null when it doesn't touch. Without the pen's lock too;
+    /// only for showing.
+    /// </summary>
+    public float? Pressing01 => _follower.Pressing01;
+
     public bool IsStrokeOpen
     {
         get

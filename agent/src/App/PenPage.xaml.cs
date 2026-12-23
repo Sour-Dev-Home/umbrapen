@@ -6,16 +6,24 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 
 namespace Umbrapen.App;
 
-/// <summary>The pen's feel and drawing area. Its data is a <see cref="PenModel"/>.</summary>
+/// <summary>The pen's feel, pressure curve and drawing area. Its data is a <see cref="PenModel"/>.</summary>
 internal sealed partial class PenPage : UserControl
 {
     // The thumb that last began a drag, to let go of the mouse when the drag is given up.
     private Thumb? _dragged;
 
-    public PenPage() => InitializeComponent();
+    // Reads the live pressure, only while the page is shown: about every second picture of a 60 Hz screen.
+    private readonly DispatcherTimer _pressing = new() { Interval = TimeSpan.FromMilliseconds(33) };
+
+    public PenPage()
+    {
+        InitializeComponent();
+        _pressing.Tick += (_, _) => Model.RefreshPressing();
+    }
 
     private PenModel Model => (PenModel)DataContext;
 
@@ -83,12 +91,48 @@ internal sealed partial class PenPage : UserControl
     // Before the window's Back button, which Escape would press otherwise.
     private void OnEscape(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || !Model.IsDragging)
+        if (e.Key != Key.Escape || !(Model.IsDragging || Model.IsDraggingCurve))
             return;
         e.Handled = true;
         Model.EndDrag(keep: false);
+        Model.EndCurveDrag(keep: false);
         _dragged?.CancelDrag();
     }
+
+    private void OnShownOrHidden(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        _pressing.IsEnabled = IsVisible;
+        // At once, because a dot from before the page was hidden is old.
+        if (IsVisible)
+            Model.RefreshPressing();
+    }
+
+    // The line's own thumb, or the one inside a slider.
+    private void OnCurveDragStarted(object sender, DragStartedEventArgs e)
+    {
+        _dragged = (Thumb)e.OriginalSource;
+        var part = sender == CurveThumb
+            ? CurvePart.Bend
+            : Enum.Parse<CurvePart>((string)((FrameworkElement)sender).Tag);
+        Model.BeginCurveDrag(part, AlongCurve(e.HorizontalOffset));
+    }
+
+    // The thumb stays where it is, so each event says how far the mouse is from where the drag began.
+    private void OnCurveDrag(object sender, DragDeltaEventArgs e) =>
+        Model.PullCurve(-e.VerticalChange / (double)FindResource("CurveHeight"));
+
+    private void OnCurveDragged(object sender, DragCompletedEventArgs e) => Model.EndCurveDrag(keep: !e.Canceled);
+
+    private void OnCurveKeyDown(object sender, KeyEventArgs e)
+    {
+        // Handled, so that the key doesn't also scroll the page or move the focus.
+        if (Model.NudgeCurve(e.Key))
+            e.Handled = true;
+    }
+
+    // The thumb covers the edge around the picture too.
+    private double AlongCurve(double x) =>
+        (x - ((Thickness)FindResource("CurveEdge")).Left) / (double)FindResource("CurveWidth");
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {

@@ -35,8 +35,8 @@ internal interface IPenInput
     bool IsStrokeOpen { get; }
 
     /// <summary>
-    /// The time given to <see cref="Handle"/> with the last frame that touched in Windows, or null. It waits for the
-    /// pen's lock and lets go of it again.
+    /// The time given to <see cref="Handle"/> with the last frame in which the Pencil touched, was followed and was taken
+    /// by Windows, or null. A touch too light to draw counts. It waits for the pen's lock and lets go of it again.
     /// </summary>
     long? LastContactUs { get; }
 

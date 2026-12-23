@@ -81,7 +81,7 @@ internal sealed class Agent : IDisposable
             new PenModel(
                 settingsPath, MainScreen(),
                 ChosenSettings.For(pen.Choose, taps),
-                new PenGuard(clock, () => _server.Status.LastPenInputUs)),
+                new PenGuard(clock, () => _server.Status.LastPenInputUs), pressing: () => pen.Pressing01),
             delay is null
                 ? null
                 : new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, mirrorTimes));

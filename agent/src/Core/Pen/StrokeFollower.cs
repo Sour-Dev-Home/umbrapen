@@ -33,6 +33,9 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     // When the last frame that says so arrived. Not the watchdog's, which only counts frames that are followed.
     private long _tapFrameUs;
 
+    // The Pencil's own pressure while it touches, else NaN. Volatile, so that the window reads it without a lock.
+    private volatile float _pressing01 = float.NaN;
+
     // The tip or the eraser, as the first contact sample of the stroke under way had it.
     private PenButtons? _tool;
 
@@ -64,6 +67,12 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     /// at any time: it only leaves a reference, which the follower picks up between strokes.
     /// </summary>
     public void Choose(PenSettings settings) => Volatile.Write(ref _chosen, settings);
+
+    /// <summary>
+    /// How hard the Pencil presses now, 0..1 as it sends it, or null when it doesn't touch. From any thread; it is only
+    /// ever shown.
+    /// </summary>
+    public float? Pressing01 => _pressing01 is var pressing && float.IsNaN(pressing) ? null : pressing;
 
     /// <summary>
     /// Whether a finger tap must be ignored (spec-v0 §4.7): the pen touches, a raise is owed, or a contact was last
@@ -140,6 +149,8 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     public void Tick(long nowUs)
     {
         var silentUs = nowUs - _lastFrameUs;
+        if (silentUs >= ContactTimeoutUs)
+            _pressing01 = float.NaN;
         if (silentUs >= RangeTimeoutUs)
         {
             // Before a raise that is still owed: when that keeps failing, this may work.
@@ -160,6 +171,7 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     {
         // First, so that it holds even when the lift fails.
         _awaitsDown = true;
+        _pressing01 = float.NaN;
         Leave();
     }
 
@@ -171,6 +183,7 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         _surface = null;
         _lastSeq = null;
         _stroke = null;
+        _pressing01 = float.NaN;
         Leave();
     }
 
@@ -205,6 +218,8 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     private bool Follow(in PenSample sample, AreaMapper mapper, out bool unchanged)
     {
         unchanged = false;
+        if (sample.Phase is not (PenPhase.Down or PenPhase.Move))
+            _pressing01 = float.NaN;
         switch (sample.Phase)
         {
             case PenPhase.Down or PenPhase.Move:
@@ -216,12 +231,19 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
                 if (_awaitsDown && sample.Phase != PenPhase.Down)
                     return false;
                 _awaitsDown = false;
-                var state = At(sample, PenContact.Contact, mapper, _inUse.Feel);
+                _pressing01 = sample.Pressure01;
+                var curve = _inUse.Curve;
+                var draws = curve.Draws(sample.Pressure01);
+                var state = At(sample, draws ? PenContact.Contact : PenContact.Hover, mapper, curve);
                 // A stroke keeps the tool it began with (ADR 0014). The barrel stays as each sample says.
                 _tool ??= state.Buttons & PenButtons.Eraser;
                 state = state with { Buttons = (state.Buttons & ~PenButtons.Eraser) | _tool.Value };
-                unchanged = state == _pen;
-                var taken = Move(state);
+                // Too light to draw: the pen hovers, and the stroke stays open. A contact ends where it last was, and
+                // the next sample moves the pen on.
+                var ends = !draws && _pen.Contact == PenContact.Contact;
+                unchanged = !ends && state == _pen;
+                var taken = ends ? Raise() : Move(state);
+                // Also when it is too light to draw: the Pencil touches the glass.
                 if (taken)
                     LastContactUs = _lastFrameUs;
                 return taken;
@@ -231,7 +253,7 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
                 return Raise();
             case PenPhase.Hover:
                 _isOpenForTaps = false;
-                return Move(At(sample, PenContact.Hover, mapper, _inUse.Feel));
+                return Move(At(sample, PenContact.Hover, mapper, _inUse.Curve));
             case PenPhase.Leave:
                 _isOpenForTaps = false;
                 return Leave();
@@ -254,18 +276,18 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
             _mapper = MapperFor(surface.Width, surface.Height);
     }
 
-    private static uint Pressure(float pressure01, PenFeel feel)
+    private static uint Pressure(float pressure01, in PressureCurve curve)
     {
-        var units = (uint)MathF.Round(PressureCurve.Apply(feel, pressure01) * PenState.MaxPressure);
+        var units = (uint)MathF.Round(curve.Apply(pressure01) * PenState.MaxPressure);
         // A touch that has pressure never rounds to none: programs would draw nothing for it.
         return units == 0 && pressure01 > 0 ? 1 : units;
     }
 
-    private static PenState At(in PenSample sample, PenContact contact, AreaMapper mapper, PenFeel feel)
+    private static PenState At(in PenSample sample, PenContact contact, AreaMapper mapper, in PressureCurve curve)
     {
         var (x, y) = mapper.Map(sample.X, sample.Y);
         var (tiltX, tiltY) = PenTilt.FromAngles(sample.AltitudeRad, sample.AzimuthRad);
-        var pressure = contact == PenContact.Contact ? Pressure(sample.Pressure01, feel) : 0;
+        var pressure = contact == PenContact.Contact ? Pressure(sample.Pressure01, curve) : 0;
         // Not HasFlag, which allocates on every sample in a build without optimisation.
         var buttons = ((sample.Traits & SampleTraits.Barrel) != 0 ? PenButtons.Barrel : PenButtons.None)
             | ((sample.Traits & SampleTraits.Eraser) != 0 ? PenButtons.Eraser : PenButtons.None);

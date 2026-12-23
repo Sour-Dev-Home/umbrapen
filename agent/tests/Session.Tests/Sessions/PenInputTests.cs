@@ -18,6 +18,7 @@ public sealed class PenInputTests : IDisposable
     private readonly RecordingSink _pen = new();
     private readonly DelayStats _delay = new();
     private readonly TimerClock _timerClock;
+    private float _pressure01 = 0.5f;
     private readonly PenInput _input;
     private readonly SessionServer _server;
     private readonly TestClient _client = new(KeyId, new byte[32]);
@@ -59,6 +60,29 @@ public sealed class PenInputTests : IDisposable
         Send(PenPhase.Down, 0.25f);
 
         Assert.Equal((0, 500), (_pen.States[0].X, _pen.States[0].Y));
+    }
+
+    [Fact]
+    public void The_pressure_can_be_read_while_the_pen_is_stuck_and_is_gone_after_a_pause()
+    {
+        float? read = null;
+        var wasRead = false;
+        _pen.OnApply = () =>
+        {
+            _pen.OnApply = null;
+            // From another thread, as the window's, while this one holds the pen.
+            var window = new Thread(() => read = _input.Pressing01);
+            window.Start();
+            wasRead = window.Join(TimeSpan.FromSeconds(5));
+        };
+        SayHello();
+
+        Send(PenPhase.Down, 0.5f);
+
+        Assert.True(wasRead);
+        Assert.Equal(0.5f, read);
+        _server.Pause();
+        Assert.Null(_input.Pressing01);
     }
 
     [Fact]
@@ -505,8 +529,8 @@ public sealed class PenInputTests : IDisposable
     private void Send(PenPhase phase, float x, ushort stroke = 1) =>
         _server.Receive(Seal(phase, x, stroke: stroke), _client);
 
-    private static PenSample Sample(PenPhase phase, float x, ulong timeUs) =>
-        new(timeUs, x, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, phase, default, 0);
+    private PenSample Sample(PenPhase phase, float x, ulong timeUs) =>
+        new(timeUs, x, 0.5f, _pressure01, float.NaN, float.NaN, float.NaN, phase, default, 0);
 
     private byte[] Seal(PenPhase phase, float x, int samples = 1, long ageUs = 0, ushort stroke = 1) => _client.Seal(seq =>
     {
@@ -517,13 +541,19 @@ public sealed class PenInputTests : IDisposable
 
 #if DEBUG
     // ADR 0016: a Pencil that lies on the glass since before the question must not keep the pictures going. The pen
-    // doesn't follow it, and nor does one that Windows refuses.
+    // doesn't follow it, and nor does one that Windows refuses. One that is too light to draw is still a touch.
     [Theory]
     [InlineData("resting", true)]
     [InlineData("refused", true)]
     [InlineData("a new stroke", false)]
+    [InlineData("too light to draw", false)]
     public void Only_a_touch_that_the_pen_follows_keeps_mirroring_on(string touch, bool isEnded)
     {
+        if (touch == "too light to draw")
+        {
+            _input.Choose(PenSettings.Default with { Feel = PenFeel.Custom, Custom = new PressureCurve(0.2f, 1, 1) });
+            _pressure01 = 0.1f;
+        }
         _server.EnableMirroring<NoPictures>(() => throw new InvalidOperationException("No pictures here."));
         // Past the first second, during which the pen is withheld.
         for (var i = 0; i < 20; i++)

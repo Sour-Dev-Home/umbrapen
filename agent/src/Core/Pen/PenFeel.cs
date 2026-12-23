@@ -11,4 +11,7 @@ public enum PenFeel
 
     /// <summary>It takes more force to reach the same pressure.</summary>
     Firm,
+
+    /// <summary>The curve the user made (<see cref="PenSettings.Custom"/>).</summary>
+    Custom,
 }
