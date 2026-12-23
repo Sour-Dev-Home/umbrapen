@@ -122,6 +122,89 @@ public sealed class SettingsFileTests : IDisposable
     }
 
     [Theory]
+    [InlineData(PenFeel.Custom)]
+    [InlineData(PenFeel.Firm)]
+    public void The_users_points_are_read_back_exactly(PenFeel feel)
+    {
+        var curve = new PressureCurve(0.07f, 0.83f, 1.8f).WithPoints(
+            [new(0.1f, 0.05f), new(0.2f, 1 / 3f), new(0.3f, 0.4f), new(0.4f, 0.5f), new(0.5f, 0.6f), new(2 / 3f, 0.7f)]);
+        var settings = Chosen with { Feel = feel, TapsUndo = true, Custom = curve };
+
+        Assert.True(SettingsFile.TryWrite(_path, settings));
+
+        var read = SettingsFile.Read(_path, out var wasUnreadable);
+        Assert.Equal(settings, read);
+        Assert.Equal(6, read.Custom?.Points?.Count);
+        Assert.False(wasUnreadable);
+        // Far under the most that is read.
+        Assert.InRange(new FileInfo(_path).Length, 1, 1024);
+    }
+
+    [Fact]
+    public void An_older_version_finds_every_number_it_needs_beside_the_points()
+    {
+        Assert.True(SettingsFile.TryWrite(
+            _path,
+            Chosen with
+            {
+                Feel = PenFeel.Custom,
+                Custom = new PressureCurve(0.05f, 0.9f, 1.5f).WithPoints([new(0.25f, 0.125f), new(0.5f, 0.75f)]),
+            }));
+
+        // The version before the points wants these four, and skips "points" as it skips any name it doesn't know.
+        Assert.Equal(
+            $$"""{"schema":1,"penFeel":"normal","drawingArea":{{Area}},"tapsUndo":false,"toolsFromIPad":false"""
+                + ""","customCurve":{"start":0.05,"end":0.9,"power":1.5,"inUse":true"""
+                + ""","points":[{"along":0.25,"up":0.125},{"along":0.5,"up":0.75}]}}""",
+            File.ReadAllText(_path));
+    }
+
+    [Fact]
+    public void A_curve_from_before_the_points_is_read_as_the_same_curve()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(
+            _path,
+            $$"""{"schema":1,"penFeel":"normal","drawingArea":{{Area}},"tapsUndo":true,"toolsFromIPad":true"""
+                + ""","customCurve":{"start":0.05,"end":0.9,"power":1.5,"inUse":true}}""");
+
+        var curve = SettingsFile.Read(_path, out _).Curve;
+
+        Assert.Equal(new PressureCurve(0.05f, 0.9f, 1.5f), curve);
+        Assert.Null(curve.Points);
+        // What that version worked out.
+        for (var pressure = 0.06f; pressure < 0.9f; pressure += 0.01f)
+            Assert.Equal(MathF.Pow((pressure - 0.05f) / (0.9f - 0.05f), 1.5f), curve.Apply(pressure));
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("1")]
+    [InlineData("[null]")]
+    [InlineData("[{}]")]
+    [InlineData("""[{"along":0.5}]""")]
+    [InlineData("""[{"up":0.5}]""")]
+    [InlineData("""[{"along":0.5,"up":null}]""")]
+    [InlineData("""[{"along":"0.5","up":0.5}]""")]
+    [InlineData("""[{"along":NaN,"up":0.5}]""")]
+    [InlineData("""[{"along":0.5,"up":1e999}]""")]
+    [InlineData("""[{"along":0.5,"up":-1e999}]""")]
+    [InlineData("""[{"along":0.5,"up":1.2}]""")]
+    [InlineData("""[{"along":-0.5,"up":0.5}]""")]
+    [InlineData("""[{"along":0.01,"up":0.5}]""")]
+    [InlineData("""[{"along":0.6,"up":0.5},{"along":0.5,"up":0.6}]""")]
+    [InlineData("""[{"along":0.5,"up":0.6},{"along":0.6,"up":0.5}]""")]
+    [InlineData("""[{"along":0.5,"up":0.5},{"along":0.51,"up":0.6}]""")]
+    [InlineData("""
+        [{"along":0.1,"up":0.1},{"along":0.2,"up":0.2},{"along":0.3,"up":0.3},{"along":0.4,"up":0.4},
+        {"along":0.5,"up":0.5},{"along":0.6,"up":0.6},{"along":0.7,"up":0.7}]
+        """)]
+    public void Points_that_are_no_curve_break_the_file(string points) => AssertSetAside(Encoding.UTF8.GetBytes(
+        $$"""{"schema":1,"penFeel":"normal","drawingArea":{{Area}},"tapsUndo":true,"toolsFromIPad":true"""
+            + $$$""","customCurve":{"start":0,"end":1,"power":1,"inUse":false,"points":{{{points}}}}}"""));
+
+    [Theory]
     [InlineData("soft", PenFeel.Soft)]
     [InlineData("normal", PenFeel.Normal)]
     [InlineData("firm", PenFeel.Firm)]

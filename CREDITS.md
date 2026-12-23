@@ -19,6 +19,7 @@ Adapted from `main` on 2026-12-21; the files were confirmed present at commit
 |---|---|---|
 | The order of harness steps (guards, CI, agents, lessons) | The maintainer's metaphor-accessibility project and private starter-kit notes, summarised in new words | `docs/harness-plan.md` |
 | A commit guard for personal information with a private pattern list | The maintainer's gpu-fleet project (`scripts/check_private.py`) | `scripts/guards/check_private.py`, rewritten to fail closed with the list outside the repository |
+| A smooth line through points that never falls: the harmonic mean for its slopes, and the limit within which a cubic never falls | F. N. Fritsch and J. Butland, "A method for constructing local monotone piecewise cubic interpolants" (1984), after F. N. Fritsch and R. E. Carlson, "Monotone piecewise cubic interpolation" (1980). Titles and years from memory `[NEEDS VERIFICATION]`; that the line never falls is tested | `agent/src/Core/Pen/CurvePoints.cs` |
 
 ## Third-party documentation quoted
 `docs/raw-sources/` holds short excerpts of third-party documentation. Each file names its source URL, the date it was

@@ -1384,8 +1384,14 @@ public sealed partial class WindowModelTests : IDisposable
         var line = Assert.Single(renderer.All<Thumb>(), t => t.Name == "CurveThumb");
         Assert.True(line.Focusable && line.IsTabStop);
         Assert.Equal(pen.CurveText, AutomationProperties.GetName(line));
-        Assert.Contains("Arrow keys", AutomationProperties.GetHelpText(line), StringComparison.Ordinal);
+        Assert.Contains("Enter adds a point", AutomationProperties.GetHelpText(line), StringComparison.Ordinal);
         var view = Assert.Single(renderer.All<CurveView>());
+
+        // Far from the line, a press is no hold.
+        line.RaiseEvent(new DragStartedEventArgs(60, 20));
+        line.RaiseEvent(new DragDeltaEventArgs(5, -36));
+        line.RaiseEvent(new DragCompletedEventArgs(5, -36, canceled: false));
+        Assert.Equal((PenFeel.Normal, 0), (pen.Feel, pen.Handles.Count));
 
         // The middle of the picture, 36 of its 144 units up: a quarter more pressure.
         line.RaiseEvent(new DragStartedEventArgs(152, 80));
@@ -1394,26 +1400,27 @@ public sealed partial class WindowModelTests : IDisposable
         Assert.True(view.IsHeld);
         Assert.Equal(PenFeel.Normal, _applied[^1].Feel);
         line.RaiseEvent(new DragCompletedEventArgs(5, -36, canceled: false));
-        Assert.Equal(0.75f, _applied[^1].Curve.Apply(0.5f), 0.001f);
+        Assert.Equal(0.75f, _applied[^1].Curve.Apply(0.5f + (5 / 288f)), 0.001f);
         Assert.Equal(PenFeel.Custom, _applied[^1].Feel);
 
         // Escape gives a drag up, and the Back button doesn't see it.
         var kept = pen.Curve;
-        line.RaiseEvent(new DragStartedEventArgs(152, 80));
-        line.RaiseEvent(new DragDeltaEventArgs(0, 50));
-        Assert.NotEqual(kept, pen.Curve);
+        line.RaiseEvent(new DragStartedEventArgs(8 + (0.8 * 288), 8 + ((1 - kept.Apply(0.8f)) * 144)));
+        line.RaiseEvent(new DragDeltaEventArgs(0, 10));
+        Assert.Equal(2, pen.Handles.Count);
         var escape = KeyDown(Key.Escape, Keyboard.PreviewKeyDownEvent);
         line.RaiseEvent(escape);
         Assert.True(escape.Handled);
         Assert.False(pen.IsDraggingCurve);
         Assert.Equal(kept, pen.Curve);
 
-        var up = KeyDown(Key.Up, Keyboard.KeyDownEvent);
-        line.RaiseEvent(up);
-        Assert.True(up.Handled);
+        // So does losing the mouse, to another window for one.
+        line.RaiseEvent(new DragStartedEventArgs(8 + (0.8 * 288), 8 + ((1 - kept.Apply(0.8f)) * 144)));
+        line.RaiseEvent(new DragDeltaEventArgs(0, 10));
         Assert.NotEqual(kept, pen.Curve);
-        line.RaiseEvent(KeyDown(Key.Up, Keyboard.KeyUpEvent));
-        Assert.Equal(pen.Curve, _applied[^1].Curve);
+        line.RaiseEvent(new DragCompletedEventArgs(0, 10, canceled: true));
+        Assert.Equal((false, kept, kept), (pen.IsDraggingCurve, pen.Curve, _applied[^1].Curve));
+        UsesTheCurvePoints(renderer, line);
 
         var ends = renderer.All<Slider>().ToList();
         Assert.Equal(2, ends.Count);
@@ -1448,6 +1455,92 @@ public sealed partial class WindowModelTests : IDisposable
         _world.LastInputUs = null;
         _window.Refresh();
         pen.Reset();
+    }
+
+    /// <summary>One point is on the line. Each of them is a control of its own.</summary>
+    private void UsesTheCurvePoints(PageRenderer renderer, Thumb line)
+    {
+        var pen = _window.Pen;
+        Assert.Contains(pen.PointHint, renderer.Render("pen-curve-point"));
+        var view = Assert.Single(renderer.All<CurveView>());
+        var point = Assert.Single(Points());
+        Assert.True(point.Focusable && point.IsTabStop);
+        Assert.Equal(pen.Handles[0].Text, AutomationProperties.GetName(point));
+        Assert.Contains("Delete removes it", AutomationProperties.GetHelpText(point), StringComparison.Ordinal);
+        Assert.InRange(point.ActualWidth, 24, 48);
+        IsOnTheLine(point);
+
+        // Its own thumb moves with the mouse, so two steps of 10 make 20.
+        var before = pen.Handles[0].Up;
+        point.RaiseEvent(new DragStartedEventArgs(12, 12));
+        point.RaiseEvent(new DragDeltaEventArgs(0, 10));
+        point.RaiseEvent(new DragDeltaEventArgs(0, 10));
+        point.RaiseEvent(new DragCompletedEventArgs(0, 20, canceled: false));
+        Assert.Equal(before - (20 / 144.0), pen.Handles[0].Up, 0.0001);
+        Assert.Equal(pen.Curve, _applied[^1].Curve);
+        _ = renderer.Render("pen-curve-point");
+        IsOnTheLine(point);
+
+        // Losing the mouse puts the point back.
+        var kept = pen.Curve;
+        point.RaiseEvent(new DragStartedEventArgs(12, 12));
+        point.RaiseEvent(new DragDeltaEventArgs(0, 10));
+        Assert.NotEqual(kept, pen.Curve);
+        point.RaiseEvent(new DragCompletedEventArgs(0, 10, canceled: true));
+        Assert.Equal((false, kept, kept), (pen.IsDraggingCurve, pen.Curve, _applied[^1].Curve));
+
+        // The keys act on the point that has the keyboard, and Enter on the line adds one.
+        pen.SelectPoint(-1);
+        point.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, null, point)
+        {
+            RoutedEvent = Keyboard.GotKeyboardFocusEvent,
+        });
+        Assert.Equal(0, pen.SelectedPoint);
+        before = pen.Handles[0].Up;
+        Press(point, Key.Up);
+        point.RaiseEvent(KeyDown(Key.Up, Keyboard.KeyUpEvent));
+        Assert.Equal(before + 0.02, pen.Handles[0].Up, 0.0001);
+        Assert.Equal(pen.Curve, _applied[^1].Curve);
+        Press(line, Key.Enter);
+        Press(line, Key.Insert);
+        _ = renderer.Render("pen-curve-points");
+        Assert.Equal(3, Points().Count);
+        Assert.All(Points(), IsOnTheLine);
+        Assert.Equal(pen.Handles.Select(h => h.Text), Points().Select(AutomationProperties.GetName));
+
+        // The iPad's pen can't remove one, and the mouse and the keyboard can.
+        _world.LastInputUs = _world.NowMicros;
+        RightClick(Points()[1]);
+        Press(Points()[1], Key.Delete);
+        Assert.Equal(3, pen.Handles.Count);
+        _world.LastInputUs = null;
+        var last = pen.Handles[2].Right;
+        RightClick(Points()[1]);
+        Assert.Equal((2, last), (pen.Handles.Count, pen.Handles[1].Right));
+        Press(Points()[1], Key.Delete);
+        Assert.Equal(pen.Curve, _applied[^1].Curve);
+        Assert.Single(pen.Handles);
+
+        List<Thumb> Points() => [.. renderer.All<Thumb>().Where(t => t.DataContext is CurveHandle)];
+
+        void IsOnTheLine(Thumb thumb)
+        {
+            var middle = thumb.TranslatePoint(new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), view);
+            Assert.Equal((1 - pen.Curve.Apply((float)(middle.X / 288))) * 144, middle.Y, 0.01);
+        }
+
+        static void Press(Thumb thumb, Key key)
+        {
+            var down = KeyDown(key, Keyboard.KeyDownEvent);
+            thumb.RaiseEvent(down);
+            Assert.True(down.Handled);
+        }
+
+        static void RightClick(Thumb thumb) => thumb.RaiseEvent(
+            new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right)
+            {
+                RoutedEvent = Mouse.MouseUpEvent,
+            });
     }
 
     private static KeyEventArgs KeyDown(Key key, RoutedEvent how) =>

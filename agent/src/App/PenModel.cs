@@ -67,6 +67,7 @@ internal sealed partial class PenModel : INotifyPropertyChanged
         WasUnreadable = _keepsOldFile = wasUnreadable;
         (Feel, Area, _custom) = (_applied.Feel, _applied.Area, _applied.Custom);
         (_isTapsOn, _isToolsOn) = (_applied.TapsUndo, _applied.ToolsFromIPad);
+        ShowHandles();
         apply(_applied);
     }
 
@@ -353,11 +354,14 @@ internal sealed partial class PenModel : INotifyPropertyChanged
         Changed(nameof(IsToolsOn));
     }
 
-    private void ShowFeel() =>
+    private void ShowFeel()
+    {
         Changed(
             nameof(Feel), nameof(FeelText), nameof(IsSoft), nameof(IsNormal), nameof(IsFirm), nameof(IsCustom),
             nameof(Curve), nameof(CurveText), nameof(CustomPoints), nameof(StartPercent), nameof(StartText),
             nameof(EndPercent), nameof(EndText));
+        ShowHandles();
+    }
 
     // Runs on the saver's thread, one call at a time. A file that couldn't be read is copied aside first, and stays as
     // it is while that doesn't work.

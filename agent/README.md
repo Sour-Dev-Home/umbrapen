@@ -18,15 +18,20 @@ seconds.
 width). Press "Pen settings" and keep the window beside the drawing:
 1. **The dot.** Draw with "Normal". A dot moves along the line, further right the harder you press, and goes when you
    lift the Pencil. Drawing feels the same with the page open as with it closed.
-2. **The line.** Put the Pencil down and wait two seconds. Drag the line up with the mouse: the feel becomes "Custom",
-   and your next stroke is stronger for the same press. Escape during a drag puts the line back.
-3. **The keyboard.** Press Tab until the picture has a border, then use the arrow keys. The sliders take them too.
+2. **The points.** Put the Pencil down and wait two seconds. Drag the line up with the mouse: a point appears where you
+   pressed, the feel becomes "Custom", and your next stroke is stronger for the same press. Escape during a drag puts
+   the line back. Press the line further along for a second point, and drag one down and one up: soft at first and
+   strong later. A point stops at its neighbours. Add six; then pressing the line moves the nearest one. Right-click a
+   point to remove it. Start again from "Soft" and from "Firm": the line must not jump when you press it.
+3. **The keyboard.** Press Tab until the picture has a border. Enter adds a point, and a ring shows that it has the
+   keyboard: the arrow keys move it, Delete removes it and Tab goes to the next. The sliders take the arrow keys too.
 4. **The lightest press.** Move the upper slider to about 10%. A lighter touch only moves the pointer; pressing harder
    draws. Look for lines that break up while you press lightly: that is the known weak spot.
-5. **Full pressure.** Move the lower slider left until a comfortable firm press gives the widest line.
-6. **Keeping it.** Choose "Soft", then "Custom": your curve is back. Quit and start Umbrapen: it is still there. "Reset
+5. **Full pressure.** Move the lower slider left until a comfortable firm press gives the widest line. The points move
+   along with both sliders.
+6. **Keeping it.** Choose "Soft", then "Custom": your curve and its points are back. Quit and start Umbrapen: it is still there. "Reset
    pen settings" removes it.
-7. **The iPad's pen.** Try to drag the line with the Pencil: nothing changes, and the page says why. The dot still moves.
+7. **The iPad's pen.** Try to drag the line or a point with the Pencil: nothing changes, and the page says why. The dot still moves.
 
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 

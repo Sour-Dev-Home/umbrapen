@@ -1,7 +1,8 @@
 # 0017. An adjustable pressure curve
 
 - Status: **Proposed** (2026-12-22). The maintainer approved the design: a curve to drag, Soft, Normal and Firm as
-  starting points, a slider for each end, a live dot, one curve for all programs. The choices below are the
+  starting points, a slider for each end, a live dot, one curve for all programs. After trying the first version, whose
+  line only bent as a whole, the maintainer asked for more points to control (2026-12-22). The choices below are the
   implementation's
 - Deciders: the maintainer
 
@@ -9,12 +10,14 @@
 
 | Decision | Chosen | Rejected | What we gave up | Revisit when |
 |---|---|---|---|---|
-| The curve | **Three numbers:** `start`, `end` and a `power` between them. Up to `start` it gives 0, from `end` on 1, between them (the way from `start` to `end`) to the `power` | Two free points or a spline | S-shapes: soft in the middle and firm at both ends | Someone who draws misses one |
+| The curve | **A bend and up to 6 points on it.** Up to `start` it gives 0, from `end` on 1, between them (the way from `start` to `end`) to the `power`. The user's points then change that output: a smooth line (monotone cubic) goes through all of them, never falls and never goes beyond a neighbour | Only the bend, as in the first version: no S-shapes. A cubic over the pressure itself: Soft starts too steeply for it, and the best 4 points we found were still off by 0.03 of full pressure, which shows as a jump | The bend a curve began with stays below its points: from Firm, the line between two points is a little firmer than from Normal | Six points are too few or too many for someone who draws |
+| Starting to edit | **No ready-made points.** The line of any feel or older curve stays where it is, and gets a point where it is pressed. The first points move no part of it by more than 0.00001 of full pressure. Where the line is almost level with a neighbour, the point goes to the nearest place on it that has room | Points put on Soft and Firm beforehand: they would use up some of the 6, and follow the line less closely | The page has to say that the line can be dragged | — |
+| Places of the points | **Between `start` and `end`,** as parts of that way, so a slider takes them along and they stay valid. Neighbours, and the ends, stay 0.04 of the way apart sideways and 0.001 of full pressure in height | Places in absolute pressure: a slider would run into the points | With the ends close together the points are too, and the mouse can hardly tell them apart. The arrow keys still can | — |
 | Soft, Normal and Firm | **The same curve with fixed numbers:** 0 to 1 with the powers 0.55, 1 and 1.8. Their output is exactly what it was | Matching them with a new kind of curve | — | They are tuned by drawing |
 | Limits | `start` 0 to 0.25, `end` 0.35 to 1, `power` 0.25 to 4. The ends can't meet, so neither slider pushes the other | Wider ranges | — | First guesses: nobody has drawn with them |
 | Too light to draw | **The pen hovers.** The stroke stays open, and touches when it is pressed harder | Ignoring such samples: the pen would freeze, and the watchdog would take it away. Touching with the least pressure: that draws | One stroke can touch more than once, and a press that wavers around `start` breaks the line | Broken lines are seen. A second, lower limit for letting go would mend them, but draws below `start` |
 | Custom | **Remembered while another feel is chosen,** so a click on Soft loses no work. "Reset pen settings" forgets it, and dragging the line or a slider while another feel is chosen starts a new one from that feel, in place of the old | Only the curve in use | — | — |
-| An older version of the program | It finds `"penFeel":"normal"` and skips `customCurve`, which it doesn't know: Normal, with everything else as chosen. It drops the curve when it saves | `"penFeel":"custom"`: it would set the whole file aside and switch the taps and the buttons off | — | — |
+| An older version of the program | It finds `"penFeel":"normal"` and skips `customCurve`, which it doesn't know: Normal, with everything else as chosen. It drops the curve when it saves. The first version with a curve reads `start`, `end` and `power` and skips `points`: the custom curve is then the bend without its points, and the switches stay as chosen. It drops the points when it saves | `"penFeel":"custom"`: it would set the whole file aside and switch the taps and the buttons off. Leaving `power` out of a curve with points would do the same | Points are lost by going back to an older version | — |
 
 ## Consequences
 
@@ -22,6 +25,13 @@
   interrupted stroke doesn't go on, and the first sample decides between tip and eraser. It also counts for mirroring's
   2 minutes without touch (ADR 0016), although Windows sees the pen hover.
 - With `start` at 0, as in all three feels, every touch draws, even one that reports no pressure. That is as before.
+- **The line through the points is worked out once,** when a curve is made, and never changes afterwards. The pen's path
+  only looks up its piece and works out one cubic for each sample: no lock and no allocation.
+- **A point added to a line that already has some** moves the rest of it a little: up to 0.03 of full pressure in 2,000
+  random tries on Normal with two well-spaced points, usually far less. With points close together or near an end it can
+  be visible: in the review's own calculation at most 0.08 on Normal, 0.13 on Firm and 0.16 at a power of 4.
+- The line glides (0.2 s) when a button changes it, and the new points fade in with it. Dragging, the keys and the
+  sliders move it at once.
 - **The dot reads one number** that the pen's path leaves in memory: the Pencil's own pressure, or nothing. No lock, no
   queue. The window reads it about 30 times a second while the page is shown. It isn't written to a file or a log.
 - The iPad still sends raw pressure, and nothing in the protocol changes.

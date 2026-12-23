@@ -400,7 +400,8 @@ public interface IClock { long NowMicros { get; } }
 public interface IPenFilter  { PenSample Apply(in PenSample s); void Reset(); }   // One Euro, pure
 public readonly record struct PressureCurve(float Start, float End, float Power)   // 0..0.25, 0.35..1, 0.25..4 (ADR 0017)
 {
-    public float Apply(float pressure01);         // 0..1, monotonic, finite, f(0)=0, f(1)=1; NaN gives 0
+    public CurvePoints? Points { get; }           // null, or 1 to 6 points the curve goes through; worked out once, immutable
+    public float Apply(float pressure01);         // 0..1, monotonic, finite, f(0)=0, f(1)=1; NaN gives 0; no allocation
     public bool Draws(float pressure01);          // above Start, or always when Start is 0
 }
 public sealed class AreaMapper { public (int X, int Y) Map(float x, float y); }   // 0..1 → virtual-screen px, same scale both ways
@@ -568,8 +569,14 @@ public protocol FrameTransport: Sendable {       // UDP (LAN), usbmux TCP (lengt
   true it counts instead of `penFeel`, which is then `"normal"` for older versions: they skip `customCurve` and drop it
   when they save. When it is false the curve is only remembered. A file that lacks `customCurve`, or has `null`, keeps
   its feel. A value out of range makes the whole file unusable, as above.
+  When the user has put points on the curve, `customCurve` also has
+  `"points":[{"along":0.25,"up":0.1},{"along":0.75,"up":0.9}]`: 1 to 6 of them from left to right, each between 0 and 1.
+  `along` is the part of the way from `start` to `end`, `up` the pressure given there. Neighbours, and the corners (0, 0)
+  and (1, 1), are at least 0.04 apart in `along` and 0.001 in `up`. Anything else makes the file unusable. Without
+  `points`, or with `null`, the curve is the bend alone, as in files from before the points. The version before them
+  skips `points`, uses the bend, keeps the switches, and drops the points when it saves.
   No message can set it, and a paired iPad's pen can't change it directly in the PC's window: a feel button, a size
-  button, a slider, Reset, the start of a drag and an arrow key are ignored within 2 s of the last pen input, within the limits
+  button, a slider, Reset, adding or removing a curve point, the start of a drag and an arrow key are ignored within 2 s of the last pen input, within the limits
   of threat 28. A drag that the user began may finish, also when the pen is used meanwhile.
 - **Paired devices:** a file of their own with `schema: 1` and, for each device, its key id, key, name and pairing time.
   All of it is encrypted for this Windows user with DPAPI (`raw-sources/windows-clock-timer-dpapi.md`). It is replaced

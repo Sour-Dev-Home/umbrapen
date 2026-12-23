@@ -35,6 +35,72 @@
       <EventSetter Event="Thumb.DragStarted" Handler="OnCurveDragStarted" />
       <EventSetter Event="Thumb.DragCompleted" Handler="OnCurveDragged" />
     </Style>
+    <!-- A point on the pressure curve: a halo under the mouse, an outline when the keys act on it, and a ring when it
+         has the keyboard. The halo only fades, so it stays with reduced motion. -->
+    <Style x:Key="CurvePoint" TargetType="Thumb">
+      <Setter Property="Width" Value="{StaticResource CurvePointRoom}" />
+      <Setter Property="Height" Value="{StaticResource CurvePointRoom}" />
+      <Setter Property="Cursor" Value="SizeAll" />
+      <Setter Property="Focusable" Value="True" />
+      <Setter Property="IsTabStop" Value="True" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Thumb">
+            <Grid Background="Transparent">
+              <Ellipse x:Name="Halo" Fill="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0" />
+              <Ellipse x:Name="Ring" Stroke="{DynamicResource TextFillColorPrimaryBrush}"
+                       StrokeThickness="{StaticResource CurvePointEdge}" Visibility="Hidden" />
+              <Ellipse x:Name="Dot" Width="{StaticResource HandleSize}" Height="{StaticResource HandleSize}"
+                       Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                       StrokeThickness="{StaticResource CurvePointEdge}" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+              </DataTrigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity"
+                                       To="{StaticResource FrameOpacity}" Duration="{StaticResource CurvePointFade}">
+                        <DoubleAnimation.EasingFunction>
+                          <CubicEase EasingMode="EaseInOut" />
+                        </DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity"
+                                       To="0" Duration="{StaticResource CurvePointFade}">
+                        <DoubleAnimation.EasingFunction>
+                          <CubicEase EasingMode="EaseInOut" />
+                        </DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <EventSetter Event="DragStarted" Handler="OnPointDragStarted" />
+      <EventSetter Event="DragDelta" Handler="OnPointDrag" />
+      <EventSetter Event="DragCompleted" Handler="OnCurveDragged" />
+      <EventSetter Event="MouseRightButtonUp" Handler="OnPointRightClick" />
+      <EventSetter Event="GotKeyboardFocus" Handler="OnPointFocused" />
+      <EventSetter Event="LostKeyboardFocus" Handler="OnLostFocus" />
+      <EventSetter Event="KeyDown" Handler="OnCurveKeyDown" />
+      <EventSetter Event="KeyUp" Handler="OnKeyUp" />
+    </Style>
     <Style x:Key="Size" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="Margin" Value="{StaticResource GapBetween}" />
@@ -119,17 +185,18 @@
             Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
             BorderBrush="{DynamicResource TextFillColorSecondaryBrush}">
       <Grid>
-        <app:CurveView Width="{StaticResource CurveWidth}" Height="{StaticResource CurveHeight}"
-                       Margin="{StaticResource CurveEdge}" IsHeld="{Binding IsDraggingCurve}" Curve="{Binding Curve}"
-                       Pressing="{Binding Pressing}" HandleSize="{StaticResource HandleSize}"
-                       DotSize="{StaticResource CurveDotSize}" LineWidth="{StaticResource CurveLine}"
+        <app:CurveView x:Name="CurvePicture" Width="{StaticResource CurveWidth}" Height="{StaticResource CurveHeight}"
+                       Margin="{StaticResource CurveEdge}" IsHeld="{Binding IsCurveHeld}" Curve="{Binding Curve}"
+                       Pressing="{Binding Pressing}" DotSize="{StaticResource CurveDotSize}"
+                       LineWidth="{StaticResource CurveLine}"
                        LineBrush="{DynamicResource AccentFillColorDefaultBrush}"
                        DotBrush="{DynamicResource TextFillColorPrimaryBrush}" />
-        <!-- The whole picture takes the mouse, so that the line can be held anywhere. -->
-        <Thumb x:Name="CurveThumb" Cursor="SizeNS" Focusable="True" IsTabStop="True"
+        <!-- The whole picture takes the mouse, and the page looks how near the line it is. -->
+        <Thumb x:Name="CurveThumb" Focusable="True" IsTabStop="True"
                AutomationProperties.Name="{Binding CurveText}"
-               AutomationProperties.HelpText="Pressure curve. Arrow keys up and right give more pressure, down and left give less."
-               DragStarted="OnCurveDragStarted" DragDelta="OnCurveDrag" DragCompleted="OnCurveDragged"
+               AutomationProperties.HelpText="Pressure curve. Enter adds a point, and Tab goes to the points."
+               DragStarted="OnLineDragStarted" DragDelta="OnLineDrag" DragCompleted="OnLineDragged"
+               MouseMove="OnLineMouseMove"
                KeyDown="OnCurveKeyDown" KeyUp="OnKeyUp" LostKeyboardFocus="OnLostFocus">
           <Thumb.Template>
             <ControlTemplate TargetType="Thumb">
@@ -143,9 +210,32 @@
             </ControlTemplate>
           </Thumb.Template>
         </Thumb>
+        <!-- Between the points the mouse reaches the line below. They appear while the line glides to another curve. -->
+        <ItemsControl x:Name="CurvePoints" ItemsSource="{Binding Handles}" Margin="{StaticResource CurveEdge}"
+                      Focusable="False" IsTabStop="False"
+                      Opacity="{Binding Progress, ElementName=CurvePicture, Mode=OneWay}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <app:CurvePanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemContainerStyle>
+            <Style TargetType="ContentPresenter">
+              <Setter Property="app:CurvePanel.Right" Value="{Binding Right}" />
+              <Setter Property="app:CurvePanel.Up" Value="{Binding Up}" />
+            </Style>
+          </ItemsControl.ItemContainerStyle>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Thumb Style="{StaticResource CurvePoint}" AutomationProperties.Name="{Binding Text}"
+                     AutomationProperties.HelpText="Arrow keys move it, Delete removes it, Enter adds another." />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
       </Grid>
     </Border>
-    <TextBlock Text="Drag the line up or down, or use the arrow keys. A harder press is further right, more pressure is higher. While you draw, a dot shows how hard you press."
+    <TextBlock Text="{Binding PointHint}" TextWrapping="Wrap" Margin="{StaticResource GapBelowSmall}" />
+    <TextBlock Text="On the keyboard, Enter adds a point, Tab goes to it and the arrow keys move it. A harder press is further right, more pressure is higher. While you draw, a dot shows how hard you press."
                Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
     <TextBlock Text="{Binding CurveText}" Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
     <TextBlock Text="{Binding StartText}" TextWrapping="Wrap" />

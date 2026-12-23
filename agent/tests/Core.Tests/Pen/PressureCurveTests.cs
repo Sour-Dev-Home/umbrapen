@@ -127,37 +127,6 @@ public class PressureCurveTests
         Assert.False(new PressureCurve(start, end, power).IsValid);
 
     [Fact]
-    public void A_curve_goes_through_the_point_it_is_pulled_to_or_stays_valid_beside_it()
-    {
-        var random = new Random(Seed);
-        var hits = 0;
-        for (var i = 0; i < 10_000; i++)
-        {
-            var curve = AnyCurve(random, i);
-            float x = (random.NextSingle() * 1.4f) - 0.2f, y = (random.NextSingle() * 1.4f) - 0.2f;
-
-            var pulled = curve.Through(x, y);
-
-            Assert.True(pulled.IsValid, $"{pulled}");
-            Assert.Equal((curve.Start, curve.End), (pulled.Start, pulled.End));
-            if (pulled.Power is <= PressureCurve.MinPower or >= PressureCurve.MaxPower
-                || x < curve.Start + 0.05f || x > curve.End - 0.05f || y is < 0.01f or > 0.99f)
-            {
-                continue;
-            }
-
-            hits++;
-            Assert.Equal(y, pulled.Apply(x), 0.001f);
-        }
-
-        Assert.InRange(hits, 1_000, 10_000);
-    }
-
-    [Fact]
-    public void The_middle_can_be_pulled_to_a_feel_of_ours() =>
-        Assert.Equal(1.8f, PressureCurve.Normal.Through(0.5f, MathF.Pow(0.5f, 1.8f)).Power, Near);
-
-    [Fact]
     public void The_settings_give_the_curve_of_the_chosen_feel()
     {
         var own = new PressureCurve(0.1f, 0.8f, 2);

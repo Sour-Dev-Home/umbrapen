@@ -12,7 +12,7 @@ public static class SettingsFile
 {
     private const int Schema = 1;
 
-    // What is written takes under 400 bytes. The rest is room for a person who edits it.
+    // What is written takes under 800 bytes. The rest is room for a person who edits it.
     private const int MaxBytes = 4096;
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -87,7 +87,7 @@ public static class SettingsFile
             // A version from before the curve refuses a feel it doesn't know, and would switch the taps off with it.
             Schema, Name(isCustom ? PenFeel.Normal : settings.Feel),
             new AreaContent(area.Left, area.Top, area.Width, area.Height), settings.TapsUndo, settings.ToolsFromIPad,
-            settings.Custom is { } curve ? new CurveContent(curve.Start, curve.End, curve.Power, isCustom) : null);
+            settings.Custom is { } curve ? Written(curve, isCustom) : null);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
@@ -150,9 +150,26 @@ public static class SettingsFile
         if (content is not { Start: { } start, End: { } end, Power: { } power, InUse: { } inUse })
             return false;
         var curve = new PressureCurve(start, end, power);
+        if (content.Points is { } written)
+        {
+            // A missing number counts as none, which no curve allows.
+            var points = Array.ConvertAll(
+                written, p => new CurvePoint(p?.Along ?? float.NaN, p?.Up ?? float.NaN));
+            curve = curve.WithPoints(points);
+            // A list without points isn't one that this program writes.
+            if (points.Length == 0)
+                return false;
+        }
+
         (custom, isInUse) = (curve, inUse);
         return curve.IsValid;
     }
+
+    private static CurveContent Written(PressureCurve curve, bool isInUse) => new(
+        curve.Start, curve.End, curve.Power, isInUse,
+        curve.Points is { } points
+            ? Array.ConvertAll(points.AsSpan().ToArray(), p => new PointContent(p.Along, p.Up))
+            : null);
 
     private static string Name(PenFeel feel) => JsonNamingPolicy.CamelCase.ConvertName(feel.ToString());
 
@@ -173,7 +190,12 @@ public static class SettingsFile
         bool? ToolsFromIPad,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CurveContent? CustomCurve);
 
-    private sealed record CurveContent(float? Start, float? End, float? Power, bool? InUse);
+    // The version before the points skips them, and wants the other four: without one it would give the file up, and the
+    // user's switches with it.
+    private sealed record CurveContent(float? Start, float? End, float? Power, bool? InUse,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PointContent?[]? Points = null);
+
+    private sealed record PointContent(float? Along, float? Up);
 
     private sealed record AreaContent(double? Left, double? Top, double? Width, double? Height);
 }

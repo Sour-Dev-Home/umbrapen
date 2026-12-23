@@ -13,6 +13,9 @@ public sealed class PenModelCurveTests : IDisposable
 
     private static readonly PressureCurve Own = new(0.1f, 0.9f, 2);
 
+    private static readonly PressureCurve Pointed =
+        new PressureCurve(0.1f, 0.9f, 1).WithPoints([new(0.25f, 0.1f), new(0.5f, 0.5f), new(0.75f, 0.9f)]);
+
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
     private readonly string _path;
     private readonly List<PenSettings> _applied = [];
@@ -35,13 +38,13 @@ public sealed class PenModelCurveTests : IDisposable
         _applied.Clear();
         var changed = Changes(pen);
 
-        pen.BeginCurveDrag(CurvePart.Bend, 0.5);
+        pen.HoldLine(0.5);
         Assert.True(pen.IsDraggingCurve);
-        pen.PullCurve(0.1);
+        pen.PullPoint(0, 0.1);
         // From where it was taken hold of, not from the last step.
-        pen.PullCurve(0.2);
+        pen.PullPoint(-0.1, 0.2);
 
-        Assert.Equal(0.7f, pen.Curve.Apply(0.5f), 0.001f);
+        Assert.Equal(0.7f, pen.Curve.Apply(0.4f), 0.001f);
         Assert.Equal((PenFeel.Custom, true, false), (pen.Feel, pen.IsCustom, pen.IsNormal));
         Assert.Equal(PenModel.CustomHelp, pen.FeelText);
         Assert.Contains(nameof(PenModel.Curve), changed);
@@ -60,44 +63,230 @@ public sealed class PenModelCurveTests : IDisposable
     }
 
     [Fact]
-    public void Taking_hold_without_moving_changes_nothing()
+    public void Holding_a_point_without_moving_it_changes_nothing()
     {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
         var pen = Model();
         _applied.Clear();
 
-        pen.BeginCurveDrag(CurvePart.Bend, 0.5);
-        pen.PullCurve(0);
+        pen.HoldPoint(1);
+        pen.PullPoint(0.1, 0.1);
+        Assert.NotEqual(Pointed, pen.Curve);
+        pen.PullPoint(0, 0);
         pen.EndCurveDrag(keep: true);
 
-        Assert.Equal(PenFeel.Normal, pen.Feel);
+        Assert.Equal((PenFeel.Custom, Pointed), (pen.Feel, pen.Curve));
         Assert.Empty(_applied);
     }
 
-    [Fact]
-    public void A_drag_back_to_where_it_began_gives_the_same_curve_again()
+    [Theory]
+    [InlineData(PenFeel.Soft)]
+    [InlineData(PenFeel.Normal)]
+    [InlineData(PenFeel.Firm)]
+    [InlineData(PenFeel.Custom)]
+    public void A_click_on_any_line_adds_a_point_and_leaves_the_line_where_it_is(PenFeel feel)
     {
+        Save(new PenSettings(feel, DrawingArea.Whole, Custom: Own));
         var pen = Model();
-        pen.ChooseFeel(PenFeel.Firm);
+        var before = pen.Curve;
 
-        pen.BeginCurveDrag(CurvePart.Bend, 0.4);
-        pen.PullCurve(0.3);
-        pen.PullCurve(0);
+        pen.HoldLine(0.4);
+        pen.EndCurveDrag(keep: true);
 
-        Assert.Equal(PressureCurve.Firm, pen.Curve);
+        Assert.Equal((PenFeel.Custom, 1), (pen.Feel, pen.Curve.Points?.Count));
+        Assert.Equal((before.Start, before.End), (pen.Curve.Start, pen.Curve.End));
+        for (var step = 0; step <= 200; step++)
+            Assert.Equal(before.Apply(step / 200f), pen.Curve.Apply(step / 200f), 0.00001f);
+        Assert.Equal(pen.Curve, _applied[^1].Curve);
     }
 
     [Theory]
     [InlineData(0)]
-    [InlineData(0.99)]
     [InlineData(1)]
-    public void The_line_can_be_taken_hold_of_near_its_ends_without_a_jump(double at)
+    public void The_line_can_be_taken_hold_of_at_its_very_ends(double at)
     {
         var pen = Model();
 
-        pen.BeginCurveDrag(CurvePart.Bend, at);
-        pen.PullCurve(0.01);
+        pen.HoldLine(at);
+        pen.PullPoint(0, 0.01);
 
-        Assert.InRange(pen.Curve.Apply(0.5f), 0.501f, 0.53f);
+        Assert.True(pen.Curve.IsValid);
+        Assert.InRange(pen.Curve.Apply(0.5f), 0.45f, 0.55f);
+    }
+
+    [Fact]
+    public void Several_points_are_dragged_one_by_one()
+    {
+        var pen = Model();
+        Drag(pen, () => pen.HoldLine(0.25), 0, -0.15);
+        var right = pen.Curve.Apply(0.75f) + 0.15f;
+        Drag(pen, () => pen.HoldLine(0.75), 0, 0.15);
+        Assert.Equal(2, pen.Handles.Count);
+
+        // From where the point is now, as the point's own thumb reports it.
+        pen.HoldPoint(0);
+        pen.PullPointOn(0.05, 0);
+        pen.PullPointOn(0.05, 0.1);
+        // The Tab key selects another point, and the mouse still holds this one.
+        pen.SelectPoint(1);
+        pen.PullPointOn(0, 0.05);
+        pen.EndCurveDrag(keep: true);
+
+        var points = pen.Curve.Points!;
+        Assert.Equal((0.35f, 0.25f), (MathF.Round(points[0].Along, 4), MathF.Round(points[0].Up, 4)));
+        Assert.Equal((0.75f, right), (points[1].Along, points[1].Up));
+        Assert.Equal(pen.Curve, _applied[^1].Curve);
+        Assert.Equal(pen.Curve, SettingsFile.Read(_path, out _).Curve);
+    }
+
+    [Fact]
+    public void A_dragged_point_stops_at_its_neighbours()
+    {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        var pen = Model();
+
+        pen.HoldPoint(0);
+        pen.PullPoint(1, 1);
+
+        Assert.True(pen.Curve.IsValid);
+        var points = pen.Curve.Points!;
+        Assert.Equal(points[1].Along - PressureCurve.MinAlong, points[0].Along, 0.0001f);
+        Assert.Equal(points[1].Up - PressureCurve.MinUp, points[0].Up, 0.0001f);
+        Assert.Equal((Pointed.Points![1], Pointed.Points[2]), (points[1], points[2]));
+    }
+
+    [Fact]
+    public void With_six_points_the_line_takes_hold_of_the_nearest_one()
+    {
+        var pen = Model();
+        for (var i = 1; i <= 6; i++)
+        {
+            Assert.StartsWith("Drag the line to add a point.", pen.PointHint, StringComparison.Ordinal);
+            Drag(pen, () => pen.HoldLine(i / 7.0), 0, 0);
+        }
+
+        Assert.StartsWith("All 6 points are in use.", pen.PointHint, StringComparison.Ordinal);
+        var before = pen.Curve.Points!;
+
+        pen.HoldLine(0.41);
+        Assert.Equal(2, pen.SelectedPoint);
+        pen.PullPoint(0.01, 0.02);
+
+        var points = pen.Curve.Points!;
+        Assert.Equal(6, points.Count);
+        Assert.Equal((before[1], before[3]), (points[1], points[3]));
+        Assert.Equal(before[2].Up + 0.02f, points[2].Up, 0.0001f);
+    }
+
+    [Fact]
+    public void On_a_steep_line_the_nearest_point_is_the_one_nearest_along_it()
+    {
+        // No room between the two for a third. At 0.43 the line is near the second one's height.
+        var steep = PressureCurve.Normal.WithPoints([new(0.40f, 0.1f), new(0.47f, 0.9f)]);
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: steep));
+        var pen = Model();
+        Assert.True(steep.Apply(0.434f) < 0.5f);
+        Assert.True(steep.Apply(0.45f) > 0.6f);
+
+        pen.HoldLine(0.434);
+        Assert.Equal(0, pen.SelectedPoint);
+        pen.EndCurveDrag(keep: false);
+        pen.HoldLine(0.45);
+
+        Assert.Equal(1, pen.SelectedPoint);
+    }
+
+    // Otherwise Delete, right after Escape, would take away a point that the user never chose.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void Giving_up_a_new_point_selects_what_was_selected_before(int before)
+    {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        var pen = Model();
+        pen.SelectPoint(before);
+
+        pen.HoldLine(0.15);
+        Assert.Equal((4, 0), (pen.Handles.Count, pen.SelectedPoint));
+        pen.EndCurveDrag(keep: false);
+
+        Assert.Equal((before, Pointed), (pen.SelectedPoint, pen.Curve));
+        Assert.Equal(before, pen.Handles.Where(h => h.IsSelected).Select(h => h.Index).DefaultIfEmpty(-1).Single());
+    }
+
+    [Fact]
+    public void A_point_is_removed_and_the_next_one_is_selected()
+    {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        var pen = Model();
+
+        pen.RemovePoint(1);
+
+        Assert.Equal([Pointed.Points![0], Pointed.Points[2]], pen.Curve.Points!.AsSpan().ToArray());
+        Assert.Equal((1, pen.Curve), (pen.SelectedPoint, _applied[^1].Curve));
+        pen.RemovePoint(1);
+        Assert.Equal(0, pen.SelectedPoint);
+        pen.RemovePoint(0);
+        Assert.Equal((-1, PenFeel.Custom, new PressureCurve(0.1f, 0.9f, 1)), (pen.SelectedPoint, pen.Feel, pen.Curve));
+        Assert.Empty(pen.Handles);
+        Assert.Equal(pen.Curve, SettingsFile.Read(_path, out _).Curve);
+    }
+
+    [Fact]
+    public void Nothing_is_added_or_removed_during_a_drag()
+    {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        var pen = Model();
+        pen.HoldPoint(1);
+
+        pen.RemovePoint(0);
+        Assert.True(pen.CurveKey(Key.Delete));
+        Assert.True(pen.CurveKey(Key.Enter));
+        Assert.True(pen.CurveKey(Key.Up));
+
+        Assert.True(pen.IsDraggingCurve);
+        Assert.Equal(Pointed, pen.Curve);
+    }
+
+    [Fact]
+    public void Each_point_says_where_it_is_and_keeps_its_handle()
+    {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        var pen = Model();
+        var handle = pen.Handles[1];
+        Assert.Equal([0, 1, 2], pen.Handles.Select(h => h.Index));
+        // Half of the way from 10% to 90%.
+        Assert.Equal((0.5, 0.5), (Math.Round(handle.Right, 4), handle.Up));
+        Assert.Equal("Point 2 of 3: a press of 50% gives 50% pressure", handle.Text);
+
+        pen.HoldPoint(1);
+        pen.PullPoint(0.08, 0.1);
+
+        Assert.Same(handle, pen.Handles[1]);
+        Assert.Equal((0.58, 0.6), (Math.Round(handle.Right, 4), Math.Round(handle.Up, 4)));
+        Assert.Equal([false, true, false], pen.Handles.Select(h => h.IsSelected));
+        Assert.Equal("Point 2 of 3: a press of 58% gives 60% pressure", handle.Text);
+    }
+
+    [Fact]
+    public void The_line_glides_to_another_feel_and_follows_the_users_own_steps_at_once()
+    {
+        var pen = Model();
+        var held = new List<bool>();
+        pen.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PenModel.Curve))
+                held.Add(pen.IsCurveHeld);
+        };
+
+        pen.IsSoft = true;
+        Assert.True(pen.CurveKey(Key.Enter));
+        Assert.True(pen.CurveKey(Key.Up));
+        pen.StartPercent = 5;
+        pen.IsNormal = true;
+
+        Assert.Equal([false, true, true, true, false], held);
+        Assert.False(pen.IsCurveHeld);
     }
 
     [Theory]
@@ -109,15 +298,18 @@ public sealed class PenModelCurveTests : IDisposable
         var pen = Model();
         var before = pen.Curve;
         _applied.Clear();
-        pen.BeginCurveDrag(CurvePart.Bend, 0.5);
-        pen.PullCurve(-0.2);
+        pen.HoldLine(0.5);
+        pen.PullPoint(0, -0.2);
         Assert.NotEqual(before, pen.Curve);
+        Assert.Single(pen.Handles);
         // What the key and focus handlers call meanwhile.
         pen.Commit();
 
         pen.EndCurveDrag(keep: false);
 
         Assert.Equal((feel, before), (pen.Feel, pen.Curve));
+        // The point that the drag added is gone too.
+        Assert.Empty(pen.Handles);
         // The curve the user had before isn't lost either.
         pen.ChooseFeel(PenFeel.Custom);
         Assert.Equal(Own, pen.Curve);
@@ -128,11 +320,12 @@ public sealed class PenModelCurveTests : IDisposable
     public void Leaving_the_page_gives_a_drag_up_and_what_the_mouse_still_reports_does_nothing()
     {
         var pen = Model();
-        pen.BeginCurveDrag(CurvePart.Bend, 0.5);
-        pen.PullCurve(0.2);
+        pen.HoldLine(0.5);
+        pen.PullPoint(0, 0.2);
 
         pen.Leave();
-        pen.PullCurve(0.3);
+        pen.PullPoint(0, 0.3);
+        pen.PullPointOn(0, 0.3);
         pen.EndCurveDrag(keep: true);
 
         Assert.Equal(PenFeel.Normal, pen.Feel);
@@ -195,34 +388,80 @@ public sealed class PenModelCurveTests : IDisposable
     }
 
     [Theory]
-    [InlineData(Key.Up, 0.52f)]
-    [InlineData(Key.Right, 0.52f)]
-    [InlineData(Key.Down, 0.48f)]
-    [InlineData(Key.Left, 0.48f)]
-    public void The_arrow_keys_bend_the_curve(Key key, float middle)
+    [InlineData(Key.Up, 0.5f, 0.52f)]
+    [InlineData(Key.Right, 0.52f, 0.5f)]
+    [InlineData(Key.Down, 0.5f, 0.48f)]
+    [InlineData(Key.Left, 0.48f, 0.5f)]
+    public void The_arrow_keys_move_the_selected_point(Key key, float along, float up)
     {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
         var pen = Model();
         _applied.Clear();
+        pen.SelectPoint(1);
 
-        Assert.True(pen.NudgeCurve(key));
+        Assert.True(pen.CurveKey(key));
 
-        Assert.Equal(middle, pen.Curve.Apply(0.5f), 0.001f);
+        Assert.Equal(along, pen.Curve.Points![1].Along, 0.0001f);
+        Assert.Equal(up, pen.Curve.Points[1].Up, 0.0001f);
         Assert.Empty(_applied);
         pen.Commit();
         Assert.Equal(pen.Curve, Assert.Single(_applied).Curve);
     }
 
     [Fact]
-    public void The_arrow_keys_stop_at_the_strongest_bend_and_other_keys_are_left_to_the_window()
+    public void The_arrow_keys_stop_at_a_neighbour_and_other_keys_are_left_to_the_window()
     {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
         var pen = Model();
+        // Nothing is selected yet, so there is nothing to move or remove.
+        Assert.False(pen.CurveKey(Key.Down));
+        Assert.False(pen.CurveKey(Key.Delete));
+        pen.SelectPoint(1);
         for (var i = 0; i < 60; i++)
-            Assert.True(pen.NudgeCurve(Key.Down));
+            Assert.True(pen.CurveKey(Key.Down));
 
         Assert.True(pen.Curve.IsValid);
-        Assert.Equal(PressureCurve.MaxPower, pen.Curve.Power, 0.01f);
-        Assert.False(pen.NudgeCurve(Key.Tab));
-        Assert.False(pen.NudgeCurve(Key.Escape));
+        Assert.Equal(Pointed.Points![0].Up + PressureCurve.MinUp, pen.Curve.Points![1].Up, 0.0001f);
+        Assert.False(pen.CurveKey(Key.Tab));
+        Assert.False(pen.CurveKey(Key.Escape));
+        Assert.False(pen.CurveKey(Key.Back));
+    }
+
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Insert)]
+    public void The_keyboard_adds_points_in_the_widest_gap_up_to_six_and_removes_them(Key adds)
+    {
+        var pen = Model();
+
+        Assert.True(pen.CurveKey(adds));
+        Assert.Equal((0, 0.5f), (pen.SelectedPoint, pen.Curve.Points![0].Along));
+        Assert.Equal(pen.Curve, _applied[^1].Curve);
+        Assert.True(pen.CurveKey(adds));
+        Assert.Equal(0.25f, pen.Curve.Points![0].Along, 0.0001f);
+        for (var i = 0; i < 6; i++)
+            Assert.True(pen.CurveKey(adds));
+
+        Assert.Equal(6, pen.Handles.Count);
+        Assert.True(pen.Curve.IsValid);
+        for (var i = 0; i < 6; i++)
+            Assert.True(pen.CurveKey(Key.Delete));
+        Assert.Empty(pen.Handles);
+        Assert.Equal(PressureCurve.Normal, _applied[^1].Curve);
+    }
+
+    [Fact]
+    public void The_ends_take_the_points_along()
+    {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        var pen = Model();
+
+        pen.StartPercent = 20;
+        pen.EndPercent = 60;
+
+        Assert.Equal(Pointed.Points, pen.Curve.Points);
+        Assert.Equal(0.4, pen.Handles[1].Right, 0.0001);
+        Assert.Equal(0.5f, pen.Curve.Apply(0.4f), 0.0001f);
     }
 
     [Fact]
@@ -261,12 +500,12 @@ public sealed class PenModelCurveTests : IDisposable
     public void A_feel_chosen_during_a_drag_ends_it()
     {
         var pen = Model();
-        pen.BeginCurveDrag(CurvePart.Bend, 0.5);
-        pen.PullCurve(0.2);
+        pen.HoldLine(0.5);
+        pen.PullPoint(0, 0.2);
         var own = pen.Curve;
 
         pen.ChooseFeel(PenFeel.Soft);
-        pen.PullCurve(0.3);
+        pen.PullPoint(0, 0.3);
 
         Assert.False(pen.IsDraggingCurve);
         Assert.Equal((PenFeel.Soft, own), (_applied[^1].Feel, _applied[^1].Custom));
@@ -275,8 +514,8 @@ public sealed class PenModelCurveTests : IDisposable
 
     [Theory]
     [InlineData("custom")]
-    [InlineData("drag")]
-    [InlineData("key")]
+    [InlineData("line")]
+    [InlineData("add key")]
     [InlineData("start")]
     [InlineData("end")]
     public void The_iPads_pen_cannot_change_the_curve(string how)
@@ -317,13 +556,11 @@ public sealed class PenModelCurveTests : IDisposable
                 case "custom":
                     pen.IsCustom = true;
                     break;
-                case "drag":
-                    pen.BeginCurveDrag(CurvePart.Bend, 0.5);
-                    pen.PullCurve(0.1);
-                    pen.EndCurveDrag(keep: true);
+                case "line":
+                    Drag(pen, () => pen.HoldLine(0.5), 0, 0.1);
                     break;
-                case "key":
-                    Assert.True(pen.NudgeCurve(Key.Up));
+                case "add key":
+                    Assert.True(pen.CurveKey(Key.Enter));
                     pen.Commit();
                     break;
                 case "start":
@@ -334,6 +571,82 @@ public sealed class PenModelCurveTests : IDisposable
                     break;
             }
         }
+    }
+
+    [Theory]
+    [InlineData("line")]
+    [InlineData("drag")]
+    [InlineData("drag on")]
+    [InlineData("right click")]
+    [InlineData("Enter")]
+    [InlineData("Insert")]
+    [InlineData("Delete")]
+    [InlineData("Up")]
+    [InlineData("Left")]
+    public void The_iPads_pen_cannot_add_move_or_remove_a_point(string how)
+    {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        var pen = Model();
+        pen.SelectPoint(1);
+        _applied.Clear();
+        _lastPenInputUs = _clock.NowMicros;
+        _clock.NowMicros += (2 * SecondUs) - 1;
+
+        Change();
+
+        Assert.Equal(Pointed, pen.Curve);
+        Assert.False(pen.IsDraggingCurve);
+        Assert.Empty(_applied);
+        Assert.Equal(PenGuard.PutItDown, pen.PenHint);
+
+        _clock.NowMicros += 1;
+        Change();
+
+        Assert.Null(pen.PenHint);
+        Assert.NotEqual(Pointed, Assert.Single(_applied).Curve);
+
+        void Change()
+        {
+            switch (how)
+            {
+                case "line":
+                    Drag(pen, () => pen.HoldLine(0.35), 0, 0.01);
+                    break;
+                case "drag":
+                    Drag(pen, () => pen.HoldPoint(1), 0.05, 0.05);
+                    break;
+                case "drag on":
+                    pen.HoldPoint(1);
+                    pen.PullPointOn(0.05, 0.05);
+                    pen.EndCurveDrag(keep: true);
+                    break;
+                case "right click":
+                    pen.RemovePoint(1);
+                    break;
+                default:
+                    Assert.True(pen.CurveKey(Enum.Parse<Key>(how)));
+                    pen.Commit();
+                    break;
+            }
+        }
+    }
+
+    [Fact]
+    public void A_drag_of_a_point_that_has_begun_may_finish_while_the_pen_is_used()
+    {
+        Save(new PenSettings(PenFeel.Custom, DrawingArea.Whole, Custom: Pointed));
+        var pen = Model();
+        _applied.Clear();
+        pen.HoldPoint(1);
+        _lastPenInputUs = _clock.NowMicros;
+
+        pen.PullPoint(0, 0.1);
+        pen.EndCurveDrag(keep: true);
+
+        Assert.Equal(0.6f, Assert.Single(_applied).Curve.Points![1].Up, 0.0001f);
+        // The next one is a start again.
+        pen.HoldPoint(1);
+        Assert.False(pen.IsDraggingCurve);
     }
 
     [Fact]
@@ -389,6 +702,27 @@ public sealed class PenModelCurveTests : IDisposable
         Assert.Equal((60, 0), (Math.Round(points[^2].X, 3), points[^2].Y));
         Assert.Equal((100, 0), (points[^1].X, points[^1].Y));
         Assert.Equal(points.Select(p => p.X).Order(), points.Select(p => p.X));
+    }
+
+    [Fact]
+    public void The_line_is_drawn_through_its_points()
+    {
+        var points = CurveDrawing.Points(Pointed, 100, 50);
+
+        foreach (var point in Pointed.Points!.AsSpan())
+        {
+            var (x, y) = (10 + (point.Along * 80), (1 - point.Up) * 50);
+            Assert.InRange(points.Min(p => Math.Abs(p.X - x) + Math.Abs(p.Y - y)), 0, 3);
+        }
+
+        Assert.Equal(CurveDrawing.Line(Pointed).Length, CurveDrawing.Line(PressureCurve.Normal).Length);
+    }
+
+    private static void Drag(PenModel pen, Action hold, double right, double up)
+    {
+        hold();
+        pen.PullPoint(right, up);
+        pen.EndCurveDrag(keep: true);
     }
 
     private void Save(PenSettings settings) => Assert.True(SettingsFile.TryWrite(_path, settings));
