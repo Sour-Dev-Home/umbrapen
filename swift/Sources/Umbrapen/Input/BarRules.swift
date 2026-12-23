@@ -35,3 +35,16 @@ struct BarRules {
         return penEndUs.map { microseconds(from: $0, to: timeUs) >= Self.fingerRestUs } ?? true
     }
 }
+
+extension SessionStatus {
+    /// Whether it turns the eraser off: a pause, or an end after which only the user connects again. A connection that comes
+    /// back by itself keeps it, and so does one that the PC ended, because the app goes on trying.
+    var endsEraser: Bool {
+        switch self {
+        case .paused, .refused, .noAnswer, .keyNotStored, .keyNotReadable, .keyNotDeleted, .removed, .notPaired: true
+        case .connecting, .waitingForApproval, .connected, .lost, .unreachable, .busy, .backSoon, .ended,
+            .updateRequired, .codeAlreadyUsed:
+            false
+        }
+    }
+}

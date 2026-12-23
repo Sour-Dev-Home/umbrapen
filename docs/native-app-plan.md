@@ -95,6 +95,8 @@ before the real app waits for it.
   view"). `DrawingInput` hears the fingers already.
 - **Proven by:** the cases of `pinch.test.ts`, `viewPlace.test.ts` and `viewMover.test.ts`, shared with the page where that can
   be done; the `start` and `wanted` of `views.json`; no finger both taps and moves the view.
+- **As built:** `FingerView` behind `DrawingInput`, which hears of the view and of a turned iPad from the session, so the app has
+  nothing to pass on. The cases are `pinch.json`, `mover.json` and `place.json` in `docs/protocol/vectors/input/`.
 
 ## The way to the iPad (private)
 
@@ -153,7 +155,9 @@ before the real app waits for it.
   `[NEEDS VERIFICATION: which clock call has the same zero]`.
 - **Test the wiring** of `DrawingInput`, whose first lines say what each forgotten call costs: that `statusChanged` hears
   every status from before the first `connect` or `pair`, `interrupted` comes on leaving the front and on coming back, and `tick`
-  runs.
+  runs. Also that `pencil` gets the coalesced touches of one event in one call, each once, because the core turns every "began"
+  after the first of a call into a move; that `finger` gets how wide the touch is; and that a view drawn anew after each `tick`,
+  touch and `onView` shows `shownPart`.
 - **Proven by:** tests with made-up touches down to the samples; the simulator shows each state. Pressure, tilt and feel need
   the iPad.
 

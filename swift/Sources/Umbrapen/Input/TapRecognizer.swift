@@ -19,9 +19,10 @@ struct TapRecognizer {
     /// From the first finger down to the last one up.
     private static let maxDurationUs: Int64 = 250_000
     /// How far a finger may get from where it landed. A real tap was lost at 12, having moved 15; the rest is margin.
-    private static let maxMove = 24.0
+    /// Beyond it `PinchRecognizer` begins, so no touch is both.
+    static let maxMove = 24.0
     /// A tap may not start sooner than this after the Pencil's contact ended.
-    private static let afterPenUs: Int64 = 300_000
+    static let afterPenUs: Int64 = 300_000
     /// No tap starts this soon after an interruption or a change of the connection: the Pencil or a palm may be on the
     /// glass, and forgotten. One that stays completely still goes unnoticed after that.
     static let quietUs: Int64 = 1_000_000
@@ -34,7 +35,7 @@ struct TapRecognizer {
     /// that looks fresh to the PC.
     private static let maxAheadUs: Int64 = 50_000
     /// A finger without an event for this long counts as gone: its end was lost.
-    private static let fingerLostUs: Int64 = 5_000_000
+    static let fingerLostUs: Int64 = 5_000_000
 
     private var fingers: [Int: Finger] = [:]
     /// Of the gesture under way: it lasts from the first finger down until none is left.

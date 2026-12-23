@@ -27,15 +27,22 @@ encrypted channel, `Handshake` and `SecureChannel`, stay internal. What the hand
 - **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §2, §3, §5 and §7; the code rules are in
   [`code-design.md`](../docs/agents/code-design.md). The codec runs `valid.json` and `invalid.json` of
   `docs/protocol/vectors/`, `PairingCode` runs `pairing-codes.json`, the handshake and channel
-  `noise/cacophony-nnpsk0.json` and `noise/session.json`; `pictures.json` and `noise/mirroring.json` wait for mirroring,
-  the `start` and `wanted` of `views.json` for the gestures.
+  `noise/cacophony-nnpsk0.json` and `noise/session.json`; `pictures.json` and `noise/mirroring.json` wait for mirroring.
 
 ## The pen, the fingers and the bar
 
-- **The page has the same rules,** in `web/src/frame/frameBuilder.ts`, `web/src/input/taps.ts`, `web/src/page/barRules.ts`
-  and, for which press counts, `web/src/input/listen.ts` and `web/src/page/main.ts`. A change to the first three begins in
-  `docs/protocol/vectors/input/`, which both run. The last two need the page's DOM, so `DrawingInputTests` follows
-  `web/tests/main.test.ts` by hand.
+- **The page has the same rules,** in `web/src/frame/frameBuilder.ts`, `web/src/input/taps.ts` and `pinch.ts`,
+  `web/src/page/barRules.ts`, `viewMover.ts` and `viewPlace.ts`, and, for which press counts, `web/src/input/listen.ts` and
+  `web/src/page/main.ts`. A change to any but the last two begins in `docs/protocol/vectors/input/`, which both run. The last
+  two need the page's DOM, so `DrawingInputTests` and `DrawingViewTests` follow `web/tests/main.test.ts` by hand.
+- **Different from the page on purpose:**
+  - After 10 s without an event of the Pencil, on the surface or on the bar, fingers can press the bar again, because its lift may have
+    got lost. **Taps and the view stay blocked:** it may also lie still, with a palm beside it (ADR 0013 and 0014). Its next
+    event, an interruption or a new session ends that. On the page only its switches over a picture have the 10 s.
+  - The app may draw an outline around a part that the PC hasn't confirmed (`isPartUnanswered`). The page draws none, and the
+    outline in ADR 0014 is the PC's.
+- **`DrawingInput` hears of the view through `ClientSession.inputHearsView`,** before the app's `onView`, and asks the session for
+  the surface's size at every touch and tick. So the app can't forget to pass either on.
 - **Subtract two times only with `microseconds(from:to:)`:** they are unsigned, and events come late and out of order.
 - **The parts are structs that send nothing.** `DrawingInput` sends after their call is done, because a transport can close
   inside a send, and the status that follows comes back into `DrawingInput`.
@@ -44,11 +51,14 @@ encrypted channel, `Handshake` and `SecureChannel`, stay internal. What the hand
   - that a `UITouch` stays the same object from its beginning to its end, which the app's `id` rests on, and that its events all
     go to the view it began on;
   - whether `coalescedTouches(for:)` holds the main touch too. The app must pass each touch once;
-  - the `phase` of each coalesced touch. Two that "began" in one batch would send down, cancel, down, so **the app gives
-    `.down` to the first one of a batch only,** and `.move` to a later one that "began" too;
-  - whether a Pencil held still sends anything. The core repeats its last sample either way, for 10 s;
+  - the `phase` of each coalesced touch. Two that "began" in one batch would send down, cancel, down, so `pencil`
+    makes a move of every later one. **The app therefore gives it all touches of one event in one call;**
+  - whether a Pencil held still sends anything. The core repeats its last sample either way, for 10 s. If it sends
+    nothing, one held still for longer ends its stroke, and fingers can press the bar beside it;
   - what `force` and `maximumPossibleForce` are for a Pencil, and the range of `azimuthAngle(in:)`;
   - whether a point on the iPad is as long as one of Safari's CSS px, in which the 24 of a tap were tried;
+  - whether `UITouch.majorRadius` is half of how wide a touch is, and how wide a palm and a finger come out. From 80 pt on a
+    touch is a palm;
   - how a hover ends when the Pencil touches. It has an `id` of its own, and is ignored while the tip is down.
 
 ## Cryptography

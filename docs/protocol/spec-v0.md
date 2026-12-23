@@ -792,9 +792,10 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
   right, bottom left, bottom right), its middle, and the picture's corners. Those may lie outside the surface.
 - The files above are written by `docs/protocol/vectors/make_vectors.py`, which packs bytes from this document and shares no
   code with any codec. Change the script, never the files.
-- `input/frames.json`, `input/taps.json` and `input/bar.json` hold no bytes but behaviour: what becomes of the pen's
-  samples (§4 rules 3 and 4), of finger taps ([ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md)) and of presses on
-  the bar ([ADR 0014](../adr/0014-tools-on-the-ipad.md)). The page's tests and the app's run them, so that the two can't
+- The files in `input/` hold no bytes but behaviour: what becomes of the pen's samples (`frames.json`, §4 rules 3 and 4), of
+  finger taps (`taps.json`, [ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md)), of presses on the bar (`bar.json`,
+  [ADR 0014](../adr/0014-tools-on-the-ipad.md)) and of fingers that move the view (`pinch.json`, `mover.json` and
+  `place.json`, §5, "The view"). The page's tests and the app's run them, so that the two can't
   drift apart. They are written by hand. Each case has `steps`, done in order, with `at` and every other time in ms.
   - In `frames.json` a sample is `{ "phase" }`, at 0.25, 0.5 with a `pressure` of 0.5 while it touches and its step's
     time, unless it says otherwise. `taken` is whether the samples were used. `run` lets time pass from the step before,
@@ -805,6 +806,20 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
     `poll` asks once for a tap, `run` every 4 ms from `at` to `to`. `quiet` is a change of the connection. `taps` are all
     that are reported: how many `fingers`, their last `lift`, and `at` which poll.
   - In `bar.json`, `press` asks whether a press `by` a finger or the Pencil `counts`.
+  - In `pinch.json`, the taps hear the same touches, and are asked every 4 ms until 1 s after the last step. `allowed` and
+    the `fingers` of `allow` are those of a `ShownView`. A contact is 40 `wide` unless it says otherwise. `drop` is a
+    surface of another size. `gesture` is all that comes out, `at` its step's time: `x` and `y` are the finger, or the
+    middle of two that lie `apart`. `taps` are how many fingers each reported tap had.
+  - In `mover.json`, time begins at 1000 and passes only in `run`, up to `to` with a timer every 4 ms, and in `spread`: it
+    moves the fingers `apart` by 1 at each timer, `from` and `to` included, and the PC answers each wish at once. `told`
+    is a `ShownView` for a `monitor` of 1000 x 1000 unless it says otherwise, and `over` the end of the session. `idle`
+    says whether the socket is empty, `ready` whether the session takes a wish, `turn` that the surface has another
+    size. In `expect`, `shown` is the part that the iPad shows, empty for none, `isPreview` whether the PC hasn't confirmed it;
+    `sent` are all wishes so far, `count` their number and `last` the last.
+  - In `place.json`, a part is left, top and size as in a `WantedView`, a view its edges in pixels, a `box` left, top,
+    width and height on the surface, and fingers x, y and how far apart. `start` is where a session begins, `edges` what
+    a part covers, `back` that its edges give the part again, `fingers` what a gesture makes of it, and `under` which
+    `pixel` lies `at` a place. Numbers hold to 9 digits, or wholly where a step is `exact`.
 - `noise/cacophony-nnpsk0.json` is a published vector for suite 1 (`CREDITS.md`). Its prologue and payloads aren't
   ours. Every implementation of the handshake must match it on both sides.
 - `noise/session.json` is a whole session of §5: the prologue, both handshake packets, sealed messages in both

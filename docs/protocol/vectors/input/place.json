@@ -1,0 +1,116 @@
+[
+  {
+    "name": "it starts with the largest part of the iPad's shape, in the middle, so that no strip stays empty",
+    "monitor": [1000, 500],
+    "steps": [
+      { "do": "start", "surface": [800, 600], "part": [0.16666666666666666, 0, 0.6666666666666666], "box": [0, 0, 800, 600] },
+      { "do": "start", "surface": [600, 800], "part": [0.3125, 0, 0.375], "box": [0, 0, 600, 800] }
+    ]
+  },
+  {
+    "name": "the start is known from what lies more than a pixel beside it",
+    "monitor": [1000, 500],
+    "steps": [
+      { "do": "atStart", "surface": [800, 600], "view": [167, 0, 833, 500], "is": true },
+      { "do": "atStart", "surface": [800, 600], "view": [169, 0, 835, 500], "is": false },
+      { "do": "atStart", "surface": [800, 600], "view": [172, 4, 828, 496], "is": false },
+      { "do": "atStart", "surface": [800, 600], "view": [0, 0, 1000, 500], "is": false }
+    ]
+  },
+  {
+    "name": "the edges of a part give the part back",
+    "monitor": [1000, 500],
+    "steps": [
+      { "do": "back", "surface": [800, 600], "part": [0.16666666666666666, 0, 0.6666666666666666] },
+      { "do": "back", "surface": [800, 600], "part": [0, 0, 1] },
+      { "do": "back", "surface": [800, 600], "part": [0.1, 0.2, 0.3] },
+      { "do": "back", "surface": [800, 600], "part": [0.1, 0, 0.8] }
+    ]
+  },
+  {
+    "name": "it reaches the whole monitor, with strips",
+    "monitor": [1000, 500],
+    "steps": [
+      {
+        "do": "edges", "surface": [800, 600], "part": [0, 0, 1],
+        "view": [0, 0, 1000, 500], "box": [0, 100, 800, 400], "exact": true
+      }
+    ]
+  },
+  {
+    "name": "it zooms in around the point between the fingers",
+    "monitor": [1000, 500],
+    "steps": [
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0.16666666666666666, 0, 0.6666666666666666],
+        "from": [400, 300, 100], "to": [400, 300, 200], "becomes": [0.3333333333333333, 0.25, 0.3333333333333333]
+      },
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0, 0, 1],
+        "from": [0, 100, 100], "to": [0, 100, 400], "becomes": [0, 0, 0.25]
+      }
+    ]
+  },
+  {
+    "name": "it moves with one finger or two to every edge, also at the start's size",
+    "monitor": [1000, 500],
+    "steps": [
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0.16666666666666666, 0, 0.6666666666666666],
+        "from": [400, 300, 0], "to": [320, 340, 0], "becomes": [0.23333333333333334, 0, 0.6666666666666666]
+      },
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0.16666666666666666, 0, 0.6666666666666666],
+        "from": [400, 300, 0], "to": [-9000, 300, 0], "becomes": [0.3333333333333333, 0, 0.6666666666666666]
+      },
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0.16666666666666666, 0, 0.6666666666666666],
+        "from": [400, 300, 0], "to": [9000, 300, 0], "becomes": [0, 0, 0.6666666666666666]
+      },
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0.25, 0.25, 0.5],
+        "from": [400, 300, 100], "to": [-9000, 9000, 100], "becomes": [0.5, 0, 0.5]
+      }
+    ]
+  },
+  {
+    "name": "the height under the fingers stays there too while the strips above and below go",
+    "monitor": [1000, 500],
+    "steps": [
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0, 0, 1],
+        "from": [400, 350, 100], "to": [400, 350, 200], "becomes": [0.25, 0.1875, 0.5]
+      }
+    ]
+  },
+  {
+    "name": "what is under the fingers stays there while the strips go",
+    "monitor": [1000, 500],
+    "steps": [
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0, 0, 1],
+        "from": [200, 300, 100], "to": [200, 300, 125], "becomes": [0.05, 0, 0.8]
+      },
+      { "do": "under", "surface": [800, 600], "part": [0, 0, 1], "at": [200, 300], "pixel": [250, 250] },
+      { "do": "under", "surface": [800, 600], "part": [0.05, 0, 0.8], "at": [200, 300], "pixel": [250, 250] }
+    ]
+  },
+  {
+    "name": "it stops at a tenth and at the whole, and takes fingers that meet for close ones",
+    "monitor": [1000, 500],
+    "steps": [
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0, 0, 1],
+        "from": [400, 300, 100], "to": [400, 300, 5000], "becomes": [0.45, 0.425, 0.1], "exact": true
+      },
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0.5, 0, 0.5],
+        "from": [400, 300, 100], "to": [400, 300, 1], "becomes": [0, 0, 1], "exact": true
+      },
+      {
+        "do": "fingers", "surface": [800, 600], "part": [0, 0, 1],
+        "from": [400, 300, 0], "to": [400, 300, 80], "becomes": [0.25, 0.125, 0.5], "exact": true
+      }
+    ]
+  }
+]

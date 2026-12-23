@@ -2,8 +2,10 @@ public enum BarButton: Sendable, Hashable, CaseIterable {
     case eraser, undo, redo
     /// These two change only what the iPad shows, so the app does them.
     case clearLines, fold
+    /// Goes back to the part of the monitor that the session began with. The app hides it while it isn't available.
+    case recenter
 
-    /// The others work without a connection.
+    /// The others work without a connection. "Recenter" needs a view, which only a session has.
     var needsConnection: Bool { self == .undo || self == .redo }
 }
 
@@ -49,6 +51,11 @@ struct BarPresses {
     /// Undo and redo can or can't be pressed from now on: a press begun before that is none.
     mutating func connectionChanged() {
         drop { button, _ in button.needsConnection }
+    }
+
+    /// The button is gone, and a press under way on it with it.
+    mutating func dropPress(on button: BarButton) {
+        presses[button] = nil
     }
 
     mutating func dropAll() {

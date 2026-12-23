@@ -47,3 +47,14 @@ public struct PencilTouch: Sendable, Equatable {
         self.traits = traits
     }
 }
+
+extension [PencilTouch] {
+    /// Coalesced touches may each say that they began [NEEDS VERIFICATION]. The PC would get a down, a cancel and another
+    /// down, so the later ones count as moves.
+    func beganOnce() -> [PencilTouch] {
+        guard let first = firstIndex(where: { $0.phase == .down }) else { return self }
+        var touches = self
+        for i in touches.indices where i > first && touches[i].phase == .down { touches[i].phase = .move }
+        return touches
+    }
+}

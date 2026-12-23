@@ -1,0 +1,600 @@
+[
+  {
+    "name": "two fingers: it begins once one moved further than a tap may, from where they are then, and never makes a tap",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 2, "x": 224, "y": 100, "at": 1040 },
+      { "do": "move", "id": 2, "x": 225, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 80, "y": 100, "at": 1060 },
+      { "do": "up", "id": 1, "x": 80, "y": 100, "at": 1100 },
+      { "do": "up", "id": 2, "x": 225, "y": 100, "at": 1110 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 162.5, "y": 100, "apart": 125 },
+      { "is": "move", "at": 1060, "x": 152.5, "y": 100, "apart": 145 },
+      { "is": "end", "at": 1100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: a tap of two is left alone, however little they move",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 110, "y": 115, "at": 1050 },
+      { "do": "up", "id": 1, "x": 110, "y": 115, "at": 1100 },
+      { "do": "up", "id": 2, "x": 200, "y": 100, "at": 1110 }
+    ],
+    "gesture": [],
+    "taps": [2]
+  },
+  {
+    "name": "two fingers: a tap of three is left alone",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "down", "id": 3, "x": 300, "y": 100, "at": 1030 },
+      { "do": "up", "id": 1, "x": 100, "y": 100, "at": 1100 },
+      { "do": "up", "id": 2, "x": 200, "y": 100, "at": 1110 },
+      { "do": "up", "id": 3, "x": 300, "y": 100, "at": 1120 }
+    ],
+    "gesture": [],
+    "taps": [3]
+  },
+  {
+    "name": "two fingers: it isn't made by three",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "down", "id": 3, "x": 300, "y": 100, "at": 1030 },
+      { "do": "move", "id": 3, "x": 400, "y": 100, "at": 1050 },
+      { "do": "up", "id": 3, "x": 400, "y": 100, "at": 1100 },
+      { "do": "move", "id": 1, "x": 0, "y": 0, "at": 1150 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it ends when a third lands or one lifts, until all of them are gone",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 },
+      { "do": "down", "id": 3, "x": 300, "y": 300, "at": 1100 },
+      { "do": "move", "id": 1, "x": 0, "y": 100, "at": 1150 },
+      { "do": "up", "id": 3, "x": 300, "y": 300, "at": 1200 },
+      { "do": "move", "id": 1, "x": 100, "y": 100, "at": 1250 },
+      { "do": "up", "id": 1, "x": 0, "y": 0, "at": 1300 },
+      { "do": "down", "id": 4, "x": 100, "y": 300, "at": 1310 },
+      { "do": "move", "id": 4, "x": 200, "y": 300, "at": 1320 },
+      { "do": "up", "id": 4, "x": 0, "y": 0, "at": 1330 },
+      { "do": "up", "id": 2, "x": 0, "y": 0, "at": 1340 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 2000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 2020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 2050 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 150 },
+      { "is": "end", "at": 1100 },
+      { "is": "start", "at": 2050, "x": 125, "y": 100, "apart": 150 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: nothing moves when the Pencil is on the glass",
+    "allowed": 3,
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 900 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 0, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 300, "y": 100, "at": 1500 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: nothing moves when the Pencil lifted less than 300 ms before",
+    "allowed": 3,
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 700 },
+      { "do": "pen", "phase": "up", "at": 701 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 0, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 300, "y": 100, "at": 1500 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: nothing moves when the Pencil touches between the landing and the first move",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "pen", "phase": "down", "at": 1030 },
+      { "do": "pen", "phase": "up", "at": 1035 },
+      { "do": "move", "id": 1, "x": 0, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 300, "y": 100, "at": 1500 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it works again 300 ms after the Pencil lifted",
+    "allowed": 3,
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 600 },
+      { "do": "pen", "phase": "up", "at": 700 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 }
+    ],
+    "gesture": [{ "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 150 }],
+    "taps": []
+  },
+  {
+    "name": "two fingers: the Pencil breaks it off, and it goes on no more",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 },
+      { "do": "pen", "phase": "down", "at": 1060 },
+      { "do": "move", "id": 1, "x": 0, "y": 100, "at": 1070 },
+      { "do": "pen", "phase": "up", "at": 1080 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1090 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 150 },
+      { "is": "abort", "at": 1060 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: a Pencil that only hovers doesn't break it off",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 },
+      { "do": "pen", "phase": "hover", "at": 1060 },
+      { "do": "move", "id": 1, "x": 40, "y": 100, "at": 1070 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 150 },
+      { "is": "move", "at": 1070, "x": 120, "y": 100, "apart": 160 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it isn't made by a palm that rests and slides later",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 105, "y": 100, "at": 1500 },
+      { "do": "move", "id": 1, "x": 150, "y": 100, "at": 2100 },
+      { "do": "move", "id": 2, "x": 300, "y": 100, "at": 2150 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it isn't made by a finger beside a palm that has rested",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 400, "y": 100, "at": 1400 },
+      { "do": "move", "id": 2, "x": 500, "y": 100, "at": 1450 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it is broken off when the system takes a touch",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 },
+      { "do": "cancel", "id": 2, "at": 1060 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 150 },
+      { "is": "abort", "at": 1060 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it is broken off when events may be lost, and none begins right after: a hand may lie there, forgotten",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 },
+      { "do": "interrupted", "at": 1100 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1500 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1520 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1550 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 150 },
+      { "is": "abort", "at": 1100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it isn't made with a finger that was forgotten",
+    "allowed": 3,
+    "steps": [
+      { "do": "move", "id": 5, "x": 10, "y": 10, "at": 1000 },
+      { "do": "down", "id": 6, "x": 100, "y": 100, "at": 1010 },
+      { "do": "move", "id": 6, "x": 200, "y": 100, "at": 1050 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: begun in one session of the PC it doesn't go on in the next, and none begins for a second",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 },
+      { "do": "quiet", "at": 1060 },
+      { "do": "move", "id": 1, "x": 0, "y": 100, "at": 1100 },
+      { "do": "up", "id": 1, "x": 0, "y": 100, "at": 1980 },
+      { "do": "up", "id": 2, "x": 200, "y": 100, "at": 1990 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 2000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 2020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 2050 },
+      { "do": "up", "id": 1, "x": 0, "y": 100, "at": 2080 },
+      { "do": "up", "id": 2, "x": 200, "y": 100, "at": 2090 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 2100 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 2120 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 2150 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 150 },
+      { "is": "abort", "at": 1060 },
+      { "is": "start", "at": 2150, "x": 125, "y": 100, "apart": 150 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: a first contact that lands wide is a palm, and a narrow one that slides beside it makes nothing",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 120, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 102, "y": 100, "at": 1030 },
+      { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1050 },
+      { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1060 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: so is a second contact that lands wide",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "wide": 120, "at": 1020 },
+      { "do": "move", "id": 1, "x": 102, "y": 100, "at": 1030 },
+      { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1050 },
+      { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1060 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: so is a contact that grows wide before it begins",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 102, "y": 100, "wide": 120, "at": 1030 },
+      { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1050 },
+      { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1060 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it goes on when a finger flattens in the middle of it",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 2, "x": 230, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 90, "y": 100, "wide": 120, "at": 1060 },
+      { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1070 },
+      { "do": "up", "id": 2, "x": 240, "y": 100, "at": 1100 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 165, "y": 100, "apart": 130 },
+      { "is": "move", "at": 1060, "x": 160, "y": 100, "apart": 140 },
+      { "is": "move", "at": 1070, "x": 165, "y": 100, "apart": 150 },
+      { "is": "end", "at": 1100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it isn't made while the PC allows one finger only",
+    "allowed": 1,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 },
+      { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1100 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it isn't made while the PC allows none",
+    "allowed": 0,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 },
+      { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1100 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "one finger: it begins once the finger moved further than a tap may, from where it is then",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 124, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1060 },
+      { "do": "move", "id": 1, "x": 135, "y": 90, "at": 1070 },
+      { "do": "up", "id": 1, "x": 135, "y": 90, "at": 1080 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1060, "x": 125, "y": 100, "apart": 0 },
+      { "is": "move", "at": 1070, "x": 135, "y": 90, "apart": 0 },
+      { "is": "end", "at": 1080 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one finger: it becomes the gesture of two whenever a second lands, from where both are, and one that stays ends with it",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 150, "y": 100, "at": 2000 },
+      { "do": "down", "id": 2, "x": 250, "y": 100, "at": 2500 },
+      { "do": "move", "id": 2, "x": 350, "y": 100, "at": 2510 },
+      { "do": "up", "id": 2, "x": 350, "y": 100, "at": 2600 },
+      { "do": "move", "id": 1, "x": 300, "y": 100, "at": 2650 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 0 },
+      { "is": "move", "at": 2000, "x": 150, "y": 100, "apart": 0 },
+      { "is": "start", "at": 2500, "x": 200, "y": 100, "apart": 100 },
+      { "is": "move", "at": 2510, "x": 250, "y": 100, "apart": 200 },
+      { "is": "end", "at": 2600 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one finger: it ends when a second lands that may not zoom",
+    "allowed": 1,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "down", "id": 2, "x": 250, "y": 100, "at": 1100 },
+      { "do": "move", "id": 2, "x": 350, "y": 100, "at": 1110 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 0 },
+      { "is": "end", "at": 1100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one finger: it ends when a second contact lands that is a palm",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "down", "id": 2, "x": 250, "y": 100, "wide": 120, "at": 1100 },
+      { "do": "move", "id": 2, "x": 350, "y": 100, "at": 1110 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 0 },
+      { "is": "end", "at": 1100 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one finger: it isn't made while the PC allows two only",
+    "allowed": 2,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "one finger: it isn't made while the PC allows none",
+    "allowed": 0,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "one finger: it is broken off when the PC switches it off, and a switch that stays breaks nothing off",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "allow", "fingers": 3, "at": 1055 },
+      { "do": "move", "id": 1, "x": 150, "y": 100, "at": 1060 },
+      { "do": "allow", "fingers": 2, "at": 1065 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1070 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 0 },
+      { "is": "move", "at": 1060, "x": 150, "y": 100, "apart": 0 },
+      { "is": "abort", "at": 1065 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one finger: it isn't made by a wide contact",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 120, "at": 1000 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1050 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "one finger: it isn't made by a contact that has grown wide and is narrow again",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 105, "y": 100, "wide": 120, "at": 1020 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1050 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "one finger: a contact that grows wide breaks it off",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 150, "y": 100, "wide": 120, "at": 1060 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1070 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 0 },
+      { "is": "abort", "at": 1060 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one finger: 80 wide is a palm, and a hair less is a finger",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 80, "at": 1000 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1050 },
+      { "do": "up", "id": 1, "x": 200, "y": 100, "at": 1100 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 79.9, "at": 2000 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "wide": 79.9, "at": 2050 }
+    ],
+    "gesture": [{ "is": "start", "at": 2050, "x": 200, "y": 100, "apart": 0 }],
+    "taps": []
+  },
+  {
+    "name": "one finger: it isn't made by a hand that rests over a second and slides later",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 2001 },
+      { "do": "move", "id": 1, "x": 300, "y": 100, "at": 2050 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "one finger: it isn't made while the Pencil touches",
+    "allowed": 3,
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 900 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 }
+    ],
+    "gesture": [],
+    "taps": []
+  },
+  {
+    "name": "one finger: it isn't made less than 300 ms after the Pencil, and is with the next touch",
+    "allowed": 3,
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 600 },
+      { "do": "pen", "phase": "up", "at": 701 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "up", "id": 1, "x": 125, "y": 100, "at": 1060 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1100 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1150 }
+    ],
+    "gesture": [{ "is": "start", "at": 1150, "x": 125, "y": 100, "apart": 0 }],
+    "taps": []
+  },
+  {
+    "name": "one finger: a touch of the Pencil breaks it off for good, also for a second finger",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "pen", "phase": "down", "at": 1060 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1070 },
+      { "do": "pen", "phase": "up", "at": 1080 },
+      { "do": "move", "id": 1, "x": 300, "y": 100, "at": 1500 },
+      { "do": "down", "id": 2, "x": 400, "y": 100, "at": 1510 },
+      { "do": "move", "id": 2, "x": 500, "y": 100, "at": 1520 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 0 },
+      { "is": "abort", "at": 1060 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one finger: a surface of another size breaks it off, until the finger is gone",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "drop", "at": 1060 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1070 },
+      { "do": "up", "id": 1, "x": 200, "y": 100, "at": 1080 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1100 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1150 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 0 },
+      { "is": "abort", "at": 1060 },
+      { "is": "start", "at": 1150, "x": 125, "y": 100, "apart": 0 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one finger: one whose end was lost is forgotten after 5 s, and breaks off what it had begun",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "down", "id": 2, "x": 100, "y": 100, "at": 6051 },
+      { "do": "move", "id": 2, "x": 125, "y": 100, "at": 6100 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 0 },
+      { "is": "abort", "at": 6051 },
+      { "is": "start", "at": 6100, "x": 125, "y": 100, "apart": 0 }
+    ],
+    "taps": []
+  }
+]

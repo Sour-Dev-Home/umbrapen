@@ -2,6 +2,9 @@
 // swift/Tests/UmbrapenTests/InputVectors.swift.
 import barFile from "../../docs/protocol/vectors/input/bar.json";
 import framesFile from "../../docs/protocol/vectors/input/frames.json";
+import moverFile from "../../docs/protocol/vectors/input/mover.json";
+import pinchFile from "../../docs/protocol/vectors/input/pinch.json";
+import placeFile from "../../docs/protocol/vectors/input/place.json";
 import tapsFile from "../../docs/protocol/vectors/input/taps.json";
 import { PenPhase } from "../src/protocol/message";
 
@@ -82,18 +85,89 @@ export interface FrameCase {
   }[];
 }
 
+export type PinchStep =
+  | ({ do: "down" | "move"; wide?: number } & Place)
+  | ({ do: "up" } & Place)
+  | { do: "cancel"; id: number; at: number }
+  | { do: "pen"; phase: PhaseName; at: number }
+  | { do: "allow"; fingers: number; at: number }
+  | { do: "quiet" | "interrupted" | "drop"; at: number };
+export interface PinchCase {
+  name: string;
+  allowed: number;
+  steps: PinchStep[];
+  gesture: { is: string; at: number; x?: number; y?: number; apart?: number }[];
+  taps: number[];
+}
+
+/** [left, top, right, bottom] in pixels, [left, top, size] in fractions, [width, height] and [x, y, apart]. */
+export type Four = [number, number, number, number];
+export type Three = [number, number, number];
+export type Two = [number, number];
+
+export interface MoverExpected {
+  /** Empty for no view. */
+  shown?: Four | [];
+  number?: number;
+  isAtStart?: boolean;
+  isPreview?: boolean;
+  sent?: Three[];
+  count?: number;
+  last?: Three;
+}
+type Spot = { x: number; y: number };
+export type MoverStep =
+  | { do: "told"; view: Four; number: number; answers: number; monitor?: Two }
+  | ({ do: "start" | "move"; apart: number } & Spot)
+  | ({ do: "spread"; from: number; to: number; view: Four; number: number } & Spot)
+  | { do: "end" | "abort" | "recenter" | "over" }
+  | { do: "idle" | "ready"; on: boolean }
+  | { do: "turn"; surface: Two }
+  | { do: "run"; to: number }
+  | ({ do: "expect" } & MoverExpected);
+export interface MoverCase {
+  name: string;
+  surface: Two;
+  steps: MoverStep[];
+}
+
+export type PlaceStep = { surface: Two; exact?: boolean } & (
+  | { do: "start"; part: Three; box: Four }
+  | { do: "atStart"; view: Four; is: boolean }
+  | { do: "back"; part: Three }
+  | { do: "edges"; part: Three; view: Four; box: Four }
+  | { do: "fingers"; part: Three; from: Three; to: Three; becomes: Three }
+  | { do: "under"; part: Three; at: Two; pixel: Two }
+);
+export interface PlaceCase {
+  name: string;
+  monitor: Two;
+  steps: PlaceStep[];
+}
+
+type Kind = "frames" | "taps" | "bar" | "pinch" | "mover" | "place";
 type Fields = { needs: string[]; may?: string[] };
 const PLACE = { needs: ["id", "x", "y", "at"] };
 const AT = { needs: ["at"] };
 const PEN = { needs: ["phase", "at"] };
-const STEPS: Record<"frames" | "taps" | "bar", Record<string, Fields>> = {
+const NONE = { needs: [] };
+/** What each case holds. */
+const CASES: Record<Kind, string[]> = {
+  frames: ["name", "steps", "frames"],
+  taps: ["name", "steps", "taps"],
+  bar: ["name", "steps"],
+  pinch: ["name", "allowed", "steps", "gesture", "taps"],
+  mover: ["name", "surface", "steps"],
+  place: ["name", "monitor", "steps"],
+};
+const STEPS: Record<Kind, Record<string, Fields>> = {
   frames: {
     add: { needs: ["at", "samples"], may: ["id", "taken"] },
     run: { needs: ["to"] },
     tick: AT,
     cancel: AT,
     eraser: { needs: ["on"] },
-    abandon: { needs: [] },
+    abandon: NONE,
   },
   taps: {
     down: PLACE,
@@ -108,6 +182,40 @@ const STEPS: Record<"frames" | "taps" | "bar", Record<string, Fields>> = {
     run: { needs: ["at", "to"] },
   },
   bar: { pen: PEN, quiet: AT, interrupted: AT, press: { needs: ["by", "at", "counts"] } },
+  pinch: {
+    down: { ...PLACE, may: ["wide"] },
+    move: { ...PLACE, may: ["wide"] },
+    up: PLACE,
+    cancel: { needs: ["id", "at"] },
+    pen: PEN,
+    allow: { needs: ["fingers", "at"] },
+    quiet: AT,
+    interrupted: AT,
+    drop: AT,
+  },
+  mover: {
+    told: { needs: ["view", "number", "answers"], may: ["monitor"] },
+    start: { needs: ["x", "y", "apart"] },
+    move: { needs: ["x", "y", "apart"] },
+    spread: { needs: ["x", "y", "from", "to", "view", "number"] },
+    end: NONE,
+    abort: NONE,
+    recenter: NONE,
+    over: NONE,
+    idle: { needs: ["on"] },
+    ready: { needs: ["on"] },
+    turn: { needs: ["surface"] },
+    run: { needs: ["to"] },
+    expect: { needs: [], may: ["shown", "number", "isAtStart", "isPreview", "sent", "count", "last"] },
+  },
+  place: {
+    start: { needs: ["surface", "part", "box"] },
+    atStart: { needs: ["surface", "view", "is"] },
+    back: { needs: ["surface", "part"] },
+    edges: { needs: ["surface", "part", "view", "box"], may: ["exact"] },
+    fingers: { needs: ["surface", "part", "from", "to", "becomes"], may: ["exact"] },
+    under: { needs: ["surface", "part", "at", "pixel"] },
+  },
 };
 const SAMPLE = { needs: ["phase"], may: ["x", "y", "pressure", "time"] };
 const FRAME = {
@@ -115,6 +223,7 @@ const FRAME = {
   may: ["count", "every", "x", "y", "pressure", "time", "isTimedNow", "eraser"],
 };
 const TAP = { needs: ["fingers", "lift", "at"] };
+const GESTURE = { needs: ["is", "at"], may: ["x", "y", "apart"] };
 
 type Entry = Record<string, unknown>;
 
@@ -125,11 +234,11 @@ function checkFields(entry: Entry, { needs, may = [] }: Fields, where: string): 
 }
 
 /** The cases of a file, or an error for what no test would read: a case could then pass without being checked. */
-export function checked(kind: "frames" | "taps" | "bar", cases: unknown): unknown[] {
+export function checked(kind: Kind, cases: unknown): unknown[] {
   if (!Array.isArray(cases) || cases.length === 0) throw new Error(`${kind}: no cases`);
   for (const entry of cases as Entry[]) {
     const where = `${kind}: ${String(entry["name"])}`;
-    checkFields(entry, { needs: kind === "bar" ? ["name", "steps"] : ["name", "steps", kind] }, where);
+    checkFields(entry, { needs: CASES[kind] }, where);
     const steps = entry["steps"] as Entry[];
     if (steps.length === 0) throw new Error(`${where}: no steps`);
     for (const { do: name, ...step } of steps) {
@@ -139,10 +248,14 @@ export function checked(kind: "frames" | "taps" | "bar", cases: unknown): unknow
       for (const sample of (step["samples"] ?? []) as Entry[]) checkFields(sample, SAMPLE, where);
       if (name === "press" && step["by"] !== "finger" && step["by"] !== "pencil")
         throw new Error(`${where}: a press by ${String(step["by"])}`);
+      if (name === "expect" && Object.keys(step).length === 0) throw new Error(`${where}: expects nothing`);
     }
-    if (kind === "bar" && !steps.some((step) => step["do"] === "press")) throw new Error(`${where}: asks nothing`);
-    if (kind !== "bar")
-      for (const expected of entry[kind] as Entry[]) checkFields(expected, kind === "frames" ? FRAME : TAP, where);
+    // In the files without a list of what comes out, a step has to ask.
+    const asks = { bar: "press", mover: "expect" }[kind as string];
+    if (asks !== undefined && !steps.some((step) => step["do"] === asks)) throw new Error(`${where}: asks nothing`);
+    if (kind === "frames") for (const frame of entry["frames"] as Entry[]) checkFields(frame, FRAME, where);
+    if (kind === "taps") for (const tap of entry["taps"] as Entry[]) checkFields(tap, TAP, where);
+    if (kind === "pinch") for (const event of entry["gesture"] as Entry[]) checkFields(event, GESTURE, where);
   }
   return cases;
 }
@@ -151,3 +264,6 @@ export function checked(kind: "frames" | "taps" | "bar", cases: unknown): unknow
 export const tapCases = checked("taps", tapsFile) as TapCase[];
 export const barCases = checked("bar", barFile) as BarCase[];
 export const frameCases = checked("frames", framesFile) as FrameCase[];
+export const pinchCases = checked("pinch", pinchFile) as PinchCase[];
+export const moverCases = checked("mover", moverFile) as MoverCase[];
+export const placeCases = checked("place", placeFile) as PlaceCase[];
