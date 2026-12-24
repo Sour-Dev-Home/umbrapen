@@ -33,6 +33,9 @@ internal sealed class Agent : IDisposable
     private readonly RepeatingTimer _penTimer;
     private readonly RepeatingTimer _serverTimer;
     private readonly RepeatingTimer _connectionTimer;
+#if DEBUG
+    private readonly StrokeLog? _strokeLog;
+#endif
     private PauseHotkey? _pauseKey;
     private int _errors;
     private bool _disposed;
@@ -59,6 +62,8 @@ internal sealed class Agent : IDisposable
         Func<string>? mirrorTimes = null;
 #if DEBUG
         var arguments = Environment.GetCommandLineArgs();
+        _strokeLog = StrokeLog.For(arguments, Path.GetTempPath());
+        pen.Watch = _server.Watch = _strokeLog?.Watch;
         var isScreen = MirrorOption.IsScreenAsked(arguments);
         if (isScreen || MirrorOption.IsAsked(arguments))
         {
@@ -163,6 +168,10 @@ internal sealed class Agent : IDisposable
                     _pauseKey?.Dispose();
                 });
                 _messages.Dispose();
+#if DEBUG
+                // Last: the end of the session above left its count to write.
+                _strokeLog?.Dispose();
+#endif
             }
         }
     }

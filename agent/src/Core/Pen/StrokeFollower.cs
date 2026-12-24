@@ -6,7 +6,7 @@ namespace Umbrapen.Core.Pen;
 /// Follows one session's pen frames and moves the pen (spec-v0 §4). Frames can be lost, late or repeated; the pen is
 /// raised when they stop. Not safe to use from several threads, except <see cref="Choose"/>: its owner takes turns.
 /// </summary>
-public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
+public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
 {
     private const long ContactTimeoutUs = 100_000;
     private const long RangeTimeoutUs = 250_000;
@@ -139,11 +139,16 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         if (_mapper is null || frame.View != _lastViewNumber)
         {
             NoteForTaps(frame, nowUs);
+            NoteOtherView(frame, nowUs);
             return;
         }
 
         if (!TryPay(frame.Real.Length, nowUs))
+        {
+            NoteTooFast(frame, nowUs);
             return;
+        }
+
         _lastSeq = frame.Seq;
         _lastFrameUs = _tapFrameUs = nowUs;
 
@@ -158,14 +163,17 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
             if (frame.View != _lastViewNumber)
             {
                 NoteForTaps(frame, nowUs);
+                NoteOtherView(frame, nowUs);
                 return;
             }
         }
 
         foreach (var sample in frame.Real.Span)
         {
-            if (Follow(sample, _mapper, out var unchanged))
+            var taken = Follow(sample, _mapper, out var unchanged);
+            if (taken)
                 injected?.Invoke(sample.TimeUs, unchanged);
+            NoteSample(frame, sample, taken, nowUs);
         }
     }
 
@@ -174,6 +182,19 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     /// whatever arrives.
     /// </summary>
     public void Tick(long nowUs)
+    {
+        try
+        {
+            FollowSilence(nowUs);
+        }
+        finally
+        {
+            // Last, so that nothing it does keeps the pen down.
+            NoteTick(nowUs);
+        }
+    }
+
+    private void FollowSilence(long nowUs)
     {
         var silentUs = nowUs - _lastFrameUs;
         if (silentUs >= ContactTimeoutUs)
@@ -217,8 +238,27 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
         _lastSeq = null;
         _stroke = null;
         _pressing01 = float.NaN;
-        Leave();
+        try
+        {
+            Leave();
+        }
+        finally
+        {
+            NoteEnd();
+        }
     }
+
+    // For the record of lost strokes, which exists in development builds only (StrokeFollower.Watching.cs). In a release
+    // these calls are gone.
+    partial void NoteOtherView(Message.PenFrame frame, long nowUs);
+
+    partial void NoteTooFast(Message.PenFrame frame, long nowUs);
+
+    partial void NoteSample(Message.PenFrame frame, in PenSample sample, bool taken, long nowUs);
+
+    partial void NoteTick(long nowUs);
+
+    partial void NoteEnd();
 
     // Without the surface's size nothing moves, and the Pencil may be on the glass all the same.
     private void NoteForTaps(Message.PenFrame frame, long nowUs)
