@@ -12,6 +12,7 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     private const long RangeTimeoutUs = 250_000;
 
     // 1000 samples a second, four times the rate the client is told. The burst is what a network pause may hold back.
+    // Samples, not inputs to Windows: one that begins a stroke while another is open costs three (up, hover, down).
     private const long SampleCostUs = 1_000;
     private const long BurstUs = 250_000;
 

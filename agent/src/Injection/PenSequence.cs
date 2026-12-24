@@ -26,10 +26,9 @@ internal sealed class PenSequence(PenRegion region)
         return true;
     }
 
-    /// <summary>Whether this state puts the eraser down, rather than moving or lifting it.</summary>
-    public bool StartsErasing(in PenState state) =>
-        state.Contact == PenContact.Contact && _contact != PenContact.Contact
-        && (state.Buttons & PenButtons.Eraser) != 0;
+    /// <summary>Whether this state puts the pen down, rather than moving or lifting it.</summary>
+    public bool StartsTouching(in PenState state) =>
+        state.Contact == PenContact.Contact && _contact != PenContact.Contact;
 
     /// <summary>Records what Windows took, so that the pen is only ever raised from where it really is.</summary>
     public void Accept(in PenFrame frame)

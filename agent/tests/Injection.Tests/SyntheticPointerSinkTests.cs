@@ -263,30 +263,43 @@ public sealed class SyntheticPointerSinkTests : IDisposable
         Assert.All(_devices[1].Accepted, f => Assert.Equal(PenFlags.None, f.PenFlags));
     }
 
-    [Fact]
-    public void Only_the_first_stroke_of_a_pen_hovers_before_it_touches()
+    [Theory]
+    [InlineData(PenContact.OutOfRange)]
+    [InlineData(PenContact.Hover)] // How a stroke of the iPad ends: in range, where it was.
+    public void Every_stroke_hovers_where_it_begins_before_it_touches(PenContact between)
     {
         _sink.Apply(Contact);
-        _sink.Lift();
-        _sink.Apply(Contact);
+        _sink.Apply(Contact with { Contact = between });
+        var device = Assert.Single(_devices);
+        device.Accepted.Clear();
+
+        Assert.True(_sink.Apply(Contact with { X = 70 }));
+        Assert.True(_sink.Apply(Contact with { X = 80 }));
 
         Assert.Equal(
             [
-                PointerFlags.InRange | PointerFlags.Update, Touching | PointerFlags.Down, PointerFlags.Up,
-                Touching | PointerFlags.Down,
+                (PointerFlags.InRange | PointerFlags.Update, 70),
+                (Touching | PointerFlags.Down, 70),
+                (Touching | PointerFlags.Update, 80),
             ],
-            Assert.Single(_devices).Accepted.Select(f => f.Flags));
+            device.Accepted.Select(f => (f.Flags, f.X)));
     }
 
     [Fact]
-    public void A_pen_that_already_hovered_touches_at_once()
+    public void When_a_later_stroke_may_not_hover_it_never_touches_and_the_next_try_draws()
     {
-        _sink.Apply(Contact with { Contact = PenContact.Hover });
         _sink.Apply(Contact);
+        _sink.Lift();
+        var first = Assert.Single(_devices);
+        first.Accepted.Clear();
+        _refusals = 1;
 
-        Assert.Equal(
-            [PointerFlags.InRange | PointerFlags.Update, Touching | PointerFlags.Down],
-            Assert.Single(_devices).Accepted.Select(f => f.Flags));
+        Assert.False(_sink.Apply(Contact));
+
+        Assert.Empty(first.Accepted);
+        Assert.True(first.Disposed);
+        Assert.True(_sink.Apply(Contact));
+        Assert.Equal(Touching | PointerFlags.Down, _devices[1].Accepted[^1].Flags);
     }
 
     [Theory]
