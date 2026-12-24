@@ -42,6 +42,8 @@ Classic tokens:
 ## Rights of a fine-grained token (from the tables of the permissions page)
 
 - "Actions", write: `POST .../actions/workflows/{workflow_id}/dispatches`, and the `rerun` calls.
+- "Actions", write, also (read 2026-12-24): `DELETE .../actions/runs/{run_id}`, `DELETE .../actions/runs/{run_id}/logs`,
+  `DELETE .../actions/artifacts/{artifact_id}` and `PUT .../actions/workflows/{workflow_id}/disable`.
 - "Contents", write: `POST /repos/{owner}/{repo}/dispatches`.
 - "Secrets", read: `GET /repos/{owner}/{repo}/actions/secrets`.
 - "Administration", write: `POST /repos/{owner}/{repo}/keys` (deploy keys).

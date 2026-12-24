@@ -3,18 +3,22 @@
 For the maintainer, before step 6 of [the plan](native-app-plan.md). These steps carry out item 3 of "What the maintainer does,
 in order". The rules behind them are in [the security summary](security-summary.md), part 1, condition 2 and "The PC's token".
 
-**What you get:** the PC can read and change code, pull requests and issues in `umbrapen`, `umbrapen-app` and the other
-repositories of the organisation that you choose ("your list"), and nothing else on GitHub. Write your list down now.
+**What you get:** with the token, the PC can read and change code, workflows, pull requests and issues in `umbrapen`,
+`umbrapen-app` and the other repositories of the organisation that you choose ("your list"), and start runs there, and nothing
+else on GitHub. One exception is accepted: an SSH key that opens your account may be on the PC, and it reaches everything that
+your account can write to ([summary](security-summary.md), condition 2). Write your list down now.
 **Never on it:** the signing repository, and any repository with a secret or a workflow that opens GitHub more widely than this
 token, or Apple. You see a repository's secrets by name under its **Settings**, **Secrets and variables**, **Actions**
-`[NEEDS VERIFICATION: the names of these pages]`. Also read its files in `.github/workflows` and look
+`[NEEDS VERIFICATION: the names of these pages]`. Every one counts, also one that no workflow uses: the token can write a
+workflow that does. Also read its files in `.github/workflows` and look
 for `secrets.`: they name the secrets that a workflow uses. `secrets.GITHUB_TOKEN` doesn't count: it reaches that repository only
 ([source](raw-sources/github-machine-accounts-deploy-keys-artifacts.md)). **A repository that deploys something by itself, or holds
 logins for other services, goes on the list only if you accept that a thief of the token could use those.** If you're unsure, leave
 it off.
 
 **Not part of this:** the signing repository. It comes at step 7 of the plan, in the same organisation. **So your list is what
-keeps the PC out of it:** never choose "All repositories", and never add the signing repository.
+keeps the token out of it:** never choose "All repositories", and never add the signing repository. With it on the list, the
+token could change the signing workflow, start it and so use both Apple keys.
 
 **How to read this.** "Other device" is your phone or tablet, where no agent runs. "PC" is the Windows PC. Letters in brackets
 name the source: **[P]** [GitHub's pages](raw-sources/github-pc-token-pages.md), **[T]**
@@ -32,7 +36,7 @@ checked it yet: go by what you see, and note it down.
 | 3 | PC | Take out the old logins, put in the token |
 | 4 | PC | First check |
 | 5 | Other device | Close the organisation to other logins |
-| 6 | Other device | **Always:** limit apps and connectors, and look at the keys (lines 4 to 7 and 10 to 12). **Optional:** end the other old logins |
+| 6 | Other device | **Always:** limit apps and connectors, and look at the deploy keys (lines 4 to 7 and 12). **Optional:** end the other old logins |
 | 7 | Both | Full check |
 
 You can stop after any part. The PC is limited only once part 7 has passed.
@@ -75,8 +79,6 @@ Where a step says "stop and ask", describe what you see in a chat on the other d
 **What stops for a while:** `git` and `gh` on the PC, from part 3 until part 4 has passed; agents, until A to D of part 7 have
 passed. **What stops for good:**
 
-- The PC can't send changes to workflow files. You do that from the other device ([summary](security-summary.md)).
-- The PC can't start or repeat a run by hand (same source).
 - Programs on the PC that used an old login must be left out or use the token. Your other devices change only if you do part 6, or
   if something there uses a login that part 5 shuts out.
 
@@ -93,7 +95,7 @@ First, see that the organisation allows this kind of token:
 Now the token:
 
 4. Open this link. It fills in most of the form and makes nothing yet [P]:
-   [new token for the PC](https://github.com/settings/personal-access-tokens/new?name=umbrapen-pc&target_name=Sour-Dev-Home&expires_in=90&contents=write&pull_requests=write&issues=write&actions=read).
+   [new token for the PC](https://github.com/settings/personal-access-tokens/new?name=umbrapen-pc&target_name=Sour-Dev-Home&expires_in=90&contents=write&pull_requests=write&issues=write&workflows=write&actions=write).
    GitHub may ask for your password or passkey first [T].
 5. Compare the form with this table, line by line. Change what differs.
 
@@ -104,9 +106,9 @@ Now the token:
    | **Resource owner** | The organisation, **not** your own account |
    | **Repository access** | **Only select repositories** |
    | **Selected repositories** | `umbrapen`, `umbrapen-app` and the rest of your list. The link can't choose them, so do it here |
-   | **Permissions**, write | Contents, Issues, Pull requests |
-   | **Permissions**, read | Actions, Metadata |
-   | Every other permission | Not chosen. Above all not Workflows, Secrets, Administration, Environments, Webhooks, and nothing for the organisation |
+   | **Permissions**, read and write | Contents, Issues, Pull requests, Workflows, Actions (the last two since 2026-12-24) |
+   | **Permissions**, read | Metadata |
+   | Every other permission | Not chosen. Above all not Secrets, Administration, Environments, Webhooks, and nothing for the organisation |
 
    If the organisation isn't offered as owner, it blocks these tokens: go back to line 3 [P].
 6. Click **Generate token** [P].
@@ -203,9 +205,9 @@ only. Then, on the PC:
 16. **Editors and GitHub Desktop.** Sign out of GitHub in each. The menu names are `[NEEDS VERIFICATION]`. If you don't find it, end that
     one program's login on GitHub: part 6, lines 1 and 2.
 17. **Linux on the PC (WSL).** It keeps logins of its own. In each distribution that has `gh`, run `gh auth logout`.
-18. **SSH.** Delete no key file on the PC: one of them may sign your commits. Check C of part 7 and the list on
-    GitHub (part 6, lines 10 to 12) show which keys still open your account. If such a key lies on the PC, its authentication entry on
-    GitHub has to go.
+18. **SSH.** Delete no key file on the PC: one of them may sign your commits. A key that opens your account may be on the PC; that is
+    accepted (2026-12-24). *The price: whoever controls such a key can write to the signing repository too, and so use the Apple
+    keys* ([summary](security-summary.md), condition 2). Deploy keys are different: part 6, line 12.
 19. **Agents' tools and connectors.** One that reaches GitHub has a login of its own, in its settings on the PC or elsewhere. Take
     it out, or limit it to your list (part 6, line 7). Never show its settings in a chat: they may hold the login.
 
@@ -228,7 +230,7 @@ no stored login.
 completely before. Started from its icon, it has no `GH_TOKEN`: `git` works, `gh` asks for a login. **Never answer that with
 `gh auth login`.**
 
-An agent in that window can read the token. That is meant: the token is what an agent may do. It's why the token can do so little.
+An agent in that window can read the token. That is meant: the token is what an agent may do. It's why the signing repository is never on its list.
 
 ## Part 4: first check (PC)
 
@@ -275,8 +277,8 @@ restriction is on [T]. That's why they leave the PC in part 3.
 ## Part 6: end the old logins on GitHub (other device)
 
 **Always do lines 4 to 7:** GitHub Apps and agents' connectors aren't old logins, and nothing on the PC shows them all. **Also always
-do lines 10 to 12, but only for keys that lie on the PC.** Everything else here is **optional since 2026-12-24:** old logins may stay
-valid on GitHub. Part 7 sends you back for a login that the PC can still use: then end that one. *The accepted risk: an old login
+do line 12, but only for deploy keys that lie on the PC.** Everything else here is **optional since 2026-12-24:** old logins may stay
+valid on GitHub, and an SSH key that opens your account may be on the PC. Part 7 sends you back for a login that the PC can still use: then end that one. *The accepted risk: an old login
 that was copied away from the PC, or lies in a place nobody thought of, keeps working. Part 7 can't show that*
 ([summary](security-summary.md)).
 
@@ -320,8 +322,8 @@ If you don't know what it is, end it too: you can sign in again. **SSH and GPG k
 
     | Entry | Do |
     |---|---|
-    | SSH key for **authentication** | **Delete** it, unless another device needs it and you're sure that no copy is on the PC |
-    | SSH key for **signing** | **Keep** the one from part 1, line 7. That it can't reach repositories is `[NEEDS VERIFICATION]`; check C shows it |
+    | SSH key for **authentication** | It is allowed, and its key may be on the PC (part 3, line 18). Delete it if you don't need it |
+    | SSH key for **signing** | **Keep** the one from part 1, line 7 |
     | GPG key | **Keep** the one from part 1, line 7 |
 
     How the page marks the two kinds is `[NEEDS VERIFICATION]`. If you can't tell them apart, delete nothing and ask.
@@ -370,24 +372,20 @@ If the last one asked you for a token, run the line before it once more. It must
 Then open a **new** Git Bash, if there is one. `[ -z "$GH_TOKEN$GITHUB_TOKEN" ] && echo none` must show `none`. Run the `gh` line and the
 two `git` lines there too, with the same results. *Why: it has start-up files of its own, which could hold a token.*
 
-**C: SSH (PC).** Run `ssh -T git@github.com` in PowerShell and again in Git Bash, which may use another SSH program.
+**C: SSH (PC).** Nothing here must fail: a key that opens your account may be on the PC (part 3, line 18). **Deploy keys must still go:** on
+the other device, open the lists of part 6, line 12. For each key file on the PC, wherever it lies and whatever its name, run
+`ssh-keygen -lf FILE` and compare the fingerprint with the lists `[NEEDS VERIFICATION: that the page shows it]`. Do the same for WSL.
+Remove each deploy key that lies on the PC. If you can't place one, ask.
 
-- **Must fail** with `Permission denied (publickey)`. That answer comes from GitHub, so the connection itself worked.
-- If it says that the host is unknown, compare the fingerprint with GitHub's page before you type `yes`.
-- "Hi ...! You've successfully authenticated" [P] means that a key on the PC still opens the account. End that one: part 6, lines 10 and 11.
-- A timeout proves nothing. Try on another network.
-- **This tries only the usual keys,** so a pass isn't enough. If the PC's SSH settings name other keys or other names for GitHub,
-  repeat it for each name. **Then always compare with GitHub:** on the other device, open the list of part 6, line 10. For each key
-  file on the PC, wherever it lies and whatever its name, run `ssh-keygen -lf FILE` and compare the fingerprint with the list
-  `[NEEDS VERIFICATION: that the page shows it]`. Do the same for WSL. An **authentication** entry whose key lies on the PC must go.
-  If you can't place one, ask. Leave signing entries.
-- If `ssh` asks for a passphrase, that is no pass: the key may still open the account. Compare it as above.
+**For your own notes, not for this repository:** run `ssh -T git@github.com`. If it greets you by name [P], a key on the PC opens your
+account, and after a leak you follow "GitHub was taken over" in the [summary](security-summary.md). "Permission denied" doesn't prove
+that there is none: this tries only the usual keys.
 
 **D: the other programs (PC).**
 
 - **Browsers:** open `github.com` and App Store Connect in each one, and in each of its profiles. All must show you signed out.
 - **Editors and GitHub Desktop:** open each. It must show you signed out of GitHub.
-- **Linux (WSL):** in each distribution, repeat the Git Bash check of B, and C. The `git` line for `umbrapen-app` must fail there, or
+- **Linux (WSL):** in each distribution, repeat the Git Bash check of B. The `git` line for `umbrapen-app` must fail there, or
   use the limited token; the one for `token-check` must fail.
 
 **E: agents' connectors, if there are any.** Ask an agent to show `umbrapen-app` and then `token-check` through its connector. The
@@ -408,7 +406,8 @@ first may work, the second must fail. Watch it yourself: an agent's report isn't
    that one on GitHub (part 6). Then repeat A to E.
 
 **What this check doesn't cover:** the signing repository and App Store Connect. The tries of condition 2 cover them, at step 7 of the
-plan, through every path again. They are also due after every new token, login, app or connector, and after every change of
+plan, through every path except SSH. Nor does it show that the token may change workflows and start runs: the first such change
+shows that. The tries of condition 2 are also due after every new token, login, app or connector, and after every change of
 your list.
 Whether `gh` still shows the results of checks is `[NEEDS VERIFICATION]`: look with `gh pr checks` at the next pull request. If it
 doesn't, read them on the other device. **Don't add rights for it without a decision.**
@@ -444,7 +443,7 @@ These tokens work only for repositories that the owner itself holds, not where y
 |---|---|
 | `git` or `gh` says that the login is wrong | Look at the token's page: is it past its end date, or deleted? An ended token can't be brought back [P]. Make a new one: "Renewal" |
 | `gh` asks you to log in | The window has no `GH_TOKEN`. Run line 20 of part 3. Never `gh auth login` |
-| Sending is refused, and the change touches `.github/workflows` | Meant to be so. Send that change from the other device |
+| Sending is refused, and the change touches `.github/workflows` | Look at the token's page: Workflows must be there with read and write. If the change belongs to the signing repository, it is meant to be refused: you send that one from the other device |
 | "Not found" for a repository that exists | The token doesn't know it. Is it meant to? Only then check it against "Never on it" at the top, add it on the token's page, and repeat part 4 for it. Then look at the whole list: the signing repository isn't on it. Once that repository exists, also make the tries of condition 2 again |
 | A commit shows as unverified | On the other device: **SSH and GPG keys**, **New SSH key**, type **signing**, and paste the **public** key, whose file ends in `.pub` [P]. The key itself is still on the PC, because you deleted no files |
 | A deploy key stopped | Make a new one in that repository's **Deploy Keys**, **without** "Allow write access" [P] |
@@ -464,5 +463,7 @@ Do it a week early, so that the old token still works if something goes wrong.
 4. PC: part 4. Every line must work, for your whole list.
 5. Other device: **Developer settings**, **Personal access tokens**, **Fine-grained tokens**. **Delete** the **old** one [P].
 6. Look through the lists of part 6 again. Anything new that you didn't add yourself is a warning: end it and find out why.
-7. Do part 7. Once the signing repository exists, also make the tries of condition 2.
+7. Do part 7. Once the signing repository exists, also make the tries of condition 2. One of them, in a
+   window with the new token: `gh api repos/Sour-Dev-Home/NAME --jq .full_name` must answer "Not Found". Compare NAME letter by letter
+   with the signing repository's address on the other device. Right after it, the same line with `umbrapen-app` must work.
 8. If there is a second owner's token, do the same for it.

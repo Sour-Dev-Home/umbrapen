@@ -103,17 +103,30 @@ TestFlight, and wants the app built now ([ADR 0019](adr/0019-native-app-through-
 - **43:** the security reviewer checks the signing rules (`.claude/agents/security-reviewer.md`, 10a), approved by the maintainer.
 
 **Decided on 2026-12-24:** the app goes ahead of new features on the page.
-- **44:** the signing repository gets no owner of its own. It is in the same organisation as the others, against the
-  recommendation; the accepted risk is in `security-summary.md`, "The PC's token".
+- **44:** the signing repository gets no owner of its own. It is in the same organisation as the others. This is
+  closed, a second organisation included; the accepted risk is in `security-summary.md`, "The PC's token".
 - **42, changed:** old logins leave the PC but may stay valid on GitHub, except one that the PC can still use
-  (`security-summary.md`, condition 2). So part 6 of `pc-token-steps.md` is optional.
+  (`security-summary.md`, condition 2). So most of part 6 of `pc-token-steps.md` is optional. An SSH key that opens the
+  maintainer's account may be on the PC: "the threat vector just isn't there to warrant it". Given up: whoever controls such
+  a key can write to the signing repository, and so use the Apple keys.
+- **42, the token:** it also gets Workflows and Actions, read and write, because uploading every build file from another device was
+  too much of a restriction. Given up: an agent that goes wrong can change and start the workflows of the listed repositories,
+  use the secrets stored there and use up the free Mac minutes. Kept: the signing repository is never on the list, and only the
+  maintainer changes and starts its workflow (`security-summary.md`, "The PC's token").
+- **48:** with a wrong list, the token could now write and start a signing workflow, and so use the Apple keys. Three things hold
+  this: "Only select repositories", never "All repositories"; one try with the token that must answer "Not Found" for the signing
+  repository, before the first secret and after every change or renewal of the token; and condition 4, noticing a build or a run
+  that the maintainer didn't start, and then revoking both Apple keys. The maintainer accepts what
+  remains (`security-summary.md`, "The PC's token").
+- **41, for the empty app only:** Apple's encryption question is answered "no", because this app has no encryption and opens no
+  connection. The answer stands in the app's build settings. It is asked again before the app connects to the PC (step 9).
+- **45:** the signing key is made in a GitHub codespace, opened from the device where the secrets are entered, never on the PC.
 - **47:** mirroring in the app comes right after the first drawing. Instant ink and a sharp picture when the screen rests are
   built for the app only (ADR 0016 and 0019).
 
 **Open, for the maintainer:**
-- **41:** Which answer does Apple's encryption question get? Only the maintainer can give it, perhaps with a lawyer (ADR 0004).
-- **45:** On which device is the signing key made? Recommended: on the one where the secrets are entered, so that it never lies on
-  the PC. Whether that device can make it is `[NEEDS VERIFICATION]`. Due before the certificate.
+- **41:** Which answer does Apple's encryption question get once the app connects to the PC? Only the maintainer can give it,
+  perhaps with a lawyer (ADR 0004). Due before the first build with step 9 goes to TestFlight.
 
 **To do:**
 - **46:** The CI job of plan step 1 is still to be added.
