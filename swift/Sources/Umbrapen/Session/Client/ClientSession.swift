@@ -127,7 +127,8 @@ public final class ClientSession {
     }
 
     /// Ends whatever is going on and drops the keys from memory. What is stored stays. It says `Bye`,
-    /// which also ends mirroring. An app that leaves the front calls `suspend` instead.
+    /// which also ends mirroring. When the mirroring PC can't hear that now, it gets a stop in its next session, if there is
+    /// one with the same key (docs/reference/connection-states.md). An app that leaves the front calls `suspend` instead.
     public func stop() {
         run { end() }
     }
@@ -161,9 +162,9 @@ public final class ClientSession {
         return result
     }
 
-    /// Again after each notice, because the app may have ended the session from inside it.
+    /// Again after each, because the app may have ended the session from inside it.
     private func tell() {
-        repeat { tellView() } while tellMirroring()
+        while tellView() || tellMirroring() {}
     }
 
     func open(_ address: PCAddress) {
@@ -174,12 +175,14 @@ public final class ClientSession {
         }
     }
 
-    private func tellView() {
+    /// False when there was nothing new.
+    private func tellView() -> Bool {
         let view: ShownView? = if case .pen(let session) = state { session.view } else { nil }
-        guard view != toldView else { return }
+        guard view != toldView else { return false }
         toldView = view
         inputHearsView(view)
         onView(view)
+        return true
     }
 
     func show(_ new: SessionStatus) {
@@ -287,10 +290,17 @@ public final class ClientSession {
     func end(saysBye: Bool = true) {
         if saysBye {
             if let link, !link.isOver { link.send(.bye(Bye(reason: .finished))) }
-            mirroring.ended(clock.continuous)
+            mirroring.left(hearing: hearingKeyId, timeUs: clock.touchUs, clock.continuous)
         }
         leave()
         goesOnAfterDeletion = false
+    }
+
+    /// The key whose PC certainly takes a `Bye` now. In a pairing it ends no mirroring. Before the `HelloAck` it does, but
+    /// nothing has shown yet that the PC took the session, so a stop is owed as well: one too many is ignored.
+    private var hearingKeyId: [UInt8]? {
+        guard let inputLink, !inputLink.isOver else { return nil }
+        return devices.current?.keys.keyId
     }
 
     /// Drops the connection and every key in memory.

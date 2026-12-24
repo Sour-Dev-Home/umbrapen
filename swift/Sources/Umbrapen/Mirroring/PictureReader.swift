@@ -98,7 +98,8 @@ public final class PictureReader {
 
     /// **The app must call it several times a second** for as long as the connection lasts, with a clock that never goes back:
     /// nothing else notices a connection that died without a word. Ends it after 3 s without a packet. The time in which the
-    /// app decodes and draws doesn't count, nor the time before `open()`.
+    /// app decodes and draws doesn't count, nor the time before `open()`. **Hand over the packets that have arrived first:** after
+    /// the main actor was blocked for 3 s, a tick before them ends a connection that is well.
     public func tick(nowUs: UInt64) -> PictureStep {
         guard !isStopped, !isHandedOver, nextAnswer > 0 else {
             silentSinceUs = nil

@@ -184,7 +184,7 @@ extension ClientSession {
     }
 
     private func penSessionEnded(_ reason: ByeReason) {
-        mirroring.ended(clock.continuous)
+        if let keyId = devices.current?.keys.keyId { mirroring.ended(by: keyId, clock.continuous) }
         switch reason {
         case .deviceRemoved: removedByPC()
         case .busy: retry(because: .busy)

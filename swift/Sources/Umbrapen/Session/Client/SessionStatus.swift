@@ -27,7 +27,8 @@ public enum SessionStatus: Sendable, Equatable {
     case refused
     /// Pairing got no answer.
     case noAnswer
-    /// The iPad couldn't store its key, so it isn't paired.
+    /// The iPad couldn't store its key, so it isn't paired. The PC sends the key again for a few seconds, and each time it is
+    /// tried again: this can still become `connecting` by itself.
     case keyNotStored
     /// The stored key can't be read now. It is still there.
     case keyNotReadable

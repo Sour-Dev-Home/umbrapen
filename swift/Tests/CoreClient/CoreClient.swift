@@ -68,26 +68,80 @@ private final class Network: TransportOpener {
     }
 }
 
+/// The app's part in the picture connection, without a socket, a decoder or a screen.
+private final class Pictures {
+    private var offer: MirrorOffer?
+    private var reader: PictureReader?
+    /// What the app has been given and hasn't dealt with.
+    private var token: PictureToken?
+
+    /// Every notice ends what was there before.
+    func told(_ notice: MirrorNotice) {
+        reader?.stop()
+        reader = nil
+        offer = if case .offered(let new, _) = notice { new } else { nil }
+    }
+
+    func open() {
+        reader = offer.flatMap { PictureReader($0) }
+        offer = nil
+        if let reader { perform(reader.open()) }
+    }
+
+    func receive(_ packet: [UInt8]) {
+        if let reader { perform(reader.receive(packet)) }
+    }
+
+    func tick(_ us: UInt64) {
+        if let reader { perform(reader.tick(nowUs: us)) }
+    }
+
+    /// The picture is on the screen, or gone from it.
+    func handled() {
+        if let reader, let token { perform(reader.handled(token)) }
+    }
+
+    private func perform(_ step: PictureStep) {
+        for answer in step.answers { say("answer \(hex(answer))") }
+        switch step.event {
+        case .picture(let picture, let token):
+            self.token = token
+            say("picture \(picture.view) \(picture.width) \(picture.height) \(picture.jpeg.count)")
+        case .paused(let token):
+            self.token = token
+            say("paused")
+        case .ended: say("over")
+        case nil: break
+        }
+    }
+}
+
 private final class Pad {
     private let clock = Clock()
     private let network = Network()
     private var storage = Storage()
     private var session: ClientSession
+    private let pictures = Pictures()
 
     init() {
-        session = Self.launch(clock, network, storage)
+        session = Self.launch(clock, network, storage, pictures)
     }
 
-    private static func launch(_ clock: Clock, _ network: Network, _ storage: Storage) -> ClientSession {
+    private static func launch(
+        _ clock: Clock, _ network: Network, _ storage: Storage, _ pictures: Pictures
+    ) -> ClientSession {
         ClientSession(
             opener: network, clock: clock, storage: storage, deviceName: "Test pad",
             capabilities: [.angles, .coalesced], surface: { SurfaceSize(widthPt: 960, heightPt: 540) },
             onStatus: { say("status \($0)") },
             onView: { say($0.map { "view \($0.number) \($0.view.left) \($0.view.top)" } ?? "view none") },
-            onMirroring: { say("mirror \(text($0))") })
+            onMirroring: {
+                pictures.told($0)
+                say("mirror \(text($0))")
+            })
     }
 
-    /// With the offer's keys, because the test is the picture connection. They open nothing but the test's own.
+    /// With the offer's keys, because the test can be the picture connection. They open nothing but the test's own.
     private static func text(_ notice: MirrorNotice) -> String {
         switch notice {
         case .offered(let offer, let address):
@@ -102,7 +156,9 @@ private final class Pad {
     func obey(_ words: [String]) -> Bool {
         switch words.first {
         // The app was killed: nothing says goodbye.
-        case "relaunch": session = Self.launch(clock, network, storage)
+        case "relaunch": session = Self.launch(clock, network, storage, pictures)
+        case "openPictures": pictures.open()
+        case "handled": pictures.handled()
         case "connect": session.connect()
         case "stop": session.stop()
         case "suspend": session.suspend()
@@ -122,11 +178,15 @@ private final class Pad {
             guard let us = UInt64(rest[0]) else { return false }
             clock.us = us
             storage = Storage()
-            session = Self.launch(clock, network, storage)
+            session = Self.launch(clock, network, storage, pictures)
         case ("tick", 1):
             guard let us = UInt64(rest[0]) else { return false }
             clock.us = us
             session.tick()
+            pictures.tick(us)
+        case ("pictures", 1):
+            guard let packet = bytes(rest[0]) else { return false }
+            pictures.receive(packet)
         case ("pair", 1):
             guard let code = PairingCode(rest[0]) else { return false }
             session.pair(with: code)

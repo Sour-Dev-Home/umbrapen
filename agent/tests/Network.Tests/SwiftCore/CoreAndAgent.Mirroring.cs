@@ -46,6 +46,46 @@ internal sealed partial class CoreAndAgent
         return offer[2];
     }
 
+    /// <summary>The Swift core's own <c>PictureReader</c> takes the offer, and the agent its first packet.</summary>
+    /// <returns>The picture connection, for the calls below.</returns>
+    public async Task<object> OpenPicturesAsync()
+    {
+        var connection = new object();
+        Assert.Empty(await CarryAnswersAsync("openPictures", connection));
+        Assert.True(Server.CurrentMirroring!.IsConnected);
+        return connection;
+    }
+
+    /// <summary>The agent seals this, and the Swift core opens it. Its answers go back to the agent.</summary>
+    /// <param name="inside">What the packet holds.</param>
+    /// <param name="connection">The picture connection.</param>
+    /// <param name="isPicture">A picture of the view.</param>
+    /// <returns>What the app must do now.</returns>
+    public async Task<List<string>> ShowAsync(byte[] inside, object connection, bool isPicture = false)
+    {
+        var packet = new byte[inside.Length + PictureChannel.OverheadBytes];
+        Assert.True(Server.CurrentMirroring!.TrySeal(
+            inside, packet, isPicture ? World.NowMicros : null, out var length));
+        return await CarryAnswersAsync("pictures " + Convert.ToHexString(packet.AsSpan(..length)), connection);
+    }
+
+    /// <summary>The app has drawn the picture, or wiped it for "paused".</summary>
+    public Task<List<string>> HandledAsync(object connection) => CarryAnswersAsync("handled", connection);
+
+    /// <returns>Everything but the answers, which the agent must take.</returns>
+    private async Task<List<string>> CarryAnswersAsync(string command, object connection)
+    {
+        const string Answer = "answer ";
+        var said = await TellAsync(command);
+        foreach (var line in said.Where(line => line.StartsWith(Answer, StringComparison.Ordinal)))
+        {
+            Assert.True(Server.CurrentMirroring!.TryReceive(
+                Convert.FromHexString(line.AsSpan(Answer.Length)), connection));
+        }
+
+        return [.. said.Where(line => !line.StartsWith(Answer, StringComparison.Ordinal))];
+    }
+
     private static byte[] Shown(PictureChannel channel, uint count)
     {
         Span<byte> shown = stackalloc byte[Codec.MaxMessageBytes];

@@ -213,7 +213,9 @@ swift_in_container() {
     -e GIT_CONFIG_VALUE_0=https://github.com/apple/ -e GIT_CONFIG_KEY_1=safe.directory -e 'GIT_CONFIG_VALUE_1=*' \
     -v "$folder/Package.swift:/src/Package.swift:ro" -v "$folder/Package.resolved:/src/Package.resolved:ro" \
     -v "$folder/swift:/src/swift:ro" \
-    -v "$folder/docs/protocol/vectors:/src/docs/protocol/vectors:ro" -v "$folder/.build:/src/.build" \
+    -v "$folder/docs/protocol/vectors:/src/docs/protocol/vectors:ro" \
+    -v "$folder/docs/reference/connection-states.md:/src/docs/reference/connection-states.md:ro" \
+    -e UMBRAPEN_WALKS -v "$folder/.build:/src/.build" \
     -v "$folder/.build/packages:/src/.build/packages:ro" \
     -w /src "$swift_image" swift "$@"
 }

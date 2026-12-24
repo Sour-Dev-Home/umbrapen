@@ -1,5 +1,6 @@
 #if DEBUG
 using Umbrapen.Core.Pen;
+using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.Network.Tests.SwiftCore;
@@ -87,6 +88,81 @@ public sealed partial class SwiftCoreTests
 
         await ExpectNoOfferAsync(both);
         Assert.False(both.Server.IsMirroring);
+    }
+
+    /// <summary>
+    /// The Swift core's own <c>PictureReader</c> on the other end, where the tests above answer for it. What it answers
+    /// is what gives the pen back, so the agent must take each answer for what it is.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public async Task The_Swift_picture_reader_shows_pauses_and_ends_with_the_agents_own_mirroring()
+    {
+        using var both = await CoreAndAgent.StartAsync(core);
+        await both.PairAsync();
+        await both.AgreeToMirrorAsync();
+        var connection = await both.OpenPicturesAsync();
+        var mirroring = both.Server.CurrentMirroring!;
+
+        // Two on their way, and no third. An answer comes only once the app has drawn.
+        Assert.Equal(["picture 3 64 48 26"], await both.ShowAsync(Picture(view: 3), connection, isPicture: true));
+        Assert.Empty(await both.ShowAsync(Picture(view: 0), connection));
+        Assert.False(mirroring.TrySeal(KeepAlive, new byte[64], null, out _));
+        Assert.False(mirroring.Agreement.HasShown);
+        Assert.Equal(["picture 0 64 48 26"], await both.HandledAsync(connection));
+        Assert.True(mirroring.Agreement.HasShown);
+        Assert.Empty(await both.HandledAsync(connection));
+
+        for (var second = 0; second < 600; second++)
+        {
+            Assert.Empty(await both.ShowAsync(KeepAlive, connection));
+            await both.PassAsync(1_000, stepMs: 500);
+        }
+
+        Assert.Equal(MirrorState.Paused, both.Server.MirrorState);
+        Assert.Equal(["paused"], await both.ShowAsync(Paused, connection));
+        Assert.Empty(await both.HandledAsync(connection));
+
+        // The touch that ends the pause gives the pen back only with the next picture.
+        await both.TellAsync("touch");
+        await DrawStrokeAsync(both);
+        Assert.Empty(both.Pen.Strokes);
+        Assert.Single(await both.ShowAsync(Picture(view: 3), connection, isPicture: true));
+        Assert.Empty(await both.HandledAsync(connection));
+        await DrawStrokeAsync(both);
+        Assert.Equal(WholeStroke, Assert.Single(both.Pen.Strokes));
+
+        // A picture that the app was still decoding when it was hidden isn't answered any more.
+        Assert.Single(await both.ShowAsync(Picture(view: 3), connection, isPicture: true));
+        await both.TellAsync("suspend");
+        Assert.Empty(await both.TellAsync("handled"));
+    }
+
+    private static byte[] KeepAlive => Encoded(PictureCodec.EncodeKeepAlive);
+
+    private static byte[] Paused => Encoded(PictureCodec.EncodePaused);
+
+    private delegate int Encoder(Span<byte> destination);
+
+    private static byte[] Encoded(Encoder encode)
+    {
+        var bytes = new byte[1];
+        Assert.Equal(1, encode(bytes));
+        return bytes;
+    }
+
+    /// <summary>
+    /// The markers of a baseline JPEG of 64 by 48 pixels, as in <c>MadeUpJpeg</c> of the Swift tests: the reader compares
+    /// that size with the header's.
+    /// </summary>
+    private static byte[] Picture(byte view)
+    {
+        byte[] jpeg =
+        [
+            0xFF, 0xD8, 0xFF, 0xE0, 0, 7, .. "JFIF"u8, 0, 0xFF, 0xC0, 0, 11, 8, 0, 48, 0, 64, 1, 1, 0x11, 0, 0xFF, 0xD9,
+        ];
+        var picture = new byte[PictureCodec.HeaderBytes + jpeg.Length];
+        _ = PictureCodec.Encode(new PictureHeader(view, 64, 48, 0, 0, 1, 1), jpeg, picture);
+        return picture;
     }
 
     /// <summary>The app comes back. The pen draws at once, because it waits for no picture.</summary>
