@@ -299,6 +299,7 @@ describe("the page's side of the worker", () => {
     const style: Record<string, string> = {};
     const canvas = { width: 300, height: 150, style, getContext: () => context } as unknown as HTMLCanvasElement;
     let nowMs = 0;
+    let dateMs = 0;
     /** What the page says of a picture's place, and which it was asked about. */
     const places = { now: undefined as Placing | undefined, asked: [] as Edges[] };
     const made = createMirrorView(
@@ -316,6 +317,7 @@ describe("the page's side of the worker", () => {
         return worker;
       },
       () => (nowMs += 2),
+      () => dateMs,
       () => page.hidden,
       () => changes.push(made.isShown()),
       (edges) => {
@@ -331,7 +333,10 @@ describe("the page's side of the worker", () => {
       workers[at]!.onmessage?.({ data: { type: "picture", bitmap, edges, openMs, decodeMs: 9 } });
       return bitmap;
     };
-    return { style, places, made, page, workers, canvas, drawn, picture, changes, cleared: () => cleared, bitmapsClosed: () => bitmapsClosed };
+    const pass = (ms: number) => void (nowMs += ms);
+    /** The iPad sleeps, and the page's own clock with it. */
+    const sleep = (ms: number) => void (dateMs += ms);
+    return { sleep, style, places, made, page, workers, canvas, drawn, picture, changes, pass, cleared: () => cleared, bitmapsClosed: () => bitmapsClosed };
   }
 
   it("hands the keys over by name, so that the copy holds them", () => {
@@ -455,17 +460,85 @@ describe("the page's side of the worker", () => {
     expect(t.changes).toEqual([]);
   });
 
-  it("starts nothing for an offer that comes while the page is hidden, also once it shows again", () => {
-    const t = view();
-    const dropped = offer();
-    t.page.hidden = true;
+  describe("while the page is hidden", () => {
+    /** An offer as the client gives it: its keys are cleared as soon as `start` returns. */
+    const receive = (t: ReturnType<typeof view>, number = mirroring) => {
+      const received = { ...offer(), mirroring: number };
+      t.made.start(received, "ws://localhost/mirror");
+      received.agentKey.fill(0);
+      received.clientKey.fill(0);
+    };
 
-    t.made.start(dropped, "ws://localhost/mirror");
-    t.page.hidden = false;
+    it("takes no offer, and takes the newest one, once, when it shows again", () => {
+      const t = view();
+      t.page.hidden = true;
+      receive(t, 1);
+      receive(t, 2);
+      t.made.resume();
+      expect(t.workers).toHaveLength(0);
 
-    expect(t.workers).toHaveLength(0);
-    expect(dropped.agentKey).toEqual(new Uint8Array(32));
-    expect(dropped.clientKey).toEqual(new Uint8Array(32));
+      t.page.hidden = false;
+      t.made.resume();
+      t.made.resume();
+
+      expect(t.workers.map((worker) => worker.posted)).toEqual([
+        [{ type: "start", url: "ws://localhost/mirror", mirroring: 2, agentKey, clientKey }],
+      ]);
+    });
+
+    it("forgets the offer that waits when it is stopped, and clears its keys", () => {
+      const t = view();
+      const slice = vi.spyOn(Uint8Array.prototype, "slice");
+      t.page.hidden = true;
+      receive(t);
+      const copies = slice.mock.results.slice(-2).map((result) => result.value as Uint8Array);
+      slice.mockRestore();
+      expect(copies).toEqual([agentKey, clientKey]);
+
+      t.made.stop();
+      t.page.hidden = false;
+      t.made.resume();
+
+      expect(t.workers).toHaveLength(0);
+      expect(copies).toEqual([new Uint8Array(32), new Uint8Array(32)]);
+    });
+
+    it("doesn't take an offer that ran out while the page's clock stood still", () => {
+      const t = view();
+      t.page.hidden = true;
+      receive(t);
+
+      t.sleep(10_000);
+      t.page.hidden = false;
+      t.made.resume();
+
+      expect(t.workers).toHaveLength(0);
+    });
+
+    it.each(["tick", "resume"] as const)("wipes the keys of an offer whose 10 s are over, at the next %s", (when) => {
+      const t = view();
+      const slice = vi.spyOn(Uint8Array.prototype, "slice");
+      t.page.hidden = true;
+      receive(t);
+      const copies = slice.mock.results.slice(-2).map((result) => result.value as Uint8Array);
+      slice.mockRestore();
+      t.pass(9_990);
+      t.made.tick();
+      expect(copies).toEqual([agentKey, clientKey]);
+
+      t.pass(10);
+      // Without a tick, as when Safari stopped the page's timers.
+      if (when === "tick") t.made.tick();
+      else {
+        t.page.hidden = false;
+        t.made.resume();
+      }
+
+      expect(copies).toEqual([new Uint8Array(32), new Uint8Array(32)]);
+      t.page.hidden = false;
+      t.made.resume();
+      expect(t.workers).toHaveLength(0);
+    });
   });
 
   it("stops the worker before it starts another", () => {

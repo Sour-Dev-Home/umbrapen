@@ -29,6 +29,7 @@ import { BarRules, endsEraser } from "./barRules";
 import { Ink, strokeWidth, type Segment } from "./ink";
 import { createMirrorView, type MirrorWorker, type Placing } from "./mirrorView";
 import { startNetwork } from "./network";
+import type { PageStatus } from "./status";
 import "./styles.css";
 import { ViewMover } from "./viewMover";
 import { isSame, placed, viewBox } from "./viewPlace";
@@ -72,12 +73,14 @@ const mirror = createMirrorView(
   // The cast: the view reads only a message's data, which a test can give without a whole MessageEvent.
   () => new Worker(new URL("./mirrorWorker.ts", import.meta.url), { type: "module" }) as unknown as MirrorWorker,
   () => performance.now(),
+  () => Date.now(),
   () => document.visibilityState === "hidden",
   () => {
     // Ink has other colours over a picture than on the paper, and pictures of the monitor show the real lines. Only
     // the page's own trace goes: the program on the PC keeps what was drawn.
     clearInk();
     mirrorPaused.dataset["shown"] = String(mirror.isPaused());
+    stops.sees(mirror.isShown() || mirror.isPaused(), nowUs());
   },
   placeOfPicture,
 );
@@ -89,9 +92,10 @@ function stopMirroring(): void {
   mirror.stop();
 }
 
-// A hidden page shows nothing, and ends it: it never starts again by itself.
+// A hidden page keeps no picture and closes the pictures' connection. The PC isn't told to stop: to it the iPad is away,
+// and may come back within the minute (ADR 0016, "States").
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") stopMirroring();
+  if (document.visibilityState === "hidden") mirror.stop();
 });
 
 /** The drawing surface in CSS pixels, as the PC is told it. */
@@ -125,6 +129,11 @@ function onView(view: ShownView | undefined): void {
   if (isMoved) clearInk();
 }
 
+/** The PC said goodbye, which ends its mirroring too, or the page has forgotten its key and can't tell it anything. */
+const ENDS_MIRRORING: ReadonlySet<PageStatus> = new Set<PageStatus>([
+  "paused", "busy", "back-soon", "ended", "removed", "gave-up", "not-back",
+]);
+
 /** From a "paused" until the next "connected". */
 let wasPaused = false;
 /** Whether the PC takes input now, as far as the page was told. */
@@ -144,6 +153,7 @@ const network = startNetwork(window, element<HTMLElement>("#status"), {
     const isBack = status === "connected" && wasPaused;
     if (status === "paused" || status === "connected") wasPaused = status === "paused";
     if (isBack || endsEraser(status)) setEraser(false);
+    if (ENDS_MIRRORING.has(status)) stops.over();
     // Not for the first statuses, which come before the bar below exists: index.html has the buttons unavailable.
     if (isConnected !== (status === "connected")) {
       isConnected = !isConnected;
@@ -239,9 +249,12 @@ function resize(): void {
   network.tick();
 }
 
-/** The mirroring's own figures and switch, only while pictures come, and Stop also while they are paused. */
+/**
+ * The mirroring's own figures and switch, only while pictures come. Stop also while they are paused, or gone although
+ * the PC may go on with them: it holds the pen then, and this frees it.
+ */
 function show(): void {
-  mirrorStop.hidden = !mirror.isShown() && !mirror.isPaused();
+  mirrorStop.hidden = !stops.canStop(nowUs());
   inkSwitch.hidden = !mirror.isShown();
   document.body.classList.toggle("mirroring", mirror.isShown());
   const figures = mirror.figures();
@@ -503,7 +516,10 @@ onPageInterrupted(document, window, () => {
 });
 // After the above, so that an open stroke has ended. The PC is tried at once, not at the next wait's end.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") network.wake();
+  if (document.visibilityState !== "visible") return;
+  network.wake();
+  // After that: a session that was lost meanwhile takes its offer with it.
+  mirror.resume();
 });
 
 // Stops scrolling, zooming, selection and callouts that CSS alone may not [NEEDS VERIFICATION: on iPadOS].
@@ -521,6 +537,7 @@ setInterval(() => {
   // The bar's own contacts have no time limit.
   for (const contacts of controlContacts) contacts.tick(nowUs());
   network.tick();
+  mirror.tick();
   mover.tick(nowUs(), network.buffered() === 0);
   const tap = taps.poll(nowUs());
   if (tap !== undefined) network.sendTap(tap.kind, tap.timeUs);

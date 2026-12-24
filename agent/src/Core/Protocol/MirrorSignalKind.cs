@@ -8,6 +8,6 @@ public enum MirrorSignalKind
     /// <summary>A finger or the Pencil touches the glass.</summary>
     Touch = 1,
 
-    /// <summary>The user stopped the mirroring there, or the page was hidden.</summary>
+    /// <summary>The user stopped the mirroring there.</summary>
     Stop = 2,
 }
