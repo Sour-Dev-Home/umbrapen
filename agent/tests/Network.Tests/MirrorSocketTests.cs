@@ -2,6 +2,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.WebSockets;
+using System.Text.RegularExpressions;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
@@ -831,11 +832,12 @@ public sealed class MirrorSocketTests
         mirror.Pictures.Header = View;
         mirror.Pictures.Need = BackdropNeed.Stale;
         await mirror.OpenAsync();
-        for (var i = 0; i < 3; i++)
+        // Later() moves the clock by 100 ms at a time, and each step may bring a picture. So one step, then one picture.
+        for (var i = 0; i < 15; i++)
         {
             Assert.Equal(View, await mirror.PictureAsync());
             await mirror.AnswerAsync();
-            mirror.Later(500);
+            mirror.Later(100);
         }
 
         Assert.Equal(View, await mirror.PictureAsync());
@@ -846,7 +848,11 @@ public sealed class MirrorSocketTests
         Assert.Equal(0, mirror.Pictures.Backdrops);
 
         await mirror.AnswerAsync();
-        mirror.Later(20);
+        // Else the look at 20 ms can come before the answer, and this clock never brings another.
+        await Listening.Eventually(() => Regex.IsMatch(mirror.Timings.Text(), "Answered: [^\n]* 16(\n|$)"));
+        // The last look took a turn only if there was something to look at. Without one the backdrop is due at once.
+        if (isAsked)
+            mirror.Later(20);
 
         Assert.Equal(Whole, await mirror.PictureAsync());
         await mirror.AnswerAsync();
