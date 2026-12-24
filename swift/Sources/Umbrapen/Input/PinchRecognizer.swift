@@ -29,6 +29,33 @@ struct PinchRecognizer {
         var trail: [Place]
         /// It has been too wide for a finger.
         var isPalm: Bool
+        /// It has been further from its landing than a tap may get.
+        var hasMoved = false
+        /// At its latest move it was that far.
+        var isFar = false
+        /// It was wide or rested long before it moved: a finger that lands this long after it or later finds a hand here.
+        var handAfterUs: Int64?
+
+        /// So long and so still that it is a hand, however narrow.
+        func hasRested(at timeUs: UInt64) -> Bool {
+            !hasMoved && microseconds(from: from.timeUs, to: timeUs) > PinchRecognizer.beginsWithinUs
+        }
+
+        func isHand(at timeUs: UInt64) -> Bool {
+            let isKnown = handAfterUs.map { microseconds(from: from.timeUs, to: timeUs) >= $0 } ?? false
+            return isKnown || hasRested(at: timeUs)
+        }
+    }
+
+    /// A resting hand: beside it, fingers move the view as if it weren't there. It is one until it lifts.
+    private struct Hand {
+        var x: Double
+        var y: Double
+        /// Where it was when the first of the fingers now down landed.
+        var atLanding: (x: Double, y: Double)
+        /// No finger counts that lands sooner than `waitUs` after this.
+        var sinceUs: UInt64
+        var waitUs: Int64
     }
 
     // First guesses, to be tuned on the iPad: both keep a palm out, which lands bit by bit, rests, and slides later.
@@ -49,13 +76,25 @@ struct PinchRecognizer {
     /// though one began at 104. With two the width says nothing, because thumbs that pinched were up to 146. How wide any
     /// of them is in this app is [NEEDS VERIFICATION].
     private static let palmPt = 130.0
+    /// A wide contact that rested is a hand from this long after its landing, and a forgotten one from this long after it
+    /// was noticed again: a finger that lands sooner moves nothing. Over `togetherUs`, which leaves room for a pinch. A
+    /// first guess.
+    private static let handAfterUs: Int64 = 500_000
+    /// A hand that has shifted further than this since a finger landed keeps it from beginning: a hand and its little finger
+    /// shift together. Less than `TapRecognizer.maxMove`, so that the hand shows it before the finger may begin. A first
+    /// guess [NEEDS VERIFICATION: by hand].
+    private static let handShiftPt = 10.0
     /// No surface is this large, so a place further out is none.
     private static let maxPlace = 1_000_000.0
     /// Bits of `ShownView.fingers`.
     private static let (one, two): (UInt8, UInt8) = (1, 2)
 
     private var allowed: UInt8 = 0
+    /// The contacts that aren't known to be a hand.
     private var fingers: [Int: Finger] = [:]
+    /// Without a bound: a hand whose lift got lost leaves a few numbers here until the next interruption, and only makes a
+    /// finger begin one event later.
+    private var hands: [Int: Hand] = [:]
     /// Of the touches under way, from the first finger down until none is left.
     private var startUs: UInt64 = 0
     private var landedUs: UInt64 = 0
@@ -82,20 +121,34 @@ struct PinchRecognizer {
 
     /// `contactPt` is the contact's longer side, 0 when nobody says.
     mutating func down(_ id: Int, x: Double, y: Double, timeUs: UInt64, contactPt: Double) {
+        // A gesture under way has shown that its contacts are fingers, however still or wide one of them is.
+        if !isMoving { findHands(timeUs) }
         fingers = fingers.filter {
             microseconds(from: $0.value.lastUs, to: timeUs) <= TapRecognizer.fingerLostUs
         }
+        // An older contact had this id, and its end was lost.
+        hands[id] = nil
         if fingers.isEmpty {
             finish(.abort)
             startUs = timeUs
-            // By the events' own times: the Pencil's lift may be told before a finger that landed beside it.
-            let isBesidePen = isPenTouching || penEndUs.map { microseconds(from: $0, to: timeUs) < 0 } ?? false
             let isQuiet = quietSinceUs.map { microseconds(from: $0, to: timeUs) < TapRecognizer.quietUs } ?? false
-            isSpoiled = isBesidePen || isQuiet
+            isSpoiled = isQuiet || hands.values.contains { microseconds(from: $0.sinceUs, to: timeUs) < $0.waitUs }
+            hands = hands.mapValues {
+                var hand = $0
+                hand.atLanding = (hand.x, hand.y)
+                return hand
+            }
+        }
+        // By the events' own times: the Pencil's lift may be told before a contact that landed beside it.
+        if isPenTouching || penEndUs.map({ microseconds(from: $0, to: timeUs) < 0 }) ?? false {
+            fingers[id] = nil
+            return addHand(id, x: x, y: y, sinceUs: timeUs, waitUs: 0)
         }
         let isPalm = contactPt >= Self.palmPt
         let from = Place(x: x, y: y, timeUs: timeUs)
-        fingers[id] = Finger(from: from, x: x, y: y, lastUs: timeUs, trail: [from], isPalm: isPalm)
+        var finger = Finger(from: from, x: x, y: y, lastUs: timeUs, trail: [from], isPalm: isPalm)
+        if isPalm { finger.handAfterUs = Self.handAfterUs }
+        fingers[id] = finger
         landedUs = timeUs
         guard Self.isPlace(x, y) else { return finish(.abort) }
         if isMoving, fingers.count == 2, mayBegin {
@@ -107,13 +160,30 @@ struct PinchRecognizer {
     }
 
     mutating func move(_ id: Int, x: Double, y: Double, timeUs: UInt64, contactPt: Double) {
-        guard var finger = fingers[id] else {
-            // One that was forgotten is still there, and nobody knows since when.
-            down(id, x: x, y: y, timeUs: timeUs, contactPt: 0)
-            return finish(.abort)
+        if var hand = hands[id] {
+            (hand.x, hand.y) = (x, y)
+            hands[id] = hand
+            // A writing hand that shifts may bring its little finger along.
+            let (dx, dy) = (x - hand.atLanding.x, y - hand.atLanding.y)
+            let isStill = Self.isPlace(x, y) && !Self.isFurther(dx, dy, than: Self.handShiftPt)
+            if !isMoving, !isStill { finish(.abort) }
+            return
         }
+        guard var finger = fingers[id] else {
+            // One that was forgotten is still there. Nobody knows since when, nor how far it has moved.
+            addHand(id, x: x, y: y, sinceUs: timeUs, waitUs: Self.handAfterUs)
+            if !isMoving { finish(.abort) }
+            return
+        }
+        if finger.hasRested(at: timeUs) {
+            finger.handAfterUs = microseconds(from: finger.from.timeUs, to: timeUs)
+        }
+        let wasFar = finger.isFar
+        finger.isFar = Self.isFurther(x - finger.from.x, y - finger.from.y, than: TapRecognizer.maxMove)
+        finger.hasMoved = finger.hasMoved || finger.isFar
         (finger.x, finger.y, finger.lastUs) = (x, y, timeUs)
         finger.isPalm = finger.isPalm || contactPt >= Self.palmPt
+        if finger.isPalm, !finger.hasMoved, finger.handAfterUs == nil { finger.handAfterUs = Self.handAfterUs }
         fingers[id] = finger
         guard !isSpoiled else { return }
         guard Self.isPlace(x, y) else { return finish(.abort) }
@@ -129,8 +199,9 @@ struct PinchRecognizer {
             return
         }
         guard !isMoving else { return events.append(.move(now)) }
-        let (dx, dy) = (x - finger.from.x, y - finger.from.y)
-        guard mayBegin, dx * dx + dy * dy > TapRecognizer.maxMove * TapRecognizer.maxMove else { return }
+        guard mayBegin, finger.isFar else { return }
+        // Its next move is soon enough: the hand's own move of the same moment may be told after this one.
+        guard hands.isEmpty || wasFar else { return }
         guard microseconds(from: landedUs, to: timeUs) <= Self.beginsWithinUs else { return finish(.abort) }
         isMoving = true
         // From here and not from where they landed, so that the view doesn't jump.
@@ -138,23 +209,32 @@ struct PinchRecognizer {
     }
 
     mutating func up(_ id: Int, timeUs: UInt64) {
+        hands[id] = nil
         let isAlone = fingers.count == 1
-        guard let finger = fingers.removeValue(forKey: id) else { return finish(.abort) }
+        // Else a hand, or a contact that was forgotten: it was no part of what the fingers do.
+        guard let finger = fingers.removeValue(forKey: id) else { return }
         finish(.end(isAlone ? Self.speed(finger.trail, at: timeUs) : nil))
     }
 
     /// The system took the touch away. iPadOS does that to real swipes too (seen in Safari on an iPad Air 3 on 2026-12-23:
     /// 63 wide, 122 in 180 ms), so what a finger alone has moved stays. One that grew wide has broken its move off before.
     mutating func cancel(_ id: Int) {
+        hands[id] = nil
         let isAlone = fingers.count == 1
-        finish(fingers.removeValue(forKey: id) != nil && isAlone ? .end(nil) : .abort)
+        guard fingers.removeValue(forKey: id) != nil else { return }
+        finish(isAlone ? .end(nil) : .abort)
     }
 
     /// Every sample of the Pencil. A hover breaks nothing off.
     mutating func pen(_ phase: PenPhase, timeUs: UInt64) {
         let isTouching = phase == .down || phase == .move
         let hasEnded = phase == .up || phase == .cancel
-        if isTouching || hasEnded { finish(.abort) }
+        if isTouching || hasEnded {
+            finish(.abort)
+            // What is down beside the Pencil is the hand that holds it, whatever it did before.
+            for (id, finger) in fingers { addHand(id, x: finger.x, y: finger.y, sinceUs: timeUs, waitUs: 0) }
+            fingers = [:]
+        }
         if hasEnded || (isPenTouching && !isTouching) { penEndUs = timeUs }
         isPenTouching = isTouching
     }
@@ -173,13 +253,25 @@ struct PinchRecognizer {
     /// Touches may have stopped arriving: a hand may lie there, forgotten.
     mutating func interrupted(_ nowUs: UInt64) {
         finish(.abort)
-        fingers = [:]
+        (fingers, hands) = ([:], [:])
         if isPenTouching { penEndUs = nowUs }
         isPenTouching = false
         quietSinceUs = nowUs
     }
 
-    /// Nothing more comes of these touches, until all of them are gone.
+    /// Only when a finger lands, so that two that land together stay a pinch, however wide they are.
+    private mutating func findHands(_ timeUs: UInt64) {
+        for (id, finger) in fingers where finger.isHand(at: timeUs) {
+            fingers[id] = nil
+            addHand(id, x: finger.x, y: finger.y, sinceUs: timeUs, waitUs: 0)
+        }
+    }
+
+    private mutating func addHand(_ id: Int, x: Double, y: Double, sinceUs: UInt64, waitUs: Int64) {
+        hands[id] = Hand(x: x, y: y, atLanding: (x, y), sinceUs: sinceUs, waitUs: waitUs)
+    }
+
+    /// Nothing more comes of these touches, until all fingers are gone. A hand may stay.
     private mutating func finish(_ how: Event) {
         isSpoiled = true
         guard isMoving else { return }
@@ -203,6 +295,10 @@ struct PinchRecognizer {
 
     /// Whether as many fingers as are down now may move the view.
     private var mayBegin: Bool { allowed & (fingers.count == 1 ? Self.one : Self.two) != 0 }
+
+    private static func isFurther(_ dx: Double, _ dy: Double, than limit: Double) -> Bool {
+        dx * dx + dy * dy > limit * limit
+    }
 
     private static func isPlace(_ x: Double, _ y: Double) -> Bool { abs(x) < maxPlace && abs(y) < maxPlace }
 
