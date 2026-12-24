@@ -38,10 +38,12 @@ internal sealed class MadeUpPictures : INamedPictureSource
     private readonly MemoryStream _jpeg = new(PictureCodec.MaxBytes);
     private readonly MirrorScope _agreed;
     private readonly Func<PenView?> _view;
+    private readonly Backdrop _backdrop;
     private PenView? _shown;
     private Int32Rect _part = new(0, 0, Width, Height);
     private PictureHeader _header;
     private long? _startUs;
+    private bool _isSent;
 
     public static string WhatItShows => "This test version sends only made-up pictures, not your screen.";
 
@@ -50,6 +52,7 @@ internal sealed class MadeUpPictures : INamedPictureSource
     public MadeUpPictures(MirrorScope agreed, Func<PenView?> view)
     {
         (_agreed, _view) = (agreed, view);
+        _backdrop = new Backdrop(agreed, Width, Height);
         Show(view());
         WritePage();
         _page.CopyTo(_pixels.AsSpan());
@@ -64,6 +67,9 @@ internal sealed class MadeUpPictures : INamedPictureSource
         var isMoved = !ReferenceEquals(view, _shown);
         if (isMoved)
             Show(view);
+        // No known view: the number 0 is a backdrop's.
+        if (_header.View == 0)
+            return false;
         if (intoUs >= MovingUs)
             return isMoved;
 
@@ -72,6 +78,7 @@ internal sealed class MadeUpPictures : INamedPictureSource
         var left = (int)(intoUs * SquarePxPerSecond / 1_000_000 % (Width - SquarePx));
         for (var y = SquareTopPx; y < SquareTopPx + SquarePx; y++)
             _pixels.AsSpan((y * Stride) + (left * BytesPerPixel), SquarePx * BytesPerPixel).Fill(0x60);
+        _backdrop.Changed();
         return true;
     }
 
@@ -84,11 +91,18 @@ internal sealed class MadeUpPictures : INamedPictureSource
         encoder.Save(_jpeg);
         picture = _header;
         jpeg = _jpeg.GetBuffer().AsMemory(0, (int)_jpeg.Length);
-        return true;
+        return _isSent = true;
     }
+
+    public BackdropNeed Backdrop =>
+        _isSent && _part != new Int32Rect(0, 0, Width, Height) ? _backdrop.Need : BackdropNeed.None;
+
+    public bool TryMakeBackdrop(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
+        _backdrop.TryMake(_pixels, Stride, out picture, out jpeg);
 
     public void Clear()
     {
+        _backdrop.Clear();
         foreach (var buffer in Buffers)
             Array.Clear(buffer);
     }
@@ -100,7 +114,8 @@ internal sealed class MadeUpPictures : INamedPictureSource
     }
 
     /// <summary>All that holds a picture here. WPF makes a copy of its own, which nobody can clear.</summary>
-    internal IReadOnlyList<byte[]> Buffers => [_page, _pixels, _jpeg.GetBuffer()];
+    internal IReadOnlyList<byte[]> Buffers =>
+        [_page, _pixels, _jpeg.GetBuffer(), _backdrop.Jpeg, _backdrop.Pixels.ToArray()];
 
     /// <summary>The page lies over the agreed area, so the view shows a part of the page.</summary>
     private void Show(PenView? view)
@@ -112,6 +127,9 @@ internal sealed class MadeUpPictures : INamedPictureSource
         var (top, height) = Along(part.Top - area.Top, part.Height, area.Height, Height);
         _part = new Int32Rect(left, top, width, height);
         _header = _agreed.Header(number, part, (ushort)width, (ushort)height);
+        _isSent = false;
+        if (_part == new Int32Rect(0, 0, Width, Height))
+            _backdrop.Forget();
 
         static (int From, int Size) Along(int from, int size, int of, int page)
         {

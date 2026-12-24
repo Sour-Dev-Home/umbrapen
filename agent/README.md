@@ -247,12 +247,15 @@ everything on it counts as shown. Then "Show the main monitor on the iPad".
    the monitor's size in pixels. Say yes with the mouse. Then minimise Umbrapen's window and click Krita once.
 2. The sign appears first, then a picture. If none comes, move something on the screen once: a still screen may send nothing.
    **If it ends by itself,** write down the words and stop for today, also when they say that you can try again.
-3. **Zoom in on the iPad: only that part is on it,** not a pixel of what is around it, at none of the four edges. Open a menu
-   outside that part: the iPad doesn't change.
+3. **Zoom in on the iPad, wait a second, and drag with one finger,** slowly and fast, to every edge of the monitor. What
+   comes in at the edges is a little blurry and then sharp, **never empty,** without a flash or a line around the sharp
+   part. Zoom out fast: the same. Then open a menu outside the part that the iPad shows, wait a second and drag there: the
+   menu is there from the first moment. Nothing of another monitor ever shows, and nothing in the empty strips.
 4. Draw. The line appears in Krita, and then on the iPad at the same place. The mouse pointer is probably missing there: that is expected.
 5. **Open Umbrapen's window over that part** (tray icon; it couldn't be read on the iPad on 2026-12-23). It must not be on the iPad: you see what is behind it, or
    a black place. The pictures go on. **Do this step again with every build that changes the capture:** nothing else shows that
-   the window stays out.
+   the window stays out. Then put the window beside the part that the iPad shows, wait a second and drag there: it isn't in
+   the blurry picture either.
 6. Stop with Ctrl+Alt+P. The picture is gone from the iPad at once.
 
 **Stop for good and write down what you saw** if the iPad shows anything from another monitor, anything readable of

@@ -137,6 +137,25 @@ public sealed class MirrorLimitsTests : IDisposable
     }
 
     [Fact]
+    public void The_pen_is_busy_from_its_touch_until_a_second_after_and_fingers_that_move_the_view_are_not()
+    {
+        var view = _iPad.Pen.View;
+        _iPad.Client!.Send(Server, seq => new Message.WantedView(
+            seq, (ulong)_iPad.World.NowMicros, 0.5f, 0.5f, 0.5f));
+        Assert.NotSame(view, _iPad.Pen.View);
+        Assert.False(Server.IsPenBusy);
+
+        _iPad.Pencil(PenPhase.Down);
+        Assert.True(Server.IsPenBusy);
+        _iPad.Pencil(PenPhase.Up);
+        _iPad.World.NowMicros += (1_000 * MirroredIPad.Ms) - 1;
+        Assert.True(Server.IsPenBusy);
+        _iPad.World.NowMicros += 1;
+
+        Assert.False(Server.IsPenBusy);
+    }
+
+    [Fact]
     public void The_touch_that_wakes_it_neither_draws_nor_presses_anything()
     {
         _iPad.Reach(MirrorState.Paused);

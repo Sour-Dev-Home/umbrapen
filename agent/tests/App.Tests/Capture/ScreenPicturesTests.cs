@@ -27,11 +27,11 @@ public sealed class ScreenPicturesTests
         using var desktop = new FakeDesktop(monitorWidth, monitorHeight);
         desktop.Paint(area, Inside, Outside);
         var agreed = Scope(monitorWidth, monitorHeight, area);
-        var pictures = new ScreenPictures(agreed, _ => desktop, () => null);
+        var pictures = WholeOf(agreed, desktop);
 
         var (header, jpeg) = Take(pictures);
 
-        Assert.Equal(agreed.Header(0, area, (ushort)pictureWidth, (ushort)pictureHeight), header);
+        Assert.Equal(agreed.Header(1, area, (ushort)pictureWidth, (ushort)pictureHeight), header);
         Assert.True(agreed.Holds(header));
         // Beside the picture the buffer is still empty.
         Assert.All(
@@ -43,11 +43,36 @@ public sealed class ScreenPicturesTests
     }
 
     [Fact]
+    public void Without_a_known_view_there_is_no_picture_and_no_backdrop_until_there_is_one()
+    {
+        var area = new PenRegion(0, 0, 200, 150);
+        var small = new PenView(1, area, new PenRegion(0, 0, 100, 75), ViewFingers.Two);
+        PenView? view = null;
+        using var desktop = new FakeDesktop(200, 150);
+        desktop.Paint(area, Inside, Outside);
+        using var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
+        Assert.True(pictures.WaitForChange(out _));
+
+        Assert.False(pictures.Draw(0, out var loss));
+
+        Assert.Null(loss);
+        Assert.Equal(BackdropNeed.None, pictures.Backdrop);
+        // The screen stands still from here.
+        desktop.Result = FakeDesktop.WaitTimeout;
+        view = small;
+        Assert.Equal(1, Take(pictures).Header.View);
+        view = null;
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.False(pictures.Draw(0, out _));
+        Assert.Equal(BackdropNeed.None, pictures.Backdrop);
+    }
+
+    [Fact]
     public void A_picture_is_sent_only_when_the_agreed_area_changed()
     {
         var area = new PenRegion(64, 32, 96, 80);
         using var desktop = new FakeDesktop(200, 150);
-        var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => null);
+        var pictures = WholeOf(Scope(200, 150, area), desktop);
         // A black one too, as the buffer is at the start: it is the first.
         desktop.Paint(area, 0, Outside);
         AssertAll(0, Decode(Take(pictures).Jpeg).Pixels, tolerance: 4);
@@ -72,7 +97,7 @@ public sealed class ScreenPicturesTests
     {
         var area = new PenRegion(0, 0, width, height);
         var part = new PenRegion(left, top, viewWidth, viewHeight);
-        PenView? view = null;
+        var view = new PenView(8, area, area, ViewFingers.Two);
         using var desktop = new FakeDesktop(width, height);
         desktop.Paint(part, Inside, Outside);
         var agreed = Scope(width, height, area);
@@ -112,6 +137,103 @@ public sealed class ScreenPicturesTests
         desktop.Result = FakeDesktop.WaitTimeout;
         view = view with { Number = 2, Shown = two };
         AssertAll(Outside, Decode(Take(pictures).Jpeg).Pixels, tolerance: 4);
+        pictures.Dispose();
+    }
+
+    [Theory]
+    [InlineData(1920, 1080, 960, 540)]
+    [InlineData(1080, 1920, 540, 960)]
+    [InlineData(200, 150, 200, 150)] // Never made larger.
+    public void A_backdrop_shows_the_whole_agreed_area_and_only_that(
+        int width, int height, int pictureWidth, int pictureHeight)
+    {
+        // Around it a bright monitor that nobody agreed to show.
+        var area = new PenRegion(10, 20, width, height);
+        var part = new PenRegion(10, 20, width / 2, height / 2);
+        using var desktop = new FakeDesktop(width + 30, height + 40);
+        desktop.Paint(area, Inside, Outside);
+        var agreed = Scope(width + 30, height + 40, area);
+        var view = new PenView(5, area, part, ViewFingers.Two);
+        var pictures = new ScreenPictures(agreed, _ => desktop, () => view);
+        IPictureSource source = pictures;
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
+        Assert.True(pictures.Draw(0, out _));
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
+        Assert.True(pictures.TryCompress(out _, out _));
+        Assert.Equal(BackdropNeed.Missing, source.Backdrop);
+
+        Assert.True(source.TryMakeBackdrop(out var header, out var jpeg));
+
+        Assert.Equal(agreed.Header(0, area, (ushort)pictureWidth, (ushort)pictureHeight), header);
+        Assert.True(agreed.Holds(header));
+        var (size, pixels) = Decode(jpeg);
+        Assert.Equal((pictureWidth, pictureHeight), size);
+        AssertAll(Inside, pixels, tolerance: 6);
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
+        pictures.Dispose();
+    }
+
+    [Fact]
+    public void A_change_beside_the_view_makes_a_new_backdrop_and_one_that_changed_nothing_does_not()
+    {
+        var area = new PenRegion(0, 0, 200, 150);
+        var part = new PenRegion(0, 0, 100, 75);
+        using var desktop = new FakeDesktop(200, 150);
+        desktop.Paint(part, Inside, 0);
+        var view = new PenView(1, area, part, ViewFingers.Two);
+        var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
+        IPictureSource source = pictures;
+        _ = Take(pictures);
+        Assert.True(source.TryMakeBackdrop(out _, out _));
+
+        // Windows tells of a change that can't be seen.
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.False(pictures.Draw(0, out _));
+        Assert.Equal(BackdropNeed.Stale, source.Backdrop);
+        Assert.False(source.TryMakeBackdrop(out _, out _));
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
+
+        desktop.Paint(part, Inside, Outside);
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.False(pictures.Draw(0, out _));
+        Assert.Equal(BackdropNeed.Stale, source.Backdrop);
+        Assert.True(source.TryMakeBackdrop(out _, out var jpeg));
+
+        var pixels = Decode(jpeg).Pixels;
+        Assert.InRange(pixels[^2], 250, 255);
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
+        pictures.Dispose();
+    }
+
+    [Fact]
+    public void A_view_of_the_whole_monitor_needs_no_backdrop_and_the_next_smaller_one_a_new_one()
+    {
+        var area = new PenRegion(0, 0, 200, 150);
+        var small = new PenView(1, area, new PenRegion(0, 0, 100, 75), ViewFingers.Two);
+        PenView? view = small;
+        using var desktop = new FakeDesktop(200, 150);
+        var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
+        IPictureSource source = pictures;
+        _ = Take(pictures);
+        Assert.True(source.TryMakeBackdrop(out _, out _));
+
+        view = small with { Number = 2, Shown = area };
+        _ = Take(pictures);
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
+
+        // The iPad has the last picture of the whole behind it now, and it isn't known which one that is.
+        view = small with { Number = 3 };
+        _ = Take(pictures);
+        Assert.Equal(BackdropNeed.Missing, source.Backdrop);
+        Assert.True(source.TryMakeBackdrop(out _, out _));
+
+        // Between two smaller views it stays good.
+        view = small with { Number = 4, Shown = new PenRegion(50, 50, 100, 75) };
+        desktop.Result = FakeDesktop.WaitTimeout;
+        _ = Take(pictures);
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
         pictures.Dispose();
     }
 
@@ -156,7 +278,7 @@ public sealed class ScreenPicturesTests
         var random = new Random(1);
         using var desktop = new FakeDesktop(1920, 1080);
         desktop.Paint((_, _) => (uint)random.Next());
-        var pictures = new ScreenPictures(Scope(1920, 1080, new PenRegion(0, 0, 1920, 1080)), _ => desktop, () => null);
+        var pictures = WholeOf(Scope(1920, 1080, new PenRegion(0, 0, 1920, 1080)), desktop);
 
         var (_, jpeg) = Take(pictures);
 
@@ -169,7 +291,7 @@ public sealed class ScreenPicturesTests
     public void A_lost_screen_is_told_while_waiting_and_while_drawing()
     {
         using var desktop = new FakeDesktop(200, 150);
-        var pictures = new ScreenPictures(Scope(200, 150, new PenRegion(0, 0, 200, 150)), _ => desktop, () => null);
+        var pictures = WholeOf(Scope(200, 150, new PenRegion(0, 0, 200, 150)), desktop);
         Assert.True(pictures.WaitForChange(out _));
         desktop.ReleaseResult = FakeDesktop.AccessLost;
 
@@ -191,8 +313,9 @@ public sealed class ScreenPicturesTests
         var sender = Task.Run(
             () =>
             {
-                pictures = new ScreenPictures(Scope(200, 150, new PenRegion(1, 1, 90, 90)), _ => desktop, () => null);
+                pictures = WholeOf(Scope(200, 150, new PenRegion(1, 1, 90, 90)), desktop);
                 _ = Take(pictures);
+                Assert.True(pictures.TryMakeBackdrop(out _, out _));
                 Assert.True(pictures.Pixels.ContainsAnyExcept((byte)0));
                 Assert.True(pictures.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
                 desktop.WhileWaiting = () =>
@@ -221,8 +344,11 @@ public sealed class ScreenPicturesTests
     {
         using var desktop = new FakeDesktop(width, height);
         desktop.Paint((_, _) => Inside);
-        var pictures = new ScreenPictures(Scope(width, height, new PenRegion(0, 0, width, height)), _ => desktop, () => null);
+        var pictures = WholeOf(Scope(width, height, new PenRegion(0, 0, width, height)), desktop);
         var jpeg = Take(pictures).Jpeg;
+        Assert.True(pictures.TryMakeBackdrop(out _, out _));
+        Assert.True(pictures.BehindView.Pixels.ContainsAnyExcept((byte)0));
+        Assert.True(pictures.BehindView.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
         Assert.True(pictures.Pixels.ContainsAnyExcept((byte)0));
         Assert.True(pictures.Area.AsSpan().ContainsAnyExcept((byte)0));
 
@@ -242,6 +368,13 @@ public sealed class ScreenPicturesTests
             ["other programs' windows", "messages", "passwords"],
             seen => Assert.Contains(seen, ScreenPictures.WhatItShows, StringComparison.Ordinal));
         Assert.DoesNotContain("made-up", ScreenPictures.WhatItShows, StringComparison.Ordinal);
+    }
+
+    /// <summary>Pictures of a view that is all of the agreed area.</summary>
+    private static ScreenPictures WholeOf(MirrorScope agreed, FakeDesktop desktop)
+    {
+        var view = new PenView(1, agreed.Area, agreed.Area, ViewFingers.Two);
+        return new ScreenPictures(agreed, _ => desktop, () => view);
     }
 
     private static MirrorScope Scope(int width, int height, PenRegion area) =>
@@ -285,6 +418,8 @@ public sealed class ScreenPicturesTests
         Assert.False(pictures.Area.AsSpan().ContainsAnyExcept((byte)0));
         Assert.False(pictures.Pixels.ContainsAnyExcept((byte)0));
         Assert.False(pictures.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
+        Assert.False(pictures.BehindView.Pixels.ContainsAnyExcept((byte)0));
+        Assert.False(pictures.BehindView.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
     }
 }
 #endif

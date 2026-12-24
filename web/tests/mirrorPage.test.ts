@@ -20,10 +20,10 @@ const offer = () => ({ mirroring, agentKey: agentKey.slice(), clientKey: clientK
 const agentEnd = () => PictureChannel.forAgent(mirroring, agentKey, clientKey);
 
 /** A picture's content (spec-v0 §5): 23 header bytes, then the beginning of a JPEG. */
-function pictureBytes(width = 64, content = jpeg(width, 48)): Uint8Array {
+function pictureBytes(width = 64, content = jpeg(width, 48), viewNumber = 1): Uint8Array {
   const bytes = new Uint8Array(23 + content.length);
   const view = new DataView(bytes.buffer);
-  bytes.set([1, 23, 0]);
+  bytes.set([1, 23, viewNumber]);
   view.setUint16(3, width, true);
   view.setUint16(5, 48, true);
   view.setFloat32(15, 1, true);
@@ -257,6 +257,21 @@ describe("the worker", () => {
     expect(t.socket().sent).toHaveLength(2);
   });
 
+  it("hands a picture of no view over as a backdrop, and answers it like any other", async () => {
+    const t = worker();
+    t.socket().onopen?.();
+    t.socket().onmessage?.({ data: agentEnd().seal(pictureBytes(64, jpeg(64, 48), 0))!.buffer });
+    await settle();
+
+    const edges = { left: 0, top: 0, right: 1, bottom: 1 };
+    expect(t.posted).toEqual([{ message: { type: "backdrop", bitmap: t.bitmap, edges }, transfer: [t.bitmap] }]);
+    expect(t.socket().sent).toHaveLength(1);
+    t.scope.onmessage?.({ data: { type: "drawn" } });
+    await settle();
+
+    expect(t.socket().sent).toHaveLength(2);
+  });
+
   it("hands a pause over and answers it once the page says the picture is gone", async () => {
     const t = worker();
     t.socket().onopen?.();
@@ -298,12 +313,25 @@ describe("the page's side of the worker", () => {
     const context = { drawImage: (image: unknown) => void drawn.push(image), clearRect: () => void cleared++ };
     const style: Record<string, string> = {};
     const canvas = { width: 300, height: 150, style, getContext: () => context } as unknown as HTMLCanvasElement;
+    /** What lies on the canvas behind it: undefined once it was cleared. */
+    const behind = { image: undefined as unknown, style: {} as Record<string, string>, canvas: undefined as unknown };
+    const backdrop = {
+      width: 0,
+      height: 0,
+      style: behind.style,
+      getContext: () => ({
+        drawImage: (image: unknown) => void (behind.image = image),
+        clearRect: () => void (behind.image = undefined),
+      }),
+    } as unknown as HTMLCanvasElement;
+    behind.canvas = backdrop;
     let nowMs = 0;
     let dateMs = 0;
     /** What the page says of a picture's place, and which it was asked about. */
     const places = { now: undefined as Placing | undefined, asked: [] as Edges[] };
     const made = createMirrorView(
       canvas,
+      backdrop,
       () => {
         const worker = {
           posted: [] as any[],
@@ -333,10 +361,16 @@ describe("the page's side of the worker", () => {
       workers[at]!.onmessage?.({ data: { type: "picture", bitmap, edges, openMs, decodeMs: 9 } });
       return bitmap;
     };
+    const sendBackdrop = (at = 0) => {
+      const bitmap = { width: 32, height: 24, close: () => void bitmapsClosed++ };
+      const edges = { left: 0, top: 0, right: 1, bottom: 1 };
+      workers[at]!.onmessage?.({ data: { type: "backdrop", bitmap, edges } });
+      return bitmap;
+    };
     const pass = (ms: number) => void (nowMs += ms);
     /** The iPad sleeps, and the page's own clock with it. */
     const sleep = (ms: number) => void (dateMs += ms);
-    return { sleep, style, places, made, page, workers, canvas, drawn, picture, changes, pass, cleared: () => cleared, bitmapsClosed: () => bitmapsClosed };
+    return { behind, sendBackdrop, sleep, style, places, made, page, workers, canvas, drawn, picture, changes, pass, cleared: () => cleared, bitmapsClosed: () => bitmapsClosed };
   }
 
   it("hands the keys over by name, so that the copy holds them", () => {
@@ -449,6 +483,95 @@ describe("the page's side of the worker", () => {
     pause();
     t.made.stop();
     expect(t.made.isPaused()).toBe(false);
+  });
+
+  describe("the backdrop", () => {
+    const part = { left: 0.25, top: 0, right: 0.75, bottom: 0.5 };
+
+    it("lies behind the picture, where the whole monitor lies in the view, and moves with it", () => {
+      const t = view();
+      const whole = { left: 0, top: 0, right: 1, bottom: 1 };
+      const clip = { left: 0, top: 0, width: 400, height: 300 };
+      t.places.now = { box: { left: -200, top: 0, width: 800, height: 600 }, clip };
+      t.made.start(offer(), "ws://localhost/mirror");
+      t.picture(0, 3, part);
+      const said = t.workers[0]!.posted.length;
+
+      const bitmap = t.sendBackdrop();
+
+      expect(t.behind.image).toBe(bitmap);
+      expect(t.behind.canvas).toMatchObject({ width: 32, height: 24 });
+      expect(t.behind.style).toMatchObject({ left: "-200px", clipPath: "inset(0px 200px 300px 200px)" });
+      expect(t.places.asked.at(-1)).toEqual(whole);
+      expect(t.workers[0]!.posted.slice(said)).toEqual([{ type: "drawn" }]);
+      // The picture before it stays, and the figures are of pictures only.
+      expect(t.drawn).toHaveLength(1);
+      expect(t.made.figures()?.pictures).toBe(1);
+      expect(t.bitmapsClosed()).toBe(2);
+
+      t.places.now = { box: { left: -100, top: 0, width: 800, height: 600 }, clip };
+      t.made.place();
+      expect(t.behind.style).toMatchObject({ left: "-100px" });
+      // Without a view its place isn't known, and the whole monitor behind a part of it would be wrong.
+      t.places.now = undefined;
+      t.made.place();
+      expect(t.behind.style["visibility"]).toBe("hidden");
+    });
+
+    it("never counts as a picture: without one it isn't even drawn", () => {
+      const t = view();
+      t.made.start(offer(), "ws://localhost/mirror");
+
+      t.sendBackdrop();
+
+      expect(t.behind.image).toBeUndefined();
+      expect(t.made.isShown()).toBe(false);
+      expect(t.changes).toEqual([]);
+      expect(t.bitmapsClosed()).toBe(1);
+      expect(t.workers[0]!.posted.at(-1)).toEqual({ type: "drawn" });
+
+      t.workers[0]!.onmessage?.({ data: { type: "paused" } });
+      t.sendBackdrop();
+      expect([t.behind.image, t.made.isShown(), t.made.isPaused()]).toEqual([undefined, false, true]);
+    });
+
+    it.each([
+      ["a pause", (t: ReturnType<typeof view>) => t.workers[0]!.onmessage?.({ data: { type: "paused" } })],
+      ["stop", (t: ReturnType<typeof view>) => t.made.stop()],
+      ["the worker's end", (t: ReturnType<typeof view>) => t.workers[0]!.onmessage?.({ data: { type: "ended" } })],
+    ])("is wiped with the picture on %s, and doesn't come back", (_name, end) => {
+      const t = view();
+      t.made.start(offer(), "ws://localhost/mirror");
+      t.picture(0, 3, part);
+      const bitmap = t.sendBackdrop();
+      expect(t.behind.image).toBe(bitmap);
+      const asked = t.places.asked.length;
+
+      end(t);
+      expect(t.behind.image).toBeUndefined();
+      t.sendBackdrop();
+      t.made.place();
+
+      expect(t.behind.image).toBeUndefined();
+      expect(t.places.asked).toHaveLength(asked);
+      expect(t.bitmapsClosed()).toBe(3);
+    });
+
+    it("is the last picture of the whole monitor when a smaller part follows it", () => {
+      const t = view();
+      t.made.start(offer(), "ws://localhost/mirror");
+      t.picture();
+      t.picture();
+      expect(t.behind.image).toBeUndefined();
+
+      t.picture(0, 3, part);
+
+      expect(t.behind.image).toBe(t.canvas);
+      expect(t.behind.canvas).toMatchObject({ width: 64, height: 48 });
+      const bitmap = t.sendBackdrop();
+      t.picture(0, 3, part);
+      expect(t.behind.image).toBe(bitmap);
+    });
   });
 
   it("changes nothing for the ink when a mirroring ends before its first picture", () => {

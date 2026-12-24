@@ -73,6 +73,16 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
 
     public long? LastInputUs { get; set; }
 
+    public float? Pressing01 { get; set; }
+
+    /// <summary>What a packet with a picture of the whole monitor holds. View 0 is a backdrop's.</summary>
+    public static byte[] Picture(byte view = FirstView)
+    {
+        var picture = new byte[PictureCodec.HeaderBytes + 1];
+        _ = PictureCodec.Encode(new PictureHeader(view, 1, 1, 0, 0, 1, 1), [1], picture);
+        return picture;
+    }
+
     public bool IsStrokeOpen { get; set; }
 
     /// <summary>Every touch counts here. Which ones the real pen follows: <c>PenInputTests</c>.</summary>

@@ -68,6 +68,7 @@ const nowUs = () => BigInt(Math.round(performance.now() * 1000));
 // Under the ink: the pictures of a mirroring, which only a development build of the agent offers (ADR 0016).
 const mirror = createMirrorView(
   element<HTMLCanvasElement>("#mirror"),
+  element<HTMLCanvasElement>("#mirror-backdrop"),
   // The cast: the view reads only a message's data, which a test can give without a whole MessageEvent.
   () => new Worker(new URL("./mirrorWorker.ts", import.meta.url), { type: "module" }) as unknown as MirrorWorker,
   () => performance.now(),

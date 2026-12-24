@@ -523,7 +523,7 @@ public sealed class MirrorWindowTests : IDisposable
         using var channel = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
         var mirroring = _server.CurrentMirroring!;
         Assert.True(mirroring.TryReceive(Shown(0), this));
-        Assert.True(mirroring.TrySeal([1], new byte[64], _world.NowMicros, out _));
+        Assert.True(mirroring.TrySeal(World.Picture(), new byte[64], _world.NowMicros, out _));
         Assert.True(mirroring.TryReceive(Shown(1), this));
         Assert.Equal((true, "iPad sees this screen."), (_window.IsMirroring, _window.MirrorSignText));
 
@@ -541,7 +541,7 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.Equal("iPad sees this screen.", _window.MirrorSignText);
         Assert.True(_window.SignSaysSeen(posted.Add));
         Assert.Single(posted);
-        Assert.True(mirroring.TrySeal([1], new byte[64], _world.NowMicros, out _));
+        Assert.True(mirroring.TrySeal(World.Picture(), new byte[64], _world.NowMicros, out _));
         Assert.True(mirroring.TryReceive(Shown(2), this));
 
         // Again, so that catching up works more than once.

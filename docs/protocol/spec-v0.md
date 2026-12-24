@@ -481,6 +481,14 @@ of a mirroring are in the ADR.
 - **At most 2 packets are on their way,** keep-alives included; pictures at most 60 a second; a keep-alive after 1 s
   without a packet. `shown` must be 0 and then exactly one higher each time, never above what was sent; anything else
   ends the mirroring for good. 3 s with a packet unanswered count as a lost connection.
+- **The backdrop** is a picture with `view` 0 that shows the whole monitor, less sharp (at most 960 pixels on its longer
+  side). The agent sends one after the first picture of a view that is only a part of the monitor, and a newer one when
+  the monitor changed, **also outside the view:** at most every 500 ms, and only when the view has nothing new and
+  nothing is unanswered, and not while the pen touches or within a second after it. It counts in the limits above. No
+  other picture has `view` 0: without a known view the agent sends none. The client keeps the newest one behind the last picture of the
+  view, places it by its edges, answers it like any picture and wipes both together. **It isn't "a picture" in the rules
+  below:** its answer doesn't end a pause's or a loss's hold on the pen, and the client draws none before a picture of
+  the view. Without a view the client doesn't show it.
 - **Pause:** after 10 minutes without a touch the agent captures nothing, sends "paused" (below) at once and then every
   second, and neither pictures nor keep-alives. The client wipes the last picture, doesn't only cover it, and only
   then answers. **A touch in the next hour goes on** on the same connection; after that hour it ends. A touch is a fresh
@@ -556,8 +564,8 @@ keep-alive or "paused", each one higher.
 - `width` and `height` are the picture's size in pixels, 1 to 1,920 each. `left`, `top`, `right` and `bottom` are the
   edges of the part of the monitor it shows, in fractions of the monitor: `0 <= left < right <= 1` and
   `0 <= top < bottom <= 1`. They are edges, not a width and height, because a rounded `left + width` can pass 1.
-  `view` is the number of the view it was made for. The edges place it, so a client needs the number only to tell
-  pictures apart.
+  `view` is the number of the view it was made for, or 0 for a backdrop, which is made for none. The edges place it, so a
+  client needs the number only to tell the two apart.
 - **A `type` not in the table** is one of a newer minor version. The client counts it as handled, so it answers it with
   a `PictureShown` like any other packet, does nothing else with it and keeps the connection.
 - A decoder checks, in order: nothing at all is `TooShort`; more than 999,971 bytes `OutOfRange`; another `type` is

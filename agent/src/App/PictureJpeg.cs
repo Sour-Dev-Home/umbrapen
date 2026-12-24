@@ -17,16 +17,21 @@ internal sealed unsafe class PictureJpeg
     private const int BytesPerPixel = 4;
     private const double Dpi = 96; // Means nothing here, but WPF wants one.
 
-    // 75 as measured for ADR 0016. The others are only for a picture that wouldn't fit in a packet.
-    private static readonly int[] Qualities = [75, 50, 25];
+    // As measured for ADR 0016.
+    private const int SharpQuality = 75;
+
+    // The later ones are only for a picture that wouldn't fit in a packet.
+    private readonly int[] _qualities;
 
     private readonly WriteableBitmap _bitmap;
     private readonly byte* _pixels;
 
     /// <param name="width">The widest that a picture may be.</param>
     /// <param name="height">The highest that a picture may be.</param>
-    public PictureJpeg(int width, int height)
+    /// <param name="quality">Of WPF's encoder, over 50.</param>
+    public PictureJpeg(int width, int height, int quality = SharpQuality)
     {
+        _qualities = [quality, 50, 25];
         Stride = width * BytesPerPixel;
         _bitmap = new WriteableBitmap(width, height, Dpi, Dpi, PixelFormats.Bgr32, null);
         if (_bitmap.BackBufferStride != width * BytesPerPixel)
@@ -52,7 +57,7 @@ internal sealed unsafe class PictureJpeg
     public bool TryMake(int width, int height, out ReadOnlyMemory<byte> jpeg)
     {
         var corner = new CroppedBitmap(_bitmap, new Int32Rect(0, 0, width, height));
-        foreach (var quality in Qualities)
+        foreach (var quality in _qualities)
         {
             using var target = new Target(Bytes);
             var encoder = new JpegBitmapEncoder { QualityLevel = quality };

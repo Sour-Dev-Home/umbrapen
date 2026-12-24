@@ -35,6 +35,18 @@ function clipPath({ box, clip }: Placing): string {
   return `inset(${insets.map((inset) => `${Math.max(0, inset)}px`).join(" ")})`;
 }
 
+const isWhole = ({ left, top, right, bottom }: Edges) => left === 0 && top === 0 && right === 1 && bottom === 1;
+
+/** Fills the canvas with the image, at the image's own size. */
+function paint(on: HTMLCanvasElement, image: ImageBitmap | HTMLCanvasElement): void {
+  // Setting a size clears the canvas, so only when it differs.
+  if (on.width !== image.width || on.height !== image.height) {
+    on.width = image.width;
+    on.height = image.height;
+  }
+  on.getContext("2d")?.drawImage(image, 0, 0);
+}
+
 /** How many of the latest pictures the medians are of: ten seconds at 60 a second. */
 const KEPT = 600;
 /** How long an offer is good for (spec-v0 §5, "Mirroring"). */
@@ -44,6 +56,8 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floo
 
 export function createMirrorView(
   canvas: HTMLCanvasElement,
+  /** Right behind the first: the whole monitor, less sharp, for what a moving view uncovers (ADR 0016). */
+  backdrop: HTMLCanvasElement,
   startWorker: () => MirrorWorker,
   nowMs: () => number,
   /** The time of day, which goes on when the page's own clock stands still. */
@@ -56,6 +70,8 @@ export function createMirrorView(
 ) {
   /** Of the last picture. */
   let edges: Edges | undefined;
+  /** Of the backdrop. */
+  let edgesBehind: Edges | undefined;
   let worker: MirrorWorker | undefined;
   let pictures = 0;
   let isShown = false;
@@ -74,17 +90,24 @@ export function createMirrorView(
   };
   const clear = (paused = false) => {
     // The picture first: it goes whatever the ink does.
-    canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
-    edges = undefined;
+    for (const each of [canvas, backdrop]) each.getContext("2d")?.clearRect(0, 0, each.width, each.height);
+    edges = edgesBehind = undefined;
     become(false, paused);
   };
   const tell = (to: MirrorWorker, message: ToWorker) => to.postMessage(message);
 
   function place(): void {
-    if (edges === undefined) return;
-    const at = placeOf(edges);
+    if (edges !== undefined) lay(canvas, placeOf(edges));
+    if (edgesBehind === undefined) return;
+    const at = placeOf(edgesBehind);
+    lay(backdrop, at);
+    // Without a view the picture fills the page, and the whole monitor doesn't fit behind a part of it.
+    backdrop.style.visibility = at === undefined ? "hidden" : "";
+  }
+
+  function lay(on: HTMLCanvasElement, at: Placing | undefined): void {
     const px = (value: number | undefined) => (value === undefined ? "" : `${value}px`);
-    Object.assign(canvas.style, {
+    Object.assign(on.style, {
       left: px(at?.box.left),
       top: px(at?.box.top),
       width: px(at?.box.width),
@@ -98,19 +121,31 @@ export function createMirrorView(
   function show(from: MirrorWorker, picture: Extract<FromWorker, { type: "picture" }>): void {
     const { bitmap, openMs, decodeMs } = picture;
     const fromMs = nowMs();
+    // While the view is the whole monitor the PC sends no backdrop. The last picture is a good one, before a smaller part
+    // takes its place.
+    if (edges !== undefined && isWhole(edges) && !isWhole(picture.edges)) {
+      paint(backdrop, canvas);
+      edgesBehind = edges;
+    }
     edges = picture.edges;
     place();
-    // Setting a size clears the canvas, so only when it differs.
-    if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-    }
-    canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+    paint(canvas, bitmap);
     keep(draw, nowMs() - fromMs);
     keep(open, openMs);
     keep(decode, decodeMs);
     pictures++;
     become(true, false);
+    bitmap.close();
+    tell(from, { type: "drawn" });
+  }
+
+  /** Never without a picture of the view before it, so that it alone can't look like one: `isShown` doesn't change. */
+  function showBehind(from: MirrorWorker, { bitmap, edges: whole }: Extract<FromWorker, { type: "backdrop" }>): void {
+    if (isShown) {
+      edgesBehind = whole;
+      place();
+      paint(backdrop, bitmap);
+    }
     bitmap.close();
     tell(from, { type: "drawn" });
   }
@@ -159,8 +194,9 @@ export function createMirrorView(
     own.onmessage = ({ data }: { data: FromWorker }) => {
       // A worker that was stopped is nobody's.
       if (own !== worker) {
-        if (data.type === "picture") data.bitmap.close();
+        if (data.type === "picture" || data.type === "backdrop") data.bitmap.close();
       } else if (data.type === "picture") show(own, data);
+      else if (data.type === "backdrop") showBehind(own, data);
       else if (data.type === "paused") {
         // Wiped, not only covered. The PC goes by this answer.
         clear(true);

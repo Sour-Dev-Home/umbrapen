@@ -30,6 +30,7 @@ internal sealed class ScreenPictures : INamedPictureSource
     private readonly byte[] _area;
     private readonly int _areaStride;
     private readonly PictureJpeg _picture;
+    private readonly Backdrop _backdrop;
     private bool _hasArea;
 
     private PenView? _shown;
@@ -56,12 +57,14 @@ internal sealed class ScreenPictures : INamedPictureSource
         // For every part: one that isn't made smaller fits in the area, and any other in the longest side.
         _picture = new PictureJpeg(
             Math.Min(width, PictureCodec.MaxSidePixels), Math.Min(height, PictureCodec.MaxSidePixels));
+        _backdrop = new Backdrop(agreed, width, height);
         _shrinker = Show(view());
         _take = (pixels, stride) =>
         {
             for (var y = 0; y < height; y++)
                 pixels.Slice(y * stride, _areaStride).CopyTo(_area.AsSpan(y * _areaStride));
             _hasArea = true;
+            _backdrop.Changed();
         };
     }
 
@@ -71,8 +74,7 @@ internal sealed class ScreenPictures : INamedPictureSource
         return _capture.WaitForChange(isMoved ? LookOnlyMs : LookAtViewEveryMs, out loss) || (isMoved && loss is null);
     }
 
-    // Windows tells of a change anywhere on the monitor. One outside the view sends nothing, so that not even its moment
-    // can be seen on the network.
+    // Windows tells of a change anywhere on the monitor. One outside the view makes no picture, but a new backdrop.
     public bool Draw(long nowUs, out PictureLoss? loss)
     {
         _ = _capture.Read(_take, out loss);
@@ -81,6 +83,9 @@ internal sealed class ScreenPictures : INamedPictureSource
         var view = _view();
         if (!ReferenceEquals(view, _shown))
             _shrinker = Show(view);
+        // No known view: the number 0 is a backdrop's.
+        if (_header.View == 0)
+            return false;
         var from = ((_part.Top - _agreed.Area.Top) * _areaStride)
             + ((_part.Left - _agreed.Area.Left) * BytesPerPixel);
         var isNew = _shrinker.Write(_area.AsSpan(from), _areaStride, _picture.Pixels, _picture.Stride);
@@ -94,11 +99,18 @@ internal sealed class ScreenPictures : INamedPictureSource
         return _isSent = _picture.TryMake(_shrinker.Width, _shrinker.Height, out jpeg);
     }
 
+    /// <summary>None for a view of the whole area: its own picture shows all that a backdrop would.</summary>
+    public BackdropNeed Backdrop => _isSent && _part != _agreed.Area ? _backdrop.Need : BackdropNeed.None;
+
+    public bool TryMakeBackdrop(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
+        _backdrop.TryMake(_area, _areaStride, out picture, out jpeg);
+
     public void Clear()
     {
         Array.Clear(_area);
         _shrinker.Clear();
         _picture.Clear();
+        _backdrop.Clear();
     }
 
     public void Dispose()
@@ -120,11 +132,15 @@ internal sealed class ScreenPictures : INamedPictureSource
 
     internal byte[] Area => _area;
 
+    internal Backdrop BehindView => _backdrop;
+
     /// <summary>Turns to another view, and gives what makes its pictures. A picture of one is never sent for another.</summary>
     private PictureShrinker Show(PenView? view)
     {
         _shown = view;
         (var number, _part) = _agreed.Shown(view);
+        if (_part == _agreed.Area)
+            _backdrop.Forget();
         // Null only in the constructor.
         _shrinker?.Clear();
         var shrinker = new PictureShrinker(_part.Width, _part.Height, PictureCodec.MaxSidePixels);

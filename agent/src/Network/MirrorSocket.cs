@@ -41,6 +41,9 @@ internal sealed class MirrorSocket(
     /// <summary>Whether the sign on the PC says that the iPad sees the screen. It must not wait.</summary>
     public Func<bool>? SignSaysSeen { get; init; }
 
+    /// <summary>Whether a newer backdrop has to wait for the pen. It must not wait itself.</summary>
+    public Func<bool>? IsPenBusy { get; init; }
+
     /// <summary>Told when a failure stopped the pictures, so that it isn't reported as one of the pen's.</summary>
     public Action<Exception>? Failed { get; init; }
 
@@ -176,10 +179,15 @@ internal sealed class MirrorSocket(
 
                 var source = _source ?? Open();
                 PictureLoss? loss = null;
-                var isNew = mirroring.MayMakePicture(listener.Clock.NowMicros) && source.WaitForChange(out loss);
+                var turnUs = listener.Clock.NowMicros;
+                var isTurn = mirroring.MayMakePicture(turnUs);
+                // A missing backdrop takes this turn, before the screen is asked, so it holds up nothing that is known.
+                var isMissing = isTurn && source.Backdrop == BackdropNeed.Missing
+                    && mirroring.BackdropDue(turnUs, BackdropNeed.Missing);
+                var isNew = isTurn && !isMissing && source.WaitForChange(out loss);
                 if (IsLost(loss))
                     return;
-                if (!TakeTurn(source, isNew, socket, abort))
+                if (!TakeTurn(source, isTurn, isNew, socket, abort))
                     WaitHandle.WaitAny(waits, IdleWaitMs);
             }
         }
@@ -221,8 +229,12 @@ internal sealed class MirrorSocket(
         }
     }
 
-    /// <summary>Sends a picture or a keep-alive, if one is due. False when nothing was sent.</summary>
-    private bool TakeTurn(IPictureSource source, bool isNew, WebSocket socket, CancellationToken abort)
+    /// <summary>
+    /// Sends a picture, a backdrop or a keep-alive, if one is due. False when nothing was sent. A backdrop goes only when
+    /// the view was looked at in this turn and has nothing new, or when it is missing.
+    /// </summary>
+    private bool TakeTurn(
+        IPictureSource source, bool isTurn, bool isNew, WebSocket socket, CancellationToken abort)
     {
         var (inside, packet) = (mirroring.Buffers.Inside, mirroring.Buffers.Packet);
         lock (_memory)
@@ -233,9 +245,12 @@ internal sealed class MirrorSocket(
             // The time after the wait and before it is made: 60 a second counts from there, however long the making took.
             var nowUs = listener.Clock.NowMicros;
             // The pause may have begun during the wait too.
-            var length = isNew && mirroring.MayMakePicture(nowUs) ? Make(source, nowUs, inside) : 0;
+            isTurn = isTurn && mirroring.MayMakePicture(nowUs);
+            var length = isTurn && isNew ? Make(source, nowUs, inside) : 0;
             var isPicture = length > 0;
-            if (isPicture)
+            if (!isPicture && isTurn && mirroring.BackdropDue(nowUs, NeedNow(source)))
+                length = MakeBackdrop(source, nowUs, inside);
+            if (length > 0)
                 Look?.Invoke();
             else if (mirroring.KeepAliveDue(nowUs))
                 length = PictureCodec.EncodeKeepAlive(inside);
@@ -275,20 +290,39 @@ internal sealed class MirrorSocket(
         if (IsLost(loss) || !isDrawn)
             return 0;
         var drawnUs = listener.Clock.NowMicros;
-        // One that doesn't fit in a packet is left out.
-        if (!source.TryCompress(out var picture, out var jpeg)
-            || jpeg.Length > PictureCodec.MaxBytes - PictureCodec.HeaderBytes)
-        {
+        // View 0 is a backdrop's. The iPad wouldn't show a picture with that number, so none goes.
+        var length = source.TryCompress(out var picture, out var jpeg) && picture.View != 0
+            ? Encode(picture, jpeg, inside)
+            : 0;
+        if (length == 0)
             return 0;
-        }
-
-        // A mistake in the source. The thread's handler reports it, and the end of the thread ends the mirroring.
-        if (!mirroring.Agreed.Holds(picture))
-            throw new InvalidOperationException("A picture reaches outside the agreed area.");
-        var length = PictureCodec.Encode(picture, jpeg.Span, inside);
         timings?.Add(MirrorStage.Make, drawnUs - fromUs);
         timings?.Add(MirrorStage.Compress, listener.Clock.NowMicros - drawnUs);
         return length;
+    }
+
+    /// <summary>A newer backdrop waits while the pen is in use, so that no picture of a stroke queues behind it.</summary>
+    private BackdropNeed NeedNow(IPictureSource source) =>
+        source.Backdrop is var need && need == BackdropNeed.Stale && IsPenBusy?.Invoke() == true
+            ? BackdropNeed.None
+            : need;
+
+    /// <summary>The same for a backdrop. It isn't timed: the figures are of the pictures of the view.</summary>
+    private int MakeBackdrop(IPictureSource source, long nowUs, byte[] inside)
+    {
+        mirroring.DrawingBackdrop(nowUs);
+        return source.TryMakeBackdrop(out var picture, out var jpeg) ? Encode(picture, jpeg, inside) : 0;
+    }
+
+    private int Encode(in PictureHeader picture, ReadOnlyMemory<byte> jpeg, byte[] inside)
+    {
+        // One that doesn't fit in a packet is left out.
+        if (jpeg.Length > PictureCodec.MaxBytes - PictureCodec.HeaderBytes)
+            return 0;
+        // A mistake in the source. The thread's handler reports it, and the end of the thread ends the mirroring.
+        if (!mirroring.Agreed.Holds(picture))
+            throw new InvalidOperationException("A picture reaches outside the agreed area.");
+        return PictureCodec.Encode(picture, jpeg.Span, inside);
     }
 
     private bool SealAndSend(
