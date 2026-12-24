@@ -244,6 +244,48 @@ check others. So made-up setups come first, and real ones only from testers.
   invited or written to before that.
 - Each report becomes a test before its fix.
 
+## Early decisions that were never carried out
+
+An audit on 2026-12-24 compared ADRs 0001 to 0012 and the harness checklist with the code. The maintainer agreed to this order on the
+same day. **Go through this list before every signed build,** and take a line out only when it is done or dropped here.
+
+**Before build 1**
+- The published Noise examples run against CryptoKit (ADR 0011, condition 2): `swift.yml`.
+- The README says that hover is untested (ADR 0009).
+- One run of a mutation tool over the agent's security parts, to know the score (ADR 0002). It was never set up.
+
+**Right after build 1**
+- `main` requires the agent's tests too, and later the ones on macOS (harness checklist, "Required CI"). They ran on every pull request
+  without being required.
+- The stamp for security reviews (harness checklist): `send-branch.sh` refuses a change in the review scope without one. Until then
+  nothing enforces the review but the rule in `AGENTS.md`.
+- The page's tests in CI (ADR 0001).
+- CodeQL (harness checklist).
+- Dependabot for npm and SwiftPM, and in the app's repository (harness checklist, ADR 0005).
+- A check of `DEPENDENCIES.md` against the lock files (harness checklist).
+- The mutation tool on a schedule, with ADR 0002's score of at least 80 %. If the first run speaks against it, the ADR changes first.
+- The agent's encryption behind one module with a check, as in Swift (ADR 0007). The suite in each stored pairing (ADR 0007) comes
+  before a second suite exists.
+
+**Before testers outside**
+- What to do after a security incident, beyond signing (harness checklist).
+- `PRIVACY.md`, with a check of the hosts that the programs reach (harness checklist).
+- A troubleshooting page (backlog).
+- A coverage-guided fuzzer: ADR 0011 needs it before any public release.
+- The agent's words in a file that can be translated (ADR 0009), a changelog, and templates for issues (ADR 0006).
+
+**With build 2, which changes how drawing feels**
+- Recorded strokes that are played back and compared (ADR 0002). The strokes are made up or drawn for it; the record of lost strokes
+  stays without them.
+- The smoothing filter (ADR 0003), tried against those.
+
+**Dropped, or left as they are**
+- The target test for aiming (ADR 0009): it was meant for the first day, and mirroring shows the PC's screen under the pen.
+- A hook after every edit, the `affected` stage, a hook before uploading: the full check and `send-branch.sh` do their work. The
+  texts that still name them get corrected.
+- One contract test for all pen sinks (ADR 0002): each has its own tests.
+- The injection self-test in `check.sh` (ADR 0002): it moves the real pen, so it stays a command by hand.
+
 ## What the maintainer does, in order
 
 Agents do none of this. An agent writes the exact instructions for each step first.

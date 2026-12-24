@@ -1,0 +1,41 @@
+# Builds and tests the Swift core on macOS, where it uses Apple's CryptoKit as on the iPad. On Linux, which scripts/check.sh runs, another
+# library takes its place. So the published Noise examples meet the iPad's encryption here alone.
+# No secrets, and no path filter: a filtered-out job never reports, which would block a pull request that requires it.
+name: swift
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group: # for the merge queue (ADR 0002)
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request cancels its older run; every push to main gets its own result.
+  group: ${{ github.event_name == 'push' && format('swift-push-{0}', github.run_id) || format('swift-{0}', github.ref) }}
+  cancel-in-progress: true
+
+jobs:
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      # The one that builds the app: docs/raw-sources/xcode-on-the-macos-26-runner.md
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Exactly the versions of Package.resolved, or a failure when it doesn't fit Package.swift.
+      - name: Build
+        run: swift build --build-tests --force-resolved-versions
+      # Without that library's code in the build, nothing but CryptoKit can have passed the tests. The first line is the control: the
+      # same search finds what was compiled.
+      - name: CryptoKit, not swift-crypto
+        run: |
+          test -n "$(find .build -path '*/Umbrapen.build/*.o' -print -quit)"
+          test -z "$(find .build -path '*/Crypto.build/*.o' -print -quit)"
+      - name: Tests
+        run: swift test --skip-build --force-resolved-versions
