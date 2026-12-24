@@ -13,11 +13,12 @@ struct ViewMover {
     private static let giveUpUs: Int64 = 1_000_000
 
     // The glide after a fast swipe. First guesses, to be tuned on the iPad; the speeds are in points a second.
+    // The maintainer tried a decay of 120 and 138 ms in Safari and asked for more both times.
     /// A slower finger puts the view down where it wants it.
     private static let glideAbove = 500.0
     private static let glideMax = 2500.0
-    /// After this long the speed is 1/e of what it was. So a glide goes on for at most 300 pt.
-    private static let glideDecayUs = 120_000.0
+    /// After this long the speed is 1/e of what it was. So a glide goes on for at most 450 pt.
+    private static let glideDecayUs = 180_000.0
     /// Slower than this it is over.
     private static let glideOverBelow = 20.0
     /// The bit of `ShownView.fingers` for one finger.

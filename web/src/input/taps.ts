@@ -8,7 +8,7 @@ const TAP_MAX_US = 250_000n;
 /** How far a finger may get from where it landed. A real tap was lost at 12, having moved 15; the rest is margin. */
 export const TAP_MAX_MOVE_PX = 24;
 /** A tap may not start sooner than this after the Pencil's contact ended. */
-export const AFTER_PEN_US = 300_000n;
+const AFTER_PEN_US = 300_000n;
 /**
  * No tap starts this soon after an interruption: the Pencil or a palm may be on the glass, and forgotten. One that
  * stays completely still sends no event, so after this long it goes unnoticed: that stays open.

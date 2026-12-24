@@ -243,17 +243,17 @@
       { "do": "end", "speed": [-1000, 0] },
       { "do": "expect", "shown": [300, 250, 800, 750], "within": 0.01 },
       { "do": "run", "to": 1104 },
-      { "do": "expect", "shown": [334.78, 250, 834.78, 750], "within": 0.01, "count": 1, "last": [0.3588, 0.25, 0.5] },
-      { "do": "told", "view": [359, 250, 859, 750], "number": 2, "answers": 1 },
+      { "do": "expect", "shown": [339.5, 250, 839.5, 750], "within": 0.01, "count": 1, "last": [0.3882, 0.25, 0.5] },
+      { "do": "told", "view": [388, 250, 888, 750], "number": 2, "answers": 1 },
       { "do": "run", "to": 1120 },
-      { "do": "expect", "shown": [337.93, 250, 837.93, 750], "within": 0.01, "number": 2, "isPreview": true },
+      { "do": "expect", "shown": [343.79, 250, 843.79, 750], "within": 0.01, "number": 2, "isPreview": true },
       { "do": "run", "to": 1240 },
-      { "do": "expect", "shown": [351.88, 250, 851.88, 750], "within": 0.01 },
-      { "do": "run", "to": 1468 },
-      { "do": "expect", "shown": [358.79, 250, 858.79, 750], "within": 0.02, "isPreview": true },
-      { "do": "run", "to": 1472 },
-      { "do": "expect", "shown": [359, 250, 859, 750], "isPreview": false },
-      { "do": "run", "to": 1804 },
+      { "do": "expect", "shown": [366.28, 250, 866.28, 750], "within": 0.01 },
+      { "do": "run", "to": 1704 },
+      { "do": "expect", "shown": [388.2, 250, 888.2, 750], "within": 0.01, "isPreview": true },
+      { "do": "run", "to": 1708 },
+      { "do": "expect", "shown": [388, 250, 888, 750], "isPreview": false },
+      { "do": "run", "to": 2008 },
       { "do": "expect", "count": 1 }
     ]
   },
@@ -270,9 +270,9 @@
       { "do": "expect", "count": 1 },
       { "do": "told", "view": [300, 250, 800, 750], "number": 2, "answers": 1 },
       { "do": "run", "to": 1164 },
-      { "do": "expect", "count": 2, "last": [0.3588, 0.25, 0.5] },
+      { "do": "expect", "count": 2, "last": [0.3882, 0.25, 0.5] },
       { "do": "run", "to": 1900 },
-      { "do": "expect", "shown": [358.8, 250, 858.8, 750], "within": 0.01, "count": 2 }
+      { "do": "expect", "shown": [388.2, 250, 888.2, 750], "within": 0.01, "count": 2 }
     ]
   },
   {
@@ -283,9 +283,9 @@
       { "do": "start", "x": 500, "y": 500, "apart": 0 },
       { "do": "move", "x": 400, "y": 500, "apart": 0 },
       { "do": "end", "speed": [-1000, 0] },
-      { "do": "run", "to": 2468 },
-      { "do": "expect", "shown": [358.8, 250, 858.8, 750], "within": 0.01, "count": 1, "isPreview": true },
-      { "do": "run", "to": 2472 },
+      { "do": "run", "to": 2704 },
+      { "do": "expect", "shown": [388.2, 250, 888.2, 750], "within": 0.01, "count": 1, "isPreview": true },
+      { "do": "run", "to": 2708 },
       { "do": "expect", "shown": [250, 250, 750, 750], "isPreview": false }
     ]
   },
@@ -304,8 +304,8 @@
       { "do": "expect", "shown": [250, 250, 750, 750], "sent": [] },
       { "do": "start", "x": 500, "y": 500, "apart": 0 },
       { "do": "end", "speed": [-501, 0] },
-      { "do": "run", "to": 2200 },
-      { "do": "expect", "shown": [278.86, 250, 778.86, 750], "within": 0.01 }
+      { "do": "run", "to": 2400 },
+      { "do": "expect", "shown": [293.29, 250, 793.29, 750], "within": 0.01 }
     ]
   },
   {
@@ -315,8 +315,8 @@
       { "do": "told", "view": [250, 250, 750, 750], "number": 1, "answers": 0 },
       { "do": "start", "x": 500, "y": 500, "apart": 0 },
       { "do": "end", "speed": [-3000, -4000] },
-      { "do": "run", "to": 1600 },
-      { "do": "expect", "shown": [339.28, 369.04, 839.28, 869.04], "within": 0.01 }
+      { "do": "run", "to": 1900 },
+      { "do": "expect", "shown": [383.92, 428.56, 883.92, 928.56], "within": 0.01 }
     ]
   },
   {
@@ -326,8 +326,8 @@
       { "do": "told", "view": [450, 250, 950, 750], "number": 1, "answers": 0 },
       { "do": "start", "x": 500, "y": 500, "apart": 0 },
       { "do": "end", "speed": [-1200, -1600] },
-      { "do": "run", "to": 1604 },
-      { "do": "expect", "shown": [500, 345.04, 1000, 845.04], "within": 0.01, "count": 1, "last": [0.5, 0.34504, 0.5] }
+      { "do": "run", "to": 1904 },
+      { "do": "expect", "shown": [500, 392.56, 1000, 892.56], "within": 0.01, "count": 1, "last": [0.5, 0.39256, 0.5] }
     ]
   },
   {
@@ -337,9 +337,9 @@
       { "do": "told", "view": [450, 250, 950, 750], "number": 1, "answers": 0 },
       { "do": "start", "x": 500, "y": 500, "apart": 0 },
       { "do": "end", "speed": [-2000, 0] },
-      { "do": "run", "to": 2064 },
+      { "do": "run", "to": 2056 },
       { "do": "expect", "shown": [500, 250, 1000, 750], "within": 0.01, "isPreview": true },
-      { "do": "run", "to": 2068 },
+      { "do": "run", "to": 2060 },
       { "do": "expect", "shown": [450, 250, 950, 750], "isPreview": false }
     ]
   },
@@ -365,9 +365,9 @@
       { "do": "run", "to": 1120 },
       { "do": "stop" },
       { "do": "run", "to": 1352 },
-      { "do": "expect", "shown": [337.93, 250, 837.93, 750], "within": 0.01, "count": 2, "last": [0.33792723353, 0.25, 0.5] },
+      { "do": "expect", "shown": [343.79, 250, 843.79, 750], "within": 0.01, "count": 2, "last": [0.343792459287, 0.25, 0.5] },
       { "do": "run", "to": 2116 },
-      { "do": "expect", "shown": [337.93, 250, 837.93, 750], "within": 0.01, "count": 2 },
+      { "do": "expect", "shown": [343.79, 250, 843.79, 750], "within": 0.01, "count": 2 },
       { "do": "run", "to": 2120 },
       { "do": "expect", "shown": [250, 250, 750, 750] }
     ]
@@ -381,14 +381,14 @@
       { "do": "move", "x": 400, "y": 500, "apart": 0 },
       { "do": "end", "speed": [-1000, 0] },
       { "do": "run", "to": 1104 },
-      { "do": "told", "view": [359, 250, 859, 750], "number": 2, "answers": 1 },
+      { "do": "told", "view": [388, 250, 888, 750], "number": 2, "answers": 1 },
       { "do": "run", "to": 1240 },
       { "do": "stop" },
       { "do": "run", "to": 1336 },
-      { "do": "expect", "shown": [351.88, 250, 851.88, 750], "within": 0.01, "count": 1 },
+      { "do": "expect", "shown": [366.28, 250, 866.28, 750], "within": 0.01, "count": 1 },
       { "do": "abort" },
       { "do": "run", "to": 1900 },
-      { "do": "expect", "shown": [359, 250, 859, 750], "number": 2, "isPreview": false, "count": 1 }
+      { "do": "expect", "shown": [388, 250, 888, 750], "number": 2, "isPreview": false, "count": 1 }
     ]
   },
   {
@@ -400,15 +400,15 @@
       { "do": "move", "x": 400, "y": 500, "apart": 0 },
       { "do": "end", "speed": [-1000, 0] },
       { "do": "run", "to": 1104 },
-      { "do": "told", "view": [359, 250, 859, 750], "number": 2, "answers": 1 },
+      { "do": "told", "view": [388, 250, 888, 750], "number": 2, "answers": 1 },
       { "do": "run", "to": 1120 },
       { "do": "stop" },
       { "do": "run", "to": 1216 },
       { "do": "expect", "count": 1 },
       { "do": "run", "to": 1220 },
-      { "do": "expect", "shown": [337.93, 250, 837.93, 750], "within": 0.01, "count": 2, "last": [0.33792723353, 0.25, 0.5] },
-      { "do": "told", "view": [338, 250, 838, 750], "number": 3, "answers": 2 },
-      { "do": "expect", "shown": [338, 250, 838, 750], "isPreview": false }
+      { "do": "expect", "shown": [343.79, 250, 843.79, 750], "within": 0.01, "count": 2, "last": [0.343792459287, 0.25, 0.5] },
+      { "do": "told", "view": [344, 250, 844, 750], "number": 3, "answers": 2 },
+      { "do": "expect", "shown": [344, 250, 844, 750], "isPreview": false }
     ]
   },
   {
@@ -434,13 +434,13 @@
       { "do": "move", "x": 400, "y": 500, "apart": 0 },
       { "do": "end", "speed": [-1000, 0] },
       { "do": "run", "to": 1104 },
-      { "do": "told", "view": [359, 250, 859, 750], "number": 2, "answers": 1 },
+      { "do": "told", "view": [388, 250, 888, 750], "number": 2, "answers": 1 },
       { "do": "run", "to": 1240 },
-      { "do": "expect", "shown": [351.88, 250, 851.88, 750], "within": 0.01 },
+      { "do": "expect", "shown": [366.28, 250, 866.28, 750], "within": 0.01 },
       { "do": "abort" },
-      { "do": "expect", "shown": [359, 250, 859, 750], "number": 2, "isPreview": false },
+      { "do": "expect", "shown": [388, 250, 888, 750], "number": 2, "isPreview": false },
       { "do": "run", "to": 1900 },
-      { "do": "expect", "shown": [359, 250, 859, 750], "count": 1 }
+      { "do": "expect", "shown": [388, 250, 888, 750], "count": 1 }
     ]
   },
   {
@@ -471,9 +471,9 @@
       { "do": "run", "to": 1120 },
       { "do": "start", "x": 500, "y": 500, "apart": 0 },
       { "do": "run", "to": 1200 },
-      { "do": "expect", "shown": [337.93, 250, 837.93, 750], "within": 0.01 },
+      { "do": "expect", "shown": [343.79, 250, 843.79, 750], "within": 0.01 },
       { "do": "move", "x": 400, "y": 500, "apart": 0 },
-      { "do": "expect", "shown": [387.93, 250, 887.93, 750], "within": 0.01 }
+      { "do": "expect", "shown": [393.79, 250, 893.79, 750], "within": 0.01 }
     ]
   },
   {
@@ -541,7 +541,7 @@
       { "do": "run", "to": 1040 },
       { "do": "told", "view": [250, 250, 750, 750], "number": 1, "answers": 0, "fingers": 1 },
       { "do": "run", "to": 1120 },
-      { "do": "expect", "shown": [337.93, 250, 837.93, 750], "within": 0.01 },
+      { "do": "expect", "shown": [343.79, 250, 843.79, 750], "within": 0.01 },
       { "do": "told", "view": [250, 250, 750, 750], "number": 1, "answers": 0, "fingers": 2 },
       { "do": "run", "to": 1500 },
       { "do": "expect", "shown": [250, 250, 750, 750], "isPreview": false }
