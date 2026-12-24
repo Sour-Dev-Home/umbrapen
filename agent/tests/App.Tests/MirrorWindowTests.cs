@@ -40,7 +40,6 @@ public sealed class MirrorWindowTests : IDisposable
         _window.SetPauseShortcut(works: true);
         _window.KeepsOutOfCaptures = () => true;
         _window.NeedsAttention += () => _events.Add($"front on {_window.Page}");
-        _window.MirroringStarted += () => _events.Add("aside");
         _world.Activate(_server, _client);
         _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
         _client.Received.Clear();
@@ -74,7 +73,7 @@ public sealed class MirrorWindowTests : IDisposable
 
         Assert.Single(_client.Messages().OfType<Message.MirrorOffer>());
         Assert.Equal((WindowPage.Home, true, false), (_window.Page, _window.IsMirroring, _window.CanAskToMirror));
-        Assert.Equal(["front on Home", "aside"], _events);
+        Assert.Equal(["front on Home"], _events);
     }
 
     [Fact]
@@ -170,7 +169,6 @@ public sealed class MirrorWindowTests : IDisposable
 
         Assert.False(_window.IsMirroring);
         Assert.False(_server.IsMirroring);
-        Assert.DoesNotContain("aside", _events);
     }
 
     [Fact]

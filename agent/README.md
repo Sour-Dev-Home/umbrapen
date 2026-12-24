@@ -81,7 +81,7 @@ right after a check can still get one tap, so close anything important first. It
 leftmost and topmost one.
 
 `dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.
-`timer minimised` does the same while a window of its own is minimised, as Umbrapen's is after a new iPad connects.
+`timer minimised` does the same while a window of its own is minimised, as Umbrapen's may be.
 
 **Checking that the code can't be captured** (by hand, any build, without `--mirror-test`, with an iPad). While a
 pairing code or the "Allow" question shows, Windows is asked to leave Umbrapen's window out of screenshots, recordings
@@ -117,8 +117,9 @@ page (`pnpm build` in `web/`), then in this folder:
 dotnet run --project src/App -- --mirror-test
 ```
 
-Press "Add iPad", scan the code and allow the iPad. The window steps aside. Nothing is shown on the iPad until you say yes
-on the PC.
+Press "Add iPad", scan the code and allow the iPad. Nothing is shown on the iPad until you say yes
+on the PC. **Before you draw, minimise Umbrapen's window or move it off the canvas:** the iPad doesn't show it, and a
+stroke over it goes to it.
 
 **The question:**
 1. Right-click the tray icon and choose "Show the main monitor on the iPad". Umbrapen's window comes to the front and
@@ -243,7 +244,7 @@ dotnet run --project src/App -- --mirror-screen
 **The first picture.** In Krita, fill the document with one colour. **The iPad can reach all of the main monitor,** so
 everything on it counts as shown. Then "Show the main monitor on the iPad".
 1. **Read the question.** It must say "This is your real screen, live." If it says "made-up", stop: it is the wrong option. Check
-   the monitor's size in pixels. Say yes with the mouse.
+   the monitor's size in pixels. Say yes with the mouse. Then minimise Umbrapen's window and click Krita once.
 2. The sign appears first, then a picture. If none comes, move something on the screen once: a still screen may send nothing.
    **If it ends by itself,** write down the words and stop for today, also when they say that you can try again.
 3. **Zoom in on the iPad: only that part is on it,** not a pixel of what is around it, at none of the four edges. Open a menu

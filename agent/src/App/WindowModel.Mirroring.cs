@@ -57,9 +57,6 @@ internal sealed partial class WindowModel
     /// <summary>The question must be seen: the window comes to the front, wherever it was.</summary>
     public event Action? NeedsAttention;
 
-    /// <summary>The user said yes, and the window has nothing to say.</summary>
-    public event Action? MirroringStarted;
-
     /// <summary>Whether the start option was given.</summary>
     public bool OffersMirroring => _server.Pictures is not null;
 
@@ -191,8 +188,6 @@ internal sealed partial class WindowModel
         Refresh();
         if (!isOffered)
             Notice ??= CannotMirror;
-        else if (Notice is null && SaveText is null && PenOffText is null)
-            MirroringStarted?.Invoke();
     }
 
     /// <summary>Ends the pictures at once. Anyone may, the pen too, and the pen goes on.</summary>
