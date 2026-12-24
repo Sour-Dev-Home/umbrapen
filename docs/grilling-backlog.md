@@ -129,7 +129,7 @@ TestFlight, and wants the app built now ([ADR 0019](adr/0019-native-app-through-
   perhaps with a lawyer (ADR 0004). Due before the first build with step 9 goes to TestFlight.
 
 **To do:**
-- **46:** The CI job of plan step 1 is still to be added.
+- **46:** The CI job of plan step 1 runs on macOS since 2026-12-24 (`swift.yml`). The one on Linux is still to be added.
 - **49:** The page doesn't notice a picture connection that has gone silent without closing: only its socket's `onclose`
   (`web/src/page/mirrorHost.ts`), a failed packet or the end of the pen session wipes the picture, so an old one can stay on
   the screen while the pen session goes on. The PC sends something every second (`spec-v0.md` §5, "Mirroring"). The app's core
