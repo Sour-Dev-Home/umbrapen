@@ -27,6 +27,17 @@ const SPEED_OVER_US = 80_000n;
  * narrow. 130 itself is [NEEDS VERIFICATION: writing with a resting palm].
  */
 const PALM_PX = 130;
+/**
+ * A wide contact that rested is a hand from this long after its landing, and a forgotten one from this long after it was
+ * noticed again: a finger that lands sooner moves nothing. Over TOGETHER_US, which leaves room for a pinch. A first guess.
+ */
+const HAND_AFTER_US = 500_000n;
+/**
+ * A hand that has shifted further than this since a finger landed keeps it from beginning: a hand and its little finger
+ * shift together. Less than TAP_MAX_MOVE_PX, so that the hand shows it before the finger may begin. A first guess
+ * [NEEDS VERIFICATION: by hand].
+ */
+const HAND_SHIFT_PX = 10;
 
 /** In CSS px: where the finger is and 0, or the point between two and how far apart they are. */
 export interface Fingers {
@@ -67,12 +78,34 @@ interface Finger {
   trail: Place[];
   /** It has been too wide for a finger. */
   isPalm: boolean;
+  /** It has been further from its landing than a tap may get. */
+  hasMoved: boolean;
+  /** At its latest move it was that far. */
+  isFar: boolean;
+  /** It was wide or rested long before it moved: a finger that lands from then on finds a hand here. */
+  handFromUs?: bigint;
+}
+
+/** A resting hand: beside it, fingers move the view as if it weren't there. It is one until it lifts. */
+interface Hand {
+  x: number;
+  y: number;
+  /** Where it was when the first of the fingers now down landed. */
+  atLanding: { x: number; y: number };
+  /** No finger that lands sooner counts. */
+  countsFromUs: bigint;
 }
 
 export class PinchRecognizer {
   /** Bits of ViewFingers. */
   private allowed = 0;
+  /** The contacts that aren't known to be a hand. */
   private readonly fingers = new Map<number, Finger>();
+  /**
+   * Without a bound: a hand whose lift got lost leaves a few numbers here until the next interruption, and only makes a
+   * finger begin one event later.
+   */
+  private readonly hands = new Map<number, Hand>();
   /** Of the touches under way, from the first finger down until none is left. */
   private startUs = 0n;
   private landedUs = 0n;
@@ -93,18 +126,30 @@ export class PinchRecognizer {
 
   /** `contactPx` is the contact's longer side, 0 when nobody says. */
   down(id: number, x: number, y: number, timeUs: bigint, contactPx = 0): void {
+    // A gesture under way has shown that its contacts are fingers, however still or wide one of them is.
+    if (!this.isMoving) this.findHands(timeUs);
     for (const [other, finger] of this.fingers)
       if (timeUs - finger.lastUs > FINGER_LOST_US) this.fingers.delete(other);
+    // An older contact had this id, and its end was lost.
+    this.hands.delete(id);
     if (this.fingers.size === 0) {
       this.finish("abort");
       this.startUs = timeUs;
-      // By the events' own times: the Pencil's lift may be told before a finger that landed beside it.
-      const isBesidePen = this.isPenTouching || (this.penEndUs !== undefined && timeUs < this.penEndUs);
       const isQuiet = this.quietUntilUs !== undefined && timeUs < this.quietUntilUs;
-      this.isSpoiled = isBesidePen || isQuiet;
+      this.isSpoiled = isQuiet || [...this.hands.values()].some((hand) => timeUs < hand.countsFromUs);
+      for (const hand of this.hands.values()) hand.atLanding = { x: hand.x, y: hand.y };
+    }
+    // By the events' own times: the Pencil's lift may be told before a contact that landed beside it.
+    if (this.isPenTouching || (this.penEndUs !== undefined && timeUs < this.penEndUs)) {
+      this.fingers.delete(id);
+      this.addHand(id, x, y, timeUs);
+      return;
     }
     const from = { x, y, timeUs };
-    this.fingers.set(id, { from, x, y, lastUs: timeUs, trail: [from], isPalm: contactPx >= PALM_PX });
+    const isPalm = contactPx >= PALM_PX;
+    const finger: Finger = { from, x, y, lastUs: timeUs, trail: [from], isPalm, hasMoved: false, isFar: false };
+    if (isPalm) finger.handFromUs = timeUs + HAND_AFTER_US;
+    this.fingers.set(id, finger);
     this.landedUs = timeUs;
     if (this.isMoving && this.fingers.size === 2 && this.mayBegin()) {
       // The second finger may come at any time: the first has shown that it is no resting hand.
@@ -115,14 +160,27 @@ export class PinchRecognizer {
   }
 
   move(id: number, x: number, y: number, timeUs: bigint, contactPx = 0): void {
-    const finger = this.fingers.get(id);
-    if (finger === undefined) {
-      // One that was forgotten is still there, and nobody knows since when.
-      this.down(id, x, y, timeUs);
-      this.finish("abort");
+    const hand = this.hands.get(id);
+    if (hand !== undefined) {
+      Object.assign(hand, { x, y });
+      const { atLanding } = hand;
+      // A writing hand that shifts may bring its little finger along.
+      if (!this.isMoving && Math.hypot(x - atLanding.x, y - atLanding.y) > HAND_SHIFT_PX) this.finish("abort");
       return;
     }
+    const finger = this.fingers.get(id);
+    if (finger === undefined) {
+      // One that was forgotten is still there. Nobody knows since when, nor how far it has moved.
+      this.addHand(id, x, y, timeUs + HAND_AFTER_US);
+      if (!this.isMoving) this.finish("abort");
+      return;
+    }
+    if (hasRested(finger, timeUs)) finger.handFromUs = timeUs;
+    const wasFar = finger.isFar;
+    finger.isFar = Math.hypot(x - finger.from.x, y - finger.from.y) > TAP_MAX_MOVE_PX;
+    finger.hasMoved ||= finger.isFar;
     Object.assign(finger, { x, y, lastUs: timeUs, isPalm: finger.isPalm || contactPx >= PALM_PX });
+    if (finger.isPalm && !finger.hasMoved) finger.handFromUs ??= finger.from.timeUs + HAND_AFTER_US;
     if (this.isSpoiled) return;
     finger.trail = [...finger.trail.filter((old) => timeUs - old.timeUs <= SPEED_OVER_US), { x, y, timeUs }];
     // Only a wait: how far it gets meanwhile counts.
@@ -134,7 +192,9 @@ export class PinchRecognizer {
       return;
     }
     if (this.isMoving) return this.on.move(this.now());
-    if (!this.mayBegin() || Math.hypot(x - finger.from.x, y - finger.from.y) <= TAP_MAX_MOVE_PX) return;
+    if (!this.mayBegin() || !finger.isFar) return;
+    // Its next move is soon enough: the hand's own move of the same moment may be told after this one.
+    if (this.hands.size > 0 && !wasFar) return;
     if (timeUs - this.landedUs > BEGINS_WITHIN_US) return this.finish("abort");
     this.isMoving = true;
     // From here and not from where they landed, so that the view doesn't jump.
@@ -142,10 +202,13 @@ export class PinchRecognizer {
   }
 
   up(id: number, _x: number, _y: number, timeUs: bigint): void {
+    this.hands.delete(id);
     const finger = this.fingers.get(id);
-    const speed = finger !== undefined && this.fingers.size === 1 ? speedAt(finger.trail, timeUs) : undefined;
+    // A hand, or a contact that was forgotten: it was no part of what the fingers do.
+    if (finger === undefined) return;
+    const speed = this.fingers.size === 1 ? speedAt(finger.trail, timeUs) : undefined;
     this.fingers.delete(id);
-    this.finish(finger === undefined ? "abort" : "end", speed);
+    this.finish("end", speed);
   }
 
   /**
@@ -153,15 +216,21 @@ export class PinchRecognizer {
    * 122 px in 180 ms), so what a finger alone has moved stays. One that grew wide has broken its move off before.
    */
   cancel(id: number): void {
+    this.hands.delete(id);
     const isAlone = this.fingers.size === 1;
-    this.finish(this.fingers.delete(id) && isAlone ? "end" : "abort");
+    if (this.fingers.delete(id)) this.finish(isAlone ? "end" : "abort");
   }
 
   /** Every sample of the Pencil. A hover breaks nothing off. */
   pen(phase: PenPhase, timeUs: bigint): void {
     const isTouching = phase === PenPhase.Down || phase === PenPhase.Move;
     const isEnd = phase === PenPhase.Up || phase === PenPhase.Cancel;
-    if (isTouching || isEnd) this.finish("abort");
+    if (isTouching || isEnd) {
+      this.finish("abort");
+      // What is down beside the Pencil is the hand that holds it, whatever it did before.
+      for (const [id, { x, y }] of this.fingers) this.addHand(id, x, y, timeUs);
+      this.fingers.clear();
+    }
     if (isEnd || (this.isPenTouching && !isTouching)) this.penEndUs = timeUs;
     this.isPenTouching = isTouching;
   }
@@ -181,12 +250,27 @@ export class PinchRecognizer {
   interrupted(nowUs: bigint): void {
     this.finish("abort");
     this.fingers.clear();
+    this.hands.clear();
     if (this.isPenTouching) this.penEndUs = nowUs;
     this.isPenTouching = false;
     this.quietUntilUs = nowUs + QUIET_AFTER_INTERRUPTION_US;
   }
 
-  /** Nothing more comes of these touches, until all of them are gone. */
+  /** Only when a finger lands, so that two that land together stay a pinch, however wide they are. */
+  private findHands(timeUs: bigint): void {
+    for (const [id, finger] of this.fingers) {
+      const isHand = finger.handFromUs !== undefined && finger.handFromUs <= timeUs;
+      if (!isHand && !hasRested(finger, timeUs)) continue;
+      this.fingers.delete(id);
+      this.addHand(id, finger.x, finger.y, timeUs);
+    }
+  }
+
+  private addHand(id: number, x: number, y: number, countsFromUs: bigint): void {
+    this.hands.set(id, { x, y, atLanding: { x, y }, countsFromUs });
+  }
+
+  /** Nothing more comes of these touches, until all fingers are gone. A hand may stay. */
   private finish(how: "end" | "abort", speed?: Speed): void {
     this.isSpoiled = true;
     if (!this.isMoving) return;
@@ -212,6 +296,10 @@ export class PinchRecognizer {
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.hypot(a.x - b.x, a.y - b.y) };
   }
 }
+
+/** So long and so still that it is a hand, however narrow. */
+const hasRested = (finger: Finger, timeUs: bigint): boolean =>
+  !finger.hasMoved && timeUs - finger.from.timeUs > BEGINS_WITHIN_US;
 
 /** Up to the lift and not to the last move, so that a finger that slows to a stop comes out slow. */
 function speedAt(trail: readonly Place[], liftUs: bigint): Speed | undefined {

@@ -356,6 +356,12 @@ finger, the start and "Recenter" is new.
    appears. While it moves, put a second finger down and pinch: nothing jumps.
    - **Right after drawing.** Draw a line and swipe with one finger at once, twenty times: the first swipe moves the part each
      time. Note how often it doesn't.
+   - **Beside a resting hand** (new on 2026-12-24). Rest your palm on the glass, wait a second and swipe with one finger of
+     the other hand, twenty times without lifting the palm: the part moves and glides on after a fast swipe. Pinch beside
+     the palm, five times. Then draw a line, leave the palm where it is, and swipe. Note how often nothing moves, and each
+     zoom that you didn't make: another part of the palm that touches down during a swipe zooms (ADR 0014). Then write for
+     five minutes with the palm down, also shifting it between the words. The part should stay where it is, but that isn't
+     certain: a little finger that slides along between two strokes can move it. Note how often it moves or zooms.
    - **The glide.** Swipe fast and let go: the part goes on a little and slows down. It doesn't after a slow move, after a
      pinch, or when the finger rests before it lifts. Swipe fast again and put a finger down, once on the glass and once on
      the bar: it stands still. Swipe fast and draw while it still glides, twenty times: the part jumps to where it would
