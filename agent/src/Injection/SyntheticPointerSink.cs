@@ -38,11 +38,12 @@ public sealed class SyntheticPointerSink : IPenSink
     public bool Apply(in PenState state)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var isNewPen = TakeTool(state);
+        TakeTool(state);
         // An iPad without hover never sends one, and two things need it (docs/reference/target-apps.md). Windows
         // delivers an eraser only when the pen hovered inverted before it touched; otherwise it arrives as the tip.
-        // And Krita keeps only the first point of the stroke when a pen it hasn't seen before touches.
-        var hoversFirst = _sequence.StartsErasing(state) || (isNewPen && state.Contact == PenContact.Contact);
+        // And Krita lost strokes that touched without hovering when the pen was new, or the drawing was. The agent can't
+        // know when a drawing is new, so every stroke hovers.
+        var hoversFirst = _sequence.StartsTouching(state);
         if ((!hoversFirst || TrySend(state with { Contact = PenContact.Hover })) && TrySend(state))
             return true;
 
@@ -65,17 +66,16 @@ public sealed class SyntheticPointerSink : IPenSink
     }
 
     /// <summary>
-    /// Gives the other tool a pen of its own, and says whether this state is the first of its pen. For a while after an
-    /// eraser stroke, Windows delivers the same device's tip as an eraser, whatever it is sent
-    /// (docs/reference/target-apps.md).
+    /// Gives the other tool a pen of its own. For a while after an eraser stroke, Windows delivers the same device's
+    /// tip as an eraser, whatever it is sent (docs/reference/target-apps.md).
     /// </summary>
-    private bool TakeTool(in PenState state)
+    private void TakeTool(in PenState state)
     {
         if (state.Contact == PenContact.OutOfRange)
-            return false;
+            return;
         var isErasing = (state.Buttons & PenButtons.Eraser) != 0;
         if (_isErasing == isErasing)
-            return false;
+            return;
         if (_isErasing is not null)
         {
             // If Windows refuses the lift, removing the device ends the contact.
@@ -86,7 +86,6 @@ public sealed class SyntheticPointerSink : IPenSink
         // Before the tool is noted: if Windows gives no device, the next one is new too.
         _device ??= _open();
         _isErasing = isErasing;
-        return true;
     }
 
     private void RemoveDevice()

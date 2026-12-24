@@ -102,7 +102,8 @@ error, in Debug builds either. The page's address and content are never read.
   erased in the maintainer's next test, but it took a while to draw again after the change back to the pen. The
   likely cause: in `PenTest`, Windows delivered the tip as an eraser for at least 400 ms after an eraser stroke.
   **Built:** each change of tool gets a new pen device, which hovers once before it touches. Krita needs this
-  hover for the tip too, also from the first pen after a start ([`target-apps.md`](../reference/target-apps.md)). `StrokeFollower` charges each change as 20 samples, so that an iPad can
+  hover for the tip too from a new pen, and by the first few lines tried in a new drawing, so since 2026-12-23 every
+  stroke hovers once before it touches ([`target-apps.md`](../reference/target-apps.md)). `StrokeFollower` charges each change as 20 samples, so that an iPad can
   force at most about 48 a second for long. Tried in Krita by the maintainer on 2026-12-22: the pen draws right
   after erasing.
 - The state is in each sample, so nothing can stay on in the PC. The iPad turns the eraser off after a pause or a

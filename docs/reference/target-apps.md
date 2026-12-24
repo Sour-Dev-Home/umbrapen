@@ -66,8 +66,19 @@ of about 0.3 s, each by a pen device of its own, in Basic-5 Size Opacity.
 | touched at once, without hovering | nothing of the part on the page, 7 of 7 (they began beside the page) |
 
 In use, that lost the first stroke after Umbrapen started, though not every time: the maintainer saw it work in two
-earlier tests the same day, and nobody knows why. So a new device now hovers once before its first touch. Later strokes
-of the same device draw without that, as the maintainer's daily use shows; `PenTest` didn't measure it. Whether Windows or Krita drops the rest wasn't looked into.
+earlier tests the same day, and nobody knows why. From then on a new device hovered once before its first touch.
+
+**The first stroke in a new drawing, 2026-12-23** (iPad Air 3 in Safari, a throwaway build that logged what it sent):
+for each line the maintainer made a new drawing, tapped "Create" with the pen, and drew about 2 s later. The device had been in use before.
+
+| The line | What was sent | What Krita drew |
+|---|---|---|
+| 1, without a hover | 92 points, 405 px | nothing |
+| 2, hovered once first | 73 points, 526 px | the line |
+| 3, without a hover | 61 points, 332 px | nothing |
+
+Windows refused no input. The agent can't know when a drawing is new, so **every stroke now hovers once, where it
+begins, right before it touches.** Three lines are few. Whether Windows or Krita drops the stroke wasn't looked into.
 
 **Not verified yet:** that the other apps above treat an injected pen exactly like a real one. The next check is a test
 page in Edge (pointerType, pressure, tilt).
