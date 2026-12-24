@@ -533,21 +533,168 @@ public sealed class MirrorLimitsTests : IDisposable
     }
 
     [Fact]
-    public void A_picture_connection_that_is_lost_alone_is_offered_again_and_the_pen_draws_on()
+    public void A_picture_connection_that_is_lost_alone_is_offered_again()
     {
         var before = _iPad.Mirroring;
-        _iPad.Pass(2_000);
-        before.End();
-        _iPad.Pass(100);
-        _iPad.Stroke();
-        Assert.Equal(2, _iPad.Contacts);
-        Assert.True(Server.IsMirroring);
+        LosePictures();
+        Assert.Equal(MirrorState.Away, Server.MirrorState);
 
         _iPad.TakeOffer();
         _iPad.Show();
 
         Assert.NotSame(before, _iPad.Mirroring);
         Assert.Equal(MirrorState.Running, Server.MirrorState);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_pen_stays_away_until_an_iPad_that_is_back_has_shown_a_picture(bool isPicturesOnly)
+    {
+        if (isPicturesOnly)
+        {
+            // As when the page was hidden for a moment.
+            LosePictures();
+        }
+        else
+        {
+            _iPad.Drop();
+            _iPad.Return();
+        }
+
+        _iPad.Sink.States.Clear();
+        _iPad.Stroke();
+        _iPad.TakeOffer();
+        _iPad.Pencil(PenPhase.Down);
+        Assert.Empty(_iPad.Sink.States);
+
+        _iPad.Show();
+        // The rest of a stroke that began without a picture.
+        _iPad.Pencil(PenPhase.Move);
+        _iPad.Pencil(PenPhase.Up);
+        Assert.Equal(0, _iPad.Contacts);
+        _iPad.Stroke();
+        Assert.Equal(2, _iPad.Contacts);
+    }
+
+    [Theory]
+    [InlineData("tap", true)]
+    [InlineData("tap", false)]
+    [InlineData("tool", true)]
+    [InlineData("tool", false)]
+    [InlineData("view", true)]
+    [InlineData("view", false)]
+    public void Taps_tools_and_moves_of_the_view_are_dropped_too_until_the_picture_is_back(
+        string what, bool isPicturesOnly)
+    {
+        _iPad.Pen.Choose(PenSettings.Default with { ViewFromIPad = true });
+        if (isPicturesOnly)
+        {
+            LosePictures();
+        }
+        else
+        {
+            _iPad.Drop();
+            _iPad.Return();
+        }
+
+        var view = _iPad.Pen.View;
+        SendIt();
+        _iPad.TakeOffer();
+        _iPad.Pass(500);
+        SendIt();
+        Assert.Equal(0, _iPad.Keyboard.Sent);
+        Assert.Same(view, _iPad.Pen.View);
+
+        _iPad.Show();
+        _iPad.Pass(500);
+        SendIt();
+        Assert.Equal(what == "view" ? 0 : 1, _iPad.Keyboard.Sent);
+        Assert.Equal(what == "view", !ReferenceEquals(view, _iPad.Pen.View));
+
+        void SendIt()
+        {
+            var now = (ulong)_iPad.World.NowMicros;
+            _iPad.Client!.Send(Server, seq => what switch
+            {
+                "tap" => new Message.ButtonEvent(seq, now, ButtonKind.TwoFingerTap, ButtonPhase.Ended),
+                "tool" => new Message.ToolEvent(seq, now, ToolId.Undo, ButtonPhase.Ended),
+                _ => new Message.WantedView(seq, now, 0.5f, 0.5f, 0.5f),
+            });
+        }
+    }
+
+    [Fact]
+    public void The_pen_is_held_from_the_moment_the_pictures_connection_closes_before_any_tick()
+    {
+        _iPad.Pencil(PenPhase.Down);
+        Assert.Equal(1, _iPad.Contacts);
+        var lifts = _iPad.Sink.Lifts;
+
+        _iPad.Mirroring.End();
+        // The open stroke is lifted, and nothing after it lands.
+        _iPad.Pencil(PenPhase.Move);
+        Assert.Equal(lifts + 1, _iPad.Sink.Lifts);
+        _iPad.Stroke();
+
+        Assert.Equal(1, _iPad.Contacts);
+    }
+
+    [Fact]
+    public void The_pen_is_free_before_any_tick_when_mirroring_itself_ended()
+    {
+        // As a client that does what no iPad does: the yes is over, not only the connection.
+        _iPad.Mirroring.Stop();
+
+        _iPad.Stroke();
+
+        Assert.Equal(2, _iPad.Contacts);
+    }
+
+    [Fact]
+    public void A_connection_that_closes_before_its_first_picture_holds_nothing()
+    {
+        _iPad.Finger(MirrorSignalKind.Stop);
+        Assert.True(Server.AnswerMirroring(Server.AskToMirror()!, show: true));
+        _iPad.TakeOffer();
+        _iPad.Sink.States.Clear();
+
+        _iPad.Mirroring.End();
+        _iPad.Stroke();
+
+        Assert.Equal(2, _iPad.Contacts);
+    }
+
+    [Fact]
+    public void The_pen_is_free_again_as_soon_as_mirroring_ends_while_the_iPad_is_away()
+    {
+        LosePictures();
+        _iPad.Stroke();
+        Assert.Equal(0, _iPad.Contacts);
+
+        _iPad.Finger(MirrorSignalKind.Stop);
+        _iPad.Stroke();
+
+        Assert.Equal(2, _iPad.Contacts);
+    }
+
+    [Fact]
+    public void Offers_that_a_hidden_page_lets_run_out_neither_end_the_minute_nor_stretch_it()
+    {
+        LosePictures();
+        var offers = _iPad.Offers().Count;
+        for (var second = 0; second < 59; second++)
+        {
+            _iPad.Pass(1_000);
+            offers += _iPad.Offers().Count;
+            Assert.Equal(MirrorState.Away, Server.MirrorState);
+        }
+
+        // Each lasts 10 s, and the next one comes with the tick after it.
+        Assert.Equal(6, offers);
+        _iPad.Pass(1_000);
+        Assert.Equal(MirrorState.None, Server.MirrorState);
+        Assert.False(Server.IsMirroring);
     }
 
     [Fact]
@@ -681,6 +828,14 @@ public sealed class MirrorLimitsTests : IDisposable
 
         Assert.Empty(_iPad.Offers());
         Assert.Equal(MirrorState.None, Server.MirrorState);
+    }
+
+    /// <summary>Only the pictures' connection closes, and the server's next tick notices.</summary>
+    private void LosePictures()
+    {
+        _iPad.Pass(2_000);
+        _iPad.Mirroring.End();
+        _iPad.Pass(100);
     }
 }
 #endif

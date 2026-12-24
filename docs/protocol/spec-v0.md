@@ -492,7 +492,10 @@ of a mirroring are in the ADR.
   connection alone, the agent goes on for a minute. As soon as the same `key_id` has a session that said `Hello`, it
   sends a **new offer,** with a new number and new keys, at most one a second. The minute ends when the client has answered
   a picture or "paused"; a new session or an accepted offer alone doesn't stop it or start it again, and no connection
-  counts as a touch. A mirroring that never showed a picture doesn't go on. **When a new session replaces one that wasn't
+  counts as a touch. Until that answer, or the end, the agent also drops all pen input, taps, `ToolEvent`s and
+  `WantedView`s. A mirroring that never showed a picture doesn't go on. **A page that is hidden** wipes the picture and
+  closes the picture connection without a `MirrorSignal` 2, so this minute runs. It opens no picture connection while hidden, and
+  may keep the newest offer for when it shows again, for the offer's 10 s at most. **When a new session replaces one that wasn't
   over,** the agent sends the old one a last `Ping` and offers nothing for a second. A `Pong` to that ping shows a
   second client with the same key, and ends the mirroring for good; so does a third session within that second.
   Nothing else from the old session counts or is used.

@@ -1548,13 +1548,15 @@ describe("the page's own strokes over the pictures", () => {
         constructor() {
           workers.push(this);
         }
-        postMessage() {}
+        postMessage(message: unknown) {
+          posted.push(message);
+        }
       },
     );
-    const loaded = await loadPage(code);
-    const { encode } = await vi.importActual<typeof import("../src/protocol/encode")>("../src/protocol/encode");
-    const session = pair(loaded.sockets, encode);
-    session.ack();
+    /** What the page told its workers. */
+    const posted: unknown[] = [];
+    const loaded = await connectedPage();
+    const { session } = loaded;
     let mirroring = 7;
     const startPictures = () => {
       const keys = { agentKey: new Uint8Array(32), clientKey: new Uint8Array(32).fill(1) };
@@ -1605,10 +1607,11 @@ describe("the page's own strokes over the pictures", () => {
       const keys = { agentKey: new Uint8Array(32), clientKey: new Uint8Array(32).fill(1) };
       session.send({ type: "MirrorOffer", seq: 90 + mirroring, mirroring: mirroring++, ...keys });
     };
+    const bye = (reason: number) => session.send({ type: "Bye", seq: 90 + mirroring, reason });
     const started = () => workers.length;
     return {
       ...loaded, toggle, stroke, startPictures, endPictures, pausePictures, signals, offer, started, ping, contact,
-      captured,
+      captured, posted, bye,
     };
   }
 
@@ -1635,7 +1638,6 @@ describe("the page's own strokes over the pictures", () => {
       t.pausePictures();
       t.endPictures();
       expect(t.isDark()).toBe(false);
-      expect(t.mirrorParts["#mirror-stop"].hidden).toBe(true);
     });
 
     it.each(["pen", "touch"] as const)("send a %s that wakes them as a touch, and as nothing else", async (type) => {
@@ -1698,20 +1700,205 @@ describe("the page's own strokes over the pictures", () => {
     expect(t.signals()).toEqual([]);
   });
 
-  it.each(["Stop", "Stop while paused", "a hidden page"])("tell the PC that %s ends it for good", async (how) => {
+  describe("when the page is hidden and shows again", () => {
+    async function hidden(isPaused = false) {
+      const t = await mirrored();
+      t.startPictures();
+      if (isPaused) t.pausePictures();
+      t.signals();
+      let wiped = 0;
+      const context = { drawImage: () => {}, clearRect: () => void wiped++ };
+      Object.assign(t.mirrorParts["#mirror"], { getContext: () => context });
+      const see = (visibility: string) => {
+        t.page.visibilityState = visibility;
+        t.page.dispatchEvent(new Event("visibilitychange"));
+      };
+      return { ...t, see, wiped: () => wiped };
+    }
+
+    it.each([false, true])("wipe the picture at once and close, but don't tell the PC to stop (paused: %s)", async (isPaused) => {
+      const t = await hidden(isPaused);
+
+      t.see("hidden");
+
+      expect(t.wiped()).toBe(1);
+      expect(t.posted.at(-1)).toEqual({ type: "stop" });
+      expect(t.signals()).toEqual([]);
+    });
+
+    it("come back with the offer that came meanwhile, and without a touch", async () => {
+      const t = await hidden();
+      t.see("hidden");
+      const started = t.started();
+      t.offer();
+      t.pass(1_000);
+      expect(t.started()).toBe(started);
+
+      t.see("visible");
+
+      expect(t.started()).toBe(started + 1);
+      expect(t.signals()).toEqual([]);
+    });
+
+    it("come back with the next offer when the one that came meanwhile is over", async () => {
+      const t = await hidden();
+      t.see("hidden");
+      t.offer();
+      t.see("visible");
+      const started = t.started();
+
+      t.endPictures();
+      t.offer();
+
+      expect(t.started()).toBe(started + 1);
+    });
+
+    it("keep no keys of an offer that ran out while the page stayed hidden", async () => {
+      const t = await hidden();
+      t.see("hidden");
+      const slice = vi.spyOn(Uint8Array.prototype, "slice");
+      t.offer();
+      const isKey = (made: Uint8Array) => made.length === 32 && made.every((byte) => byte === 1);
+      const kept = slice.mock.results.map((result) => result.value as Uint8Array).filter(isKey).at(-1)!;
+      slice.mockRestore();
+
+      // The session goes on: losing it would wipe them too.
+      for (let seq = 300; seq < 305; seq++) {
+        t.pass(1_980);
+        t.ping(seq);
+      }
+      expect(isKey(kept)).toBe(true);
+      t.pass(200);
+
+      expect(isKey(kept)).toBe(false);
+    });
+
+    it("drop the offer of a session that was lost meanwhile", async () => {
+      const t = await hidden();
+      t.see("hidden");
+      const started = t.started();
+      t.offer();
+      t.sockets.at(-1)!.onclose!();
+
+      t.see("visible");
+
+      expect(t.started()).toBe(started);
+    });
+
+    it("can still be stopped for good", async () => {
+      const t = await hidden();
+      t.see("hidden");
+      t.see("visible");
+      t.startPictures();
+      expect(t.signals()).toEqual([]);
+
+      t.contact("#mirror-stop", "pointerup", "touch");
+
+      expect(t.signals()).toEqual([2]);
+    });
+  });
+
+  describe("that went, but may still go on at the PC", () => {
+    const stopOf = (t: Awaited<ReturnType<typeof mirrored>>) => t.mirrorParts["#mirror-stop"];
+    const see = (t: Awaited<ReturnType<typeof mirrored>>, visibility: string) => {
+      t.page.visibilityState = visibility;
+      t.page.dispatchEvent(new Event("visibilitychange"));
+    };
+    const ways = {
+      "a hidden page": (t: Awaited<ReturnType<typeof mirrored>>) => {
+        see(t, "hidden");
+        see(t, "visible");
+      },
+      "a lost picture connection": (t: Awaited<ReturnType<typeof mirrored>>) => t.endPictures(),
+      "a lost session": (t: Awaited<ReturnType<typeof mirrored>>) => t.sockets.at(-1)!.onclose!(),
+    };
+
+    it.each(Object.keys(ways) as (keyof typeof ways)[])("keep Stop for 65 s after %s", async (way) => {
+      const t = await mirrored();
+      t.startPictures();
+
+      ways[way](t);
+      t.pass(100);
+      expect(stopOf(t).hidden).toBe(false);
+      t.pass(64_700);
+      expect(stopOf(t).hidden).toBe(false);
+      t.pass(300);
+      expect(stopOf(t).hidden).toBe(true);
+    });
+
+    it("can be stopped meanwhile: the PC is told at once, and Stop goes", async () => {
+      const t = await mirrored();
+      t.startPictures();
+      ways["a hidden page"](t);
+      t.pass(100);
+      t.signals();
+      expect(stopOf(t).hidden).toBe(false);
+
+      t.contact("#mirror-stop", "pointerdown", "touch");
+      t.contact("#mirror-stop", "pointerup", "touch");
+      t.pass(100);
+
+      expect(t.signals()).toEqual([2]);
+      expect(stopOf(t).hidden).toBe(true);
+    });
+
+    it("can be stopped without a connection: the PC is told with the next one", async () => {
+      const t = await mirrored();
+      t.startPictures();
+      ways["a lost session"](t);
+      t.pass(100);
+      t.signals();
+      expect(stopOf(t).hidden).toBe(false);
+
+      t.contact("#mirror-stop", "pointerup", "touch");
+      expect(t.signals()).toEqual([]);
+
+      t.reconnect().ack();
+      t.pass(100);
+      expect(t.signals()).toEqual([2]);
+      expect(stopOf(t).hidden).toBe(true);
+    });
+
+    it("wipe an offer that waits when they are stopped", async () => {
+      const t = await mirrored();
+      t.startPictures();
+      see(t, "hidden");
+      const started = t.started();
+      t.offer();
+
+      t.contact("#mirror-stop", "pointerup", "touch");
+      see(t, "visible");
+
+      expect(t.started()).toBe(started);
+    });
+
+    it("don't keep Stop when the PC ended the session, as when it is paused", async () => {
+      const t = await mirrored();
+      t.startPictures();
+
+      t.bye(4);
+      t.pass(100);
+
+      expect(stopOf(t).hidden).toBe(true);
+    });
+
+    it("don't show Stop when no picture ever came", async () => {
+      const t = await mirrored();
+      t.offer();
+      t.endPictures();
+
+      expect(stopOf(t).hidden).toBe(true);
+    });
+  });
+
+  it.each(["Stop", "Stop while paused"])("tell the PC that %s ends it for good", async (how) => {
     const t = await mirrored();
     t.startPictures();
     if (how === "Stop while paused") t.pausePictures();
     t.signals();
 
-    if (how === "a hidden page") {
-      t.page.visibilityState = "hidden";
-      t.page.dispatchEvent(new Event("visibilitychange"));
-      t.page.visibilityState = "visible";
-    } else {
-      t.contact("#mirror-stop", "pointerup", "touch");
-      t.mirrorParts["#mirror-stop"].dispatchEvent(new Event("click"));
-    }
+    t.contact("#mirror-stop", "pointerup", "touch");
+    t.mirrorParts["#mirror-stop"].dispatchEvent(new Event("click"));
 
     expect(t.signals()).toEqual([2]);
     // An offer that the PC sent before it heard of it.

@@ -37,6 +37,8 @@ function clipPath({ box, clip }: Placing): string {
 
 /** How many of the latest pictures the medians are of: ten seconds at 60 a second. */
 const KEPT = 600;
+/** How long an offer is good for (spec-v0 §5, "Mirroring"). */
+const OFFER_LASTS_MS = 10_000;
 
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
@@ -44,6 +46,8 @@ export function createMirrorView(
   canvas: HTMLCanvasElement,
   startWorker: () => MirrorWorker,
   nowMs: () => number,
+  /** The time of day, which goes on when the page's own clock stands still. */
+  dateMs: () => number,
   isHidden: () => boolean,
   /** Pictures came, were paused or ended: `isShown` or `isPaused` has changed. */
   onChange: () => void,
@@ -111,40 +115,80 @@ export function createMirrorView(
     tell(from, { type: "drawn" });
   }
 
+  /** The newest offer that came while the page was hidden, with keys of its own. */
+  let waiting: { offer: MirrorKeys; url: string; sinceMs: number; sinceDateMs: number } | undefined;
+
+  const wipeKeys = ({ agentKey, clientKey }: MirrorKeys) => {
+    agentKey.fill(0);
+    clientKey.fill(0);
+  };
+
+  const forgetWaiting = () => {
+    if (waiting !== undefined) wipeKeys(waiting.offer);
+    waiting = undefined;
+  };
+
+  /**
+   * Forgets an offer that is over: the PC takes no connection for it any more, and sends the next one. The clock that
+   * moved further counts, because the page's own may stand still while the iPad sleeps.
+   */
+  function tick(): void {
+    if (waiting === undefined) return;
+    const waitedMs = Math.max(nowMs() - waiting.sinceMs, dateMs() - waiting.sinceDateMs);
+    if (waitedMs >= OFFER_LASTS_MS) forgetWaiting();
+  }
+
   function stop(): void {
+    forgetWaiting();
     if (worker === undefined) return;
     tell(worker, { type: "stop" });
     worker = undefined;
     clear();
   }
 
-  return {
-    start({ mirroring, agentKey, clientKey }: MirrorKeys, url: string): void {
-      stop();
-      // A hidden page ends a mirroring (ADR 0016), so it begins none: the agent's offer then runs out.
-      if (isHidden()) {
-        agentKey.fill(0);
-        clientKey.fill(0);
-        return;
+  function start({ mirroring, agentKey, clientKey }: MirrorKeys, url: string): void {
+    stop();
+    // A hidden page connects to nothing, so the PC captures nothing (ADR 0016). The offer is good for 10 s, and the
+    // next one comes only after that, so without this one the user could wait that long.
+    if (isHidden()) {
+      const offer = { mirroring, agentKey: agentKey.slice(), clientKey: clientKey.slice() };
+      waiting = { offer, url, sinceMs: nowMs(), sinceDateMs: dateMs() };
+      return;
+    }
+    const own = (worker = startWorker());
+    own.onmessage = ({ data }: { data: FromWorker }) => {
+      // A worker that was stopped is nobody's.
+      if (own !== worker) {
+        if (data.type === "picture") data.bitmap.close();
+      } else if (data.type === "picture") show(own, data);
+      else if (data.type === "paused") {
+        // Wiped, not only covered. The PC goes by this answer.
+        clear(true);
+        tell(own, { type: "drawn" });
+      } else {
+        worker = undefined;
+        clear();
       }
-      const own = (worker = startWorker());
-      own.onmessage = ({ data }: { data: FromWorker }) => {
-        // A worker that was stopped is nobody's.
-        if (own !== worker) {
-          if (data.type === "picture") data.bitmap.close();
-        } else if (data.type === "picture") show(own, data);
-        else if (data.type === "paused") {
-          // Wiped, not only covered. The PC goes by this answer.
-          clear(true);
-          tell(own, { type: "drawn" });
-        } else {
-          worker = undefined;
-          clear();
-        }
-      };
-      tell(own, { type: "start", url, mirroring, agentKey, clientKey });
-    },
+    };
+    tell(own, { type: "start", url, mirroring, agentKey, clientKey });
+  }
+
+  return {
+    /** Takes an offer, or keeps it for `resume` while the page is hidden. The caller clears its keys afterwards. */
+    start,
+    /** Wipes the picture and closes the connection. The PC may offer another one. */
     stop,
+    /** To be called often. Safari may stop the page's timers while it is hidden, so `resume` looks too. */
+    tick,
+    /** The page shows again: takes the offer that waits, if it isn't over. */
+    resume(): void {
+      tick();
+      if (waiting === undefined || isHidden()) return;
+      const { offer, url } = waiting;
+      waiting = undefined;
+      start(offer, url);
+      wipeKeys(offer);
+    },
     /** Puts the last picture where it belongs in the view that shows now. */
     place,
     /** Whether a picture lies under the ink. */

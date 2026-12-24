@@ -269,7 +269,10 @@ internal sealed partial class SessionServer
                 break;
         }
 
-        if (!agreement.HoldsInput(nowUs))
+        // The pictures' connection can have closed just now: the agreement hears of that only at the next tick. Before
+        // the first picture that tick ends it, so there is nothing to hold for.
+        var isJustLost = agreement.HasShown && _mirroring is not { IsEnded: false };
+        if (!isJustLost && !agreement.HoldsInput(nowUs))
             return;
         isHeld = true;
         // The rest of a stroke that began in the dark must not draw once there is a picture.

@@ -18,8 +18,9 @@
 - **Amended on 2026-12-23 again, decided by the maintainer: other limits,** because the first ones were too restrictive in
   use. No fixed end; 10 minutes without a touch pause it, for an hour at most; a lost connection may come back within a
   minute. See "States". Remote control isn't built, and its planned limits (0015) stay. **Reviewed for security on
-  2026-12-23,** changed after it, and the changes reviewed the same day: nothing critical or important. Open: whether a hidden
-  page should end it (backlog); a changed page, and a copied key after a real drop, both under "States"; the steps by hand
+  2026-12-23,** changed after it, and the changes reviewed the same day: nothing critical or important. **Since then,
+  decided by the maintainer the same day:** a hidden page counts as "Away" ("States"). Open: a changed page, and a copied
+  key after a real drop, both under "States"; the steps by hand
 - Facts: [capture](../raw-sources/ms-screen-capture-apis.md),
   [encoders and crash reports](../raw-sources/ms-video-encoders-and-crash-dumps.md),
   [Safari and noble](../raw-sources/safari-video-decoder-canvas-and-noble-speed.md),
@@ -84,9 +85,9 @@ only shows the state.
 
 | State | On the PC | On the iPad | What leaves it |
 |---|---|---|---|
-| Running | The sign: "iPad sees this screen." | The pictures | 10 minutes without a touch: paused. The connection is lost: away |
-| Paused | "Paused. A touch on the iPad shows this screen again." **Nothing is captured:** the capture is closed, its buffers are cleared | Dark: "Paused. Touch the screen to go on." The last picture is wiped, not only covered. "Stop mirroring" stays | A touch: running. An hour: ended |
-| Away | "iPad lost. It sees this screen again if it is back within a minute." During a pause: "iPad lost while paused. If it is back within a minute, a touch on it shows this screen again." Nothing is captured | What the page says of a lost connection, no picture | The same iPad has taken a new offer: running or paused. A minute without an answer to a picture or to "paused": ended |
+| Running | The sign: "iPad sees this screen." | The pictures | 10 minutes without a touch: paused. The connection is lost, or the page is hidden: away |
+| Paused | "Paused. A touch on the iPad shows this screen again." **Nothing is captured:** the capture is closed, its buffers are cleared | Dark: "Paused. Touch the screen to go on." The last picture is wiped, not only covered. "Stop mirroring" stays | A touch: running. An hour: ended. The connection is lost, or the page is hidden: away |
+| Away | "iPad lost. It sees this screen again if it is back within a minute." During a pause: "iPad lost while paused. If it is back within a minute, a touch on it shows this screen again." Nothing is captured, and the pen is held | What the page says of a lost connection, no picture; or the page is hidden | The same iPad has taken a new offer: running or paused. A minute without an answer to a picture or to "paused": ended |
 | Ended | No sign | The page is a plain tablet | Only a new question |
 
 - **The sign doesn't say less than what happens,** but for one moment, named below. As soon as the iPad has taken the offer, a picture may go out, so from
@@ -102,9 +103,7 @@ only shows the state.
 
 - **Ended at once in every state:** "Stop" on the PC, Ctrl+Alt+P, a lock or a lock state that can't be read, sleep and
   waking, another user, an administrator prompt, removing the iPad, "Add iPad", quitting, another main monitor or a
-  change of it, the session of another iPad, and a sign that is gone. While the iPad is connected also "Stop mirroring" there,
-  and a page that is hidden, which closing it does first (whether Safari still sends the message then is `[NEEDS
-  VERIFICATION]`; without it the minute of "Away" runs).
+  change of it, the session of another iPad, and a sign that is gone. While the iPad is connected also "Stop mirroring" there.
 - **A touch** is a finger or the Pencil that goes down on the drawing surface or the bar. What rests, hovers or slides
   isn't, and nor are "Stop mirroring", a connection, or an answer.
 - **The touch that ends a pause does nothing else.** Until the iPad has shown a picture made after it, the PC drops pen
@@ -120,9 +119,32 @@ only shows the state.
   the new session, so an iPad that is back before the PC missed it waits that second. A third session during it ends it
   too. **What this doesn't stop:** someone with a copied key who also keeps the iPad's answer from arriving, or who
   comes within the minute after a real drop, gets the pictures without a question.
-- **A hidden page still ends it,** as before: Safari switched away, or the iPad's screen off. **So the iPad's own Auto-Lock
-  must be longer than the pause** (Settings, Display & Brightness), or the pause is never reached. Not decided by the
-  maintainer; the question is in the backlog.
+- **A hidden page counts as away** (decided by the maintainer, 2026-12-23; until then it ended mirroring): the iPad is
+  locked for a moment, or another app is in front. The page wipes the picture at once and closes the pictures' connection,
+  so the PC captures nothing. When it shows again within the minute, it goes on by itself, running or paused as before.
+  - It is the same minute and the same rules, with no timer of its own. **Every end above still counts meanwhile.** A page
+    that is hidden before it ever showed a picture ends it, as a drop does.
+  - A hidden page takes no offer. It keeps the newest one in memory for when it shows again. One that runs out after its
+    10 s is wiped, at the latest when the page shows again, and followed by the next. It neither ends the minute nor
+    stretches it.
+  - **What we give up:** the PC can't tell a page that was closed from a hidden one, so the minute runs for both. For up to
+    a minute, whoever has the iPad, or its key, gets the pictures back without a question.
+  - **A lock of over a minute ends it, also during a pause, and so does Auto-Lock,** which still darkens the iPad. To reach
+    the pause, set Auto-Lock to longer than 10 minutes (Settings, Display & Brightness).
+  - `[NEEDS VERIFICATION]`, by hand: whether Safari's picture in the app switcher can still show the last one, and whether
+    Safari stops the page before the connection is closed. Then the PC notices after 3 s without an answer, and until then
+    at most 2 pictures are on their way and the sign says "sees".
+- **While the iPad is away, the pen is held** until the iPad has shown a picture again, or mirroring has ended: the user can't
+  see where it would land. This is for every lost connection, because the PC can't tell a hidden page from a lost one.
+  **Decided by the maintainer on 2026-12-23.** The price: when the picture doesn't come back, the pen does nothing for about
+  a minute, unless the user stops the mirroring.
+  Before 2026-12-23 the pen drew on, after a drop and when only the pictures' connection was lost. It is held from the
+  moment the PC sees the pictures' connection closed. What the page draws by itself meanwhile goes with the next picture.
+  - "Stop mirroring" on the iPad stays for up to 65 s after the picture went, by the page's clock, unless the PC said
+    goodbye: it ends the mirroring and frees the pen. That is the PC's minute, and 5 s because the PC can notice a loss
+    about 3 s late.
+  - **Known gap:** an answer that is being read in the very moment the PC notices the loss can undo "away". The pen is then
+    free without a picture, and the minute starts only when the next offer has failed, up to 10 s later.
 - **The protocol changed** because the page couldn't know: a still screen's keep-alive looks like a pause, and one
   finger's touch sent nothing (`spec-v0.md`, "paused" and `MirrorSignal`).
 - **What "no touch" protects against:** an iPad that is forgotten or put away. **Not a changed page:** it can make touches
@@ -292,7 +314,7 @@ the two limits is checked yet.**
 | Only from the area | Each picture says which part of the monitor it shows. One that reaches outside the agreed area isn't sent and ends mirroring. This trusts the source's own word; the capture of step 4 is cut on the graphics card, before the agent can read a pixel |
 | A lost picture | The source reports a loss with its reason, or "unknown" (`PictureLoss`). **Every one ends mirroring,** and the window says why. Tested with a fake source only |
 | Our own windows | With the start option, Umbrapen's window is kept out of captures (`WDA_EXCLUDEFROMCAPTURE`) for as long as it exists. **If Windows refuses, mirroring doesn't start.** The confirmation of "Remove" is a message box of Windows, which can't be kept out that way, so opening it ends the pictures. **For the user:** with the start option the window is missing from every screenshot, recording and screen sharing too, not only from mirroring. Without the option, in every build, it is left out only while a pairing code or the "Allow" question shows (the maintainer's decision, 2026-12-23; ADR 0011). The sign, the tray menu, tooltips and notifications are not kept out; none shows a code or a question |
-| Stop on the iPad | A button "Stop mirroring" on the page, also while paused. There is none to start. Since 2026-12-23 the page also tells the PC, because a closed connection alone could be a lost one. If the page isn't connected just then, it tells it as soon as it is, before it takes an offer |
+| Stop on the iPad | A button "Stop mirroring" on the page, also while paused or away. There is none to start. Since 2026-12-23 the page also tells the PC, because a closed connection alone could be a lost one. If the page isn't connected just then, it tells it as soon as it is, before it takes an offer |
 | Ink on the iPad | The page's own lines are cleared when the first picture comes and when the pictures end. Nothing is sent to the PC. Old ink goes when the pictures come (tried by the maintainer on 2026-12-22, iPad Air 3). **While pictures show, the page draws no strokes of its own:** on 2026-12-23, with the real screen (Safari, iPad Air 3), the maintainer reported that the page's strokes and the real ones overlap, and asked for an option to hide the page's. A switch there, "Show my strokes", turns them on and off at once, also in a stroke: off takes away what was drawn, on shows only what comes next. The choice lasts while the page is open; nothing is stored. It takes a finger while the Pencil touches, unlike the bar, and needs the contact to go down and lift on it. **Instant ink (step 6) later replaces this** |
 | The limits | Counted on the PC, see "States". A touch is a fresh message of the page that a finger or the Pencil went down, or a fresh pen frame in which the Pencil goes down, that the agent followed and that Windows took, also when it is too light to draw ([ADR 0017](0017-adjustable-pressure-curve.md)): no hovering, no Undo or Redo (`ToolEvent`) by itself, no keep-alive, and no Pencil left lying on the glass. **After a pause the capture is opened anew,** which the tests do only with a made-up source: with the real screen it is a step by hand |
 | Without the shortcut | If another program has Ctrl+Alt+P, mirroring doesn't start |

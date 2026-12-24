@@ -72,9 +72,10 @@ internal sealed class MirrorAgreement(byte[] keyId, MirrorScope agreed, int stop
 
     /// <summary>
     /// Whether what the iPad sends must not reach Windows: the user can't see where it would land. From the pause until
-    /// the iPad has shown a picture made after the touch that ended it.
+    /// the iPad has shown a picture made after the touch that ended it, and from a lost connection, also one that a
+    /// hidden page closed, until it has shown one again.
     /// </summary>
-    public bool HoldsInput(long nowUs) => IsPaused(nowUs) || _isBlind;
+    public bool HoldsInput(long nowUs) => IsPaused(nowUs) || _isBlind || Interlocked.Read(ref _awayUs) != Never;
 
     /// <summary>
     /// Whether the picture after a touch is so late that the connection counts as lost: no picture was made, or none

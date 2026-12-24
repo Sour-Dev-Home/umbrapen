@@ -217,7 +217,13 @@ internal sealed class MirroredIPad : IDisposable
             return true;
         }
 
-        public bool Lift() => true;
+        public int Lifts { get; private set; }
+
+        public bool Lift()
+        {
+            Lifts++;
+            return true;
+        }
 
         public void Dispose()
         {

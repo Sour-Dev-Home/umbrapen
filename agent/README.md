@@ -171,11 +171,11 @@ nothing comes back by itself:
 3. Win+L, on another try sleep, and on another an administrator prompt (start a program with "Run as administrator", then
    say no): the pictures don't come back after it.
 4. "Add iPad" in the window: the pictures are gone before the code shows.
-5. "Remove" and yes; and closing the page or switching Safari to another app.
+5. "Remove" and yes.
 6. Quit in the tray menu.
 
 **The pause and a lost connection.** First set the iPad's Auto-Lock (Settings, Display & Brightness) to longer than 10
-minutes: when its screen goes off, the page is hidden, and that ends mirroring. Then, most important first:
+minutes: when its screen goes off, the page is hidden, and after a minute of that mirroring ends. Then, most important first:
 1. **The pause.** Use `--mirror-screen`. Leave the iPad alone for 10 minutes. It goes dark and says "Paused. Touch the
    screen to go on."; the sign on the PC stays and says that it is paused.
 2. **The touch that wakes it.** Before the pause, put something under the pen on the PC that a click would change, such as
@@ -191,6 +191,17 @@ minutes: when its screen goes off, the page is hidden, and that ends mirroring. 
 5. **Stop while it is away.** Take the Wi-Fi away again, press "Stop" in the sign, and bring the Wi-Fi back: nothing comes back.
 6. **The hour.** Leave the iPad alone for 70 minutes: the sign goes, and a touch brings nothing back.
 7. **No fixed end.** Draw now and then for over 30 minutes: the pictures go on.
+8. **A short lock.** Lock the iPad while the pictures run. The sign says "iPad lost." within about 3 s. Unlock it after about
+   5 s, on another try after 30 s: the pictures come back by themselves, without a question. Write down how long that takes.
+   Draw at once after unlocking: nothing is drawn on the PC before the picture is back. Do the same with another app in front, and
+   once during the pause: the iPad is dark again, and a touch brings the picture back.
+9. **The app switcher.** While the pictures run, open the app switcher, and then once more from another app: does Safari's
+   small picture show the PC's screen? Write down what you see.
+10. **A long lock, a closed page, and Stop.** Lock the iPad for over a minute: the sign goes, and nothing comes back. Start
+    again and close the page: the sign says "iPad lost." and goes after a minute. Start again, lock the iPad, press "Stop" in
+    the sign and unlock it at once: nothing comes back, and the pen draws. Start again, take the Wi-Fi away as in step 4,
+    press "Stop mirroring" on the iPad before the picture is back, and bring the Wi-Fi back: the sign goes, no picture
+    comes back, and the pen draws.
 
 **The two limits. Stop, and write the figures down, if either is crossed** (ADR 0016; then smaller pictures or the
 changed rectangle come first):
