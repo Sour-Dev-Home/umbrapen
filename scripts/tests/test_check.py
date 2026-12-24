@@ -480,10 +480,14 @@ class CheckCommand(unittest.TestCase):
                                       f"{root}/Package.resolved:/src/Package.resolved:ro",
                                       f"{root}/swift:/src/swift:ro",
                                       f"{root}/docs/protocol/vectors:/src/docs/protocol/vectors:ro",
+                                      f"{root}/docs/reference/connection-states.md"
+                                      ":/src/docs/reference/connection-states.md:ro",
                                       f"{root}/.build:/src/.build",
                                       # After .build, or it would be hidden: what was fetched can't be changed.
                                       f"{root}/.build/packages:/src/.build/packages:ro"])
             self.assertTrue(os.path.samefile(root, self.tmp))
+            # By its name alone: how many random walks the tests make.
+            self.assertIn(" -e UMBRAPEN_WALKS ", call)
             # Git reads the fetched copies instead of GitHub.
             fetched = re.search(r" GIT_CONFIG_KEY_0=url\./src/(\S+)/\.insteadOf ", call)
             self.assertTrue((self.tmp / fetched[1]).is_dir())

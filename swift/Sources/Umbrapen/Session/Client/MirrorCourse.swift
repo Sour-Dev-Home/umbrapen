@@ -54,8 +54,18 @@ struct MirrorCourse {
         notices.append(.lost)
     }
 
-    /// One side said goodbye.
-    mutating func ended(_ now: Duration) {
+    /// The PC with this key said goodbye. With two stored pairings, another one may be mirroring, and goes on.
+    mutating func ended(by keyId: [UInt8], _ now: Duration) {
+        if course?.keyId == keyId { forget(now) }
+    }
+
+    /// The user leaves. Only the PC with this key hears the goodbye, so for any other it is a stop, which must still be told.
+    mutating func left(hearing keyId: [UInt8]?, timeUs: UInt64, _ now: Duration) {
+        if goesOn(now), let course, course.keyId != keyId { stop = Stop(timeUs: timeUs, keyId: course.keyId) }
+        forget(now)
+    }
+
+    private mutating func forget(_ now: Duration) {
         if goesOn(now) { notices.append(.ended) }
         course = nil
     }

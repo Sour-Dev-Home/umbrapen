@@ -2,8 +2,8 @@
 /// and holds the pen until then (spec-v0 §5, "Mirroring"). Only that: sending the stop, repeating it in the next session and
 /// holding back an offer that crossed it are the session's work.
 ///
-/// Every time is in microseconds of the clock that the app gives the session. The 65 s follow
-/// web/src/session/mirrorStops.ts.
+/// Every time is in microseconds of `SessionClock.continuous`, never of `touchUs`: the PC's minute goes on while the iPad sleeps,
+/// and the session refuses a stop by that clock. The 65 s follow web/src/session/mirrorStops.ts.
 public struct MirrorStops: Sendable {
     /// After that long without a picture the PC has ended it: its minute (ADR 0016, "States"), and 5 s because it can notice
     /// a loss about 3 s late. Here it only hides the button; `MirrorCourse` counts it from the loss of the pen session.

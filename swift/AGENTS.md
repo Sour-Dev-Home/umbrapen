@@ -70,6 +70,18 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
 - **`onMirroring` tells of offers and ends, `sendMirrorSignal` sends a touch or a stop.** `ClientSession` itself repeats a stop
   in each new session with that PC and takes no offer from it for 2 s after it, so the app can't forget it. It doesn't know
   when the user stops mirroring on the PC: that shows only on the picture connection.
+- **`stop()`, `removePC()` and `pair()` while the mirroring PC can't hear a goodbye** owe it a stop, sent in the next session with the
+  same key. After `removePC()`, or once a new pairing has replaced the old one, that key is gone and the stop is never sent; and
+  one owed stop replaces another. The PC's minute is the limit then
+  ([all cases](../docs/reference/connection-states.md)).
+- **`MirrorStops` takes `SessionClock.continuous`,** in microseconds, and the reader's packets go in before its `tick`.
+- **The walk (`Tests/UmbrapenTests/Walk`)** plays the app, two PCs and the network around the whole core, in random order and with
+  a cut at every step. After every step the rules in `Walk+Rules.swift` must hold, and once all is well it must be
+  connected. A failure prints its seed and the shortest sequence, which goes into `WalkFoundTests`. Its PC (`WalkPC`, `PCPen`)
+  is written after the agent by hand: a change to the agent's sessions, mirroring or pen limits goes there too.
+  `UMBRAPEN_WALKS=20000 bash scripts/check.sh swift` runs longer.
+- **A new state or a new way between two** goes into [`connection-states.md`](../docs/reference/connection-states.md):
+  `ConnectionStatesTests` compares its arrows with those that the walk took.
 - **The app calls `PictureReader.tick` too, and asks `isCurrent` right before it draws.** Nothing else notices a picture
   connection that died without a word, or a decode that finished after its end.
 
