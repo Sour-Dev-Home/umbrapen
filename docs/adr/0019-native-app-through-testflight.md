@@ -1,7 +1,7 @@
 # 0019. The native app reaches the iPad through TestFlight
 
 - Status: **Proposed** (2026-12-23). What is marked **M** was decided by the maintainer that day. The rest are
-  recommendations. Part 1 of the security summary isn't accepted yet
+  recommendations. The maintainer accepted part 1 of the security summary the same day
 - Deciders: the maintainer
 - Amends: [0001](0001-csharp-agent-swift-app-typescript-page.md), [0005](0005-public-repo-and-private-app-repo.md),
   [0006](0006-one-folder-per-runtime-root-swift-manifest.md), [0010](0010-transport-websocket-then-udp-then-usb.md) and
@@ -26,7 +26,7 @@ program instead.
 | Delivery | **M** | **TestFlight** | A cable; ad hoc files, which need registered devices | A build lasts 90 days ([source](../raw-sources/apple-testflight.md)) | The App Store release |
 | First upload | **M** | **An empty app goes to TestFlight first** | The whole app first | One more step before the app is on the iPad | — |
 | Who touches the account | Rule 3 in `AGENTS.md` | **Only the maintainer** signs in, pays and enters secrets. Agents never do | — | Some steps wait for the maintainer | — |
-| Agents on GitHub | **M** | **No second account: the maintainer's own is used.** What limits agents instead is only proposed: a fine-grained token on the PC that doesn't reach the signing repository (`security-summary.md`, condition 2) | A machine account for agents | GitHub can't tell an agent's actions from the maintainer's. The limit is in the token, not in the account | One of the tries of condition 2 succeeds |
+| Agents on GitHub | **M** | **No second account: the maintainer's own is used.** What limits agents instead: a fine-grained token on the PC that doesn't reach the signing repository (`security-summary.md`, condition 2) | A machine account for agents | GitHub can't tell an agent's actions from the maintainer's. The limit is in the token, not in the account | One of the tries of condition 2 succeeds |
 | Where the secrets are | **M** | **In a third private repository for signing alone,** which agents must not reach (`security-summary.md`, part 1). Proposed: under an owner of its own | `umbrapen-app`: whoever can write there can read its secrets ([source](../raw-sources/github-environments-secrets-and-prices.md)). This repository; the PC | One more repository | — |
 | Testers | | **Internal only:** the maintainer. Apple's page speaks of a review for external testers; that internal ones need none is `[NEEDS VERIFICATION: the first build]` | External testers | Nobody else can try it | The first version works |
 | Xcode | | **26.6, named by its path** in the workflow. It is the default of the `macos-26` runner, and Apple takes uploads from Xcode 26 on ([source](../raw-sources/xcode-on-the-macos-26-runner.md)) | "The default", which changes with the image | An update by hand | Apple asks for a newer SDK, or the image drops it |
@@ -36,7 +36,7 @@ program instead.
 
 ## Who signs
 
-**M: GitHub signs, with a third private repository** (2026-12-23). How it signs is proposed, in part 1 of the
+**M: GitHub signs, with a third private repository** (2026-12-23). How it signs is in part 1 of the
 [security summary](../security-summary.md):
 
 | | GitHub with a third private repository |
