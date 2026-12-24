@@ -45,7 +45,6 @@ internal sealed partial class MainWindow
         ask.SetBinding(IsEnabledProperty, new Binding(nameof(WindowModel.CanAskToMirror)));
         ask.Click += (_, _) => _model.AskToMirror();
         HomeExtra.Children.Add(ask);
-        _model.MirroringStarted += StepAside;
     }
 
     partial void FocusCancel()

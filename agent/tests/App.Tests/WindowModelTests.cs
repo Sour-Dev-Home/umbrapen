@@ -93,92 +93,47 @@ public sealed partial class WindowModelTests : IDisposable
     }
 
     [Fact]
-    public void The_window_steps_aside_once_when_the_new_iPad_connects()
+    public void The_first_page_is_back_when_the_new_iPad_connects()
     {
-        var times = 0;
-        _window.NewDeviceConnected += () => times++;
         var key = Paired();
-        Assert.Equal((WindowPage.Paired, 0), (_window.Page, times));
+        Assert.Equal(WindowPage.Paired, _window.Page);
 
         ConnectWith(key);
         Refresh();
-        Assert.Equal((WindowPage.Home, 1), (_window.Page, times));
-
-        // Only the first connection after the question: later the user may be looking at the window.
-        _server.Disconnect(ByeReason.None);
-        Refresh();
-        ConnectWith(key);
-        Refresh();
-        Assert.True(_window.IsConnected);
-        Assert.Equal(1, times);
+        Assert.Equal(WindowPage.Home, _window.Page);
     }
 
     [Fact]
-    public void Another_iPad_that_has_the_pen_does_not_make_the_window_step_aside()
+    public void Another_iPad_that_has_the_pen_does_not_bring_the_first_page_back()
     {
-        var times = 0;
-        _window.NewDeviceConnected += () => times++;
         Connect();
         Refresh();
 
         var key = Paired();
         Refresh();
         Assert.True(_window.IsConnected);
-        Assert.Equal((WindowPage.Paired, 0), (_window.Page, times));
+        Assert.Equal(WindowPage.Paired, _window.Page);
 
         _server.Disconnect(ByeReason.None);
         ConnectWith(key);
         Refresh();
-        Assert.Equal((WindowPage.Home, 1), (_window.Page, times));
-    }
-
-    [Fact]
-    public void The_window_stays_when_it_has_something_to_say()
-    {
-        var times = 0;
-        _window.NewDeviceConnected += () => times++;
-        var key = Paired();
-        _window.Report("Something the user must read.");
-
-        ConnectWith(key);
-        Refresh();
-
-        Assert.Equal((WindowPage.Home, 0), (_window.Page, times));
-    }
-
-    [Fact]
-    public void The_window_stays_when_the_pen_is_off()
-    {
-        var times = 0;
-        _window.NewDeviceConnected += () => times++;
-        var key = Paired();
-        _world.IsOpen = false;
-        for (var turn = 0; turn < 10; turn++)
-            _server.Tick();
-
-        ConnectWith(key);
-        Refresh();
-
-        Assert.NotNull(_window.PenOffText);
-        Assert.Equal((WindowPage.Home, 0), (_window.Page, times));
+        Assert.Equal(WindowPage.Home, _window.Page);
     }
 
     [Fact]
     public void After_a_second_pairing_only_the_second_iPad_counts()
     {
-        var times = 0;
-        _window.NewDeviceConnected += () => times++;
         var first = Paired();
         var second = Paired();
 
         ConnectWith(first);
         Refresh();
-        Assert.Equal((WindowPage.Paired, 0), (_window.Page, times));
+        Assert.Equal(WindowPage.Paired, _window.Page);
 
         _server.Disconnect(ByeReason.None);
         ConnectWith(second);
         Refresh();
-        Assert.Equal((WindowPage.Home, 1), (_window.Page, times));
+        Assert.Equal(WindowPage.Home, _window.Page);
     }
 
     [Fact]

@@ -692,9 +692,11 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
 - **Prompt** (built: `PostedPrompt`, `WindowModel`): work on the window's own thread and never make the server wait. Pressing Allow doesn't close the pairing
   window, because that would end the pairing. From before the question until the pairing is over the server keeps the
   pen away and drops the pen session's input, while that session stays connected; then only a new Down draws again.
-  When the newly allowed device connects, the window minimises itself if it is in front and has nothing to say, so that
-  the first stroke reaches the drawing program instead of only bringing it forward (tried by the maintainer in Krita,
-  2026-12-22).
+  The window doesn't minimise itself when the new device connects or when mirroring starts (the maintainer's decision,
+  2026-12-23; before, it did both). What we give up: while the window is in front, the first stroke beside it only
+  brings the drawing program forward (the maintainer saw that in Krita, 2026-12-22), unless the user clicks that program
+  first. A stroke over the window goes to the window. While mirroring, the pictures leave the window out, so the iPad
+  shows what is behind it, and the pen can hit its buttons unseen. Those that give access still refuse the pen.
 - **Pen** (built: `PenInput`, `StrokeFollower`): retry a lift that failed, and run the watchdog independently of the
   server. Its timer (built: `RepeatingTimer`) ticks every 10 ms, never twice at once, and survives any exception. On
   the development PC, `PenTest timer` measured a median of 10.1 ms and at most 10.8 ms over 20 s; .NET's own timer

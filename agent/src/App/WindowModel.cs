@@ -56,11 +56,6 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>
-    /// The iPad that was just allowed has connected, and there is nothing the user must read here. Once per pairing.
-    /// </summary>
-    public event Action? NewDeviceConnected;
-
     public PenModel Pen { get; }
 
     /// <summary>When the window is left out of screenshots, recordings and screen shares.</summary>
@@ -197,11 +192,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
         Delay?.Refresh();
         // Not another iPad: while that one has the pen, the new one is turned away, and the user should see this page.
         if (Page == WindowPage.Paired && _newDevice!.KeyId.Span.SequenceEqual(status.ConnectedKeyId))
-        {
             Page = WindowPage.Home;
-            if (Notice is null && SaveText is null && PenOffText is null)
-                NewDeviceConnected?.Invoke();
-        }
     }
 
     /// <summary>
