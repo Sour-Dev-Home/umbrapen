@@ -7,11 +7,6 @@ export interface Place {
   edge: Edge;
   along: number;
 }
-/** The hand that draws. */
-export type Hand = "right" | "left";
-export interface BarSettings extends Place {
-  hand: Hand;
-}
 export interface Size {
   width: number;
   height: number;
@@ -23,10 +18,7 @@ export interface Point {
 /** A getter, because reaching `localStorage` can itself throw. */
 export type BarStore = () => Pick<Storage, "getItem" | "setItem">;
 
-/** The bar's own side for a hand is the other one, where the hand that draws neither covers nor touches it. */
-const barFor = (hand: Hand, along = 0.5): BarSettings => ({ edge: hand === "right" ? "left" : "right", along, hand });
-
-export const DEFAULT_BAR = barFor("right");
+export const DEFAULT_BAR: Place = { edge: "left", along: 0.5 };
 const KEY = "umbrapen.bar";
 const EDGES: readonly string[] = ["left", "right", "top", "bottom"] satisfies Edge[];
 
@@ -63,30 +55,21 @@ export function snap(left: number, top: number, area: Size, bar: Size): Place {
   return { edge, along: within(isUpright ? y / area.height : x / area.width, 1) };
 }
 
-/** The bar once the other hand draws: at that hand's own side, as high as it stood at a side. */
-export function otherHand({ edge, along, hand }: BarSettings): BarSettings {
-  const isUpright = edge === "left" || edge === "right";
-  return barFor(hand === "right" ? "left" : "right", isUpright ? along : undefined);
-}
-
-/** A place that can't be used doesn't take the hand with it, nor the other way round. */
-export function loadBar(store: BarStore): BarSettings {
+export function loadBar(store: BarStore): Place {
   try {
-    const saved = JSON.parse(store().getItem(KEY) ?? "null") as Partial<BarSettings> | null;
+    const saved = JSON.parse(store().getItem(KEY) ?? "null") as Partial<Place> | null;
     const { edge, along } = saved ?? {};
-    const hand = saved?.hand === "left" ? "left" : "right";
     if (typeof along === "number" && along >= 0 && along <= 1 && EDGES.includes(edge as string))
-      return { edge: edge as Edge, along, hand };
-    return barFor(hand);
+      return { edge: edge as Edge, along };
   } catch {
     // Storage that is switched off, or a value that isn't ours.
   }
   return DEFAULT_BAR;
 }
 
-export function saveBar(store: BarStore, { edge, along, hand }: BarSettings): void {
+export function saveBar(store: BarStore, { edge, along }: Place): void {
   try {
-    store().setItem(KEY, JSON.stringify({ edge, along, hand }));
+    store().setItem(KEY, JSON.stringify({ edge, along }));
   } catch {
     // It then lasts as long as the page.
   }

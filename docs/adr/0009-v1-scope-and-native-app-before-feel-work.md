@@ -36,6 +36,9 @@ Excerpts of the Apple pages: `docs/raw-sources/apple-pencil-compatibility-and-ho
 **Also in v1:** reconnect after sleep without pairing again, a left-handed layout, VoiceOver labels, strings ready for
 translation (English only), and an "Export diagnostics" button instead of telemetry.
 
+**Note, 2026-12-23:** the left-handed layout is covered by dragging the bar to the other edge, by the maintainer's
+decision ([0014](0014-tools-on-the-ipad.md), "The bar").
+
 **Direction:** a portfolio piece first. About 5 artists are interviewed before any paid-release work, and that decides
 whether it becomes a product.
 
