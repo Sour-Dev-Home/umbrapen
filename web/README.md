@@ -64,8 +64,9 @@ nothing for the same time.
 
 **One finger** moves the part of the monitor that the iPad covers, and **two** zoom and move it
 ([ADR 0014](../docs/adr/0014-tools-on-the-ipad.md), "The view: any part of the screen"). It starts as the largest part in
-the middle that fills the iPad. While it is anywhere else, the bar has one more button, **Recenter**, which goes back; it
-stays when the bar is folded. Hand test: [`agent/README.md`](../agent/README.md), "Checking the view".
+the middle that fills the iPad. After a fast swipe with one finger it glides on for a moment, unless Reduce Motion is on.
+While it is anywhere else, the bar has one more button, **Recenter**, which goes back; it stays when the bar is folded.
+Hand test: [`agent/README.md`](../agent/README.md), "Checking the view".
 
 **Checking it** (by hand, on the iPad, paired; the tests use a fake browser):
 

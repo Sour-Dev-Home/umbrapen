@@ -64,6 +64,12 @@ public final class DrawingInput {
     /// The part of the PC's monitor to show, at `box(on:)` of the surface and nothing beside it. While fingers move it, that is
     /// what they ask for. A picture lies where `place(ofPixelX:y:on:)` puts its corners. Nil without a session.
     public var shownPart: MonitorPart? { view.shownPart }
+    /// Whether the user has asked the iPad for less motion. The app sets it at the start and whenever that changes. The view
+    /// then doesn't glide on after a fast swipe. Forgotten: it glides for everyone.
+    public var reducesMotion: Bool {
+        get { view.isMotionReduced }
+        set { view.isMotionReduced = newValue }
+    }
     /// Whether the PC hasn't confirmed `shownPart` yet: the app may draw an outline around it until then. The pen still draws
     /// in the PC's own view, so a touch of the Pencil brings that back.
     public var isPartUnanswered: Bool { view.isUnanswered }
@@ -105,7 +111,8 @@ public final class DrawingInput {
         cancelStroke()
     }
 
-    /// Sends what is due: repeats of a still pen, copies of an end, a wish for another view, and a tap.
+    /// Sends what is due: repeats of a still pen, copies of an end, a wish for another view, and a tap. After a fast swipe it
+    /// also lets `shownPart` glide on.
     public func tick() {
         notice()
         freeBarFromSilentPencil()
@@ -180,6 +187,7 @@ public final class DrawingInput {
             // An older touch had this id, and its end was lost.
             presses.cancelled(id: id)
             fromBar.insert(id)
+            view.landed(nowUs)
             // A palm that lands beside the Pencil doesn't undo the Pencil's press.
             if let button, isAvailable(button), rules.allows(kind, timeUs: timeUs) {
                 presses.began(button, id: id, kind: kind)

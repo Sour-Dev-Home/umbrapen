@@ -451,7 +451,10 @@ The view is the part of the main monitor that the iPad covers
   saved, and a `WantedView` isn't a touch for the pause of mirroring.
 - **The client** may show the wished view at once, but its pen frames name the agent's last `ShownView`. It sends at most
   30 wishes a second, one unanswered at a time (for 250 ms at most), and none while its socket holds something back, so
-  that the pen goes first. Without an answer for a second after the gesture it shows the agent's view again.
+  that the pen goes first. It holds back the wishes of a gesture for its first 100 ms, and drops them if the Pencil touches
+  meanwhile. After a fast swipe it may let the view glide on for a moment. It then asks once, at the lift or when those
+  100 ms are over, for the place where the glide will come to rest, and for another only when a finger stops it on the way,
+  again 100 ms later. Without an answer for a second after the gesture and its glide it shows the agent's view again.
 - **Places:** the client maps the view to its surface as the agent does: as large as it fits, in the middle. A picture
   (below) lies where its own part of the monitor lies in the view that shows now, whichever view it was made for;
   nothing shows outside the view. `views.json` holds both sides to under one pixel of the monitor (§9).
@@ -814,12 +817,16 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
   - In `pinch.json`, the taps hear the same touches, and are asked every 4 ms until 1 s after the last step. `allowed` and
     the `fingers` of `allow` are those of a `ShownView`. A contact is 40 `wide` unless it says otherwise. `drop` is a
     surface of another size. `gesture` is all that comes out, `at` its step's time: `x` and `y` are the finger, or the
-    middle of two that lie `apart`. `taps` are how many fingers each reported tap had.
+    middle of two that lie `apart`. An "end" has a `speed`, x and y in points a second, only when one finger lifted that had
+    one. `taps` are how many fingers each reported tap had.
   - In `mover.json`, time begins at 1000 and passes only in `run`, up to `to` with a timer every 4 ms, and in `spread`: it
     moves the fingers `apart` by 1 at each timer, `from` and `to` included, and the PC answers each wish at once. `told`
-    is a `ShownView` for a `monitor` of 1000 x 1000 unless it says otherwise, and `over` the end of the session. `idle`
+    is a `ShownView` for a `monitor` of 1000 x 1000 and `fingers` 3 unless it says otherwise, and `over` the end of the
+    session. `end` may have the finger's `speed`, as in `pinch.json`, after which the view may glide on. `stop` is a finger
+    that lands anywhere, and `reduced` whether the user wants less motion. `idle`
     says whether the socket is empty, `ready` whether the session takes a wish, `turn` that the surface has another
-    size. In `expect`, `shown` is the part that the iPad shows, empty for none, `isPreview` whether the PC hasn't confirmed it;
+    size. In `expect`, `shown` is the part that the iPad shows, empty for none, and may be off by as many pixels as
+    `within` says; `isPreview` whether the PC hasn't confirmed it;
     `sent` are all wishes so far, `count` their number and `last` the last.
   - In `place.json`, a part is left, top and size as in a `WantedView`, a view its edges in pixels, a `box` left, top,
     width and height on the surface, and fingers x, y and how far apart. `start` is where a session begins, `edges` what

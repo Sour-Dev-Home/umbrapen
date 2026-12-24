@@ -15,7 +15,9 @@ function setup([width, height]: Two) {
   let nowMs = 1000;
   let isIdle = true;
   let isReady = true;
+  let isReduced = false;
   const mover = new ViewMover({
+    isMotionReduced: () => isReduced,
     send: (part) => (isReady ? sent.push(part) : undefined),
     surface: () => size,
     onChange: () => void changes++,
@@ -28,14 +30,15 @@ function setup([width, height]: Two) {
     changes: () => changes,
     setIdle: (value: boolean) => void (isIdle = value),
     setReady: (value: boolean) => void (isReady = value),
+    setReduced: (value: boolean) => void (isReduced = value),
     turn([toWidth, toHeight]: Two) {
       size = { width: toWidth, height: toHeight };
       // As main.ts does when the page has another size.
       mover.abort();
     },
-    told(view: Four, number: number, answers: number, [monitorWidth, monitorHeight]: Two = [1000, 1000]) {
+    told(view: Four, number: number, answers: number, [monitorWidth, monitorHeight]: Two = [1000, 1000], fingers = 3) {
       const area = { left: 0, top: 0, right: monitorWidth, bottom: monitorHeight };
-      mover.told({ number, answers, monitorWidth, monitorHeight, area, view: edges(view), fingers: 3 } as ShownView);
+      mover.told({ number, answers, monitorWidth, monitorHeight, area, view: edges(view), fingers } as ShownView);
     },
     run(toMs: number) {
       while (nowMs < toMs) {
@@ -48,8 +51,11 @@ function setup([width, height]: Two) {
 }
 
 function check({ mover, sent }: ReturnType<typeof setup>, expected: MoverExpected, where: string) {
-  const { shown, number, isAtStart, isPreview, count, last } = expected;
-  if (shown !== undefined) expect(mover.shown, where).toEqual(shown.length === 0 ? undefined : edges(shown));
+  const { shown, within, number, isAtStart, isPreview, count, last } = expected;
+  if (shown?.length === 4 && within !== undefined)
+    for (const key of ["left", "top", "right", "bottom"] as const)
+      expect(Math.abs(mover.shown![key] - edges(shown)[key]), `${where}: ${key}`).toBeLessThanOrEqual(within);
+  else if (shown !== undefined) expect(mover.shown, where).toEqual(shown.length === 0 ? undefined : edges(shown));
   if (number !== undefined) expect(mover.number, where).toBe(number);
   if (isAtStart !== undefined) expect(mover.isAtStart, where).toBe(isAtStart);
   if (isPreview !== undefined) expect(mover.isPreview, where).toBe(isPreview);
@@ -64,7 +70,7 @@ function play({ surface, steps }: MoverCase) {
   steps.forEach((step, i) => {
     switch (step.do) {
       case "told":
-        return t.told(step.view, step.number, step.answers, step.monitor);
+        return t.told(step.view, step.number, step.answers, step.monitor, step.fingers);
       case "start":
         return t.mover.start({ x: step.x, y: step.y, apart: step.apart }, t.nowUs());
       case "move":
@@ -78,8 +84,12 @@ function play({ surface, steps }: MoverCase) {
         }
         return;
       case "end":
+        return t.mover.end(t.nowUs(), step.speed && { x: step.speed[0], y: step.speed[1] });
       case "recenter":
+      case "stop":
         return t.mover[step.do](t.nowUs());
+      case "reduced":
+        return t.setReduced(step.on);
       case "abort":
         return t.mover.abort();
       case "over":

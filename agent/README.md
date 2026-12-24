@@ -351,6 +351,15 @@ finger, the start and "Recenter" is new.
    part is in the middle again, now higher than it is wide. There is no **Recenter** on the bar.
 2. **One finger.** Move one finger: the part follows up to every edge of the monitor, and never beyond. **Recenter**
    appears. While it moves, put a second finger down and pinch: nothing jumps.
+   - **Right after drawing.** Draw a line and swipe with one finger at once, twenty times: the first swipe moves the part each
+     time. Note how often it doesn't.
+   - **The glide.** Swipe fast and let go: the part goes on a little and slows down. It doesn't after a slow move, after a
+     pinch, or when the finger rests before it lifts. Swipe fast again and put a finger down, once on the glass and once on
+     the bar: it stands still. Swipe fast and draw while it still glides, twenty times: the part jumps to where it would
+     have come to rest, and the line is whole and lies under the tip, also when your palm lands just before the Pencil. After
+     a very short flick it may jump back to where it was before. Only a Pencil that lands within a moment of the lift, before
+     the PC has answered, can lose the start of its line (ADR 0014). Note how often it does. Turn on Reduce Motion in
+     the iPad's settings: nothing glides. Note whether it goes too far or not far enough.
 3. **Zoom in and out.** Spread two fingers. A thin outline on the monitor shows the part that the iPad covers now, and
    goes about a second after you stop. Then pinch until it goes no further: the iPad covers the whole screen, with empty
    strips. Pinch twenty times with thumb and finger flat on the glass: each one counts.
@@ -363,8 +372,8 @@ finger, the start and "Recenter" is new.
 7. **The Pencil goes first.** Rest your palm and draw for five minutes, zoomed in, as you would write: **the outline never
    shows. This is the step that matters most for one finger.** Put the Pencil down while one finger moves, then while two
    do: the part stands still, and the line is whole. Then slide your palm over the glass for a moment before the Pencil
-   lands, ten times: that can move the part (a known gap, ADR 0014). Note how often it does, and again with "Move with
-   one finger" off.
+   lands, ten times: that can move the part (a known gap, ADR 0014). Do the same right after the Pencil lifts, which counts
+   since 2026-12-23. Note how often it does, and again with "Move with one finger" off.
 8. **Go back.** Press **Recenter**, once with a finger, once with the Pencil and once with the bar folded: the iPad covers
    the part of step 1 and the button goes. Move the part again and drop the Wi-Fi for five seconds: when the iPad is back,
    it covers the part of step 1.

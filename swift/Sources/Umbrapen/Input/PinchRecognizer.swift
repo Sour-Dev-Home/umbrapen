@@ -7,18 +7,26 @@ struct PinchRecognizer {
         /// Again without an end when a second finger joins the first.
         case start(Fingers)
         case move(Fingers)
-        /// What the fingers did counts.
-        case end
+        /// What the fingers did counts. With a speed when one finger alone lifted while it moved.
+        case end(Speed?)
         /// It doesn't: the Pencil touched, or a touch was no finger's.
         case abort
     }
 
+    private struct Place {
+        var x: Double
+        var y: Double
+        var timeUs: UInt64
+    }
+
     private struct Finger {
-        var downX: Double
-        var downY: Double
+        /// Where it landed, or was right after the time in which the Pencil still keeps it from moving anything.
+        var from: Place
         var x: Double
         var y: Double
         var lastUs: UInt64
+        /// Its latest places since `from`, for its speed.
+        var trail: [Place]
         /// It has been too wide for a finger.
         var isPalm: Bool
     }
@@ -26,8 +34,11 @@ struct PinchRecognizer {
     // First guesses, to be tuned on the iPad: both keep a palm out, which lands bit by bit, rests, and slides later.
     /// Two fingers that belong together land this close to each other.
     private static let togetherUs: Int64 = 300_000
-    /// From the last finger's landing to the first real move.
+    /// From the last finger's landing to the first real move. From the landing also when a finger had to wait after the
+    /// Pencil: the limit tells a hand that rests from a finger, and the wait makes no hand rest less.
     private static let beginsWithinUs: Int64 = 1_000_000
+    /// A finger's speed when it lifts is that of its moves in this time before. One that rested longer has none.
+    private static let speedOverUs: Int64 = 80_000
     /// One contact alone that is this wide moves nothing: it may be the hand's side. With two the width says nothing,
     /// because a thumb is as wide: fingers that pinched came out up to 146 wide in Safari on an iPad Air 3 (2026-12-23).
     /// How wide a palm is, and either in this app, is [NEEDS VERIFICATION].
@@ -71,19 +82,21 @@ struct PinchRecognizer {
         if fingers.isEmpty {
             finish(.abort)
             startUs = timeUs
-            let isNearPen = penEndUs.map { microseconds(from: $0, to: timeUs) < TapRecognizer.afterPenUs } ?? false
+            // By the events' own times: the Pencil's lift may be told before a finger that landed beside it.
+            let isBesidePen = isPenTouching || penEndUs.map { microseconds(from: $0, to: timeUs) < 0 } ?? false
             let isQuiet = quietSinceUs.map { microseconds(from: $0, to: timeUs) < TapRecognizer.quietUs } ?? false
-            isSpoiled = isPenTouching || isNearPen || isQuiet
+            isSpoiled = isBesidePen || isQuiet
         }
         let isPalm = contactPt >= Self.palmPt
-        fingers[id] = Finger(downX: x, downY: y, x: x, y: y, lastUs: timeUs, isPalm: isPalm)
+        let from = Place(x: x, y: y, timeUs: timeUs)
+        fingers[id] = Finger(from: from, x: x, y: y, lastUs: timeUs, trail: [from], isPalm: isPalm)
         landedUs = timeUs
         guard Self.isPlace(x, y) else { return finish(.abort) }
         if isMoving, fingers.count == 2, mayBegin {
             // The second finger may come at any time: the first has shown that it is no resting hand.
             events.append(.start(now))
         } else if isMoving || fingers.count > 2 || microseconds(from: startUs, to: timeUs) > Self.togetherUs {
-            finish(.end)
+            finish(.end(nil))
         }
     }
 
@@ -98,6 +111,18 @@ struct PinchRecognizer {
         fingers[id] = finger
         guard !isSpoiled else { return }
         guard Self.isPlace(x, y) else { return finish(.abort) }
+        let place = Place(x: x, y: y, timeUs: timeUs)
+        if !isMoving, isSoonAfterPen(finger.from.timeUs) {
+            // What it did in that time is without effect, so it begins anew here.
+            if !isSoonAfterPen(timeUs) {
+                (finger.from, finger.trail) = (place, [place])
+                fingers[id] = finger
+            }
+            return
+        }
+        finger.trail.removeAll { microseconds(from: $0.timeUs, to: timeUs) > Self.speedOverUs }
+        finger.trail.append(place)
+        fingers[id] = finger
         if finger.isPalm, fingers.count == 1 {
             // It moves the view no more, but may still be the first of two.
             if isMoving { events.append(.abort) }
@@ -105,7 +130,7 @@ struct PinchRecognizer {
             return
         }
         guard !isMoving else { return events.append(.move(now)) }
-        let (dx, dy) = (x - finger.downX, y - finger.downY)
+        let (dx, dy) = (x - finger.from.x, y - finger.from.y)
         guard mayBegin, dx * dx + dy * dy > TapRecognizer.maxMove * TapRecognizer.maxMove else { return }
         guard microseconds(from: landedUs, to: timeUs) <= Self.beginsWithinUs else { return finish(.abort) }
         isMoving = true
@@ -113,14 +138,17 @@ struct PinchRecognizer {
         events.append(.start(now))
     }
 
-    mutating func up(_ id: Int) {
-        finish(fingers.removeValue(forKey: id) == nil ? .abort : .end)
+    mutating func up(_ id: Int, timeUs: UInt64) {
+        let isAlone = fingers.count == 1
+        guard let finger = fingers.removeValue(forKey: id) else { return finish(.abort) }
+        finish(.end(isAlone ? Self.speed(finger.trail, at: timeUs) : nil))
     }
 
-    /// The system took the touch away.
+    /// The system took the touch away. iPadOS does that to real swipes too (seen in Safari on an iPad Air 3 on 2026-12-23:
+    /// 63 wide, 122 in 180 ms), so what a finger alone has moved stays. One that grew wide has broken its move off before.
     mutating func cancel(_ id: Int) {
-        fingers[id] = nil
-        finish(.abort)
+        let isAlone = fingers.count == 1
+        finish(fingers.removeValue(forKey: id) != nil && isAlone ? .end(nil) : .abort)
     }
 
     /// Every sample of the Pencil. A hover breaks nothing off.
@@ -158,6 +186,20 @@ struct PinchRecognizer {
         guard isMoving else { return }
         isMoving = false
         events.append(how)
+    }
+
+    /// Whether the Pencil lifted so shortly before that a finger may still be the hand that held it.
+    private func isSoonAfterPen(_ timeUs: UInt64) -> Bool {
+        penEndUs.map { microseconds(from: $0, to: timeUs) < TapRecognizer.afterPenUs } ?? false
+    }
+
+    /// Up to the lift and not to the last move, so that a finger that slows to a stop comes out slow.
+    private static func speed(_ trail: [Place], at liftUs: UInt64) -> Speed? {
+        let latest = trail.filter { microseconds(from: $0.timeUs, to: liftUs) <= speedOverUs }
+        guard latest.count > 1, let first = latest.first, let last = latest.last else { return nil }
+        let tookUs = Double(microseconds(from: first.timeUs, to: liftUs))
+        guard tookUs > 0 else { return nil }
+        return Speed(x: (last.x - first.x) * 1_000_000 / tookUs, y: (last.y - first.y) * 1_000_000 / tookUs)
     }
 
     /// Whether as many fingers as are down now may move the view.

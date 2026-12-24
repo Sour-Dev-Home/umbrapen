@@ -13,6 +13,10 @@ struct FingerView {
     var shownPart: MonitorPart? { mover.shownPart }
     var isUnanswered: Bool { mover.isPreview }
     var isAtStart: Bool { mover.isAtStart }
+    var isMotionReduced: Bool {
+        get { mover.isMotionReduced }
+        set { mover.isMotionReduced = newValue }
+    }
 
     /// The surface has this size. True when it had another: what the fingers did was meant for that one.
     @discardableResult
@@ -42,13 +46,19 @@ struct FingerView {
     mutating func finger(
         _ phase: TouchPhase, id: Int, x: Double, y: Double, contactPt: Double, timeUs: UInt64, nowUs: UInt64
     ) {
+        if phase == .began { landed(nowUs) }
         switch phase {
         case .began: pinch.down(id, x: x, y: y, timeUs: timeUs, contactPt: contactPt)
         case .moved: pinch.move(id, x: x, y: y, timeUs: timeUs, contactPt: contactPt)
-        case .ended: pinch.up(id)
+        case .ended: pinch.up(id, timeUs: timeUs)
         case .cancelled: pinch.cancel(id)
         }
         handOver(nowUs)
+    }
+
+    /// A finger landed, on the surface or on the bar: a glide ends where it is.
+    mutating func landed(_ nowUs: UInt64) {
+        mover.stop(nowUs)
     }
 
     /// Every sample of the Pencil, on the surface or on the bar.
@@ -69,6 +79,7 @@ struct FingerView {
     mutating func interrupted(_ nowUs: UInt64) {
         pinch.interrupted(nowUs)
         handOver()
+        mover.stop(nowUs)
     }
 
     mutating func recenter(_ nowUs: UInt64) {
@@ -90,7 +101,7 @@ struct FingerView {
             switch event {
             case .start(let from): mover.start(from, nowUs)
             case .move(let to): mover.move(to)
-            case .end: mover.end(nowUs)
+            case .end(let speed): mover.end(nowUs, speed: speed)
             case .abort: mover.abort()
             }
         }

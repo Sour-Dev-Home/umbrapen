@@ -7,8 +7,13 @@ import { AFTER_PEN_US, FINGER_LOST_US, QUIET_AFTER_INTERRUPTION_US, TAP_MAX_MOVE
 // First guesses, to be tuned on the iPad: both keep a palm out, which lands bit by bit, rests, and slides later.
 /** Two fingers that belong together land this close to each other. */
 const TOGETHER_US = 300_000n;
-/** From the last finger's landing to the first real move. */
+/**
+ * From the last finger's landing to the first real move. From the landing also when a finger had to wait after the
+ * Pencil: the limit tells a hand that rests from a finger, and the wait makes no hand rest less.
+ */
 const BEGINS_WITHIN_US = 1_000_000n;
+/** A finger's speed when it lifts is that of its moves in this time before. One that rested longer has none. */
+const SPEED_OVER_US = 80_000n;
 /**
  * One contact alone that is this wide moves nothing: it may be the hand's side. With two the width says nothing, because a
  * thumb is as wide: fingers that pinched came out up to 146 wide in Safari on an iPad Air 3 (2026-12-23). How wide a palm
@@ -23,22 +28,36 @@ export interface Fingers {
   apart: number;
 }
 
+/** In CSS px a second. */
+export interface Speed {
+  x: number;
+  y: number;
+}
+
 export interface PinchEvents {
   /** Again without an end when a second finger joins the first. */
   start(from: Fingers): void;
   move(to: Fingers): void;
-  /** What the fingers did counts. */
-  end(): void;
+  /** What the fingers did counts. With a speed when one finger alone lifted while it moved. */
+  end(speed?: Speed): void;
   /** It doesn't: the Pencil touched, or a touch was no finger's. */
   abort(): void;
 }
 
+interface Place {
+  x: number;
+  y: number;
+  timeUs: bigint;
+}
+
 interface Finger {
-  downX: number;
-  downY: number;
+  /** Where it landed, or was right after the time in which the Pencil still keeps it from moving anything. */
+  from: Place;
   x: number;
   y: number;
   lastUs: bigint;
+  /** Its latest places since `from`, for its speed. */
+  trail: Place[];
   /** It has been too wide for a finger. */
   isPalm: boolean;
 }
@@ -72,11 +91,13 @@ export class PinchRecognizer {
     if (this.fingers.size === 0) {
       this.finish("abort");
       this.startUs = timeUs;
-      const isNearPen = this.penEndUs !== undefined && timeUs - this.penEndUs < AFTER_PEN_US;
+      // By the events' own times: the Pencil's lift may be told before a finger that landed beside it.
+      const isBesidePen = this.isPenTouching || (this.penEndUs !== undefined && timeUs < this.penEndUs);
       const isQuiet = this.quietUntilUs !== undefined && timeUs < this.quietUntilUs;
-      this.isSpoiled = this.isPenTouching || isNearPen || isQuiet;
+      this.isSpoiled = isBesidePen || isQuiet;
     }
-    this.fingers.set(id, { downX: x, downY: y, x, y, lastUs: timeUs, isPalm: contactPx >= PALM_PX });
+    const from = { x, y, timeUs };
+    this.fingers.set(id, { from, x, y, lastUs: timeUs, trail: [from], isPalm: contactPx >= PALM_PX });
     this.landedUs = timeUs;
     if (this.isMoving && this.fingers.size === 2 && this.mayBegin()) {
       // The second finger may come at any time: the first has shown that it is no resting hand.
@@ -96,6 +117,13 @@ export class PinchRecognizer {
     }
     Object.assign(finger, { x, y, lastUs: timeUs, isPalm: finger.isPalm || contactPx >= PALM_PX });
     if (this.isSpoiled) return;
+    const place = { x, y, timeUs };
+    if (!this.isMoving && this.isSoonAfterPen(finger.from.timeUs)) {
+      // What it did in that time is without effect, so it begins anew here.
+      if (!this.isSoonAfterPen(timeUs)) Object.assign(finger, { from: place, trail: [place] });
+      return;
+    }
+    finger.trail = [...finger.trail.filter((old) => timeUs - old.timeUs <= SPEED_OVER_US), place];
     if (finger.isPalm && this.fingers.size === 1) {
       // It moves the view no more, but may still be the first of two.
       if (this.isMoving) this.on.abort();
@@ -103,21 +131,27 @@ export class PinchRecognizer {
       return;
     }
     if (this.isMoving) return this.on.move(this.now());
-    if (!this.mayBegin() || Math.hypot(x - finger.downX, y - finger.downY) <= TAP_MAX_MOVE_PX) return;
+    if (!this.mayBegin() || Math.hypot(x - finger.from.x, y - finger.from.y) <= TAP_MAX_MOVE_PX) return;
     if (timeUs - this.landedUs > BEGINS_WITHIN_US) return this.finish("abort");
     this.isMoving = true;
     // From here and not from where they landed, so that the view doesn't jump.
     this.on.start(this.now());
   }
 
-  up(id: number, _x: number, _y: number, _timeUs: bigint): void {
-    this.finish(this.fingers.delete(id) ? "end" : "abort");
+  up(id: number, _x: number, _y: number, timeUs: bigint): void {
+    const finger = this.fingers.get(id);
+    const speed = finger !== undefined && this.fingers.size === 1 ? speedAt(finger.trail, timeUs) : undefined;
+    this.fingers.delete(id);
+    this.finish(finger === undefined ? "abort" : "end", speed);
   }
 
-  /** The system took the touch away. */
+  /**
+   * The system took the touch away. iPadOS does that to real swipes too (seen on an iPad Air 3 on 2026-12-23: 63 px wide,
+   * 122 px in 180 ms), so what a finger alone has moved stays. One that grew wide has broken its move off before.
+   */
   cancel(id: number): void {
-    this.fingers.delete(id);
-    this.finish("abort");
+    const isAlone = this.fingers.size === 1;
+    this.finish(this.fingers.delete(id) && isAlone ? "end" : "abort");
   }
 
   /** Every sample of the Pencil. A hover breaks nothing off. */
@@ -150,11 +184,17 @@ export class PinchRecognizer {
   }
 
   /** Nothing more comes of these touches, until all of them are gone. */
-  private finish(how: "end" | "abort"): void {
+  private finish(how: "end" | "abort", speed?: Speed): void {
     this.isSpoiled = true;
     if (!this.isMoving) return;
     this.isMoving = false;
-    this.on[how]();
+    if (how === "end") this.on.end(speed);
+    else this.on.abort();
+  }
+
+  /** Whether the Pencil lifted so shortly before that a finger may still be the hand that held it. */
+  private isSoonAfterPen(timeUs: bigint): boolean {
+    return this.penEndUs !== undefined && timeUs - this.penEndUs < AFTER_PEN_US;
   }
 
   /** Whether as many fingers as are down now may move the view. */
@@ -168,4 +208,14 @@ export class PinchRecognizer {
     if (b === undefined) return { x: a.x, y: a.y, apart: 0 };
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.hypot(a.x - b.x, a.y - b.y) };
   }
+}
+
+/** Up to the lift and not to the last move, so that a finger that slows to a stop comes out slow. */
+function speedAt(trail: readonly Place[], liftUs: bigint): Speed | undefined {
+  const latest = trail.filter((place) => liftUs - place.timeUs <= SPEED_OVER_US);
+  const [first, last] = [latest[0], latest.at(-1)];
+  if (first === undefined || last === undefined || first === last) return undefined;
+  const tookUs = Number(liftUs - first.timeUs);
+  if (tookUs <= 0) return undefined;
+  return { x: ((last.x - first.x) * 1_000_000) / tookUs, y: ((last.y - first.y) * 1_000_000) / tookUs };
 }

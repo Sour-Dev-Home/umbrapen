@@ -2355,6 +2355,71 @@ describe("the view on the page", () => {
     expect(t.wishes()).toEqual([expect.objectContaining({ left: 0.5, top: 0.25, size: 0.5 })]);
   });
 
+  /** The page with a picture, right after one finger swiped at 700 px a second. */
+  async function swiped(prefersLessMotion = false) {
+    const t = await connected();
+    const asked = vi.fn((_query: string) => ({ matches: prefersLessMotion }));
+    vi.stubGlobal("matchMedia", asked);
+    t.mirror();
+    t.tell(half, 2);
+    t.wishes();
+    t.finger("pointerdown", 7, 80);
+    t.pass(40);
+    t.finger("pointermove", 7, 50);
+    t.pass(10);
+    t.finger("pointermove", 7, 45);
+    t.finger("pointerup", 7, 45);
+    return { ...t, asked, left: () => parseFloat(t.style["left"]!) };
+  }
+
+  it("glides on after a fast swipe, and tells the PC once where it will rest", async () => {
+    const t = await swiped();
+    const lifted = t.left();
+    t.pass(12);
+    expect(t.left()).toBeLessThan(lifted);
+    t.pass(1_000);
+    expect(t.left()).toBeCloseTo(-100, 5);
+    expect(t.wishes()).toEqual([expect.objectContaining({ left: 0.5, top: 0.25, size: 0.5 })]);
+  });
+
+  it("doesn't glide where the user wants less motion", async () => {
+    const t = await swiped(true);
+    const lifted = t.left();
+    t.pass(300);
+    expect(t.left()).toBe(lifted);
+    expect(t.asked).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
+  });
+
+  it("stops gliding where it is when a finger lands, also on the bar, or when the page loses focus", async () => {
+    const stops: ((t: Awaited<ReturnType<typeof swiped>>) => void)[] = [
+      (t) => t.point("#bar", "pointerdown", "touch"),
+      (t) => void t.page.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerType: "touch" })),
+      (t) => void t.view.dispatchEvent(new Event("blur")),
+    ];
+    for (const stop of stops) {
+      const t = await swiped();
+      const lifted = t.left();
+      t.pass(12);
+      stop(t);
+      const stopped = t.left();
+      expect(stopped).toBeLessThan(lifted);
+      t.pass(300);
+      expect(t.left()).toBe(stopped);
+      vi.useRealTimers();
+      vi.resetModules();
+    }
+  });
+
+  it("goes back to the PC's view when the Pencil touches in a glide", async () => {
+    const t = await swiped();
+    const lifted = t.left();
+    t.pass(12);
+    expect(t.left()).toBeLessThan(lifted);
+    t.pen("pointerdown", 20);
+    t.pass(300);
+    expect(t.left()).toBe(-50);
+  });
+
   it("isn't moved by one finger that is wide, or that began on the bar, or once the PC says so", async () => {
     const t = await connected();
     t.tell(half, 2);
