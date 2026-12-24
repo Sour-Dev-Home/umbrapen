@@ -27,7 +27,7 @@ program instead.
 | First upload | **M** | **An empty app goes to TestFlight first** | The whole app first | One more step before the app is on the iPad | — |
 | Who touches the account | Rule 3 in `AGENTS.md` | **Only the maintainer** signs in, pays and enters secrets. Agents never do | — | Some steps wait for the maintainer | — |
 | Agents on GitHub | **M** | **No second account: the maintainer's own is used.** What limits agents instead: a fine-grained token on the PC that doesn't reach the signing repository (`security-summary.md`, condition 2) | A machine account for agents | GitHub can't tell an agent's actions from the maintainer's. The limit is in the token, not in the account | One of the tries of condition 2 succeeds |
-| Where the secrets are | **M** | **In a third private repository for signing alone,** which agents must not reach (`security-summary.md`, part 1). Proposed: under an owner of its own | `umbrapen-app`: whoever can write there can read its secrets ([source](../raw-sources/github-environments-secrets-and-prices.md)). This repository; the PC | One more repository | — |
+| Where the secrets are | **M** | **In a third private repository for signing alone,** which agents must not reach (`security-summary.md`, part 1). In the same organisation as the others (2026-12-24) | `umbrapen-app`: whoever can write there can read its secrets ([source](../raw-sources/github-environments-secrets-and-prices.md)). This repository; the PC | One more repository | — |
 | Testers | | **Internal only:** the maintainer. Apple's page speaks of a review for external testers; that internal ones need none is `[NEEDS VERIFICATION: the first build]` | External testers | Nobody else can try it | The first version works |
 | Xcode | | **26.6, named by its path** in the workflow. It is the default of the `macos-26` runner, and Apple takes uploads from Xcode 26 on ([source](../raw-sources/xcode-on-the-macos-26-runner.md)) | "The default", which changes with the image | An update by hand | Apple asks for a newer SDK, or the image drops it |
 | Signing on GitHub | | **A distribution certificate and an App Store profile, by hand.** The profile's steps ask for no device ([source](../raw-sources/apple-signing-certificates-and-profiles.md)) | Cloud signing by Xcode: which role its key needs wasn't found, and Admin would be far too much | A renewal by hand when either expires | Apple documents a lesser role for it |
@@ -112,6 +112,10 @@ deletes only the key of its session, because the PC sends it for one key. The ex
 UDP and USB, mirroring, remote control, setups, finding the PC by itself, predicted points, and late corrections of
 pressure: the PC injects each sample at once, so a correction has nothing left to change
 (`agent/src/Session/Sessions/PenInput.cs:90`).
+
+**Mirroring comes next, before the others** (decided by the maintainer on 2026-12-24): right after the first drawing, because
+the picture's way back is what they want faster. Then instant ink and a sharp picture when the screen rests, both
+in the app only (ADR 0016).
 
 ## What a release of the PC program must gain
 

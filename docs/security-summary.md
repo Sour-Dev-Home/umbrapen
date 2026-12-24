@@ -11,8 +11,8 @@ met before step 6 of [the plan](native-app-plan.md) begins, and the tries in it 
 signs, with a third private repository (ADR 0019, "Who signs"), and that agents get no second GitHub account was decided the
 same day.
 
-**Still open:** whether the signing repository gets an owner of its own (backlog, item 44), and on which device the signing
-key is made (item 45).
+**Still open:** on which device the signing key is made (backlog, item 45). The signing repository gets no owner of its own
+(item 44, decided on 2026-12-24; see the end of "The PC's token").
 
 ## What is worth stealing
 
@@ -40,10 +40,12 @@ cloud signing]`. Until that is known, the loss of one counts as the loss of both
      commit that is signed.
    - **The maintainer never confirms a device code or a sign-in that a program or an agent on the PC started,** on no device.
      That would give the PC a broader login.
-   - **Before the tries, the maintainer cleans up on GitHub itself,** from the other device: they end every OAuth authorisation,
-     classic token, SSH key and browser session that isn't needed. What is ended there no longer works, wherever a copy lies.
-     **GitHub Apps too,** installed in the organisation or authorised by the account: each is removed, or limited to chosen
-     repositories, never the signing one.
+   - **Old logins may stay on GitHub, but not on the PC** (decided by the maintainer on 2026-12-24).
+     Every one that the PC can still use goes: out of the PC or, where that isn't possible, off GitHub. An SSH key that
+     opens the account is such a case, because its file may also sign commits. **Accepted risk:** a login that was copied away
+     from the PC, or lies in a place nobody thought of, keeps working, and no try shows it.
+   - **GitHub Apps,** installed in the organisation or authorised by the account, **and agents' connectors** aren't old logins:
+     each one that an agent can use is removed, or limited to chosen repositories, never the signing one.
    - **From an agent's shell, each of these is tried and must fail:** see the signing repository, read or list its secrets,
      start its workflow, change the workflow, and reach App Store Connect. The signing repository and its workflow exist by
      then, with a dummy secret.
@@ -57,8 +59,12 @@ cloud signing]`. Until that is known, the loss of one counts as the loss of both
      show GitHub and App Store Connect signed out. A connector must reach a repository that it may see, and not the signing one.
    - **The maintainer runs the tries or watches them.** An agent's report isn't proof. The results are written down. **If one try
      succeeds, no secret is entered.**
-   - The tries are made again after every new token or login on the PC, every new GitHub App or connector, and at each yearly
-     renewal.
+   - The tries are made again after every new token or login on the PC, every change of the token's list of repositories, every
+     new GitHub App or connector, and at each yearly renewal.
+   - **If one succeeds once the real secrets are there:** take that access away and start no build. **If it was a broader login than
+     the PC's token,** follow "GitHub was taken over" below. If it was the token, read every commit, branch and run of the signing
+     repository, and replace both Apple keys unless it's certain that no run used a changed file. If one did, or you can't tell,
+     also follow "A build was changed".
 3. **The maintainer names what is signed.** "It is on `main`" doesn't mean that anyone read it. They read a commit on GitHub's
    own page and note its full SHA there, not from an agent's message. **The packages belong to it,** also our own public core:
    for each revision that changed in `Package.resolved`, they read the changes from the old revision to the new one.
@@ -96,7 +102,8 @@ workflow, that opens GitHub more widely than this token, or Apple:** whoever can
 only ([source](raw-sources/github-machine-accounts-deploy-keys-artifacts.md)). What this costs: a
 stolen token can read and change every repository on the list, change whatever is published from it, and take any secret that its
 workflows use. So each needs as few secrets as possible, and after a leak those are replaced too. The rule is checked again at each
-renewal, and before a repository, a secret or a workflow is added. The token still can't reach the signing.
+renewal, and before a repository, a secret or a workflow is added. The token still can't reach the signing, as long as the signing repository isn't on
+its list.
 
 **If the PC works for several owners:** a token reaches one owner only, a person or an organisation. So each owner gets its own
 token, with the same limits. One owned by the person also gets **no account permissions,** which could otherwise add an SSH key.
@@ -116,20 +123,31 @@ show that it's left out.
 | Fine-grained tokens | It can require approval, or block them all. **Approval stops nothing here:** a token made by an owner is approved by itself |
 | OAuth logins of other programs | Yes, by another setting, the OAuth app access restrictions. Chosen: on |
 | **OAuth logins of `gh`, Git Credential Manager, GitHub Desktop and Visual Studio Code** | **No.** GitHub calls them privileged: they get in although the restriction is on, and the organisation's audit log doesn't show them |
-| SSH keys | **Not by the token settings:** "SSH keys created by personal access tokens will continue to work", also after the token is revoked. Keys made by OAuth apps lose access when the OAuth restriction is set up. For keys added by hand, no setting was found. So the maintainer deletes unneeded keys in their own account |
-| Browser sessions | **No setting was found.** The maintainer revokes them in their own account, under "Web sessions" |
+| SSH keys | **Not by the token settings:** "SSH keys created by personal access tokens will continue to work", also after the token is revoked. Keys made by OAuth apps lose access when the OAuth restriction is set up. For keys added by hand, no setting was found. So a key on the PC that opens the account is deleted in the maintainer's own account |
+| Browser sessions | **No setting was found.** The maintainer signs out in the PC's browsers; one can also be revoked in their own account, under "Web sessions" |
 | GitHub Apps, and tools or connectors that use one | Each installation has its own choice of repositories, so the maintainer looks at every one. One installed for all repositories probably reaches those made later too `[NEEDS VERIFICATION: GitHub's page on installing apps]` |
 
-So no setting replaces "no broader login is stored". **It takes both: GitHub's own lists,** which show what exists for the account
-(OAuth authorisations, tokens, SSH keys, sessions) and which apps are installed, **and the tries,** which show what the PC can reach. Neither is enough alone:
+So no setting replaces "no broader login is stored". **The tries decide. GitHub's own lists help to find what they miss:** the lists show what exists for the account
+(OAuth authorisations, tokens, SSH keys, sessions) and which apps are installed, the tries show what the PC can reach. Neither is complete:
 a try can miss a stored login, and GitHub says that some of its privileged apps don't appear in the list of authorised ones.
 Which ones isn't said `[NEEDS VERIFICATION: whether gh and Git Credential Manager are listed]`; the security log shows them.
 Whether these settings need a paid plan isn't stated `[NEEDS VERIFICATION: on the settings page]`.
 
-**Stronger, for the maintainer to choose: an owner of its own for the signing repository.** If a second organisation holds it
-alone, a token for the first one can never reach it, whatever was selected, because a token has one owner. The second
-organisation can also block tokens of both kinds. It is one more organisation to look after, and it stops neither a `gh` login
-nor a signed-in browser. **Recommended,** because it no longer depends on a list being right.
+**Accepted risk: the signing repository is in the same organisation as the others** (decided by the maintainer on 2026-12-24, to
+keep the repositories together). A second organisation was recommended: a token has one owner, so the PC's could then never
+reach the signing. **Now that depends on the token's list being right.** One wrong choice there, "All repositories" or the
+signing repository by name, gives the PC whatever the token may do in it, under the maintainer's name:
+- read and change its files, branches, tags and releases; open and merge pull requests; write issues;
+- read its runs and their logs `[NEEDS VERIFICATION: whether also the files of a run]`.
+
+It couldn't read the secrets, write a new version of a workflow file or start the workflow by hand. Putting back an older version
+may be possible (condition 5). "Contents: write" may send
+`repository_dispatch`, which starts nothing here, because condition 8 bans that trigger. **Three things keep a wrong list from
+reaching the keys:**
+- the token has "Only select repositories", never "All repositories";
+- after every change of that list, and at each renewal, the maintainer looks at it, and the tries of condition 2 are made again;
+- signing uses no file that the token could write anew, and the maintainer looks before each start, which is what catches an
+  older version (condition 5).
 
 **Would something else do better?**
 
@@ -140,8 +158,8 @@ nor a signed-in browser. **Recommended,** because it no longer depends on a list
 | An environment on the free plan | No. Neither its secrets nor required reviewers exist for a private repository there ([source](raw-sources/github-environments-secrets-and-prices.md)) |
 
 **Can the token still change what is signed? Yes, through `umbrapen-app` and `umbrapen`,** whose Swift core is part of the app.
-It may write code in both and merge it to `main`. It can't touch the signing workflow, which is in another repository. Four
-things answer that:
+It may write code in both and merge it to `main`. It can't touch the signing workflow: that is in a repository that isn't on
+its list, and it may change no workflow file anywhere. Four things answer that:
 - **A full SHA names one content.** A later push gets another SHA and isn't signed. A branch or a tag could be moved.
 - **The maintainer types it,** on the other device, after reading that commit on GitHub's own page (condition 3). They read
   every change since the last signed commit, also in the build settings, scripts and `Package.resolved`.
@@ -160,7 +178,7 @@ That a commit is on `main` (condition 6) proves nothing about who wrote or read 
   or a passkey again before some actions, such as making a token. Starting a workflow and changing a file aren't among its
   examples.
 - The token itself can be stolen from the PC. The thief can then change code and releases in the chosen repositories until it is
-  revoked, but not sign.
+  revoked, but not sign, as long as the signing repository isn't on its list.
 
 ## Conditions for signing on GitHub
 
@@ -170,6 +188,13 @@ Team plan on; the organisation is on the free plan (2026-12-23;
 
 5. **A third private repository holds only the signing workflow, its secrets and a fixed list.** Agents have no access to it.
    It reads `umbrapen-app` with a read-only deploy key. `umbrapen-app` holds no secret at all.
+   - **The fixed list stands inside the workflow file,** and the workflow reads or runs no other file of its own repository. The
+     PC's token may change no workflow file, so even with a wrong list it couldn't write anything new into what signing
+     uses. An older version is what the next check is for.
+   - **Before each start, the maintainer checks on the other device** that the run is for `main`, and that the newest commit there
+     is the one they last reviewed. A workflow can be started for any branch
+     ([source](raw-sources/github-environments-secrets-and-prices.md)), and an older version of the file might be put back
+     without the right to change workflows `[NEEDS VERIFICATION: for fine-grained tokens]`.
 6. **One commit.** The workflow starts by hand only and asks for the full SHA from condition 3. It refuses a branch, a tag, a
    short SHA, and a commit that isn't on the app's `main`, and checks that what it fetched is that commit.
 7. **Two jobs, and no way back to one. Neither uses a cache.** The first builds and has no Apple secret. **While it runs project
@@ -198,7 +223,8 @@ Team plan on; the organisation is on the free plan (2026-12-23;
 **Never in this repository:** any of this, or the bundle ID or Team ID (ADR 0005).
 
 **What is left:** a commit that the maintainer read without seeing what it does. Trust in Apple and in GitHub's
-runner. What is weaker than a second account, as listed above. An attacker who already runs as the maintainer's Windows user can
+runner. What is weaker than a second account, as listed above. Old logins that stay valid on GitHub (condition 2). The signing repository in the same organisation, which only the
+token's list keeps from the PC. An attacker who already runs as the maintainer's Windows user can
 wait for them to sign in there, which is why they use another device.
 
 ## How to revoke
@@ -208,7 +234,7 @@ Close the way in first, and look into it afterwards. Work from a device that isn
 | What happened | Do this, in this order |
 |---|---|
 | **A build was changed, or you can't tell** | 1. Remove the iPad on the PC: that ends its access at once. 2. Revoke the API key, so that no other build comes. 3. Expire the build in TestFlight. 4. Delete the app from the iPad. 5. Revoke the certificate. 6. Look for iPads in the PC's list that you don't know, and treat the PC as if a stranger had used it. 7. Read the runs and commits |
-| **The PC's token leaked, or might have** | 1. Revoke it on GitHub. 2. Look through commits, merges, tags and releases in its repositories since then: they carry the maintainer's name, so the name proves nothing. 3. Sign nothing until every commit since the last signed one is read again, in the app and in the core. 4. If a broader login could have leaked too, go on with the next row. 5. A new token only once the cause is known, and then the tries of condition 2 |
+| **The PC's token leaked, or might have** | 1. Look which repositories it had, if that takes no time, and revoke it on GitHub. **If the signing repository was among them, or you can't tell, go on with the next row.** 2. Look through commits, merges, tags and releases in its repositories since then: they carry the maintainer's name, so the name proves nothing. 3. Sign nothing until every commit since the last signed one is read again, in the app and in the core. 4. If a broader login could have leaked too, go on with the next row. 5. A new token only once the cause is known, and then the tries of condition 2 |
 | **GitHub was taken over** (the account, or a login broader than the PC's token) | 1. Revoke both Apple keys at once. 2. Change the password. 3. Check sessions, passkeys, tokens, SSH keys, deploy keys, OAuth apps, GitHub Apps, connectors and members, and remove what isn't yours. 4. Cancel running jobs. 5. Look for a changed build, as above. **New secrets only once the cause is known** |
 | **The Apple account was taken over** | 1. Remove the iPad on the PC. 2. Change the password, and remove unknown devices and phone numbers from the account. If you can't get in, go to Apple's account recovery and support. 3. Remove unknown users and API keys in App Store Connect; revoke all keys and certificates. 4. Expire every build. 5. Go on as for a changed build |
 | **The iPad was lost** | 1. Remove it on the PC. 2. Mark it as lost at Apple. 3. Look for unknown iPads, and if it could have been unlocked, treat the PC as if a stranger had used it. The signing keys aren't on it, but it may be signed in to the Apple account: remove it there |

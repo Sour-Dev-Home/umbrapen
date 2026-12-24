@@ -1,6 +1,6 @@
 # Plan for the native iPad app
 
-The steps to the first drawing in Krita, one pull request each. The decisions behind them, and what the first version
+The steps to the first drawing in Krita and what follows it, one pull request each. The decisions behind them, and what the first version
 holds, are in [ADR 0019](adr/0019-native-app-through-testflight.md) (Proposed). The conditions for accounts and keys are in
 [`security-summary.md`](security-summary.md).
 
@@ -18,13 +18,20 @@ holds, are in [ADR 0019](adr/0019-native-app-through-testflight.md) (Proposed). 
 | 5 | Pen frames | Public | 1 | No | — |
 | 5b | Moving the view with fingers | Public | 3, 5 | No | — |
 | 6 | Empty app that builds | Private | The PC's token in use (condition 2 of the security summary) | **Yes** | **The PC's token and access.** Turns Actions settings on, if they are off. Pushes the workflow |
-| 7 | Signing | A third private repository | 6, and the signing repository's owner chosen | **Yes** | **Account, workflow, tries, keys** |
+| 7 | Signing | A third private repository | 6 | **Yes** | **Account, workflow, tries, keys** |
 | 8 | First TestFlight build: the empty app | Private | 7 | No | **Starts the build, installs it** |
 | 9 | Keychain, connection, camera | Private | 3, 6 | **Yes** | — |
 | 10 | Drawing view and bar | Private | 5, 5b, 6 | No | — |
 | 11 | The whole app in TestFlight | Private | 4, 8, 9, 10 | No | **Starts the build** |
 | 12 | First drawing in Krita | The PC and the iPad | 11 | No | **Does it** |
 | 13 | A listener in the PC's release | Public | — | **Yes** | — |
+| 14 | Mirroring in the app | Both | 12 | **Yes** | **Tries it, films the delay** |
+| 15 | Instant ink, and a sharp picture when the screen rests | Both | 14 | **Yes** | **Tries it, films the delay** |
+
+**After step 12 comes step 14** (decided by the maintainer on 2026-12-24), before anything else that the first version leaves
+out. Steps 14 and 15 get their details when step 12 is done. **Step 14 uses a development build of the PC program: a release
+still has no `/mirror`** (ADR 0019). Before it begins, the maintainer decides on the connection for the pictures, on the
+agreement on the PC (ADR 0016) and on mirroring in a release.
 
 **At the same time:** steps 1 to 5 (the core) and 6 to 8 (the way to the iPad) don't touch each other. After step 1, step 5
 can go beside 2 to 4. Steps 9 and 10 can go together. Step 13 can go at any time and isn't needed for step 12, which uses a
@@ -115,10 +122,10 @@ before the real app waits for it.
 
 ### 7. Signing
 
-- **Doesn't begin** before the maintainer has chosen the signing repository's owner (backlog, item 44). Part 1 of the security
-  summary is accepted, and that GitHub signs is decided (ADR 0019).
-- **Builds:** an agent writes the workflow and the fixed list as a proposal, and the instructions for the tries. The maintainer
-  pushes both files to the third repository from another device, in the order of condition 9. The build number is the run's
+- **Decided:** part 1 of the security summary is accepted, GitHub signs (ADR 0019), and the signing repository is in the same
+  organisation as the others (backlog, item 44).
+- **Builds:** an agent writes the workflow, with the fixed list inside it (condition 5), as a proposal, and the instructions for
+  the tries. The maintainer pushes that file to the third repository from another device, in the order of condition 9. The build number is the run's
   number.
 - **Proven by:** each condition of the security summary, tried and written down. The tries from an agent's shell (condition
   2), which the maintainer runs or watches, come before any secret is entered; if one try succeeds, none is. Then step 8.
@@ -177,7 +184,7 @@ With a development build of the PC program. The maintainer's list, results in th
 4. Lock the iPad and come back. Quit Umbrapen and start it again. Both without a new code.
 5. The next day: start both. No new code.
 6. Remove the iPad on the PC: the app says so, and must pair again.
-7. The delay table beside the page's figures of 2026-12-22 (`grilling-backlog.md`). It decides whether UDP comes next.
+7. The delay table beside the page's figures of 2026-12-22 (`grilling-backlog.md`). It decides whether UDP comes after mirroring.
 
 ## The PC's release (public)
 
@@ -196,11 +203,11 @@ Agents do none of this. An agent writes the exact instructions for each step fir
 
 1. **Enrol** as an individual, with the account secured as condition 1 of the security summary says. In the Apple Developer app the whole enrolment must happen on one
    device and asks for a photo ID ([source](raw-sources/apple-enroll-as-an-individual.md)). Accept the agreement.
-2. **Done on 2026-12-23: part 1 of the security summary is accepted,** with the PC's token (condition 2). Still to choose, before
-   step 7: the owner of the signing repository.
+2. **Done on 2026-12-23: part 1 of the security summary is accepted,** with the PC's token (condition 2). The
+   signing repository goes into the same organisation (2026-12-24).
 3. **Limit the PC's access, before step 6,** from another device: set the organisation's settings, make the fine-grained token,
-   end every OAuth authorisation, classic token, SSH key and browser session on GitHub that isn't needed, remove GitHub Apps or
-   limit them to chosen repositories, and let no broader login be stored in that Windows account. From then on, never confirm a sign-in that a program or an agent on the PC started.
+   take every broader login out of that Windows account, and remove GitHub Apps and agents' connectors or limit them to chosen
+   repositories ([steps](pc-token-steps.md)). Old logins may stay on GitHub (2026-12-24). From then on, never confirm a sign-in that a program or an agent on the PC started.
 4. **Register the App ID** (the bundle ID) and create the app's record in App Store Connect. The bundle ID goes into the
    private repositories and into the private pattern list, never here.
 5. **Ask for access to the App Store Connect API,** which Apple approves case by case
