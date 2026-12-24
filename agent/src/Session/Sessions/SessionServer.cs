@@ -591,9 +591,13 @@ internal sealed partial class SessionServer(
         // A list of what is allowed, so that a new kind of input is dropped too. A Hello can only raise the pen.
         var isHeld = _withheldTurns > 0 || HasMissedTicks(nowUs) || _pairing is not null;
         HoldForMirrorQuestion(ref isHeld);
+        var penWaits = isHeld;
         FollowMirroring(active, message, nowUs, ref isHeld);
         if (isHeld && message is not (Message.Hello or Message.Bye))
+        {
+            NoteHeld(message, penWaits, nowUs);
             return;
+        }
 
         switch (message)
         {
@@ -621,6 +625,7 @@ internal sealed partial class SessionServer(
                 if (!active.Link.IsFresh(frame.SentUs, nowUs, out var ageUs))
                 {
                     pen.Skip(frame);
+                    NoteNotFresh(active, frame, ageUs, nowUs);
                     break;
                 }
 
@@ -731,6 +736,11 @@ internal sealed partial class SessionServer(
                 Finish(active.Link, active.Peer, reason);
         }
     }
+
+    // The record of lost strokes exists in development builds only (SessionServer.Watching.cs).
+    partial void NoteHeld(Message? message, bool penWaits, long nowUs);
+
+    partial void NoteNotFresh(Active active, Message.PenFrame frame, long ageUs, long nowUs);
 
     // Mirroring exists in development builds only (SessionServer.Mirroring.cs). In a release these calls are gone.
     partial void HoldForMirrorQuestion(ref bool isHeld);

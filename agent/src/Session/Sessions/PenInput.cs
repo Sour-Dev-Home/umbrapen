@@ -11,7 +11,7 @@ namespace Umbrapen.Session.Sessions;
 /// round.
 /// </summary>
 #pragma warning disable CA1001 // The sink belongs to the caller, who disposes it after the last use.
-internal sealed class PenInput : IPenInput
+internal sealed partial class PenInput : IPenInput
 #pragma warning restore CA1001
 {
     private readonly Lock _turn = new();
@@ -85,11 +85,20 @@ internal sealed class PenInput : IPenInput
                 case Message.WantedView wanted:
                     _follower.ShowView(wanted, nowUs);
                     break;
-                case Message.PenFrame frame when _delay is not null:
-                    Measure(frame, nowUs, ageUs, arrival);
-                    break;
                 case Message.PenFrame frame:
-                    _follower.Apply(frame, nowUs);
+                    try
+                    {
+                        if (_delay is not null)
+                            Measure(frame, nowUs, ageUs, arrival);
+                        else
+                            _follower.Apply(frame, nowUs);
+                    }
+                    catch
+                    {
+                        NoteFailure(frame, nowUs);
+                        throw;
+                    }
+
                     break;
                 default:
                     // Every sample is injected at once, so an EstimateUpdate has nothing left to change. A finger tap
@@ -133,6 +142,9 @@ internal sealed class PenInput : IPenInput
             _follower.End();
         }
     }
+
+    // For the record of lost strokes, in development builds only (PenInput.Watching.cs).
+    partial void NoteFailure(Message.PenFrame frame, long nowUs);
 
     private void StartOver()
     {

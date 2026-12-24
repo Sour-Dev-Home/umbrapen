@@ -37,6 +37,15 @@ In development builds of the agent only, with a start option ([ADR 0016](docs/ad
 | **Backdrop** (`Backdrop`) | A small, less sharp picture of the whole agreed area, which the iPad keeps behind the sharp one of the view, so that a moving view uncovers no empty edge. It never counts as "the iPad shows the picture" |
 | **Loss** (`PictureLoss`) | The source can't read the screen any more. It always ends mirroring; the reason is "unknown" unless it is certain |
 
+## Lost strokes
+
+Recorded by development builds of the agent only, with `--log-lost-strokes` ([how](agent/README.md)).
+
+| Term | Meaning |
+|---|---|
+| **Lost stroke** (`StrokeWatch`) | A stroke that arrived at the agent but wasn't drawn from its start. One that was too light to draw, or cut off later, isn't lost |
+| **Reason** (`StrokeLoss`) | The first thing that kept its start from being drawn. Not the loss of a picture (`PictureLoss`) |
+
 ## Delay
 
 Measured by development builds of the agent only, per pen sample that Windows took. Held in memory, per session, and

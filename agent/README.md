@@ -62,6 +62,57 @@ width). Press "Pen settings" and keep the window beside the drawing:
    pen settings" removes it.
 7. **The iPad's pen.** Try to drag the line or a point with the Pencil: nothing changes, and the page says why. The dot still moves.
 
+**Finding out why a stroke was lost** (development builds only, off unless you ask for it). Quit Umbrapen (tray icon, Quit), because
+a second start only shows the running one's window. Then start it in this folder with the switch:
+
+```bash
+dotnet run --project src/App -- --log-lost-strokes
+```
+
+It writes to `umbrapen-lost-strokes.log` in your temp folder (`%TEMP%`), and only these three kinds of line:
+
+```text
+2026-12-24 14:03:21 nothing drawn: OlderView
+2026-12-24 14:03:25 start missing: TooFast
+2026-12-24 14:20:10 fine strokes: 132
+```
+
+- **One line for each lost stroke,** written when it is over: the PC's time and the first reason that kept its start from
+  being drawn. "Start missing" means that a later part was drawn. At most 10 of these lines a second; more are left out.
+- **One count at the end of each session** that had any stroke: how many were drawn from their start, also when that is 0.
+- **Never the stroke itself:** no place, pressure, tilt, tool, length or duration, no window or program, no picture, no
+  key, address or device, and no error text. It is never sent anywhere.
+- **What the file does show:** when a stroke was lost, when a session ended and how many of its strokes were fine.
+  `PenWaits` also tells that at that second the PC was locked, asleep or at a prompt, or that Umbrapen was asking
+  something, and `MirroringWaits` that mirroring was on.
+
+| Reason | What happened |
+|---|---|
+| `OlderView` | The iPad drew it on a part of the screen that no longer counted |
+| `NoSurface` | The size of the iPad's page wasn't known yet |
+| `TooFast` | The samples came faster than the agent takes them |
+| `AfterInterruption` | The pen had been taken away, and only a new touch may draw again |
+| `StartNotReceived` | The start got lost on the network, or a later part overtook it |
+| `WindowsRefused` | Windows didn't take the pen's touch |
+| `TooOld` | It was more than 250 ms on its way |
+| `ClockWrong` | Its time lay more than 250 ms in the future: the estimate of the iPad's clock was off |
+| `ClockUnknown` | There was no estimate of the iPad's clock, so its age wasn't known |
+| `PenWaits` | The pen waited: a lock, a sleep, an administrator prompt, or an open question of Umbrapen's own |
+| `MirroringWaits` | Mirroring was paused, or had no picture to show yet |
+
+**A stroke is missing on the screen, and there is no line for it?** Then it was lost before the agent (on the iPad or the network)
+or after Windows took it (in the drawing program). First check that the file works: draw a few strokes and quit
+Umbrapen, and its last line is the count. Cases to know:
+
+- **These leave no line either:** a stroke too light to draw; one that was cut off after its start; one made while Umbrapen
+  was paused or the iPad not connected; a whole stroke that the next one overtook on the network; and lines that couldn't
+  be written, which nothing tells you. Nothing is written when `umbrapen-lost-strokes.log` is a link to another file.
+- **This leaves a line although nothing is missing:** a stroke that was dropped before the pen, but would have been too light
+  to draw. The agent can't know that when it drops it.
+
+**The file** holds at most 256 KB; then it begins afresh. To delete it, delete `umbrapen-lost-strokes.log` in `%TEMP%`,
+at any time. Start Umbrapen without the switch, and nothing is written.
+
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 
 ```bash
