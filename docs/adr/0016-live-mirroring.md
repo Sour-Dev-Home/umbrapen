@@ -134,6 +134,12 @@ only shows the state.
   - `[NEEDS VERIFICATION]`, by hand: whether Safari's picture in the app switcher can still show the last one, and whether
     Safari stops the page before the connection is closed. Then the PC notices after 3 s without an answer, and until then
     at most 2 pictures are on their way and the sign says "sees".
+  - **The native app does the same, but drops the pen's connection too,** because it runs nothing while it is hidden. It sends
+    no goodbye then, or mirroring would end. In every other case it says goodbye when the user leaves, also when the pen's
+    connection was lost over 65 s ago and no new offer came. **One exception:** after "Stop" on the PC it leaves without a
+    goodbye too, because the pen session isn't told of that stop. The PC then notices after 3 s of silence. A stop that the
+    PC may not have heard goes out again after the next connection to that PC, as on the page, but not once the app was
+    closed.
 - **While the iPad is away, the pen is held** until the iPad has shown a picture again, or mirroring has ended: the user can't
   see where it would land. This is for every lost connection, because the PC can't tell a hidden page from a lost one.
   **Decided by the maintainer on 2026-12-23.** The price: when the picture doesn't come back, the pen does nothing for about

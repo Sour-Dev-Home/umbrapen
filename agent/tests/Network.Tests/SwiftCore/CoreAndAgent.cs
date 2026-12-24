@@ -14,7 +14,7 @@ namespace Umbrapen.Network.Tests.SwiftCore;
 /// It carries every datagram as it is, over a real WebSocket on the loopback address, and can lose or hold it.
 /// Both sides have one simulated clock, which goes on only when nothing is on its way.
 /// </summary>
-internal sealed class CoreAndAgent : IDisposable
+internal sealed partial class CoreAndAgent : IDisposable
 {
     private const int StepMs = 50; // The server wants a tick every 100 ms.
 
@@ -50,6 +50,9 @@ internal sealed class CoreAndAgent : IDisposable
 
     /// <summary>The number of the PC's view and its corner, as the app is told of them.</summary>
     public string View { get; private set; } = "none";
+
+    /// <summary>What the app is told of mirroring: <c>lost</c>, <c>ended</c>, or an offer with all that it holds.</summary>
+    public List<string> MirrorNotices { get; } = [];
 
     /// <summary>The key id of the first handshake on each connection.</summary>
     public List<string> Tried { get; } = [];
@@ -110,14 +113,17 @@ internal sealed class CoreAndAgent : IDisposable
         return (await TellAsync(draw)).Single() == "drawn true";
     }
 
-    public async Task PassAsync(int ms)
+    public async Task PassAsync(int ms, int stepMs = StepMs)
     {
-        for (var passed = 0; passed < ms; passed += StepMs)
+        for (var passed = 0; passed < ms; passed += stepMs)
         {
-            World.NowMicros += StepMs * World.Ms;
+            World.NowMicros += stepMs * World.Ms;
             // The iPad first, so that both clocks say the same when the agent's pings arrive.
             await CommandAsync($"tick {World.NowMicros}");
             Server.Tick();
+#if DEBUG
+            Server.SignSeen();
+#endif
             _pen!.Tick();
             await SettleAsync();
         }
@@ -200,6 +206,9 @@ internal sealed class CoreAndAgent : IDisposable
                     break;
                 case "view":
                     View = line["view ".Length..];
+                    break;
+                case "mirror":
+                    MirrorNotices.Add(line["mirror ".Length..]);
                     break;
                 default:
                     answers.Add(line);

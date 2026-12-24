@@ -341,7 +341,8 @@ It does as the page does, except:
 - Its time limits use a clock that goes on while the iPad sleeps, so it doesn't look at the date. The times it sends are of
   the clock of the pen's samples.
 - A reply that comes after a handshake's 5 s isn't taken. When the user leaves, it sends `Bye` (finished), which also closes
-  the question on the PC.
+  the question on the PC. **One exception:** an app that is hidden or locked while mirroring drops the connection without a
+  `Bye`, because that would end the mirroring ("Going on" below). It keeps the pairing and connects again as usual.
 - **After a `Refused` 2 in a pairing, coming to the front or a network that is back starts no new try:** that would lose the
   warning to choose Deny. `Refused` isn't authenticated, so a forged one also makes the app skip that try. The running
   handshake goes on to its 5 s and still takes the PC's real reply.
@@ -506,7 +507,8 @@ of a mirroring are in the ADR.
   counts as a touch. Until that answer, or the end, the agent also drops all pen input, taps, `ToolEvent`s and
   `WantedView`s. A mirroring that never showed a picture doesn't go on. **A page that is hidden** wipes the picture and
   closes the picture connection without a `MirrorSignal` 2, so this minute runs. It opens no picture connection while hidden, and
-  may keep the newest offer for when it shows again, for the offer's 10 s at most. **When a new session replaces one that wasn't
+  may keep the newest offer for when it shows again, for the offer's 10 s at most. **The native app, hidden or
+  locked,** drops the pen session too, without a `Bye`, and gets a new offer when it is back. **When a new session replaces one that wasn't
   over,** the agent sends the old one a last `Ping` and offers nothing for a second. A `Pong` to that ping shows a
   second client with the same key, and ends the mirroring for good; so does a third session within that second.
   Nothing else from the old session counts or is used.
@@ -573,7 +575,8 @@ keep-alive or "paused", each one higher.
   a `header_length` under 23 or over the packet's length `LengthMismatch`; one that leaves no byte of JPEG `Truncated`;
   then `width` and `height` (`OutOfRange`), NaN in the area (`NotANumber`) and the area (`OutOfRange`). The JPEG isn't
   looked at here: whoever decodes it must not trust its own size to match. The page reads the size in the JPEG's frame
-  header first, and closes the connection when there is none or it differs from `width` and `height`.
+  header first, and closes the connection when there is none or it differs from `width` and `height`. The native app does
+  too, and takes only a baseline JPEG (frame header 0xC0), the one kind that the agent makes.
 
 ## 6. Agent-side seams (C#)
 

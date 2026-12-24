@@ -8,7 +8,7 @@ namespace Umbrapen.Network.Tests.SwiftCore;
 /// a stand-in for the other; the rules themselves have their own tests on each side.
 /// Explicit, because it needs the Swift program: <c>bash scripts/check.sh swift</c> builds and starts it.
 /// </summary>
-public sealed class SwiftCoreTests(CoreProcess core) : IClassFixture<CoreProcess>
+public sealed partial class SwiftCoreTests(CoreProcess core) : IClassFixture<CoreProcess>
 {
     // The iPad's surface has the monitor's shape, so a quarter of one is a quarter of the other.
     private static readonly (int X, int Y, uint Pressure)[] WholeStroke =

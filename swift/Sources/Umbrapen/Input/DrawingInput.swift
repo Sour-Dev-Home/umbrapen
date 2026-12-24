@@ -8,7 +8,7 @@
 /// - `statusChanged` from the session's `onStatus`, every time and at once, wired before the first `connect` or `pair`.
 ///   Forgotten: undo and redo stay grey, and the eraser stays on through a pause. A new session is noticed all the same, at
 ///   the next touch or tick: no stroke goes on in it, and its quiet second counts from there.
-/// - `interrupted` when it stops being active, before the session's `stop`, and when it is active again. Forgotten while the
+/// - `interrupted` when it stops being active, before the session's `suspend`, and when it is active again. Forgotten while the
 ///   timer runs: a pen whose lift got lost is held down on the PC for up to 10 s.
 /// - `pencil`, `finger` and `bar` for every touch, by where it began, until it ends. An `id` is one touch's from its
 ///   beginning to its end, finger or Pencil, and another may have it later. A hover has one of its own that no touch has. A

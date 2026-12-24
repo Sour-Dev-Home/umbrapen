@@ -48,11 +48,17 @@ extension ClientSession {
                 state = .pen(session)
             // Only the version that was offered: another one's rules aren't known.
             case .helloAck(let ack) where ack.version == WireFormat.version:
+                let isNew = !session.isReady
                 session.acknowledged()
                 state = .pen(session)
                 plan = RetryPlan()
                 settle()
+                if isNew { sendOwedStop() }
                 show(.connected)
+            case .mirrorOffer(let offer) where session.isReady:
+                if let pc = devices.current {
+                    mirroring.offered(offer, by: pc.address, to: pc.keys.keyId, clock.continuous)
+                }
             default:
                 break
             }
@@ -178,6 +184,7 @@ extension ClientSession {
     }
 
     private func penSessionEnded(_ reason: ByeReason) {
+        mirroring.ended(clock.continuous)
         switch reason {
         case .deviceRemoved: removedByPC()
         case .busy: retry(because: .busy)

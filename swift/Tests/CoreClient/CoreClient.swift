@@ -83,7 +83,19 @@ private final class Pad {
             opener: network, clock: clock, storage: storage, deviceName: "Test pad",
             capabilities: [.angles, .coalesced], surface: { SurfaceSize(widthPt: 960, heightPt: 540) },
             onStatus: { say("status \($0)") },
-            onView: { say($0.map { "view \($0.number) \($0.view.left) \($0.view.top)" } ?? "view none") })
+            onView: { say($0.map { "view \($0.number) \($0.view.left) \($0.view.top)" } ?? "view none") },
+            onMirroring: { say("mirror \(text($0))") })
+    }
+
+    /// With the offer's keys, because the test is the picture connection. They open nothing but the test's own.
+    private static func text(_ notice: MirrorNotice) -> String {
+        switch notice {
+        case .offered(let offer, let address):
+            let keys = "\(hex(offer.agentKey.bytes)) \(hex(offer.clientKey.bytes))"
+            return "offered \(address.host):\(address.port) \(offer.mirroring) \(keys)"
+        case .lost: return "lost"
+        case .ended: return "ended"
+        }
     }
 
     /// False for a command that it doesn't know.
@@ -93,6 +105,9 @@ private final class Pad {
         case "relaunch": session = Self.launch(clock, network, storage)
         case "connect": session.connect()
         case "stop": session.stop()
+        case "suspend": session.suspend()
+        case "touch": say("signalled \(session.sendMirrorSignal(.touch, timeUs: clock.touchUs))")
+        case "stopMirroring": say("signalled \(session.sendMirrorSignal(.stop, timeUs: clock.touchUs))")
         case "stored": say("stored \(id(storage.pairings.proven)) \(id(storage.pairings.unproven))")
         default: return obey(words.first ?? "", Array(words.dropFirst()))
         }
