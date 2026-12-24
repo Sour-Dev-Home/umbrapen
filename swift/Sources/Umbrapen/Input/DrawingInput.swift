@@ -145,8 +145,8 @@ public final class DrawingInput {
         return isTaken
     }
 
-    /// A finger on the surface, in points. `contactPt` is how wide the touch is, its longer side: a wide one is a palm, and
-    /// moves no view. That is twice `UITouch.majorRadius` [NEEDS VERIFICATION]. 0, NaN or a negative width counts as narrow.
+    /// A finger on the surface, in points. `contactPt` is how wide the touch is, its longer side: a wide one alone may be a
+    /// palm, and moves no view. That is twice `UITouch.majorRadius` [NEEDS VERIFICATION]. 0, NaN or a negative width counts as narrow.
     public func finger(
         _ phase: TouchPhase, id: Int, x: Double, y: Double, contactPt: Double, timestamp: Double
     ) {

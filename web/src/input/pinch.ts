@@ -10,9 +10,9 @@ const TOGETHER_US = 300_000n;
 /** From the last finger's landing to the first real move. */
 const BEGINS_WITHIN_US = 1_000_000n;
 /**
- * A contact this wide is the hand's side, not a finger, and spoils a touch that hasn't moved the view yet. Whether Safari says how wide a touch is, and how wide a
- * palm then comes out, is [NEEDS VERIFICATION: on the iPad]. Where it says nothing, a contact counts as narrow and the
- * other limits stand alone.
+ * One contact alone that is this wide moves nothing: it may be the hand's side. With two the width says nothing, because a
+ * thumb is as wide: fingers that pinched came out up to 146 wide in Safari on an iPad Air 3 (2026-12-23). How wide a palm
+ * is there is [NEEDS VERIFICATION]. Where nobody says, a contact counts as narrow.
  */
 const PALM_PX = 80;
 
@@ -76,10 +76,9 @@ export class PinchRecognizer {
       const isQuiet = this.quietUntilUs !== undefined && timeUs < this.quietUntilUs;
       this.isSpoiled = this.isPenTouching || isNearPen || isQuiet;
     }
-    const isPalm = contactPx >= PALM_PX;
-    this.fingers.set(id, { downX: x, downY: y, x, y, lastUs: timeUs, isPalm });
+    this.fingers.set(id, { downX: x, downY: y, x, y, lastUs: timeUs, isPalm: contactPx >= PALM_PX });
     this.landedUs = timeUs;
-    if (this.isMoving && this.fingers.size === 2 && this.mayBegin() && !isPalm) {
+    if (this.isMoving && this.fingers.size === 2 && this.mayBegin()) {
       // The second finger may come at any time: the first has shown that it is no resting hand.
       this.on.start(this.now());
       return;
@@ -97,9 +96,12 @@ export class PinchRecognizer {
     }
     Object.assign(finger, { x, y, lastUs: timeUs, isPalm: finger.isPalm || contactPx >= PALM_PX });
     if (this.isSpoiled) return;
-    const hasPalm = [...this.fingers.values()].some((each) => each.isPalm);
-    // Two that already move the view go on: a finger flattens as it slides.
-    if (hasPalm && !(this.isMoving && this.fingers.size === 2)) return this.finish("abort");
+    if (finger.isPalm && this.fingers.size === 1) {
+      // It moves the view no more, but may still be the first of two.
+      if (this.isMoving) this.on.abort();
+      this.isMoving = false;
+      return;
+    }
     if (this.isMoving) return this.on.move(this.now());
     if (!this.mayBegin() || Math.hypot(x - finger.downX, y - finger.downY) <= TAP_MAX_MOVE_PX) return;
     if (timeUs - this.landedUs > BEGINS_WITHIN_US) return this.finish("abort");

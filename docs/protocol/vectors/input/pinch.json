@@ -270,40 +270,94 @@
     "taps": []
   },
   {
-    "name": "two fingers: a first contact that lands wide is a palm, and a narrow one that slides beside it makes nothing",
+    "name": "two fingers: a wide first contact may be a thumb, so it counts, also when it stirs before the second lands",
     "allowed": 3,
     "steps": [
-      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 120, "at": 1000 },
-      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 146, "at": 1000 },
+      { "do": "move", "id": 1, "x": 102, "y": 100, "wide": 146, "at": 1010 },
+      { "do": "down", "id": 2, "x": 400, "y": 100, "at": 1025 },
+      { "do": "move", "id": 2, "x": 360, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 160, "y": 100, "wide": 146, "at": 1060 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 231, "y": 100, "apart": 258 },
+      { "is": "move", "at": 1060, "x": 260, "y": 100, "apart": 200 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it is made with a wide contact that slid far before the second landed, from where both are then",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 146, "at": 1000 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "wide": 146, "at": 1020 },
+      { "do": "down", "id": 2, "x": 500, "y": 100, "at": 1100 },
+      { "do": "move", "id": 1, "x": 210, "y": 100, "wide": 146, "at": 1120 },
+      { "do": "move", "id": 2, "x": 450, "y": 100, "at": 1130 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1120, "x": 355, "y": 100, "apart": 290 },
+      { "is": "move", "at": 1130, "x": 330, "y": 100, "apart": 240 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it is made with a finger that moved the view alone, until it grew wide",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "move", "id": 1, "x": 126, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 130, "y": 100, "wide": 120, "at": 1100 },
+      { "do": "down", "id": 2, "x": 300, "y": 100, "at": 1200 },
+      { "do": "move", "id": 2, "x": 270, "y": 100, "at": 1250 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 126, "y": 100, "apart": 0 },
+      { "is": "abort", "at": 1100 },
+      { "is": "start", "at": 1250, "x": 200, "y": 100, "apart": 140 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: a wide second contact counts too",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "wide": 125, "at": 1020 },
       { "do": "move", "id": 1, "x": 102, "y": 100, "at": 1030 },
       { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1050 },
       { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1060 }
     ],
-    "gesture": [],
-    "taps": []
-  },
-  {
-    "name": "two fingers: so is a second contact that lands wide",
-    "allowed": 3,
-    "steps": [
-      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
-      { "do": "down", "id": 2, "x": 200, "y": 100, "wide": 120, "at": 1020 },
-      { "do": "move", "id": 1, "x": 102, "y": 100, "at": 1030 },
-      { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1050 },
-      { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1060 }
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 171, "y": 100, "apart": 138 },
+      { "is": "move", "at": 1060, "x": 201, "y": 100, "apart": 198 }
     ],
-    "gesture": [],
     "taps": []
   },
   {
-    "name": "two fingers: so is a contact that grows wide before it begins",
+    "name": "two fingers: so does one that grows wide before it begins",
     "allowed": 3,
     "steps": [
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
       { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
-      { "do": "move", "id": 1, "x": 102, "y": 100, "wide": 120, "at": 1030 },
+      { "do": "move", "id": 1, "x": 102, "y": 100, "wide": 104, "at": 1030 },
       { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1050 },
       { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1060 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1050, "x": 171, "y": 100, "apart": 138 },
+      { "is": "move", "at": 1060, "x": 201, "y": 100, "apart": 198 }
+    ],
+    "taps": []
+  },
+  {
+    "name": "two fingers: it isn't made by a finger beside a wide contact that has rested",
+    "allowed": 3,
+    "steps": [
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 146, "at": 1000 },
+      { "do": "move", "id": 1, "x": 102, "y": 100, "wide": 146, "at": 1010 },
+      { "do": "down", "id": 2, "x": 400, "y": 100, "at": 1310 },
+      { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1350 }
     ],
     "gesture": [],
     "taps": []
@@ -405,17 +459,18 @@
     "taps": []
   },
   {
-    "name": "one finger: it ends when a second contact lands that is a palm",
+    "name": "one finger: it becomes the gesture of two also when the second is wide",
     "allowed": 3,
     "steps": [
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
-      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
+      { "do": "move", "id": 1, "x": 126, "y": 100, "at": 1050 },
       { "do": "down", "id": 2, "x": 250, "y": 100, "wide": 120, "at": 1100 },
       { "do": "move", "id": 2, "x": 350, "y": 100, "at": 1110 }
     ],
     "gesture": [
-      { "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 0 },
-      { "is": "end", "at": 1100 }
+      { "is": "start", "at": 1050, "x": 126, "y": 100, "apart": 0 },
+      { "is": "start", "at": 1100, "x": 188, "y": 100, "apart": 124 },
+      { "is": "move", "at": 1110, "x": 238, "y": 100, "apart": 224 }
     ],
     "taps": []
   },

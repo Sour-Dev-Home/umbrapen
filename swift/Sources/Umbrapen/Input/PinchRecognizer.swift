@@ -28,8 +28,9 @@ struct PinchRecognizer {
     private static let togetherUs: Int64 = 300_000
     /// From the last finger's landing to the first real move.
     private static let beginsWithinUs: Int64 = 1_000_000
-    /// A contact this wide is the hand's side, not a finger, and spoils a touch that hasn't moved the view yet. How wide a
-    /// palm comes out on the iPad is [NEEDS VERIFICATION].
+    /// One contact alone that is this wide moves nothing: it may be the hand's side. With two the width says nothing,
+    /// because a thumb is as wide: fingers that pinched came out up to 146 wide in Safari on an iPad Air 3 (2026-12-23).
+    /// How wide a palm is, and either in this app, is [NEEDS VERIFICATION].
     private static let palmPt = 80.0
     /// No surface is this large, so a place further out is none.
     private static let maxPlace = 1_000_000.0
@@ -78,7 +79,7 @@ struct PinchRecognizer {
         fingers[id] = Finger(downX: x, downY: y, x: x, y: y, lastUs: timeUs, isPalm: isPalm)
         landedUs = timeUs
         guard Self.isPlace(x, y) else { return finish(.abort) }
-        if isMoving, fingers.count == 2, mayBegin, !isPalm {
+        if isMoving, fingers.count == 2, mayBegin {
             // The second finger may come at any time: the first has shown that it is no resting hand.
             events.append(.start(now))
         } else if isMoving || fingers.count > 2 || microseconds(from: startUs, to: timeUs) > Self.togetherUs {
@@ -97,8 +98,12 @@ struct PinchRecognizer {
         fingers[id] = finger
         guard !isSpoiled else { return }
         guard Self.isPlace(x, y) else { return finish(.abort) }
-        // Two that already move the view go on: a finger flattens as it slides.
-        if fingers.values.contains(where: \.isPalm), !(isMoving && fingers.count == 2) { return finish(.abort) }
+        if finger.isPalm, fingers.count == 1 {
+            // It moves the view no more, but may still be the first of two.
+            if isMoving { events.append(.abort) }
+            isMoving = false
+            return
+        }
         guard !isMoving else { return events.append(.move(now)) }
         let (dx, dy) = (x - finger.downX, y - finger.downY)
         guard mayBegin, dx * dx + dy * dy > TapRecognizer.maxMove * TapRecognizer.maxMove else { return }
