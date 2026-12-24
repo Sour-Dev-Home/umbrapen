@@ -5,8 +5,14 @@
         x:ClassModifier="internal"
         Title="Umbrapen: what the iPad covers"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="{x:Null}"
-        Topmost="True" ShowActivated="False" ShowInTaskbar="False" Focusable="False" IsHitTestVisible="False">
-  <Border x:Name="Edge" Opacity="0" BorderThickness="{StaticResource OutlineEdge}"
-          CornerRadius="{StaticResource CardRadius}"
-          BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
+        Topmost="True" ShowActivated="False" ShowInTaskbar="False" Focusable="False" IsHitTestVisible="False"
+        UseLayoutRounding="True">
+  <!-- The window covers the monitor. Only this moves and changes size. -->
+  <Border x:Name="Edge" Opacity="0" HorizontalAlignment="Left" VerticalAlignment="Top"
+          BorderThickness="{StaticResource OutlineEdge}" CornerRadius="{StaticResource CardRadius}"
+          BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
+    <Border.RenderTransform>
+      <TranslateTransform x:Name="Offset" />
+    </Border.RenderTransform>
+  </Border>
 </Window>

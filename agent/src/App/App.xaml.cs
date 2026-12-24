@@ -18,7 +18,7 @@ internal sealed partial class App : Application
     private ShowSignal? _signal;
     private MainWindow? _window;
     private DispatcherTimer? _refresh;
-    private DispatcherTimer? _outline;
+    private Action? _stopOutline;
     private int _isOpening;
     private bool _isStopping;
 
@@ -75,7 +75,7 @@ internal sealed partial class App : Application
         };
         _refresh = new DispatcherTimer(RefreshPeriod, DispatcherPriority.Normal, (_, _) => model.Refresh(), Dispatcher);
         _refresh.Start();
-        _outline = ViewOutline.Follow(() => agent.View, new SystemClock());
+        _stopOutline = ViewOutline.Follow(() => agent.View, new SystemClock());
     }
 
     // On another thread. One request at a time, however often another program asks.
@@ -133,8 +133,9 @@ internal sealed partial class App : Application
         if (_isStopping)
             return;
         _isStopping = true;
+        // First, because it covers the monitor, and nobody could work under it while the message waits.
+        _stopOutline?.Invoke();
         _refresh?.Stop();
-        _outline?.Stop();
         _window?.IsQuitting = true;
         try
         {

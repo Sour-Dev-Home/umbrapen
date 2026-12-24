@@ -366,6 +366,12 @@ finger, the start and "Recenter" is new.
 3. **Zoom in and out.** Spread two fingers. A thin outline on the monitor shows the part that the iPad covers now, and
    goes about a second after you stop. Then pinch until it goes no further: the iPad covers the whole screen, with empty
    strips. Pinch twenty times with thumb and finger flat on the glass: each one counts.
+   - **The outline moves smoothly.** Drag slowly, drag fast, swipe so that the part glides on, and zoom: the outline follows
+     without steps, and in the glide it comes to rest a little before the iPad. Its size doesn't tremble in a move,
+     and in a zoom all four edges stay whole and sharp, also with Windows' scaling at 125 and 150 percent, and when you
+     change the scaling while Umbrapen runs. Note whether it stays too far behind the finger, and whether a zoom
+     stutters. After two seconds without a move, it appears in its new place and doesn't fly in. Turn off "Animation
+     effects" in Windows' settings: it jumps.
 4. **Draw near each corner of the iPad.** Every line lies inside the outline you saw, and larger movements of the hand
    make smaller lines. With mirroring, the line comes out exactly under the tip, also in the corners.
 5. **Move and pinch together.** With mirroring, the picture stays under the fingers without a jump, and gets sharp right
@@ -381,8 +387,10 @@ finger, the start and "Recenter" is new.
    the part of step 1 and the button goes. Move the part again and drop the Wi-Fi for five seconds: when the iPad is back,
    it covers the part of step 1.
 9. **The bar.** Put a finger on the bar and slide it off: the part doesn't move.
-10. **The outline is out of the way.** While it shows, click on it with the mouse, and hover and draw across it with the
-    Pencil: the program below gets everything. With mirroring, the iPad doesn't show the outline.
+10. **The outline is out of the way.** While it shows, click on it, inside it and outside it with the mouse, and hover and
+    draw across it with the Pencil: the program below gets everything and keeps the focus, and the taskbar stays.
+    A notification that arrives while the outline shows appears as always. With mirroring, the iPad doesn't show the
+    outline.
 11. **The switches** (with the mouse, in "Pen settings"). Move the part, then switch "Move with one finger" off: the part
     stays, one finger does nothing and two still move it. Switch "Zoom and move with two fingers" off too: the iPad covers
     the part of step 1 again and no finger moves it, but a tap still undoes. Switch only one finger on, then both.

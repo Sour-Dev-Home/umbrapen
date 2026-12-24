@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Umbrapen.Core;
@@ -21,30 +22,83 @@ internal sealed partial class ViewOutline : Window
     private const nint ClickThrough = 0x0800_0000 | 0x0000_0020; // WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, winuser.h
     private const nint OnTop = -1; // HWND_TOPMOST, winuser.h
     private const uint WithoutFocus = 0x0010; // SWP_NOACTIVATE, winuser.h
+    private const int MainWidth = 0; // SM_CXSCREEN, winuser.h
+    private const int MainHeight = 1; // SM_CYSCREEN, winuser.h
 
-    // Fast enough to follow the fingers. The rest of the window is asked for far less often.
+    // Fast enough to notice that the fingers began. While the outline moves, each frame looks too.
     private static readonly TimeSpan LookPeriod = TimeSpan.FromMilliseconds(33);
 
-    private PenRegion? _place;
+    private bool _isShown;
+
+    // The size it was given, in pixels. Null when it has to be given again.
+    private (int Width, int Height)? _covered;
 
     public ViewOutline() => InitializeComponent();
 
-    /// <summary>From now on the outline shows when it should. No test calls this: it opens a window.</summary>
-    public static DispatcherTimer Follow(Func<PenView?> view, IClock clock)
+    /// <summary>
+    /// From now on the outline shows when it should. No test calls this: it opens a window. What it gives ends that and
+    /// takes the window away. It never throws, because it runs while the app ends after an error.
+    /// </summary>
+    public static Action Follow(Func<PenView?> view, IClock clock)
     {
-        var rule = new OutlineRule();
+        var fade = (Duration)Application.Current.FindResource("OutlineFade");
         ViewOutline? outline = null;
+        // Its own frames call it, so its name has to be there before it is.
+        OutlineLoop loop = null!;
+        loop = new OutlineLoop(
+            new OutlineRule((long)fade.TimeSpan.TotalMicroseconds), view, clock,
+            () => SystemParameters.ClientAreaAnimation, Turn, AskFrames);
         var looks = new DispatcherTimer { Interval = LookPeriod };
-        looks.Tick += (_, _) =>
+        looks.Tick += (_, _) => loop.Tick();
+        looks.Start();
+        return Stop;
+
+        void Turn(PenRegion? part, PenView? newest)
         {
-            var part = rule.Look(view(), clock.NowMicros);
             if (part is not null)
                 outline ??= new ViewOutline();
-            outline?.Turn(part);
-        };
-        looks.Start();
-        return looks;
+            outline?.Turn(part, newest);
+        }
+
+        void AskFrames(bool asks)
+        {
+            if (asks)
+                CompositionTarget.Rendering += OnFrame;
+            else
+                CompositionTarget.Rendering -= OnFrame;
+        }
+
+        void OnFrame(object? sender, EventArgs e) => loop.Frame(((RenderingEventArgs)e).RenderingTime);
+
+        void Stop()
+        {
+            try
+            {
+                looks.Stop();
+                loop.Stop();
+                outline?.Close();
+            }
+#pragma warning disable CA1031 // The pen has to be let go after this, whatever is wrong with the window.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                // The app ends anyway, and the window with it.
+            }
+        }
     }
+
+    /// <summary>How large the window is, in pixels.</summary>
+    /// <param name="agreed">The monitor that the pen has, as it was when Umbrapen started.</param>
+    /// <param name="now">The main monitor's size now. 0 when Windows doesn't say.</param>
+    // One pixel lower than the monitor, so that Windows doesn't take it for a full-screen program [NEEDS VERIFICATION].
+    // At the monitor's bottom the line is one pixel thinner for it.
+    internal static (int Width, int Height) WindowSize(PenRegion agreed, (int Width, int Height) now) =>
+        (Math.Max(1, Math.Min(agreed.Width, now.Width)), Math.Max(1, Math.Min(agreed.Height, now.Height - 1)));
+
+    /// <summary>Pixels of the monitor in the units that WPF draws with, at the monitor's scaling.</summary>
+    internal static Rect InUnits(PenRegion part, DpiScale scale) => new(
+        part.Left / scale.DpiScaleX, part.Top / scale.DpiScaleY,
+        part.Width / scale.DpiScaleX, part.Height / scale.DpiScaleY);
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -55,23 +109,51 @@ internal sealed partial class ViewOutline : Window
         _ = CaptureShield.TrySet(window, keepOut: true);
     }
 
-    private void Turn(PenRegion? part)
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
-        if (part == _place)
-            return;
-        var wasShown = _place is not null;
-        _place = part;
-        if (part is { } place)
+        base.OnDpiChanged(oldDpi, newDpi);
+        // Windows suggests another size then. The next look puts it right.
+        _covered = null;
+    }
+
+    private void Turn(PenRegion? part, PenView? view)
+    {
+        var wasShown = _isShown;
+        _isShown = part is not null;
+        if (part is { } place && view is not null)
         {
-            // It is invisible until it fades in, so nobody sees it jump to its place.
-            Show();
-            _ = SetWindowPos(
-                new WindowInteropHelper(this).Handle, OnTop, place.Left, place.Top, place.Width, place.Height,
-                WithoutFocus);
+            if (!wasShown)
+            {
+                // Its edge is invisible until it fades in, so nobody sees the window come.
+                Show();
+                _covered = null;
+            }
+
+            Cover(WindowSize(view.Monitor, (GetSystemMetrics(MainWidth), GetSystemMetrics(MainHeight))));
+            var units = InUnits(place, VisualTreeHelper.GetDpi(this));
+            // A move needs no layout, only a new size does.
+            (Offset.X, Offset.Y, Edge.Width, Edge.Height) = (units.Left, units.Top, units.Width, units.Height);
         }
 
-        if (wasShown != part is not null)
-            Fade(part is not null ? 1 : 0);
+        if (wasShown != _isShown)
+            Fade(_isShown ? 1 : 0);
+    }
+
+    // The window covers the whole monitor and keeps its size while the outline moves in it: Windows resizes a window at
+    // once, and WPF's drawing for the new size came a frame later, so the right and the bottom edge were cut off.
+    private void Cover((int Width, int Height) size)
+    {
+        if (_covered == size)
+            return;
+        // Before the call, in which the scaling can change.
+        _covered = size;
+        // The pen's monitor is the main one, and its corner is Windows' 0, 0.
+        if (!SetWindowPos(
+                new WindowInteropHelper(this).Handle, OnTop, 0, 0, size.Width, size.Height, WithoutFocus))
+        {
+            // The next look tries again.
+            _covered = null;
+        }
     }
 
     private void Fade(double to)
@@ -84,11 +166,16 @@ internal sealed partial class ViewOutline : Window
         };
         fade.Completed += (_, _) =>
         {
-            if (_place is null)
+            // Not visible any more: it was closed during the fade.
+            if (!_isShown && IsVisible)
                 Hide();
         };
         Edge.BeginAnimation(OpacityProperty, fade);
     }
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int GetSystemMetrics(int index);
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
