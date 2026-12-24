@@ -124,8 +124,7 @@ human. Each item turns one of them into something an agent can check alone. In p
    date. Plus a short code map in `AGENTS.md`, `GLOSSARY.md`, and Context7 for libraries.
 8. **Fast in-session feedback.** A `PostToolUse` hook formats the edited file and runs the quick type check for its
    language; every brief states "done = these commands pass".
-9. **Measure the process.** `workflow-metrics.sh` from day one, plus review rounds per PR, CI failures after a local
-   pass, and the duration of each human-in-the-loop step, to pick the next loop to automate.
+9. **Measure the process.** With GitHub's figures (see "Metrics"), to pick the next loop to automate.
 
 ## Copy, don't rewrite: the proven files
 
@@ -211,33 +210,30 @@ Two things stand in for a staging server:
 A real staging environment is only needed if a backend ever appears (accounts, licensing, sync). That would be its own
 ADR.
 
-## Metrics to log from day one (Proposed, 2026-12-21)
+## Metrics (Approved 2026-12-24)
+
+Approved by the maintainer in this shorter form. It replaces the list proposed on 2026-12-21. Logging "from day one", as
+that proposal asked, didn't happen: what was measured until now is scattered notes, gathered in
+[`metrics/`](metrics/README.md).
+
+| What | Who records it | When |
+|---|---|---|
+| Delay, evenness of the pen points (jitter) and lost connections | Both programs, **as numbers only and never what is drawn** | Still to be built |
+| Film (glass to pixel) and battery | The maintainer | Once per milestone |
+| Work figures | Taken from GitHub | — |
+
+**Dropped:** the dashboard, the comparison on every pull request and the cost per feature.
 
 **Rules for all of them:**
 - **No telemetry.** Nothing leaves a user's machine unless they press "Export diagnostics" and send the file
   themselves.
-- **No stroke positions in logs by default.** A stroke log can contain a signature. Recordings for replay tests are made
-  by the maintainer from demo drawing only.
+- **No stroke positions in logs.** A stroke log can contain a signature. Recordings for replay tests are made by the
+  maintainer from demo drawing only.
 - **One structured format:** JSON Lines with `schema`, `ts`, `event` and fields in SI units with the unit in the name
   (`lat_ms`, `cpu_pct`). Size-capped rotation. One summary line per session.
-- **Benchmarks append to `docs/metrics/*.csv`** with commit SHA, date and a non-personal machine label. These are the
-  portfolio's before-and-after numbers.
+- **Benchmarks append to `docs/metrics/*.csv`** with commit SHA, date and a non-personal machine label.
 - **No targets set yet.** Targets come after a baseline is measured, not from guesses. Units and definitions go in
   `GLOSSARY.md`.
-
-| Group | Metric | Where it comes from | Why now |
-|---|---|---|---|
-| **Latency** (the product's point) | Touch→inject p50/p95/p99, split into **iPad processing** (touch→send), **transport** (send→receive, clock-offset corrected via Ping/Pong) and **agent pipeline** (receive→inject) | Timestamps already in the protocol (spec §3) | Every later optimisation needs a baseline from milestone 1 |
-| | Glass-to-pixel end to end | Slow-motion video, once per milestone | Calibrates the logged numbers against reality |
-| | Inject jitter (std dev of inject intervals vs input intervals); achieved sample rate (Hz) | Agent log | Jitter is what "feels" wrong before latency does |
-| **Feel** | Filter lag (ms), prediction error (px, and ms ahead), overshoot | Replay benchmarks | Turns smoothing work into numbers |
-| **Link** | Loss, reorder, duplicate, stale-drop rates; **watchdog lifts** (count); reconnects; bandwidth KB/s | Agent log | A false watchdog lift is a user-visible bug |
-| **Resources** | Agent CPU %, working set, **GC count and pause time, hot-path allocations** (target 0); iPad CPU, thermal state, battery %/h | .NET runtime counters `[NEEDS VERIFICATION: API]`; iOS `ProcessInfo.thermalState` `[NEEDS VERIFICATION]`; a timed battery run per milestone | ADR 0001's exit criterion for C# is GC jitter; battery decides whether long sessions work |
-| **Security** | Unauthenticated packets dropped, decode errors by `DecodeError`, replay rejects, pairing attempts and failures, handshake time | Agent log | A spike is an attack or a bug; the baseline tells which |
-| **Reliability** | Agent startup time, time to first stroke after connect, crashes (agent: local crash file) | Agent log | Users judge first-run experience in seconds |
-| **Engineering process** | Push→green time p50/p90, queue wait, queue failure rate, flake rate, review rounds per PR, bugs found in review vs after merge, mutation score, test count and suite time | `workflow-metrics.sh`, GitHub API | Proves the harness pays for itself; a portfolio "how it's checked" story |
-| **Compute and cost** | CI minutes and $ by OS; local check durations; **agent tokens and $ per issue**; human-in-the-loop minutes per milestone; worktree disk use | GitHub billing API; Claude Code's own cost reporting or OpenTelemetry export to a local file `[NEEDS VERIFICATION]`; a log line per hand-back | Shows what the AI-driven workflow actually costs, per feature |
-| **After release** | Crash reports and diagnostics users opted into, review rejections and time in review, ratings, support issues, proceeds | App Store Connect, Partner Center `[NEEDS VERIFICATION: what each provides]` | Store-side data needs no telemetry of our own |
 
 **Baseline before building:** if the maintainer already owns a commercial iPad-tablet app, measure its
 glass-to-pixel latency with the same slow-motion method. That's the bar to beat, measured, not quoted. Nothing is
@@ -250,13 +246,13 @@ Build the cheap ones now; the heavy ones only when a question needs them.
 | Tool | Shows | Now or later | Trade-off |
 |---|---|---|---|
 | **Live dev HUD in the agent** (hidden dev mode, the source project's ADR 0034) and the same overlay on the iPad | Live latency split, jitter, Hz, loss, watchdog lifts, GC pauses, battery and thermal state | **Now**: it's where feel is debugged | Code in the product, behind a developer-only switch |
-| **PR bench comment** | Each PR's latency, jitter and allocation delta vs `main`, from the replay benchmarks | **Now** (with the first benchmark) | CI minutes; noisy on shared runners, so compare against a same-run baseline and report a range |
-| **Generated static dashboard** (`scripts/dev/dashboard.sh` → `docs/metrics/index.html`) | Trends from the metrics CSVs: latency, mutation score, push→green, CI $, agent $ per issue, worktrees and disk | **Now** | Not live; no infrastructure to run |
+| **PR bench comment** | Each PR's latency, jitter and allocation delta vs `main`, from the replay benchmarks | **Dropped** (2026-12-24, "Metrics") | — |
+| **Generated static dashboard** | Trends from the metrics CSVs | **Dropped** (2026-12-24, "Metrics") | — |
 | **GitHub Projects board + issue labels** | Work state across both repos; `ready-for-agent`, blocked, in queue | **Now** | Lives on GitHub, not local |
 | **Session log summariser** (`scripts/dev/logstats`) | One readable summary per JSONL session log | **Now** | — |
 | **OpenSSF Scorecard, CodeQL, Dependabot** (`scorecard.yml` from the source project) | Supply-chain and security posture | At repo setup | — |
-| **Grafana + Prometheus/Loki in Docker** | Live time series across many sessions | **Later**, only if the HUD and dashboard can't answer a question | Upkeep, another dependency, attack surface on the PC |
-| **Claude Code OpenTelemetry to a local collector** | Agent tokens, cost and tool use per session | When cost per issue needs more than the hand-back log line `[NEEDS VERIFICATION: feature]` | Another local service |
+| **Grafana + Prometheus/Loki in Docker** | Live time series across many sessions | **Later**, only if the HUD and the figures in `metrics/` can't answer a question | Upkeep, another dependency, attack surface on the PC |
+| **Claude Code OpenTelemetry to a local collector** | Agent tokens, cost and tool use per session | **Dropped** (2026-12-24, "Metrics") | — |
 
 ## Subagent and worktree lifecycle (Proposed, 2026-12-21)
 

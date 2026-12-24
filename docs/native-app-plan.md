@@ -206,6 +206,35 @@ With a development build of the PC program. The maintainer's list, results in th
   step 3 and holds no web address. **Before any release shows a code,** the maintainer scans a made-up one with the Camera
   app, which must offer nothing to open, a web search included `[NEEDS VERIFICATION: what it does with plain text]`.
 
+## Edge cases before others use it
+
+Decided by the maintainer on 2026-12-24. There is one iPad, one PC and one network to try things on, and the maintainer can't
+check others. So made-up setups come first, and real ones only from testers.
+
+### 14. Problems that explain themselves (second signed build)
+
+- **Builds:** a short event log on each side, kept on the device, with a size limit: connected, connection lost, a stroke ended early,
+  mirroring ended and why, monitors and scaling as numbers. **Never** a stroke, a position, anything on the screen, a name, an
+  address or a key. "Report a problem" shows the whole text first, and only the person sends it. No automatic reports.
+- **Proven by:** a test that fails for a field that isn't on the list of allowed ones; a log from a made-up fault that the state test
+  can replay. Security review.
+
+### 15. Made-up setups and rough handling (before the first tester outside)
+
+- **Builds:** tests over a table of made-up monitors (one to three, left of and above the main one, upright, 100 to 300 % scaling)
+  for the pen's place, the outline and the picture; a slow, lossy and stuttering connection between the core and the agent;
+  random and damaged messages against every reader, for a long run; hours of simulated drawing with memory and delay watched;
+  many threads against the agent's session at once; the app's screens in several iPad sizes in the simulator.
+- **What this can't show:** real drivers, routers and firewalls, a newer Pencil with hover, other iPads. The page and the app say
+  plainly what was tried.
+
+### 16. Testers in small groups
+
+- 5 to 10 people whose setups differ, then about 50, then everyone. The first group is chosen for what we lack: an iPad with hover,
+  two monitors, Windows 10, left-handed use, a different router. Each step waits for the maintainer's OK, and nobody is
+  invited or written to before that.
+- Each report becomes a test before its fix.
+
 ## What the maintainer does, in order
 
 Agents do none of this. An agent writes the exact instructions for each step first.
