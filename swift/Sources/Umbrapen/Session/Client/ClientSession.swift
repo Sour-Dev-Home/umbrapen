@@ -24,6 +24,7 @@ public final class ClientSession {
     let surface: () -> SurfaceSize
     private let onStatus: (SessionStatus) -> Void
     private let onView: (ShownView?) -> Void
+    let onMirroring: (MirrorNotice) -> Void
 
     var state = State.off
     var connection: PCConnection
@@ -33,6 +34,7 @@ public final class ClientSession {
     var codeRetried = false
     var devices = DeviceKeys()
     var plan = RetryPlan()
+    var mirroring = MirrorCourse()
     /// What to say once a deletion that failed has worked.
     private var afterDeletion = SessionStatus.notPaired
     /// The PC removed one key, and the user still wants a connection: another key that is left then is used.
@@ -49,14 +51,16 @@ public final class ClientSession {
 
     /// `deviceName` is what the PC's user is asked to allow. It is cut to 64 bytes. `surface` is asked at every `tick`, and
     /// `onStatus` told of every change. `onView` gets the part of the PC's monitor to show, and nil once its session is over.
+    /// An app without `onMirroring` never shows a picture.
     public convenience init(
         opener: any TransportOpener, clock: any SessionClock, storage: any PairingStorage, deviceName: String,
         capabilities: Capabilities, surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,
-        onView: @escaping (ShownView?) -> Void
+        onView: @escaping (ShownView?) -> Void, onMirroring: @escaping (MirrorNotice) -> Void = { _ in }
     ) {
         self.init(
             opener: opener, clock: clock, storage: storage, ephemeralKeys: SystemEphemeralKeys(),
-            deviceName: deviceName, capabilities: capabilities, surface: surface, onStatus: onStatus, onView: onView)
+            deviceName: deviceName, capabilities: capabilities, surface: surface, onStatus: onStatus, onView: onView,
+            onMirroring: onMirroring)
     }
 
     /// Only tests pass their own ephemeral keys.
@@ -64,7 +68,7 @@ public final class ClientSession {
         opener: any TransportOpener, clock: any SessionClock, storage: any PairingStorage,
         ephemeralKeys: any EphemeralKeySource, deviceName: String, capabilities: Capabilities,
         surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,
-        onView: @escaping (ShownView?) -> Void
+        onView: @escaping (ShownView?) -> Void, onMirroring: @escaping (MirrorNotice) -> Void
     ) {
         connection = PCConnection(opener)
         self.clock = clock
@@ -75,6 +79,7 @@ public final class ClientSession {
         self.surface = surface
         self.onStatus = onStatus
         self.onView = onView
+        self.onMirroring = onMirroring
     }
 
     // MARK: What the app asks for
@@ -91,7 +96,8 @@ public final class ClientSession {
         }
     }
 
-    /// Connects with the stored pairing, and goes on trying until `stop`. Does nothing when something is going on already.
+    /// Connects with the stored pairing, and goes on trying until `stop` or `suspend`. Does nothing when something is
+    /// going on already.
     public func connect() {
         run {
             guard case .off = state else { return }
@@ -120,7 +126,8 @@ public final class ClientSession {
         run { tickNow() }
     }
 
-    /// Ends whatever is going on and drops the keys from memory. What is stored stays. For when the app leaves the front.
+    /// Ends whatever is going on and drops the keys from memory. What is stored stays. It says `Bye`,
+    /// which also ends mirroring. An app that leaves the front calls `suspend` instead.
     public func stop() {
         run { end() }
     }
@@ -141,17 +148,22 @@ public final class ClientSession {
     /// done: it could change the state under the code that is using it.
     @discardableResult
     func run<T>(_ work: () -> T) -> T {
-        // From inside `onStatus` or `onView`.
+        // From inside `onStatus`, `onView` or `onMirroring`.
         guard !isRunning else { return work() }
         isRunning = true
         defer { isRunning = false }
         let result = work()
-        tellView()
+        tell()
         while !events.isEmpty {
             handle(events.removeFirst())
-            tellView()
+            tell()
         }
         return result
+    }
+
+    /// Again after each notice, because the app may have ended the session from inside it.
+    private func tell() {
+        repeat { tellView() } while tellMirroring()
     }
 
     func open(_ address: PCAddress) {
@@ -272,8 +284,11 @@ public final class ClientSession {
         }
     }
 
-    private func end() {
-        if let link, !link.isOver { link.send(.bye(Bye(reason: .finished))) }
+    func end(saysBye: Bool = true) {
+        if saysBye {
+            if let link, !link.isOver { link.send(.bye(Bye(reason: .finished))) }
+            mirroring.ended(clock.continuous)
+        }
         leave()
         goesOnAfterDeletion = false
     }
@@ -291,6 +306,7 @@ public final class ClientSession {
     func drop() {
         link?.close()
         connection.leave()
+        mirroring.lost(clock.continuous)
     }
 
     /// Why it has stopped. While a key that must go is still stored, that is said first, but for the warning to choose Deny.

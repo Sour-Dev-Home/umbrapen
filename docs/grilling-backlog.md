@@ -130,6 +130,11 @@ TestFlight, and wants the app built now ([ADR 0019](adr/0019-native-app-through-
 
 **To do:**
 - **46:** The CI job of plan step 1 is still to be added.
+- **49:** The page doesn't notice a picture connection that has gone silent without closing: only its socket's `onclose`
+  (`web/src/page/mirrorHost.ts`), a failed packet or the end of the pen session wipes the picture, so an old one can stay on
+  the screen while the pen session goes on. The PC sends something every second (`spec-v0.md` §5, "Mirroring"). The app's core
+  ends the connection after 3 s without a packet, not counting the time it draws (`PictureReader.tick`). Recommended: the same
+  on the page.
 
 ## Blocking (decide before scaffolding)
 1. **Product name and repo owner.** It goes into namespaces, the Swift package URL and the bundle ID (ADR 0006).

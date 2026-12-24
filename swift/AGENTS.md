@@ -3,7 +3,8 @@
 What the iPad app will build on. So far the protocol's messages, `Sources/Umbrapen/Protocol`, with `Codec` as the way in;
 and the client's session, `Sources/Umbrapen/Session`, with `PairingCode` and `ClientSession` as the way in. Its handshake and
 encrypted channel, `Handshake` and `SecureChannel`, stay internal. What the hand does, `Sources/Umbrapen/Input`, has
-`DrawingInput` as the way in. The manifest is [`Package.swift`](../Package.swift) at the root
+`DrawingInput` as the way in. The picture connection of mirroring, `Sources/Umbrapen/Mirroring`, has `PictureReader` as the way
+in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../Package.swift) at the root
 (ADR 0006).
 
 - **Check:** `bash scripts/check.sh swift` from the repository root: format, build, tests, in the pinned Docker image,
@@ -27,7 +28,7 @@ encrypted channel, `Handshake` and `SecureChannel`, stay internal. What the hand
 - **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §2, §3, §5 and §7; the code rules are in
   [`code-design.md`](../docs/agents/code-design.md). The codec runs `valid.json` and `invalid.json` of
   `docs/protocol/vectors/`, `PairingCode` runs `pairing-codes.json`, the handshake and channel
-  `noise/cacophony-nnpsk0.json` and `noise/session.json`; `pictures.json` and `noise/mirroring.json` wait for mirroring.
+  `noise/cacophony-nnpsk0.json` and `noise/session.json`, the pictures `pictures.json` and `noise/mirroring.json`.
 
 ## The pen, the fingers and the bar
 
@@ -61,6 +62,16 @@ encrypted channel, `Handshake` and `SecureChannel`, stay internal. What the hand
     touch from 130 pt on moves nothing;
   - how a hover ends when the Pencil touches. It has an `id` of its own, and is ignored while the tip is down.
 
+## The session and mirroring
+
+- **When the app leaves the front it calls `suspend()`, not `stop()`:** a `Bye` ends mirroring for good. Without a mirroring
+  `suspend()` says `Bye` too. `connect()` brings both back.
+- **`onMirroring` tells of offers and ends, `sendMirrorSignal` sends a touch or a stop.** `ClientSession` itself repeats a stop
+  in each new session with that PC and takes no offer from it for 2 s after it, so the app can't forget it. It doesn't know
+  when the user stops mirroring on the PC: that shows only on the picture connection.
+- **The app calls `PictureReader.tick` too, and asks `isCurrent` right before it draws.** Nothing else notices a picture
+  connection that died without a word, or a decode that finished after its end.
+
 ## Cryptography
 
 - **Only `Session/Noise/ProtectedKey.swift` imports the crypto library** (ADR 0007): CryptoKit on Apple systems, swift-crypto
@@ -68,8 +79,8 @@ encrypted channel, `Handshake` and `SecureChannel`, stay internal. What the hand
   that says "import" before another word fails.
 - **A value that holds a secret is a `ProtectedKey` or takes `HiddenContent`,** so that no text form or dump shows it.
 - **What the session holds in memory:** the code's secret until the pairing ends, for about 2 minutes plus the wait for the
-  answer on the PC; the device key, or both while two pairings are stored, from `connect()` or its arrival until `stop()`, a
-  removal or a new pairing. All are `ProtectedKey`s. The text of a code and what `PairingStorage` hands over belong to the
+  answer on the PC; the device key, or both while two pairings are stored, from `connect()` or its arrival until `stop()`,
+  `suspend()`, a removal or a new pairing. All are `ProtectedKey`s. A `MirrorOffer` only until the app was told of it. The text of a code and what `PairingStorage` hands over belong to the
   app; the session keeps what it loads, as `SecretKey`s, only during the call.
 - **The app can't pass its own random numbers:** a repeated ephemeral key would break the encryption.
 - **`Handshake` and `SecureChannel` are classes** because a copy would use a counter again with the same key.
@@ -86,6 +97,8 @@ encrypted channel, `Handshake` and `SecureChannel`, stay internal. What the hand
     CryptoKit's aren't known;
   - `SecretKey.bytes`, so the device's key, in every copy, and the bytes of a pairing code while it is read;
   - an opened message, and the `PairingKey` or `MirrorOffer` decoded from it;
+  - an opened picture: its packet's bytes, the `Picture` in every copy, and what the app decodes from it. The page clears the
+    opened bytes;
   - the buffer given to `Codec.encode`, after success. The channel doesn't own it. The client sends no message that
     holds a key; whoever encodes one overwrites the buffer.
 
