@@ -144,7 +144,7 @@ body {
 /* Only the buttons take the pen and the fingers: what is between and around them stays the drawing surface's. */
 #mirror-controls {
   position: fixed;
-  /* Above the bar, which can be dragged to the top edge. */
+  /* Above the bar, which can be dragged across them. */
   z-index: 1;
   top: max(var(--space-l), env(safe-area-inset-top));
   right: max(var(--space-l), env(safe-area-inset-right));
@@ -154,6 +154,7 @@ body {
   justify-content: center;
   gap: var(--space-l);
   pointer-events: none;
+  transition: top var(--duration) var(--easing);
 }
 
 #mirror-controls button {
@@ -357,7 +358,11 @@ body {
   display: none;
 }
 
-/* The status line makes way for a bar at its edge. */
+/* The status line and the mirroring's buttons make way for a bar at their edge. */
 [data-bar-edge="bottom"] #status {
   bottom: calc(max(var(--space-l), env(safe-area-inset-bottom)) + var(--bar-target) + var(--space-l));
+}
+
+[data-bar-edge="top"] #mirror-controls {
+  top: calc(max(var(--space-l), env(safe-area-inset-top)) + var(--bar-target) + var(--space-l));
 }

@@ -48,24 +48,19 @@ before the page could do this has to be closed once by hand.
 
 ## The bar
 
-A small bar holds a grip, **Eraser**, **Undo**, **Redo**, **Clear lines**, **Hand** and a button that folds it; folded,
-only Clear lines and Hand go. A button lights up while it is pressed, and Undo and Redo for a moment longer. Undo and Redo work
+A small bar holds a grip, **Eraser**, **Undo**, **Redo**, **Clear lines** and a button that folds it; folded,
+only Clear lines goes. A button lights up while it is pressed, and Undo and Redo for a moment longer. Undo and Redo work
 while "Tools from the iPad" is on in the PC's window, as it is by default; the maintainer tried both in Krita on
 2026-12-22 and found that they work well (hand test:
 [`agent/README.md`](../agent/README.md), "Checking the buttons on the iPad"). Both are grey, and do nothing, while the
 PC isn't connected. Eraser makes the PC's pen an eraser
-from the next stroke on, and takes away the lines on the iPad that it crosses. Clear lines clears only the picture on the iPad. The page stores the bar's place and the
-hand in `localStorage`, and nothing else.
+from the next stroke on, and takes away the lines on the iPad that it crosses. Clear lines clears only the picture on the iPad. The page stores the bar's place in
+`localStorage`, and nothing else. The bar starts at the left edge, in the middle; drag it by its grip to any edge.
 
-**Hand: Right** (the default) or **Hand: Left** says which hand draws, and a press changes it. The bar then goes to the
-side where that hand neither covers nor touches it: left for a right hand, right for a left one. It keeps its height
-there, and comes to the middle from the top or the bottom. A bar that is already on that side stays, and only the label
-changes. A bar that was dragged stays where it is until the next press.
-
-**Double taps:** Hand, More, Less and Recenter change the bar, and each ignores another press for 400 ms. After Hand and
-Less the label changes at once, but the bar moves or folds only when that time is over, and Recenter stays as long: the
-second tap still lands on the bar, not on the surface. More opens the bar at once; Clear lines, Hand and any button that
-lies where More was then do nothing for the same time.
+**Double taps:** More, Less and Recenter change the bar, and each ignores another press for 400 ms. After Less the label
+changes at once, but the bar folds only when that time is over, and Recenter stays as long: the second tap still lands
+on the bar, not on the surface. More opens the bar at once; Clear lines and any button that lies where More was then do
+nothing for the same time.
 
 **One finger** moves the part of the monitor that the iPad covers, and **two** zoom and move it
 ([ADR 0014](../docs/adr/0014-tools-on-the-ipad.md), "The view: any part of the screen"). It starts as the largest part in
@@ -84,22 +79,16 @@ stays when the bar is folded. Hand test: [`agent/README.md`](../agent/README.md)
 6. With Eraser on, pause on the PC and resume: Eraser is off. Turn it on, drop the Wi-Fi for a few seconds: it stays on.
    Once the status line says that the connection is gone, Undo and Redo are grey and don't light up; when it is back,
    they work.
-7. Press **Hand: Right**: it says **Hand: Left** at once, and a moment later the bar glides to the right side. Write with the left hand: the
-   hand neither covers nor touches the bar. Press again: it glides back. Do it with a finger and with the Pencil, and in
-   portrait. Nothing is drawn, undone or moved on the PC.
-8. Drag the bar to another edge, fold it, turn the iPad and drop the Wi-Fi for a few seconds: it stays there. Open it
-   and press Hand: it goes to the side opposite the hand. Reload the page: the hand and the place are the same.
-9. With VoiceOver on, find the button: it says "Drawing hand: Right. Change to left". Double-tap: the bar changes sides,
-   and VoiceOver says "Drawing hand: Left. Change to right", at once or when you go back to the button. Folded, "More"
-   brings it back.
-10. In the iPad's settings, turn on Reduce Motion and press Hand: after the same short wait, the bar is on the other side
-    without a glide.
-11. Double-tap Hand quickly with the Pencil, then with a finger: the hand changes once, and no dot is drawn on the PC.
-12. Draw a line, fold the bar and double-tap **More** quickly, with the Pencil and with a finger, at each edge: the bar
-    opens and stays open, the line stays, and the hand doesn't change. Then press Clear lines: it works. Double-tap
-    **Less** the same way, with and without Recenter on the bar: the bar folds a moment later and stays folded, no dot is
-    drawn on the PC, and the view doesn't move. Move the view and double-tap **Recenter**: the view goes back once, no
-    dot is drawn, and the bar doesn't fold.
+7. Drag the bar to another edge, fold it, turn the iPad and drop the Wi-Fi for a few seconds: it stays there. Reload the
+   page: the place is the same.
+8. Draw a line, fold the bar and double-tap **More** quickly, with the Pencil and with a finger, at each edge: the bar
+   opens and stays open, and the line stays. Then press Clear lines: it works. Double-tap **Less** the same way, with and
+   without Recenter on the bar: the bar folds a moment later and stays folded, no dot is drawn on the PC, and the view
+   doesn't move. Move the view and double-tap **Recenter**: the view goes back once, no dot is drawn, and the bar doesn't
+   fold.
+9. With VoiceOver on, double-tap Less and then More: the bar folds and unfolds.
+10. In the iPad's settings, turn on Reduce Motion and drag the bar to another edge: it is there without a glide.
+11. Mirror, and drag the bar to the top edge: "Stop mirroring" and "Show my strokes" glide below it, and both work.
 
 ## Known gaps
 
