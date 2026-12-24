@@ -60,7 +60,7 @@ public sealed class MirrorSocketTests
         var first = await mirror.ReceiveAsync();
 
         Assert.True(PictureCodec.TryDecode(first, out var picture, out var jpeg, out _));
-        Assert.Equal(new PictureHeader(0, 64, 48, 0, 0, 1, 1), picture);
+        Assert.Equal(new PictureHeader(1, 64, 48, 0, 0, 1, 1), picture);
         Assert.Equal(FakePictures.Jpeg, jpeg.ToArray());
         await mirror.AnswerAsync();
         mirror.Later(20);
@@ -659,13 +659,13 @@ public sealed class MirrorSocketTests
         var monitor = new PenRegion(0, 0, 1920, 1080);
         var agreed = new MirrorScope(new MonitorPlace("one", monitor, 0), new PenRegion(480, 270, 960, 540));
         using var mirror = await Mirror.StartAsync(failed: failed.Enqueue, agreed: agreed);
-        mirror.Pictures.Header = agreed.Header(0, agreed.Area, 64, 48);
+        mirror.Pictures.Header = agreed.Header(1, agreed.Area, 64, 48);
         await mirror.OpenAsync();
         Assert.True(PictureCodec.TryDecode(await mirror.ReceiveAsync(), out var picture, out _, out _));
-        Assert.Equal(new PictureHeader(0, 64, 48, 0.25f, 0.25f, 0.75f, 0.75f), picture);
+        Assert.Equal(new PictureHeader(1, 64, 48, 0.25f, 0.25f, 0.75f, 0.75f), picture);
         Assert.Equal(agreed, mirror.Pictures.Agreed);
 
-        mirror.Pictures.Header = new PictureHeader(0, 64, 48, left, top, right, bottom);
+        mirror.Pictures.Header = new PictureHeader(1, 64, 48, left, top, right, bottom);
         await mirror.AnswerAsync();
         mirror.Later(20);
 
@@ -795,6 +795,204 @@ public sealed class MirrorSocketTests
         Assert.Equal(1, mirror.Pictures.Asked);
     }
 
+    [Fact]
+    public async Task The_first_backdrop_goes_right_after_the_first_picture_though_the_view_keeps_changing()
+    {
+        using var mirror = await Mirror.StartAsync();
+        mirror.Pictures.Header = View;
+        mirror.Pictures.Need = BackdropNeed.Missing;
+        await mirror.OpenAsync();
+        // Not before a picture of the view: the source says so.
+        Assert.Equal(View, await mirror.PictureAsync());
+
+        mirror.Later(17);
+
+        Assert.Equal(Whole, await mirror.PictureAsync());
+        // Two are on their way, so nothing more.
+        mirror.Later(17);
+        await Task.Delay(Settle, Listening.Patience());
+        Assert.Equal((1, 1), (mirror.Pictures.Made, mirror.Pictures.Backdrops));
+        await mirror.AnswerAsync();
+        Assert.Equal(View, await mirror.PictureAsync());
+        await mirror.AnswerAsync();
+        await mirror.AnswerAsync();
+        // The iPad's answer to a backdrop is no answer to a picture.
+        await Listening.Eventually(() => mirror.Timings.Text().Contains("Answered", StringComparison.Ordinal));
+        await Task.Delay(Settle, Listening.Patience());
+        Assert.Matches("Answered: [^\n]* 2(\n|$)", mirror.Timings.Text());
+    }
+
+    [Theory]
+    [InlineData(true)] // Windows tells of a change, and it is outside the view.
+    [InlineData(false)] // Nothing changes any more.
+    public async Task A_newer_backdrop_goes_only_when_the_view_has_nothing_new_and_nothing_waits(bool isAsked)
+    {
+        using var mirror = await Mirror.StartAsync();
+        mirror.Pictures.Header = View;
+        mirror.Pictures.Need = BackdropNeed.Stale;
+        await mirror.OpenAsync();
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(View, await mirror.PictureAsync());
+            await mirror.AnswerAsync();
+            mirror.Later(500);
+        }
+
+        Assert.Equal(View, await mirror.PictureAsync());
+        Assert.Equal(0, mirror.Pictures.Backdrops);
+        (mirror.Pictures.IsStill, mirror.Pictures.HasNothingNew) = (isAsked, !isAsked);
+        mirror.Later(100);
+        await Task.Delay(Settle, Listening.Patience());
+        Assert.Equal(0, mirror.Pictures.Backdrops);
+
+        await mirror.AnswerAsync();
+        mirror.Later(20);
+
+        Assert.Equal(Whole, await mirror.PictureAsync());
+        await mirror.AnswerAsync();
+        mirror.Later(480);
+        await Task.Delay(Settle, Listening.Patience());
+        Assert.Equal(1, mirror.Pictures.Backdrops);
+        mirror.Later(20);
+        Assert.Equal(Whole, await mirror.PictureAsync());
+        mirror.Pictures.Need = BackdropNeed.None;
+        await mirror.AnswerAsync();
+        mirror.Later(600);
+        await Task.Delay(Settle, Listening.Patience());
+        Assert.Equal(2, mirror.Pictures.Backdrops);
+    }
+
+    [Theory]
+    [InlineData("a lock")]
+    [InlineData("another monitor")]
+    [InlineData("the end")]
+    [InlineData("outside the agreed area")]
+    public async Task A_backdrop_is_held_back_by_all_that_holds_back_a_picture(string change)
+    {
+        using var mirror = await Mirror.StartAsync(failed: _ => { });
+        var world = mirror.Listening.World;
+        mirror.Pictures.Header = View;
+        await mirror.OpenAsync();
+        await mirror.PictureAsync();
+        await mirror.AnswerAsync();
+        mirror.Pictures.HasNothingNew = true;
+        mirror.Pictures.WhileMakingBackdrop = () =>
+        {
+            world.IsOpen = change != "a lock";
+            if (change == "another monitor")
+                world.Reach = null;
+            if (change == "the end")
+                mirror.Mirroring.Mark();
+            if (change == "outside the agreed area")
+                mirror.Pictures.BackdropHeader = Whole with { Right = 1.5f };
+        };
+        mirror.Pictures.Need = BackdropNeed.Stale;
+
+        mirror.Later(20);
+
+        Assert.Equal(0, await mirror.PicturesUntilClosedAsync());
+        Assert.Equal(1, mirror.Pictures.Backdrops);
+        Assert.True(mirror.Mirroring.IsEnded);
+        await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        AssertEmpty(mirror.Mirroring.Buffers);
+    }
+
+    [Fact]
+    public async Task A_picture_of_no_view_is_not_sent()
+    {
+        using var mirror = await Mirror.StartAsync();
+        mirror.Pictures.Header = View with { View = 0 };
+        await mirror.OpenAsync();
+        await Listening.Eventually(() => mirror.Pictures.Made > 0);
+
+        mirror.Later(1_000);
+
+        Assert.Equal([2], await mirror.ReceiveAsync());
+        Assert.False(mirror.Mirroring.Agreement.HasShown);
+        Assert.False(mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
+    public async Task Newer_backdrops_wait_for_the_pen_and_the_first_one_does_not()
+    {
+        using var mirror = await Mirror.StartAsync();
+        var world = mirror.Listening.World;
+        world.Pressing01 = 0.5f;
+        world.LastInputUs = world.NowMicros;
+        mirror.Pictures.Header = View;
+        mirror.Pictures.Need = BackdropNeed.Missing;
+        await mirror.OpenAsync();
+        Assert.Equal(View, await mirror.PictureAsync());
+        await mirror.AnswerAsync();
+        mirror.Pictures.HasNothingNew = true;
+        mirror.Later(20);
+        Assert.Equal(Whole, await mirror.PictureAsync());
+        await mirror.AnswerAsync();
+        mirror.Pictures.Need = BackdropNeed.Stale;
+
+        // It rests on the glass, and nothing was told to Windows for a while.
+        world.LastInputUs = world.NowMicros - (5_000 * Ms);
+        mirror.Later(600);
+        await Task.Delay(Settle, Listening.Patience());
+        Assert.Equal(1, mirror.Pictures.Backdrops);
+        // It is raised.
+        (world.Pressing01, world.LastInputUs) = (null, world.NowMicros);
+        mirror.Later(300);
+        await Task.Delay(Settle, Listening.Patience());
+        Assert.Equal(1, mirror.Pictures.Backdrops);
+
+        mirror.Later(700);
+
+        Assert.Equal(Whole, await mirror.PictureAsync());
+    }
+
+    [Fact]
+    public async Task The_pen_stays_held_after_a_pause_until_the_iPad_has_shown_the_view_and_not_a_backdrop()
+    {
+        using var mirror = await Mirror.StartAsync();
+        var agreement = mirror.Mirroring.Agreement;
+        var world = mirror.Listening.World;
+        mirror.Pictures.Header = View;
+        await mirror.OpenAsync();
+        Assert.Equal(View, await mirror.PictureAsync());
+        await mirror.AnswerAsync();
+        mirror.Pictures.HasNothingNew = true;
+        for (var second = 0; second < 10 * 60 && !agreement.IsPaused(world.NowMicros + (1_000 * Ms)); second++)
+        {
+            await mirror.BeatAsync(1_000, touches: false);
+            Assert.Equal([2], await mirror.ReceiveAsync());
+            await mirror.AnswerAsync();
+        }
+
+        mirror.Later(1_000);
+        Assert.Equal([3], await mirror.ReceiveAsync());
+        await mirror.AnswerAsync();
+        // The touch must come after the PC knows that the iPad is dark, and that is another connection.
+        await Task.Delay(Settle, Listening.Patience());
+        mirror.Pictures.Need = BackdropNeed.Stale;
+        await mirror.PongAsync();
+        await mirror.TouchAsync();
+
+        // A mistake of the source, which gives no picture of the view first.
+        Assert.Equal(Whole, await mirror.PictureAsync());
+        mirror.Pictures.Need = BackdropNeed.None;
+        await mirror.AnswerAsync();
+        await Listening.Eventually(IsAnswered);
+
+        Assert.True(agreement.HoldsInput(world.NowMicros));
+        mirror.Pictures.HasNothingNew = false;
+        mirror.Later(20);
+        Assert.Equal(View, await mirror.PictureAsync());
+        await mirror.AnswerAsync();
+        await Listening.Eventually(() => !agreement.HoldsInput(world.NowMicros));
+
+        // Whatever is due by time is due by then, so only an open answer keeps a newer backdrop back.
+        bool IsAnswered() => mirror.Mirroring.BackdropDue(world.NowMicros + (1_000 * Ms), BackdropNeed.Stale);
+    }
+
+    private static readonly PictureHeader View = new(3, 64, 48, 0.25f, 0.25f, 0.75f, 0.75f);
+    private static readonly PictureHeader Whole = new(0, 32, 24, 0, 0, 1, 1);
+
     /// <summary>Pictures without a screen or a drawing: eight bytes that stand for a JPEG.</summary>
     private sealed class FakePictures : INamedPictureSource
     {
@@ -873,8 +1071,36 @@ public sealed class MirrorSocketTests
                 throw new InvalidOperationException("No encoder.");
             WhileMaking?.Invoke();
             Interlocked.Increment(ref _made);
-            picture = Header ?? new PictureHeader(0, 64, 48, 0, 0, 1, 1);
+            picture = Header ?? new PictureHeader(1, 64, 48, 0, 0, 1, 1);
             jpeg = IsLarge ? new byte[PictureCodec.MaxBytes - PictureCodec.HeaderBytes] : Jpeg;
+            return true;
+        }
+
+        private int _backdrops;
+        private volatile BackdropNeed _need;
+
+        /// <summary>What it says once it has made a picture.</summary>
+        public BackdropNeed Need
+        {
+            get => _need;
+            set => _need = value;
+        }
+
+        public int Backdrops => Volatile.Read(ref _backdrops);
+
+        public Action? WhileMakingBackdrop { get; set; }
+
+        public PictureHeader BackdropHeader { get; set; } = Whole;
+
+        public BackdropNeed Backdrop => Made > 0 ? Need : BackdropNeed.None;
+
+        public bool TryMakeBackdrop(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg)
+        {
+            WhileMakingBackdrop?.Invoke();
+            if (Need == BackdropNeed.Missing)
+                Need = BackdropNeed.None;
+            (picture, jpeg) = (BackdropHeader, Jpeg);
+            Interlocked.Increment(ref _backdrops);
             return true;
         }
 
@@ -989,6 +1215,18 @@ public sealed class MirrorSocketTests
             Assert.True(_channel.TryOpen(_buffer.AsSpan(0, length), inside, out var insideLength));
             _received++;
             return inside[..insideLength];
+        }
+
+        /// <summary>The next picture's header. Keep-alives before it are answered.</summary>
+        public async Task<PictureHeader> PictureAsync()
+        {
+            while (true)
+            {
+                Assert.True(PictureCodec.TryDecode(await ReceiveAsync(), out var picture, out _, out _));
+                if (picture is { } header)
+                    return header;
+                await AnswerAsync();
+            }
         }
 
         /// <summary>Reads until the connection is gone, and counts the pictures that still came.</summary>

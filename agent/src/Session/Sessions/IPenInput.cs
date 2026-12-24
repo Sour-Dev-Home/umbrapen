@@ -32,6 +32,9 @@ internal interface IPenInput
     /// </summary>
     long? LastInputUs { get; }
 
+    /// <summary>How hard the Pencil presses now, or null when it doesn't touch. It never waits for the pen's lock.</summary>
+    float? Pressing01 { get; }
+
     /// <summary>
     /// Whether a stroke counts as open, for finger taps only (spec-v0 §4.7). It waits for the pen's lock and lets go of
     /// it again.

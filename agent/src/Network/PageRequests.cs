@@ -51,6 +51,7 @@ internal sealed class PageRequests(
                     Lost = server.PicturesLost,
                     Look = server.LookBeforePicture,
                     SignSaysSeen = server.SignSaysSeen,
+                    IsPenBusy = () => server.IsPenBusy,
                 }
                     .RunAsync(socket, context.RequestAborted)).ConfigureAwait(false);
         }

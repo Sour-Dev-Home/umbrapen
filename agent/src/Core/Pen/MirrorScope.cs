@@ -29,7 +29,10 @@ public readonly record struct MirrorScope(MonitorPlace Monitor, PenRegion Area)
     public PenRegion Cut =>
         new(Area.Left - Monitor.Edges.Left, Area.Top - Monitor.Edges.Top, Area.Width, Area.Height);
 
-    /// <summary>What a picture may show now: the view, or all of the area when the view isn't known or isn't in it.</summary>
+    /// <summary>
+    /// What a picture may show now: the view, or number 0 and all of the area when the view isn't known or isn't in it.
+    /// Then there is no picture to send: 0 is a backdrop's number.
+    /// </summary>
     public (byte Number, PenRegion Part) Shown(PenView? view) =>
         view is not null && Area.Contains(view.Shown) ? (view.Number, view.Shown) : ((byte)0, Area);
 

@@ -110,7 +110,7 @@ internal sealed class MirroredIPad : IDisposable
     public bool Sends(byte content, bool answers = true)
     {
         var isPicture = content == 1;
-        if (!Mirroring.TrySeal([content], new byte[64], isPicture ? World.NowMicros : null, out _))
+        if (!Mirroring.TrySeal(isPicture ? World.Picture() : [content], new byte[64], isPicture ? World.NowMicros : null, out _))
             return false;
         if (answers)
             Answer();

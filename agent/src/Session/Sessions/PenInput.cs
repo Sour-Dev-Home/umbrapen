@@ -47,8 +47,8 @@ internal sealed class PenInput : IPenInput
     public long? LastInputUs => _sink.LastUs;
 
     /// <summary>
-    /// How hard the Pencil presses now, 0..1 as it sends it, or null when it doesn't touch. Without the pen's lock too;
-    /// only for showing.
+    /// How hard the Pencil presses now, 0..1 as it sends it, or null when it doesn't touch. Without the pen's lock too,
+    /// for showing it and for pacing mirroring's pictures of the whole monitor.
     /// </summary>
     public float? Pressing01 => _follower.Pressing01;
 

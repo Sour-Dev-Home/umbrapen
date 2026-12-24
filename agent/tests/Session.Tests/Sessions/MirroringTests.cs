@@ -188,6 +188,63 @@ public sealed class MirroringTests : IDisposable
     }
 
     [Fact]
+    public void A_newer_backdrop_waits_for_half_a_second_and_for_every_answer()
+    {
+        Bind();
+        Assert.False(_mirroring.BackdropDue(_world.NowMicros, BackdropNeed.None));
+        Assert.True(_mirroring.BackdropDue(_world.NowMicros, BackdropNeed.Stale));
+        var madeUs = _world.NowMicros;
+        _mirroring.DrawingBackdrop(madeUs);
+        // It took a picture's turn.
+        Assert.False(_mirroring.MayMakePicture(madeUs + 16_665));
+        Assert.True(_mirroring.MayMakePicture(madeUs + 16_666));
+        Assert.True(Send());
+
+        Later(500);
+        Assert.False(_mirroring.BackdropDue(_world.NowMicros, BackdropNeed.Stale));
+        Assert.True(_mirroring.TryReceive(Shown(1), _connection));
+
+        Assert.False(_mirroring.BackdropDue(madeUs + (500 * Ms) - 1, BackdropNeed.Stale));
+        Assert.True(_mirroring.BackdropDue(madeUs + (500 * Ms), BackdropNeed.Stale));
+    }
+
+    [Fact]
+    public void A_missing_backdrop_goes_beside_one_that_is_unanswered_and_not_beside_two()
+    {
+        Assert.False(_mirroring.BackdropDue(_world.NowMicros, BackdropNeed.Missing));
+        Bind();
+        Assert.True(SendPicture(_world.NowMicros));
+        Assert.True(_mirroring.BackdropDue(_world.NowMicros, BackdropNeed.Missing));
+        Assert.False(_mirroring.BackdropDue(_world.NowMicros, BackdropNeed.Stale));
+        Assert.True(Send());
+
+        Assert.False(_mirroring.BackdropDue(_world.NowMicros, BackdropNeed.Missing));
+
+        _mirroring.End();
+        Assert.False(_mirroring.BackdropDue(_world.NowMicros, BackdropNeed.Missing));
+    }
+
+    [Fact]
+    public void A_backdrop_that_the_iPad_shows_does_not_give_the_pen_back()
+    {
+        Bind();
+        Later(600_000);
+        _agreement.WentDark(_world.NowMicros);
+        _agreement.Touched(_world.NowMicros, _world.NowMicros);
+        Assert.True(_agreement.HoldsInput(_world.NowMicros));
+        // Even when it is handed over as a picture of the view: its own header counts.
+        Assert.True(_mirroring.TrySeal(World.Picture(view: 0), _packet, _world.NowMicros, out _));
+
+        Assert.True(_mirroring.TryReceive(Shown(1), _connection));
+
+        Assert.True(_agreement.HoldsInput(_world.NowMicros));
+        Assert.False(_agreement.HasShown);
+        Assert.True(SendPicture(_world.NowMicros));
+        Assert.True(_mirroring.TryReceive(Shown(2), _connection));
+        Assert.False(_agreement.HoldsInput(_world.NowMicros));
+    }
+
+    [Fact]
     public void Nothing_is_sent_before_the_iPad_has_opened_the_connection()
     {
         Assert.False(_mirroring.MayMakePicture(_world.NowMicros));
@@ -350,7 +407,7 @@ public sealed class MirroringTests : IDisposable
 
     private bool SendPaused() => _mirroring.TrySeal([3], new byte[64], pictureFromUs: null, out _);
 
-    private bool SendPicture(long fromUs) => _mirroring.TrySeal([2], new byte[64], fromUs, out _);
+    private bool SendPicture(long fromUs) => _mirroring.TrySeal(World.Picture(), new byte[64], fromUs, out _);
 
     private byte[] Shown(ulong shown)
     {

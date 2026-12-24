@@ -398,9 +398,33 @@ tried.
 | Picture and tip | `views.json` holds the corners of the view and of an older picture. The pen's calculation in C# and the page's placing both agree with it to under one pixel of the monitor |
 | A frame of another view | Dropped, also one without a number. The watchdog lifts a pen that this would leave down |
 | Pictures of the view | The graphics card still copies the whole agreed area, never more. **The agent now keeps that area in full size** for as long as mirroring runs, so that a moved view has its picture at once on a still screen. It is cleared with the other buffers. The view is cut out of it, and made smaller only if it is over 1920 pixels, so a smaller view is sharper |
-| What is sent | The view is looked at every 15 ms, and a new one gets a picture even if nothing moved. **A change on the screen outside the view sends nothing** |
-| The page | It moves the last picture under the fingers without a transition, and cuts off what lies outside the view. A part that the last picture doesn't hold stays empty until the next one, as after zooming out |
+| What is sent | The view is looked at every 15 ms, and a new one gets a picture even if nothing moved. A change on the screen outside the view makes no picture of the view, but a new backdrop (below) |
+| The page | It moves the last picture under the fingers without a transition, and cuts off what lies outside the view. A part that the last picture doesn't hold shows the backdrop until the next one, as after zooming out |
 | Speed | The copy of the area in full size is one more per picture; its time isn't measured |
+
+**The backdrop, built on 2026-12-23,** because the maintainer doesn't want to see edges pop in while a finger moves the
+view. Besides the pictures of the view, the PC sends a small one of **the whole agreed monitor,** which the page keeps
+behind the sharp one. **Agreed by the maintainer on 2026-12-23, in the session:** while mirroring, the iPad gets the less
+sharp picture of the whole main monitor. Tested with made-up pixels and a made-up browser; not seen on an iPad yet.
+
+| Part | As built |
+|---|---|
+| Rejected | A margin around the view: a picture is at most 1920 pixels wide, so it would be less sharp all the time |
+| The picture | At most 960 pixels on its longer side, JPEG quality 60. No new message: its header says the whole monitor and view 0, "made for no view". A view of the whole monitor needs none |
+| When | The first right after the first picture of the view. A newer one only when the screen changed, at most every half second, **when the view has nothing new and no answer is awaited.** It takes a picture's turn, so both together stay within 60 a second and 2 on their way. **What we give up:** while the view itself never rests, as with a film in it, no newer one goes, so a move can uncover an older screen for a moment |
+| While the pen draws | A newer one also waits while the pen touches and for a second after Windows last heard of it, hovering included; the second is a first guess. Fingers that move the view don't count, and the first one doesn't wait. **What remains:** a backdrop that is already on its way when a stroke begins, or a first one, can hold up one sharp picture on slow Wi-Fi |
+| Without a view | No picture goes while the PC doesn't know the view, which is only before the iPad has named its surface or after its session. Number 0 is a backdrop's alone |
+| The pen | **Only the answer to a picture of the view gives it back** after a pause or a loss. The answer to a backdrop counts as one to a keep-alive. The page doesn't draw a backdrop before a picture |
+| What a picture must pass | A backdrop passes it too: the agreed area, the last look, the sign, the pause, every end, and the clearing of its buffers. The page wipes both together |
+| Old over new | **The sharp picture always lies on top.** The PC makes a backdrop from the pixels that the last picture was made from or compared with, so it is never newer than that picture. It can be older, so something that moves can show a step at the edge until the next picture |
+| After the whole monitor | When a smaller view follows, the page keeps the last whole picture as the backdrop until the next one comes |
+| Cost | Made-up writing on the maintainer's PC, to make smaller and compress, median: 2560 × 1440 3.9 ms, 3840 × 2160 4.9 ms, and 104 to 170 KB. A real screen isn't measured |
+
+**What it costs in privacy.** Until then a change outside the view sent nothing, so someone who listens on the network
+couldn't tell that something changed there. **That is given up:** they can now see that, and roughly when, for all of the
+main monitor, though not what. The iPad also holds the whole monitor, less sharp, while only a part shows. The user
+agreed to show the whole main monitor, and the question already says "the whole screen, whatever part of it the iPad
+shows now", so its words stay true. Nothing of another monitor is sent, and a change there still sends nothing.
 
 ## What changes in older records
 

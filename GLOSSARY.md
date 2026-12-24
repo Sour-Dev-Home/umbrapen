@@ -34,6 +34,7 @@ In development builds of the agent only, with a start option ([ADR 0016](docs/ad
 | **Source** (`IPictureSource`) | Where the pictures come from: made up (`MadeUpPictures`, `--mirror-test`) or the real screen (`ScreenPictures`, `--mirror-screen`) |
 | **Capture** (`ScreenCapture`) | Taking a picture of the real screen, with Windows' Desktop Duplication |
 | **Cut** (`MirrorScope.Cut`) | The agreed area in a picture of the monitor. The graphics card copies only that, so the agent never holds the rest of the monitor. A picture shows the view, which is cut out of that |
+| **Backdrop** (`Backdrop`) | A small, less sharp picture of the whole agreed area, which the iPad keeps behind the sharp one of the view, so that a moving view uncovers no empty edge. It never counts as "the iPad shows the picture" |
 | **Loss** (`PictureLoss`) | The source can't read the screen any more. It always ends mirroring; the reason is "unknown" unless it is certain |
 
 ## Delay

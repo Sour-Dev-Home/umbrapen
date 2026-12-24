@@ -16,23 +16,41 @@ public sealed class MirroringTests
     private static readonly PenRegion Monitor = new(0, 0, 2560, 1440);
     private static readonly MirrorScope Whole = new(new MonitorPlace("one", Monitor, 0), Monitor);
 
+    private static readonly PenView AllOfIt = new(1, Monitor, Monitor, ViewFingers.Two);
+
     [Fact]
     public void A_made_up_picture_says_that_it_is_of_the_agreed_area()
     {
         var agreed = Whole with { Area = new PenRegion(640, 360, 1280, 720) };
-        using var pictures = new MadeUpPictures(agreed, () => null);
+        var view = AllOfIt with { Shown = agreed.Area };
+        using var pictures = new MadeUpPictures(agreed, () => view);
 
         Assert.True(pictures.Draw(0, out var loss));
         Assert.True(pictures.TryCompress(out var header, out _));
 
         Assert.Null(loss);
-        Assert.Equal(new PictureHeader(0, 1920, 1080, 0.25f, 0.25f, 0.75f, 0.75f), header);
+        Assert.Equal(new PictureHeader(1, 1920, 1080, 0.25f, 0.25f, 0.75f, 0.75f), header);
+    }
+
+    [Fact]
+    public void Without_a_known_view_no_picture_is_made_up_until_there_is_one()
+    {
+        PenView? view = null;
+        using var pictures = new MadeUpPictures(Whole, () => view);
+        Assert.False(pictures.Draw(0, out _));
+        Assert.Equal(BackdropNeed.None, pictures.Backdrop);
+
+        view = AllOfIt;
+
+        Assert.True(pictures.Draw(21 * Second, out _));
+        view = null;
+        Assert.False(pictures.Draw(21 * Second, out _));
     }
 
     [Fact]
     public void A_moved_view_shows_that_part_of_the_page_also_while_it_stands_still()
     {
-        PenView? view = null;
+        var view = AllOfIt;
         using var pictures = new MadeUpPictures(Whole, () => view);
         Assert.True(pictures.Draw(0, out _));
         Assert.False(pictures.Draw(21 * Second, out _));
@@ -49,14 +67,38 @@ public sealed class MirroringTests
     }
 
     [Fact]
+    public void A_made_up_backdrop_is_the_whole_page_made_smaller()
+    {
+        PenView? view = new(4, Monitor, new PenRegion(640, 360, 1280, 720), ViewFingers.Two);
+        using var pictures = new MadeUpPictures(Whole, () => view);
+        IPictureSource source = pictures;
+        Assert.True(pictures.Draw(0, out _));
+        Assert.True(pictures.TryCompress(out _, out _));
+        Assert.Equal(BackdropNeed.Missing, source.Backdrop);
+
+        Assert.True(source.TryMakeBackdrop(out var header, out var jpeg));
+
+        Assert.Equal(new PictureHeader(0, 960, 540, 0, 0, 1, 1), header);
+        // Under half of a whole picture at 1920 by 1080.
+        Assert.InRange(jpeg.Length, 10_000, 140_000);
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
+        Assert.True(pictures.Draw(Second, out _));
+        Assert.Equal(BackdropNeed.Stale, source.Backdrop);
+
+        view = view with { Number = 5, Shown = Monitor };
+        Assert.True(pictures.Draw(Second, out _));
+        Assert.Equal(BackdropNeed.None, source.Backdrop);
+    }
+
+    [Fact]
     public void A_made_up_picture_is_a_jpeg_of_1920_by_1080_that_fits_in_a_packet()
     {
-        using var pictures = new MadeUpPictures(Whole, () => null);
+        using var pictures = new MadeUpPictures(Whole, () => AllOfIt);
 
         Assert.True(pictures.Draw(0, out _));
         Assert.True(pictures.TryCompress(out var header, out var jpeg));
 
-        Assert.Equal(new PictureHeader(0, 1920, 1080, 0, 0, 1, 1), header);
+        Assert.Equal(new PictureHeader(1, 1920, 1080, 0, 0, 1, 1), header);
         // About what was measured for ADR 0016 (336 KB), so that opening one costs what it would.
         Assert.InRange(jpeg.Length, 280_000, 400_000);
         var decoded = new JpegBitmapDecoder(
@@ -67,7 +109,7 @@ public sealed class MirroringTests
     [Fact]
     public void The_picture_moves_for_a_while_and_then_stays_still()
     {
-        using var pictures = new MadeUpPictures(Whole, () => null);
+        using var pictures = new MadeUpPictures(Whole, () => AllOfIt);
         Assert.True(pictures.Draw(100 * Second, out _));
         Assert.True(pictures.TryCompress(out _, out var first));
         var before = first.ToArray();
@@ -89,7 +131,7 @@ public sealed class MirroringTests
         var length = 0;
         var thread = new Thread(() =>
         {
-            using var pictures = new MadeUpPictures(Whole, () => null);
+            using var pictures = new MadeUpPictures(Whole, () => AllOfIt);
             if (pictures.Draw(0, out _) && pictures.TryCompress(out _, out var jpeg))
                 length = jpeg.Length;
         });
@@ -103,15 +145,18 @@ public sealed class MirroringTests
     [Fact]
     public void Nothing_of_a_picture_is_left_at_the_end()
     {
-        var pictures = new MadeUpPictures(Whole, () => null);
+        var pictures = new MadeUpPictures(Whole, () => AllOfIt);
         Assert.True(pictures.Draw(0, out _));
         Assert.True(pictures.TryCompress(out _, out var jpeg));
+        Assert.True(pictures.TryMakeBackdrop(out _, out _));
         var buffers = pictures.Buffers;
         Assert.All(buffers, buffer => Assert.True(buffer.AsSpan().ContainsAnyExcept((byte)0)));
 
         pictures.Dispose();
 
-        Assert.All(buffers, buffer => Assert.False(buffer.AsSpan().ContainsAnyExcept((byte)0)));
+        // As they were, and asked again: the backdrop's pixels are WPF's memory, so the list has only a copy of them.
+        Assert.All(buffers.SkipLast(1), buffer => Assert.False(buffer.AsSpan().ContainsAnyExcept((byte)0)));
+        Assert.All(pictures.Buffers, buffer => Assert.False(buffer.AsSpan().ContainsAnyExcept((byte)0)));
         Assert.False(jpeg.Span.ContainsAnyExcept((byte)0));
     }
 

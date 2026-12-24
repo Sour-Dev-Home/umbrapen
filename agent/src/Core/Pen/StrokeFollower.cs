@@ -76,8 +76,8 @@ public sealed class StrokeFollower(IPenSink sink, PenRegion screen)
     public void Choose(PenSettings settings) => Volatile.Write(ref _chosen, settings);
 
     /// <summary>
-    /// How hard the Pencil presses now, 0..1 as it sends it, or null when it doesn't touch. From any thread; it is only
-    /// ever shown.
+    /// How hard the Pencil presses now, 0..1 as it sends it, or null when it doesn't touch. From any thread. It
+    /// is shown, and mirroring's pictures of the whole monitor wait while it isn't null.
     /// </summary>
     public float? Pressing01 => _pressing01 is var pressing && float.IsNaN(pressing) ? null : pressing;
 

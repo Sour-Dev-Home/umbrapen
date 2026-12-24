@@ -91,6 +91,7 @@ async function loadPage(hash = "", storage?: unknown) {
   };
   const mirrorParts = {
     "#mirror": { width: 0, height: 0, style: {} as Record<string, string>, getContext: () => ({ drawImage: () => {}, clearRect: () => {} }) },
+    "#mirror-backdrop": { width: 0, height: 0, style: {} as Record<string, string>, getContext: () => ({ drawImage: () => {}, clearRect: () => {} }) },
     "#mirror-readout": { hidden: true },
     "#mirror-stop": Object.assign(new EventTarget(), { hidden: true }),
     "#mirror-ink": Object.assign(element(), { hidden: true }),

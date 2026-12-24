@@ -21,8 +21,8 @@ internal interface IPictureSource : IDisposable
     }
 
     /// <summary>
-    /// Makes the picture for this moment. False when nothing changed since the last one, or when the source lost its
-    /// access to the screen.
+    /// Makes the picture for this moment. False when nothing changed since the last one, when no view is known, or when
+    /// the source lost its access to the screen.
     /// </summary>
     /// <param name="nowUs">The time of the picture.</param>
     /// <param name="loss">
@@ -36,6 +36,22 @@ internal interface IPictureSource : IDisposable
     /// that reaches outside the agreed area ends the mirroring, and that picture isn't sent.
     /// </summary>
     bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg);
+
+    /// <summary>
+    /// Whether there is a backdrop to make, for what a moving view uncovers before its own picture is there. Never
+    /// anything but none before a picture of the view was made. It must not wait.
+    /// </summary>
+    BackdropNeed Backdrop => BackdropNeed.None;
+
+    /// <summary>
+    /// Makes a small picture of the whole agreed area as the last <see cref="Draw"/> saw it, so it is never newer than
+    /// the last picture of the view. For <see cref="TryCompress"/>'s rules; the view in its header is 0.
+    /// </summary>
+    bool TryMakeBackdrop(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg)
+    {
+        (picture, jpeg) = (default, default);
+        return false;
+    }
 
     /// <summary>
     /// Leaves nothing of a picture in the source's own memory. From any thread and more than once, also while

@@ -40,6 +40,7 @@ MARKS = {
     "the agreement": b"MirrorScope\0",
     "the monitor's place": b"MonitorPlace\0",
     "the lost picture": b"PictureLoss\0",
+    "the whole monitor's picture": b"BackdropNeed\0",
     # The capture of the real screen (step 4).
     "the start option for the screen": "--mirror-screen".encode("utf-16-le"),
     "the screen's pictures": b"ScreenPictures\0",

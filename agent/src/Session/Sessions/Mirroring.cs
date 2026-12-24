@@ -29,6 +29,7 @@ internal sealed class Mirroring
     // Also how often "paused" is repeated, so that a dead connection is noticed then too.
     private const long KeepAliveEveryUs = 1_000_000;
     private const long PictureEveryUs = 1_000_000 / 60; // ADR 0016: at most 60 a second.
+    private const long BackdropEveryUs = 500_000;
 
     // ADR 0016, "Ending": the socket is aborted this long after the mark, even if the lift hasn't returned.
     private const int AbortAfterMs = 100;
@@ -53,6 +54,7 @@ internal sealed class Mirroring
     private long _oldestUs;
     private long _newestUs;
     private long? _drawnUs;
+    private long? _backdropUs;
     private Content _oldest;
     private Content _newest;
 
@@ -65,7 +67,8 @@ internal sealed class Mirroring
 
     private enum Content
     {
-        KeepAlive,
+        /// <summary>A keep-alive or a backdrop. Its answer doesn't say that the iPad shows the view.</summary>
+        Other,
         Picture,
         Paused,
     }
@@ -172,6 +175,28 @@ internal sealed class Mirroring
             _drawnUs = nowUs;
     }
 
+    /// <summary>
+    /// Whether a backdrop may go in a turn that <see cref="MayMakePicture"/> allows. One that the iPad doesn't have at
+    /// all may go beside a picture that waits for its answer; a newer one only when nothing waits.
+    /// </summary>
+    public bool BackdropDue(long nowUs, BackdropNeed need)
+    {
+        if (need == BackdropNeed.None || Agreement.IsPaused(nowUs))
+            return false;
+        lock (_turn)
+        {
+            return HasRoom() && (need == BackdropNeed.Missing || _sent == _answered)
+                && (_backdropUs is not { } lastUs || nowUs - lastUs >= BackdropEveryUs);
+        }
+    }
+
+    /// <summary>A backdrop is made now. It takes a picture's turn, so that both together stay within 60 a second.</summary>
+    public void DrawingBackdrop(long nowUs)
+    {
+        lock (_turn)
+            (_drawnUs, _backdropUs) = (nowUs, nowUs);
+    }
+
     public bool KeepAliveDue(long nowUs)
     {
         lock (_turn)
@@ -189,10 +214,18 @@ internal sealed class Mirroring
     /// Seals one packet, or refuses: ended, over, not bound, or two on their way already. While paused nothing but
     /// "paused" passes, and otherwise everything but that.
     /// </summary>
+    /// <param name="plaintext">A picture, a backdrop, a keep-alive or "paused".</param>
+    /// <param name="destination">The packet.</param>
+    /// <param name="pictureFromUs">
+    /// When the making of a picture of the view began, and null for all else. Only the answer to a picture of the view
+    /// gives the pen back, and only if its header names a view: a backdrop never does.
+    /// </param>
+    /// <param name="length">Of the packet.</param>
     public bool TrySeal(ReadOnlySpan<byte> plaintext, Span<byte> destination, long? pictureFromUs, out int length)
     {
         var content = PictureCodec.IsPaused(plaintext) ? Content.Paused
-            : pictureFromUs is null ? Content.KeepAlive : Content.Picture;
+            : pictureFromUs is not null && PictureCodec.TryDecode(plaintext, out var picture, out _, out _)
+                && picture is { View: not 0 } ? Content.Picture : Content.Other;
         length = 0;
         lock (_turn)
         {
@@ -209,7 +242,7 @@ internal sealed class Mirroring
 
             _sent++;
             (_newestUs, _newest) = (nowUs, content);
-            if (pictureFromUs is { } fromUs)
+            if (content == Content.Picture && pictureFromUs is { } fromUs)
                 _timings?.AddPicture(fromUs);
 
             return true;

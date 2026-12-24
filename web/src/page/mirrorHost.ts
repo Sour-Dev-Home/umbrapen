@@ -19,6 +19,8 @@ export type ToWorker =
 export type FromWorker =
   /** `edges` is the part of the monitor that it shows, in fractions of the monitor. */
   | { type: "picture"; bitmap: ImageBitmap; edges: Edges; openMs: number; decodeMs: number }
+  /** A picture of no view: the whole monitor, less sharp, for behind the last picture. It is answered with "drawn" too. */
+  | { type: "backdrop"; bitmap: ImageBitmap; edges: Edges }
   /** The last picture must go. It is answered with "drawn" too. */
   | { type: "paused" }
   | { type: "ended" };
@@ -54,12 +56,14 @@ export function serveMirror(
       send: (packet) => own.send(packet as Uint8Array<ArrayBuffer>),
       close: end,
       nowMs,
-      draw: async ({ jpeg, left, top, right, bottom }, openMs) => {
+      draw: async ({ jpeg, view, left, top, right, bottom }, openMs) => {
         const fromMs = nowMs();
         const bitmap = await decode(new Blob([jpeg as Uint8Array<ArrayBuffer>], { type: "image/jpeg" }));
         const decodeMs = nowMs() - fromMs;
         const shown = new Promise<void>((resolve) => (drawn = resolve));
-        post({ type: "picture", bitmap, edges: { left, top, right, bottom }, openMs, decodeMs }, [bitmap]);
+        const edges = { left, top, right, bottom };
+        if (view === 0) post({ type: "backdrop", bitmap, edges }, [bitmap]);
+        else post({ type: "picture", bitmap, edges, openMs, decodeMs }, [bitmap]);
         await shown;
       },
       wipe: () => {

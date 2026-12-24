@@ -19,6 +19,9 @@ internal sealed partial class SessionServer
     // Many times what an answer takes on a Wi-Fi network that the pen is usable on.
     private const long FirstAnswersWithinUs = 1_000_000;
 
+    // How long after the pen a newer backdrop waits: longer than between two strokes. A first guess.
+    private const long PenBusyUs = 1_000_000;
+
     // The user's yes. It outlives the connection below, which is replaced after a drop. Both are written under the lock.
     private volatile MirrorAgreement? _agreement;
     private volatile Mirroring? _mirroring;
@@ -69,6 +72,13 @@ internal sealed partial class SessionServer
     /// does. Called on mirroring's own thread, and it must not wait.
     /// </summary>
     public Func<bool>? SignSaysSeen { get; private set; }
+
+    /// <summary>
+    /// Whether the pen touches, or did anything a moment ago. Then the next picture of the view shouldn't wait behind a
+    /// newer backdrop. Fingers that move the view don't count. Without any lock.
+    /// </summary>
+    public bool IsPenBusy => pen.Pressing01 is not null
+        || (pen.LastInputUs is { } lastUs && clock.NowMicros - lastUs < PenBusyUs);
 
     /// <summary>What the pictures show, in the source's own words, for the question.</summary>
     public string WhatPicturesShow { get; private set; } = "";
