@@ -15,7 +15,7 @@ empty cell means that the source doesn't say. What is measured from now on:
 | `value` | Any other figure: a single number, a range, or "about" |
 | `unit`, `samples` | As in the source; KB and Mbit/s too |
 | `setup` | The device and network, or made-up pictures |
-| `source` | File and line, as of this gathering; lines move when a file is edited |
+| `source` | File and line at commit `66430fe`; lines have moved since. `git show 66430fe:docs/adr/0016-live-mirroring.md` shows such a file as it was |
 
 | Method | How it was taken | How exact |
 |---|---|---|
