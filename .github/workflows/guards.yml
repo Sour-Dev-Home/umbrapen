@@ -48,6 +48,8 @@ jobs:
           fetch-depth: 0 # all branches and history: main's guards, the commit range, gitleaks on full history
           persist-credentials: false
 
+      # True only while this workflow file itself is unchanged: a branch that changes it can weaken the check, and reach
+      # the private list (docs/security-summary.md, "The PC's token").
       - name: Take the guards from main's copy, so a branch can't weaken the check that judges it
         run: |
           set -euo pipefail

@@ -44,7 +44,8 @@ Profile picture > **Settings** > **Developer settings** > **Personal access toke
 
 Pre-filled form: `https://github.com/settings/personal-access-tokens/new` with `name` (at most 40 characters), `description`,
 `target_name` ("User or organization slug"), `expires_in` (1 to 366) and rights such as `contents=write`, `pull_requests=write`,
-`issues=write`, `actions=read`. No parameter for the repositories is listed. The page's example with `contents=read` alone gives
+`issues=write`, `actions=read`. Its table also lists `workflows` with `write` alone, and `actions` with `read` or `write` (read
+2026-12-24). No parameter for the repositories is listed. The page's example with `contents=read` alone gives
 "a token with `contents:read` and `metadata:read`".
 
 > `write` always includes `read`

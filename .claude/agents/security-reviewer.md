@@ -103,9 +103,11 @@ conditions before you review anything here). Whoever controls signing controls t
   write; signing outside a temporary keychain; a build taken from another run; a run that doesn't print the commit, the core's
   version, the build number and the SHA-256.
 - **A wider reach for the PC or for agents:** a token, login, connector, app or key that reaches the signing repository or
-  App Store Connect, that may change workflows, secrets or settings, or that reaches a repository the summary doesn't allow;
-  any instruction to run `gh auth login`, confirm a device code, or put a token in a command, file, log or chat
-  (the steps in `docs/pc-token-steps.md` are allowed).
+  App Store Connect, that may change workflows, secrets or settings, or that reaches a repository the summary doesn't allow.
+  Two things are accepted (2026-12-24): the PC's token may change and start workflows in the repositories on its list, and an
+  SSH key that opens the maintainer's account may be on the PC. Flag what goes beyond them, such as another login, connector or
+  app with those rights, and a text that hides what they cost. Also flag any instruction to run `gh auth login`, confirm a
+  device code, or put a token in a command, file, log or chat (the steps in `docs/pc-token-steps.md` are allowed).
 - **Steps moved from the maintainer to an agent** (sign-in, payment, keys, reading and naming the commit, the tries of
   condition 2), and any secret entered before those tries have failed as they must. An agent's report that they did isn't
   proof.

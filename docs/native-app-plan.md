@@ -17,7 +17,7 @@ holds, are in [ADR 0019](adr/0019-native-app-through-testflight.md) (Proposed). 
 | 4 | The core against the PC's code | Public | 3 | No | — |
 | 5 | Pen frames | Public | 1 | No | — |
 | 5b | Moving the view with fingers | Public | 3, 5 | No | — |
-| 6 | Empty app that builds | Private | The PC's token in use (condition 2 of the security summary) | **Yes** | **The PC's token and access.** Turns Actions settings on, if they are off. Pushes the workflow |
+| 6 | Empty app that builds | Private | The PC's token in use (condition 2 of the security summary) | **Yes** | **The PC's token and access.** Turns Actions settings on, if they are off |
 | 7 | Signing | A third private repository | 6 | **Yes** | **Account, workflow, tries, keys** |
 | 8 | First TestFlight build: the empty app | Private | 7 | No | **Starts the build, installs it** |
 | 9 | Keychain, connection, camera | Private | 3, 6 | **Yes** | — |
@@ -40,7 +40,10 @@ development build. At most 2 agents build at once.
 **The empty app goes first to TestFlight** (decided by the maintainer on 2026-12-23), so that a problem with the account, the certificate or Apple's rules shows
 before the real app waits for it.
 
-**Every workflow,** in either repository and from step 1 on, states `permissions: contents: read` and pins its actions.
+**Every workflow,** in either repository and from step 1 on, states `permissions: contents: read` and pins its actions. It
+changes like code: by pull request, with a security review before the commit. Agents may do that since 2026-12-24
+([security summary](security-summary.md), "The PC's token"). The signing workflow is the exception: only the maintainer changes
+and starts it, from another device.
 
 ## The core (public)
 
@@ -112,18 +115,22 @@ before the real app waits for it.
 - **Doesn't begin** before the PC uses its limited token (the maintainer's item 3 below; condition 2 of the security summary,
   accepted on 2026-12-23). The steps for it are in [`pc-token-steps.md`](pc-token-steps.md).
 - **Builds:** the Xcode project, a screen that shows its version, a workflow that builds it and runs its tests in the
-  simulator without any secret, the guards from this repository, and `AGENTS.md`.
+  simulator without any secret, the guards from this repository, `AGENTS.md`, and before the first upload the build setting
+  that answers Apple's encryption question with "no", for this empty app only (backlog, item 41).
 - **To settle in this step:** how the project file is made without a Mac: by hand and kept small, or by a generator pinned by
   version and checksum `[NEEDS VERIFICATION: which works]`. Either way the finished file is committed, with a shared scheme,
   so that a reviewer can read what is built.
-- **The workflow file** is pushed by the maintainer: the PC's token has no right for workflows.
-- **Proven by:** a green run. It runs by hand and on pull requests that change the app, because the minutes cost money. By hand
-  means by the maintainer: the token can't start runs either.
+- **The workflow file** comes with the pull request, like the rest: the PC's token may change workflows (2026-12-24).
+- **Proven by:** a green run. It runs by hand and on pull requests that change the app, because the free minutes are few and paid
+  ones stay off (the maintainer's decision; item 3 below checks it). An agent may start it by hand too.
 
 ### 7. Signing
 
 - **Decided:** part 1 of the security summary is accepted, GitHub signs (ADR 0019), and the signing repository is in the same
   organisation as the others (backlog, item 44).
+- **Before any real secret:** one try with the PC's token must answer "Not Found" for the signing repository:
+  `gh api repos/Sour-Dev-Home/NAME --jq .full_name`, with NAME compared letter by letter with the address on the other device.
+  Right after it, the same line with `umbrapen-app` must work (backlog, item 48).
 - **Builds:** an agent writes the workflow, with the fixed list inside it (condition 5), as a proposal, and the instructions for
   the tries. The maintainer pushes that file to the third repository from another device, in the order of condition 9. The build number is the run's
   number.
@@ -132,7 +139,7 @@ before the real app waits for it.
 
 ### 8. First TestFlight build
 
-- **The maintainer** reads the commit and the changed packages (condition 3) and starts the build with its full SHA, both from another device than the PC, answers Apple's question about encryption, makes an internal group without automatic
+- **The maintainer** reads the commit and the changed packages (condition 3) and starts the build with its full SHA, both from another device than the PC, makes an internal group without automatic
   distribution, checks the build (condition 4 of the security summary) and adds it, turns automatic updates off in the
   TestFlight app, and installs the empty app.
 - **Proven by:** it opens on the iPad and shows the right version. A second build, installed over it, answers whether data
@@ -142,6 +149,8 @@ before the real app waits for it.
 
 ### 9. Keychain, connection, camera
 
+- **First:** take out the build setting that answers Apple's encryption question with "no". No build with this step goes to
+  TestFlight before the maintainer has given the new answer (backlog, item 41).
 - **Builds:** the key storage; the WebSocket on Apple's Network framework as a `FrameTransport`; the camera view that reads
   the code; the texts for the camera and the local network; the messages for each state.
 - **Asks first:** when a pairing is stored, a new code pairs only after the app has shown the PC's address from the code and
@@ -207,14 +216,16 @@ Agents do none of this. An agent writes the exact instructions for each step fir
    signing repository goes into the same organisation (2026-12-24).
 3. **Limit the PC's access, before step 6,** from another device: set the organisation's settings, make the fine-grained token,
    take every broader login out of that Windows account, and remove GitHub Apps and agents' connectors or limit them to chosen
-   repositories ([steps](pc-token-steps.md)). Old logins may stay on GitHub (2026-12-24). From then on, never confirm a sign-in that a program or an agent on the PC started.
+   repositories ([steps](pc-token-steps.md)). Old logins may stay on GitHub, and an SSH key that opens the account may be on the PC
+   (2026-12-24). Check on GitHub's billing page that Actions can't cost more than the free minutes
+   `[NEEDS VERIFICATION: the setting]`: with a payment method it could be a bill. From then on, never confirm a sign-in that a program or an agent on the PC started.
 4. **Register the App ID** (the bundle ID) and create the app's record in App Store Connect. The bundle ID goes into the
    private repositories and into the private pattern list, never here.
 5. **Ask for access to the App Store Connect API,** which Apple approves case by case
    ([source](raw-sources/apple-app-store-connect-api-keys.md)), so early.
 6. **Set up the signing,** from another device: make the third repository, push the reviewed workflow, try it with a dummy
    secret. Look through GitHub's lists again as in item 3. Then run or watch the tries of condition 2 on the PC, with and without
-   `GH_TOKEN` and through every path, agents' tools and connectors included. They must fail; an agent's report isn't proof.
-7. **Only then make the keys:** the certificate, the profile and the API key, which can be downloaded once only. Enter them by
-   hand on GitHub's page.
+   `GH_TOKEN` and through every path except SSH, agents' tools and connectors included. They must fail; an agent's report isn't proof.
+7. **Only then make the keys,** the signing key in a GitHub codespace as condition 10 says: the certificate, the profile and the
+   API key, which can be downloaded once only. Enter them by hand on GitHub's page.
 8. **Start the signed build** (step 8), and again for each new build, at the latest before 90 days are over.

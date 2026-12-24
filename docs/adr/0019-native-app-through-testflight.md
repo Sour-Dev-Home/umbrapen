@@ -26,13 +26,13 @@ program instead.
 | Delivery | **M** | **TestFlight** | A cable; ad hoc files, which need registered devices | A build lasts 90 days ([source](../raw-sources/apple-testflight.md)) | The App Store release |
 | First upload | **M** | **An empty app goes to TestFlight first** | The whole app first | One more step before the app is on the iPad | — |
 | Who touches the account | Rule 3 in `AGENTS.md` | **Only the maintainer** signs in, pays and enters secrets. Agents never do | — | Some steps wait for the maintainer | — |
-| Agents on GitHub | **M** | **No second account: the maintainer's own is used.** What limits agents instead: a fine-grained token on the PC that doesn't reach the signing repository (`security-summary.md`, condition 2) | A machine account for agents | GitHub can't tell an agent's actions from the maintainer's. The limit is in the token, not in the account | One of the tries of condition 2 succeeds |
+| Agents on GitHub | **M** | **No second account: the maintainer's own is used.** What limits agents instead: a fine-grained token on the PC that doesn't reach the signing repository (`security-summary.md`, condition 2). Since 2026-12-24 it may also change and start workflows, and an SSH key that opens the maintainer's account may be on the PC | A machine account for agents. Uploading every build file from another device: too much of a restriction | GitHub can't tell an agent's actions from the maintainer's. The limit is in the token, not in the account. An agent that goes wrong can change and start the workflows of the listed repositories, use the secrets stored there and use up the free Mac minutes. Whoever controls such an SSH key can write to the signing repository too, and so use its secrets | One of the tries of condition 2 succeeds |
 | Where the secrets are | **M** | **In a third private repository for signing alone,** which agents must not reach (`security-summary.md`, part 1). In the same organisation as the others (2026-12-24) | `umbrapen-app`: whoever can write there can read its secrets ([source](../raw-sources/github-environments-secrets-and-prices.md)). This repository; the PC | One more repository | — |
 | Testers | | **Internal only:** the maintainer. Apple's page speaks of a review for external testers; that internal ones need none is `[NEEDS VERIFICATION: the first build]` | External testers | Nobody else can try it | The first version works |
 | Xcode | | **26.6, named by its path** in the workflow. It is the default of the `macos-26` runner, and Apple takes uploads from Xcode 26 on ([source](../raw-sources/xcode-on-the-macos-26-runner.md)) | "The default", which changes with the image | An update by hand | Apple asks for a newer SDK, or the image drops it |
 | Signing on GitHub | | **A distribution certificate and an App Store profile, by hand.** The profile's steps ask for no device ([source](../raw-sources/apple-signing-certificates-and-profiles.md)) | Cloud signing by Xcode: which role its key needs wasn't found, and Admin would be far too much | A renewal by hand when either expires | Apple documents a lesser role for it |
 | Upload from GitHub | | **An App Store Connect API key with the role Developer,** the least that may upload ([source](../raw-sources/apple-testflight.md)) | App Manager or Admin; the Apple password | — | — |
-| Approval | | **Only the maintainer can start a signed build,** from another device than the PC, proven by tries from an agent's shell that must fail. GitHub's "required reviewers" don't exist for a private repository below the Enterprise plan. What replaces them is in the security summary | Relying on a protected environment, as ADR 0005 says | The second look that GitHub would enforce | The plan changes |
+| Approval | | **Only the maintainer can start a signed build,** from another device than the PC, proven by tries from an agent's shell that must fail, on every path except SSH (the exception above). GitHub's "required reviewers" don't exist for a private repository below the Enterprise plan. What replaces them is in the security summary | Relying on a protected environment, as ADR 0005 says | The second look that GitHub would enforce | The plan changes |
 
 ## Who signs
 
@@ -42,7 +42,7 @@ program instead.
 | | GitHub with a third private repository |
 |---|---|
 | Keys | A signing key and an API key in GitHub's secrets, with a copy of each in the password manager |
-| Who starts a build | Whoever can write to the signing repository. So the PC's token must not reach it (condition 2) |
+| Who starts a build | Whoever can write to the signing repository. So the PC's token must not reach it (condition 2). An SSH key that opens the account does; that is accepted |
 | Which commit | The full SHA the maintainer types; any other is refused |
 | What the build runs | The signing job runs no project code |
 | Bundle ID and entitlements | From the fixed list; a build that differs is refused |
@@ -150,9 +150,10 @@ The maintainer's own tests can use a development build. Before anyone else can u
 - What an installed build does after its 90 days `[NEEDS VERIFICATION]`. So a new build is due before then.
 - That the Keychain item survives an update through TestFlight `[NEEDS VERIFICATION: the second build]`. No Apple text
   found says so.
-- **Encryption:** Apple asks about it at every upload, also for TestFlight. The app uses published algorithms from Apple's
-  library in the published Noise protocol. Which answer is right is the maintainer's to give, perhaps with a lawyer (ADR
-  0004). No file sets it in advance until then.
+- **Encryption:** Apple asks about it at every upload, also for TestFlight. For the empty app the maintainer answered "no"
+  (2026-12-24): it has no encryption and opens no connection, and its build settings say so. The app that connects will use
+  published algorithms from Apple's library in the published Noise protocol. Which answer is right then is the maintainer's to
+  give, perhaps with a lawyer (ADR 0004), before that app is uploaded. The setting must not stay "no" by itself.
 
 ## Consequences
 
