@@ -1,0 +1,34 @@
+date,commit,measured,method,median,p95,worst,value,unit,samples,setup,note,source
+2026-12-22,9467120,Pencil to line in Krita,film,,,,about 50,ms,6,"iPad Air 3, Safari, home Wi-Fi","from 40 to 56; read by eye, 8.3 ms steps; samples are strokes",docs/grilling-backlog.md:44
+2026-12-22,9467120,The iPad's own line behind the Pencil,film,,,,about 75 to 100,ms,,"iPad Air 3, Safari, home Wi-Fi",,docs/grilling-backlog.md:45
+2026-12-22,9467120,Pencil to Windows,delay table,12,25,,,ms,4693,"iPad Air 3, Safari, home Wi-Fi",off by up to 18.7 ms,docs/grilling-backlog.md:46
+2026-12-22,9467120,Pencil to page,delay table,8,20,,,ms,4693,"iPad Air 3, Safari, home Wi-Fi",the page's figures are rounded up to the edge of a bucket,docs/grilling-backlog.md:46
+2026-12-22,9467120,The PC's program,delay table,,,,under 0.1,ms,4693,"iPad Air 3, Safari, home Wi-Fi",the source doesn't say which statistic,docs/grilling-backlog.md:47
+2026-12-22,eac7221,"Mirroring: PC sends to drawn on the canvas, 1080p, 60/s",timings,24.1,29.0,62.4,,ms,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures",,docs/adr/0016-live-mirroring.md:52
+2026-12-22,eac7221,"Mirroring: PC sends to drawn on the canvas, 720p, 60/s",timings,18.4,21.6,,,ms,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures",,docs/adr/0016-live-mirroring.md:52
+2026-12-22,eac7221,"Mirroring: PC screen lit to iPad screen lit, 1080p, 60/s",film,61,81,,,ms,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures",8.3 ms steps; without the PC's own display delay,docs/adr/0016-live-mirroring.md:53
+2026-12-22,eac7221,"Mirroring: PC screen lit to iPad screen lit, 720p, 60/s",film,65,83,,,ms,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures",8.3 ms steps; without the PC's own display delay,docs/adr/0016-live-mirroring.md:53
+2026-12-22,eac7221,"Mirroring: PC screen lit to iPad screen lit, 1080p, 30/s",film,81,96,,,ms,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures",8.3 ms steps; without the PC's own display delay,docs/adr/0016-live-mirroring.md:53
+2026-12-22,eac7221,"Picture size, 1080p, 60/s",not stated,,,,336,KB,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures","JPEG, quality 75",docs/adr/0016-live-mirroring.md:54
+2026-12-22,eac7221,"Data rate, 1080p, 60/s",not stated,,,,about 160,Mbit/s,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures",,docs/adr/0016-live-mirroring.md:54
+2026-12-22,eac7221,"Picture size, 720p, 60/s",not stated,,,,286,KB,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures","JPEG, quality 75",docs/adr/0016-live-mirroring.md:54
+2026-12-22,eac7221,"Pictures shown, 1080p, 60/s",count,,,,594 of 600,pictures,600,"iPad Air 3, Safari, home Wi-Fi, made-up pictures",,docs/adr/0016-live-mirroring.md:56
+2026-12-22,eac7221,"Picture stage: decode on the iPad, 1080p, 60/s",timings,11,,,,ms,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures",,docs/adr/0016-live-mirroring.md:56
+2026-12-22,eac7221,WebRTC inside the page before any network,not stated,,,,34,ms,,"iPad Air 3, Safari, home Wi-Fi, made-up pictures",not pursued,docs/adr/0016-live-mirroring.md:57
+2026-12-22,7e7e759,Picture stage on the PC: make,timings,0.2,0.2,,,ms,2866,made-up pictures,median is the source's p50,docs/adr/0016-live-mirroring.md:303
+2026-12-22,7e7e759,Picture stage on the PC: compress,timings,6.8,8.3,,,ms,2866,made-up pictures,median is the source's p50,docs/adr/0016-live-mirroring.md:304
+2026-12-22,7e7e759,Picture stage on the PC: seal,timings,0.4,0.4,,,ms,2866,made-up pictures,median is the source's p50,docs/adr/0016-live-mirroring.md:304
+2026-12-22,7e7e759,Picture stage on the PC: send,timings,0.7,1.0,,,ms,2866,made-up pictures,median is the source's p50,docs/adr/0016-live-mirroring.md:304
+2026-12-22,7e7e759,Picture stage on the PC: answered,timings,34.4,40.9,,,ms,2866,made-up pictures,median is the source's p50,docs/adr/0016-live-mirroring.md:304
+2026-12-22,7e7e759,Pictures a second,count,,,,47.4,pictures/s,2866,made-up pictures,,docs/adr/0016-live-mirroring.md:304
+2026-12-23,dc743b5,"Picture stage: copy, 1920 x 1080",timings,1.0,,,,ms,,made-up pictures,software graphics device,docs/adr/0016-live-mirroring.md:380
+2026-12-23,dc743b5,"Picture stage: compress, 1920 x 1080",timings,4.4,,,,ms,,made-up pictures,software graphics device,docs/adr/0016-live-mirroring.md:380
+2026-12-23,dc743b5,"Picture stage: copy and make smaller, 2560 x 1440",timings,6.9,,,,ms,,made-up pictures,software graphics device,docs/adr/0016-live-mirroring.md:380
+2026-12-23,dc743b5,"Picture stage: compress, 2560 x 1440",timings,5.2,,,,ms,,made-up pictures,software graphics device,docs/adr/0016-live-mirroring.md:380
+2026-12-23,dc743b5,"Picture stage: copy and make smaller, 3840 x 2160",timings,9.7,,,,ms,,made-up pictures,software graphics device,docs/adr/0016-live-mirroring.md:380
+2026-12-23,dc743b5,"Picture stage: compress, 3840 x 2160",timings,11.2,,,,ms,,made-up pictures,software graphics device,docs/adr/0016-live-mirroring.md:380
+2026-12-23,dc743b5,"Picture stage: take and make smaller, 2560 x 1440, build without optimisation",not stated,,,,61,ms,,made-up pictures,"the source says ""instead of 7""",agent/src/Core/Umbrapen.Core.csproj:6
+2026-12-23,dc743b5,Picture stage: last look before sealing,not stated,,,,0.1,ms,,,,docs/adr/0016-live-mirroring.md:374
+2026-12-23,d2de154,"Picture stage: make smaller and compress the backdrop, 2560 x 1440",timings,3.9,,,,ms,,made-up pictures,made-up writing,docs/adr/0016-live-mirroring.md:424
+2026-12-23,d2de154,"Picture stage: make smaller and compress the backdrop, 3840 x 2160",timings,4.9,,,,ms,,made-up pictures,made-up writing,docs/adr/0016-live-mirroring.md:424
+2026-12-23,d2de154,Picture size: backdrop,not stated,,,,104 to 170,KB,,made-up pictures,made-up writing,docs/adr/0016-live-mirroring.md:424
