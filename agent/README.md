@@ -353,7 +353,7 @@ finger, the start and "Recenter" is new.
    appears. While it moves, put a second finger down and pinch: nothing jumps.
 3. **Zoom in and out.** Spread two fingers. A thin outline on the monitor shows the part that the iPad covers now, and
    goes about a second after you stop. Then pinch until it goes no further: the iPad covers the whole screen, with empty
-   strips.
+   strips. Pinch twenty times with thumb and finger flat on the glass: each one counts.
 4. **Draw near each corner of the iPad.** Every line lies inside the outline you saw, and larger movements of the hand
    make smaller lines. With mirroring, the line comes out exactly under the tip, also in the corners.
 5. **Move and pinch together.** With mirroring, the picture stays under the fingers without a jump, and gets sharp right

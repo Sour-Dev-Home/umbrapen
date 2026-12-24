@@ -57,8 +57,8 @@ encrypted channel, `Handshake` and `SecureChannel`, stay internal. What the hand
     nothing, one held still for longer ends its stroke, and fingers can press the bar beside it;
   - what `force` and `maximumPossibleForce` are for a Pencil, and the range of `azimuthAngle(in:)`;
   - whether a point on the iPad is as long as one of Safari's CSS px, in which the 24 of a tap were tried;
-  - whether `UITouch.majorRadius` is half of how wide a touch is, and how wide a palm and a finger come out. From 80 pt on a
-    touch is a palm;
+  - whether `UITouch.majorRadius` is half of how wide a touch is, and how wide a palm and a finger come out. A single
+    touch from 80 pt on moves nothing;
   - how a hover ends when the Pencil touches. It has an `id` of its own, and is ignored while the tip is down.
 
 ## Cryptography
