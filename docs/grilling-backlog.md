@@ -102,10 +102,16 @@ TestFlight, and wants the app built now ([ADR 0019](adr/0019-native-app-through-
   may also cover other repositories of the organisation, which the maintainer chooses.
 - **43:** the security reviewer checks the signing rules (`.claude/agents/security-reviewer.md`, 10a), approved by the maintainer.
 
+**Decided on 2026-12-24:** the app goes ahead of new features on the page.
+- **44:** the signing repository gets no owner of its own. It is in the same organisation as the others, against the
+  recommendation; the accepted risk is in `security-summary.md`, "The PC's token".
+- **42, changed:** old logins leave the PC but may stay valid on GitHub, except one that the PC can still use
+  (`security-summary.md`, condition 2). So part 6 of `pc-token-steps.md` is optional.
+- **47:** mirroring in the app comes right after the first drawing. Instant ink and a sharp picture when the screen rests are
+  built for the app only (ADR 0016 and 0019).
+
 **Open, for the maintainer:**
 - **41:** Which answer does Apple's encryption question get? Only the maintainer can give it, perhaps with a lawyer (ADR 0004).
-- **44:** Does the signing repository get an owner of its own, a second organisation? Recommended: yes. A token reaches one
-  owner only, so the PC's could never reach it. The price is one more organisation to look after.
 - **45:** On which device is the signing key made? Recommended: on the one where the secrets are entered, so that it never lies on
   the PC. Whether that device can make it is `[NEEDS VERIFICATION]`. Due before the certificate.
 

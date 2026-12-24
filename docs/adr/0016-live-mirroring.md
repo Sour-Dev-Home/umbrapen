@@ -214,6 +214,9 @@ only shows the state.
 
 ### Instant ink
 
+**In the iPad app only, not on the page** (decided by the maintainer on 2026-12-24), so that it isn't built twice. In this
+section "the page" means the app. The same goes for a sharp picture when the screen rests, which has no design yet.
+
 - The agent keeps the last 64 injected samples with place and time. A picture carries the client time of the newest one
   whose place lies in an area that changed after its injection. The page fades the line up to there, in about 100 ms.
 - It is drawn above the picture, thinner, and only for the tip: not for the eraser, the side button or the bar.
@@ -290,7 +293,7 @@ Each is one pull request with its own security review; stop where the last colum
 | 3 | The question, the sign, every end, the time limits, **clearing the buffers, the crash-report flag,** still with made-up pictures | Each end cuts the connection, also when the lift throws or hangs, or a capture hangs; no picture passes the check after the mark; buffers are empty; the pen can't start it. **Before step 4, from the review of step 2:** nothing on the window's thread waits for the server's lock while pictures run (today "Add iPad", "Cancel", "Back", closing the window and "Allow" do, and a hung pen call would then also hold up Ctrl+Alt+P and the lock and sleep messages), or those messages are handled on another thread; the sender stops by itself when the ticks stop; forgetting the iPad while a pen call hangs is tested with the real `PenInput` | Any end leaves a picture going |
 | 4 | **Capture of the real screen, cut to the drawing area. It needs the maintainer's explicit OK on the day** | With a fake capture: lock, each cause of `ACCESS_LOST` and an unknown one, removed monitor, another monitor or area; no pixel from outside the area. By hand: lock, administrator prompt, our own windows | Anything is sent while locked, or a code is visible; over 100 ms on film |
 | 5 | The view: zoom, placing, numbers | Vectors for corners; a frame with an old number moves nothing | The picture and the tip differ by more than 1 pixel of the monitor in the vectors |
-| 6 | Instant ink | Fades for a change at the line, not elsewhere; gone after 500 ms | It feels worse than without |
+| 6 | Instant ink, in the app only ([plan](../native-app-plan.md), step 15) | Fades for a change at the line, not elsewhere; gone after 500 ms | It feels worse than without |
 | 7 | Lower quality on weak Wi-Fi | A made-up slow link: quality, size, then rate | The pen's p95 still rises by over 5 ms |
 | 8 | The iPad's 37 ms, one evening | Film | — |
 | 9 | The changed rectangle; then decide on H.264 and the native app | Random changes and dropped pictures: no changed area is missing on the page | — |
