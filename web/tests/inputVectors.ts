@@ -96,7 +96,7 @@ export interface PinchCase {
   name: string;
   allowed: number;
   steps: PinchStep[];
-  gesture: { is: string; at: number; x?: number; y?: number; apart?: number }[];
+  gesture: { is: string; at: number; x?: number; y?: number; apart?: number; speed?: Two }[];
   taps: number[];
 }
 
@@ -108,6 +108,8 @@ export type Two = [number, number];
 export interface MoverExpected {
   /** Empty for no view. */
   shown?: Four | [];
+  /** How many pixels `shown` may be off. Without it, none. */
+  within?: number;
   number?: number;
   isAtStart?: boolean;
   isPreview?: boolean;
@@ -117,11 +119,12 @@ export interface MoverExpected {
 }
 type Spot = { x: number; y: number };
 export type MoverStep =
-  | { do: "told"; view: Four; number: number; answers: number; monitor?: Two }
+  | { do: "told"; view: Four; number: number; answers: number; monitor?: Two; fingers?: number }
   | ({ do: "start" | "move"; apart: number } & Spot)
   | ({ do: "spread"; from: number; to: number; view: Four; number: number } & Spot)
-  | { do: "end" | "abort" | "recenter" | "over" }
-  | { do: "idle" | "ready"; on: boolean }
+  | { do: "end"; speed?: Two }
+  | { do: "abort" | "recenter" | "over" | "stop" }
+  | { do: "idle" | "ready" | "reduced"; on: boolean }
   | { do: "turn"; surface: Two }
   | { do: "run"; to: number }
   | ({ do: "expect" } & MoverExpected);
@@ -194,19 +197,21 @@ const STEPS: Record<Kind, Record<string, Fields>> = {
     drop: AT,
   },
   mover: {
-    told: { needs: ["view", "number", "answers"], may: ["monitor"] },
+    told: { needs: ["view", "number", "answers"], may: ["monitor", "fingers"] },
     start: { needs: ["x", "y", "apart"] },
     move: { needs: ["x", "y", "apart"] },
     spread: { needs: ["x", "y", "from", "to", "view", "number"] },
-    end: NONE,
+    end: { needs: [], may: ["speed"] },
     abort: NONE,
     recenter: NONE,
     over: NONE,
+    stop: NONE,
+    reduced: { needs: ["on"] },
     idle: { needs: ["on"] },
     ready: { needs: ["on"] },
     turn: { needs: ["surface"] },
     run: { needs: ["to"] },
-    expect: { needs: [], may: ["shown", "number", "isAtStart", "isPreview", "sent", "count", "last"] },
+    expect: { needs: [], may: ["shown", "within", "number", "isAtStart", "isPreview", "sent", "count", "last"] },
   },
   place: {
     start: { needs: ["surface", "part", "box"] },
@@ -223,7 +228,7 @@ const FRAME = {
   may: ["count", "every", "x", "y", "pressure", "time", "isTimedNow", "eraser"],
 };
 const TAP = { needs: ["fingers", "lift", "at"] };
-const GESTURE = { needs: ["is", "at"], may: ["x", "y", "apart"] };
+const GESTURE = { needs: ["is", "at"], may: ["x", "y", "apart", "speed"] };
 
 type Entry = Record<string, unknown>;
 
@@ -249,6 +254,7 @@ export function checked(kind: Kind, cases: unknown): unknown[] {
       if (name === "press" && step["by"] !== "finger" && step["by"] !== "pencil")
         throw new Error(`${where}: a press by ${String(step["by"])}`);
       if (name === "expect" && Object.keys(step).length === 0) throw new Error(`${where}: expects nothing`);
+      if ("within" in step && !("shown" in step)) throw new Error(`${where}: within what?`);
     }
     // In the files without a list of what comes out, a step has to ask.
     const asks = { bar: "press", mover: "expect" }[kind as string];

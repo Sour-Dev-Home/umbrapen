@@ -14,6 +14,12 @@ struct Fingers: Equatable {
     var apart: Double
 }
 
+/// Of a finger, in points a second.
+struct Speed: Equatable {
+    var x: Double
+    var y: Double
+}
+
 /// What the view may move over, and what it is shown on, which has a size. The PC has the last word on all of this, in
 /// agent/src/Core/Pen/PenView.cs. The page's twin is web/src/page/viewPlace.ts, and docs/protocol/vectors/views.json and
 /// input/place.json keep the three together.

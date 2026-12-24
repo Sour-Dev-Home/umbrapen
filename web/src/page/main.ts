@@ -102,8 +102,11 @@ let size = { width: 0, height: 0 };
 const mover = new ViewMover({
   send: (part) => network.sendView(part, nowUs()),
   surface: () => size,
+  isMotionReduced: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   onChange: () => mirror.place(),
 });
+// Wherever it lands, on the bar or a button too, and before anything there makes something of it.
+document.addEventListener("pointerdown", () => mover.stop(nowUs()), { capture: true });
 
 function placeOfPicture(edges: Edges): Placing | undefined {
   const { shown, monitor } = mover;
@@ -268,7 +271,7 @@ const taps = new TapRecognizer();
 const pinch = new PinchRecognizer({
   start: (from) => mover.start(from, nowUs()),
   move: (to) => mover.move(to),
-  end: () => mover.end(nowUs()),
+  end: (speed) => mover.end(nowUs(), speed),
   abort: () => mover.abort(),
 });
 const rules = new BarRules();
@@ -488,6 +491,7 @@ onPageInterrupted(document, window, () => {
   endContacts();
   taps.interrupted(nowUs());
   pinch.interrupted(nowUs());
+  mover.stop(nowUs());
   rules.interrupted(nowUs());
   barControls.interrupted();
 });

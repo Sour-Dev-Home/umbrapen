@@ -36,6 +36,7 @@ describe("the shared cases", () => {
     ["a gesture that doesn't say who may move", "pinch", [{ name: "a", steps: [{ do: "drop", at: 1 }], gesture: [], taps: [] }]],
     ["a case of the mover that asks nothing", "mover", mover({ do: "end" })],
     ["a mover's expectation of nothing", "mover", mover({ do: "expect" })],
+    ["a mover's tolerance for nothing", "mover", mover({ do: "expect", within: 1 })],
     ["a misspelt expectation of the mover", "mover", mover({ do: "expect", isAtstart: true })],
     ["a place without what it becomes", "place", place({ do: "start", surface: [1, 1], part: [0, 0, 1] })],
   ] as const)("are refused with %s", (_name, kind, cases) => {

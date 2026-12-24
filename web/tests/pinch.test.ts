@@ -18,7 +18,7 @@ function play({ allowed, steps }: PinchCase) {
   const pinch = new PinchRecognizer({
     start: (from) => note("start", from),
     move: (to) => note("move", to),
-    end: () => note("end"),
+    end: (speed) => void gesture.push({ is: "end", at: now, ...(speed && { speed: [speed.x, speed.y] }) }),
     abort: () => note("abort"),
   });
   pinch.allow(allowed);
