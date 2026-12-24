@@ -6,12 +6,13 @@ the audit of xtool, which nobody uses now. It stays as history, and would count 
 
 # Part 1: signing and TestFlight (2026-12-23)
 
-Status: **Proposed.** Nothing here is set up yet. **The maintainer must accept this part before step 7 of
-[the plan](native-app-plan.md) begins, and condition 2 before step 6,** which already uses the PC's token. Two things in it are decided, both by the maintainer on 2026-12-23:
-- **GitHub signs, with a third private repository** (ADR 0019, "Who signs").
-- **Agents get no second GitHub account.** The maintainer's own account is used.
+Status: **Accepted by the maintainer on 2026-12-23,** as the rules to follow. **Accepted isn't done:** condition 2 must be
+met before step 6 of [the plan](native-app-plan.md) begins, and the tries in it before any secret is entered. That GitHub
+signs, with a third private repository (ADR 0019, "Who signs"), and that agents get no second GitHub account was decided the
+same day.
 
-Everything else is a proposal, also what replaces the second account: condition 2.
+**Still open:** whether the signing repository gets an owner of its own (backlog, item 44), and on which device the signing
+key is made (item 45).
 
 ## What is worth stealing
 
@@ -69,12 +70,12 @@ cloud signing]`. Until that is known, the loss of one counts as the loss of both
      without a run is an attack until proven otherwise (see "How to revoke");
    - the app shows its commit and build number.
 
-## The PC's token (part of condition 2, proposed)
+## The PC's token (part of condition 2)
 
 Facts about GitHub in this section are from [its own pages](raw-sources/github-tokens-oauth-and-org-policies.md), unless
 another source is named.
 
-| Setting | Proposed |
+| Setting | Chosen |
 |---|---|
 | Kind | Fine-grained, never classic: a classic one reaches every repository its owner can reach |
 | Owner | The organisation. Such a token has no rights over the maintainer's account, so it can't add an SSH key there |
@@ -104,9 +105,9 @@ show that it's left out.
 
 | Login | Can the organisation keep it out? |
 |---|---|
-| Classic tokens | **Yes,** by its own setting. Proposed: restricted |
+| Classic tokens | **Yes,** by its own setting. Chosen: restricted |
 | Fine-grained tokens | It can require approval, or block them all. **Approval stops nothing here:** a token made by an owner is approved by itself |
-| OAuth logins of other programs | Yes, by another setting, the OAuth app access restrictions. Proposed: on |
+| OAuth logins of other programs | Yes, by another setting, the OAuth app access restrictions. Chosen: on |
 | **OAuth logins of `gh`, Git Credential Manager, GitHub Desktop and Visual Studio Code** | **No.** GitHub calls them privileged: they get in although the restriction is on, and the organisation's audit log doesn't show them |
 | SSH keys | **Not by the token settings:** "SSH keys created by personal access tokens will continue to work", also after the token is revoked. Keys made by OAuth apps lose access when the OAuth restriction is set up. For keys added by hand, no setting was found. So the maintainer deletes unneeded keys in their own account |
 | Browser sessions | **No setting was found.** The maintainer revokes them in their own account, under "Web sessions" |

@@ -17,8 +17,8 @@ holds, are in [ADR 0019](adr/0019-native-app-through-testflight.md) (Proposed). 
 | 4 | The core against the PC's code | Public | 3 | No | — |
 | 5 | Pen frames | Public | 1 | No | — |
 | 5b | Moving the view with fingers | Public | 3, 5 | No | — |
-| 6 | Empty app that builds | Private | Condition 2 of the security summary accepted, and the PC's token in use | **Yes** | **The PC's token and access.** Turns Actions settings on, if they are off. Pushes the workflow |
-| 7 | Signing | A third private repository | 6, and part 1 of the security summary accepted | **Yes** | **Account, workflow, tries, keys** |
+| 6 | Empty app that builds | Private | The PC's token in use (condition 2 of the security summary) | **Yes** | **The PC's token and access.** Turns Actions settings on, if they are off. Pushes the workflow |
+| 7 | Signing | A third private repository | 6, and the signing repository's owner chosen | **Yes** | **Account, workflow, tries, keys** |
 | 8 | First TestFlight build: the empty app | Private | 7 | No | **Starts the build, installs it** |
 | 9 | Keychain, connection, camera | Private | 3, 6 | **Yes** | — |
 | 10 | Drawing view and bar | Private | 5, 5b, 6 | No | — |
@@ -102,20 +102,21 @@ before the real app waits for it.
 
 ### 6. Empty app that builds
 
-- **Doesn't begin** before the maintainer has accepted condition 2 of the security summary and the PC uses its token (their
-  items 2 and 3 below). An agent writes the instructions for the token and the settings first.
+- **Doesn't begin** before the PC uses its limited token (the maintainer's item 3 below; condition 2 of the security summary,
+  accepted on 2026-12-23). The steps for it are in [`pc-token-steps.md`](pc-token-steps.md).
 - **Builds:** the Xcode project, a screen that shows its version, a workflow that builds it and runs its tests in the
   simulator without any secret, the guards from this repository, and `AGENTS.md`.
 - **To settle in this step:** how the project file is made without a Mac: by hand and kept small, or by a generator pinned by
   version and checksum `[NEEDS VERIFICATION: which works]`. Either way the finished file is committed, with a shared scheme,
   so that a reviewer can read what is built.
-- **The workflow file** is pushed by the maintainer: the PC's token has no right for workflows (proposed).
+- **The workflow file** is pushed by the maintainer: the PC's token has no right for workflows.
 - **Proven by:** a green run. It runs by hand and on pull requests that change the app, because the minutes cost money. By hand
   means by the maintainer: the token can't start runs either.
 
 ### 7. Signing
 
-- **Doesn't begin** before the maintainer has accepted part 1 of the security summary. That GitHub signs is decided (ADR 0019).
+- **Doesn't begin** before the maintainer has chosen the signing repository's owner (backlog, item 44). Part 1 of the security
+  summary is accepted, and that GitHub signs is decided (ADR 0019).
 - **Builds:** an agent writes the workflow and the fixed list as a proposal, and the instructions for the tries. The maintainer
   pushes both files to the third repository from another device, in the order of condition 9. The build number is the run's
   number.
@@ -196,8 +197,8 @@ Agents do none of this. An agent writes the exact instructions for each step fir
 
 1. **Enrol** as an individual, with the account secured as condition 1 of the security summary says. In the Apple Developer app the whole enrolment must happen on one
    device and asks for a photo ID ([source](raw-sources/apple-enroll-as-an-individual.md)). Accept the agreement.
-2. **Decide on part 1 of the security summary,** with the PC's token (condition 2) and the owner of the signing repository. Who
-   signs is decided: GitHub. Condition 2 is due before step 6, the rest before step 7.
+2. **Done on 2026-12-23: part 1 of the security summary is accepted,** with the PC's token (condition 2). Still to choose, before
+   step 7: the owner of the signing repository.
 3. **Limit the PC's access, before step 6,** from another device: set the organisation's settings, make the fine-grained token,
    end every OAuth authorisation, classic token, SSH key and browser session on GitHub that isn't needed, remove GitHub Apps or
    limit them to chosen repositories, and let no broader login be stored in that Windows account. From then on, never confirm a sign-in that a program or an agent on the PC started.

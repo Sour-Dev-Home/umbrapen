@@ -23,7 +23,7 @@ rejected, what we gave up, when to revisit). A record stays **Proposed** until t
 | [0016](0016-live-mirroring.md) | Live mirroring of the monitor the pen draws on: agreed to on the PC each time, paused after 10 minutes without a touch, on a connection of its own, JPEG first; never in a released Safari page | Accepted |
 | [0017](0017-adjustable-pressure-curve.md) | An adjustable pressure curve of three numbers; a touch too light to draw hovers | Proposed |
 | [0018](0018-waiting-for-a-paired-ipad.md) | At the start and on "Connect iPad" the port opens for 10 minutes, for iPads that are already paired; when Umbrapen quits, the iPad's page keeps its key for up to 10 minutes | Proposed |
-| [0019](0019-native-app-through-testflight.md) | The native app reaches the iPad through TestFlight; WebSocket first | Proposed (TestFlight and WebSocket first are decided; who signs is open) |
+| [0019](0019-native-app-through-testflight.md) | The native app reaches the iPad through TestFlight; WebSocket first | Proposed (decided: TestFlight, WebSocket first, GitHub signs, the signing rules) |
 
 Decided elsewhere, without their own record: the input path (synthetic pointer now, HID dongle later) in the brief and
 `spec-v0.md` §6. The iPad app's build toolchain was decided in [`security-summary.md`](../security-summary.md) (part 2) and

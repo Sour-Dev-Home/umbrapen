@@ -97,13 +97,11 @@ TestFlight, and wants the app built now ([ADR 0019](adr/0019-native-app-through-
 - **40:** an empty app goes to TestFlight before the real one.
 - **38:** GitHub signs, with a third private repository. Xcode Cloud falls away, because it needs a trusted Mac once (ADR 0019,
   "Who signs").
-- **42, in part:** agents get no second GitHub account; the maintainer's own is used.
+- **42:** agents get no second GitHub account; the maintainer's own is used. Part 1 of `security-summary.md` is accepted, with a
+  limited token on the PC in place of the second account. Condition 2 is due before step 6, the rest before step 7.
 
 **Open, for the maintainer:**
 - **41:** Which answer does Apple's encryption question get? Only the maintainer can give it, perhaps with a lawyer (ADR 0004).
-- **42, the rest:** Is part 1 of `security-summary.md` accepted, with a limited token on the PC in place of the second account
-  (condition 2, "The PC's token")? Recommended: yes, with what is weaker read first. Condition 2 is due before step 6,
-  the rest before step 7.
 - **43:** Before plan step 6, the security reviewer's instructions (`.claude/agents/security-reviewer.md`) need the
   conditions of `security-summary.md`, part 1. That is a change of its own, which the maintainer approves.
 - **44:** Does the signing repository get an owner of its own, a second organisation? Recommended: yes. A token reaches one
