@@ -2,7 +2,9 @@
 // At the root because SwiftPM needs it there; the code is in swift/ (ADR 0006).
 import PackageDescription
 
-let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+// Only on Linux, where scripts/check.sh builds this. Xcode silences the warnings of a package that an app uses, and the
+// compiler refuses both together: "conflicting options '-warnings-as-errors' and '-suppress-warnings'".
+let strict: [SwiftSetting] = [.treatAllWarnings(as: .error, .when(platforms: [.linux]))]
 
 let package = Package(
     name: "Umbrapen",
