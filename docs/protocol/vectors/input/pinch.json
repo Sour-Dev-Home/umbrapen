@@ -100,20 +100,40 @@
     "taps": []
   },
   {
-    "name": "two fingers: landed less than 300 ms after the Pencil lifted, they wait for that to be over, each on its own",
+    "name": "two fingers: landed less than 80 ms after the Pencil lifted, they begin after that, and what one moved meanwhile counts",
     "allowed": 3,
     "steps": [
       { "do": "pen", "phase": "down", "at": 700 },
       { "do": "pen", "phase": "up", "at": 701 },
-      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 850 },
-      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 870 },
-      { "do": "move", "id": 1, "x": 0, "y": 100, "at": 950 },
-      { "do": "move", "id": 1, "x": 20, "y": 100, "at": 1050 },
-      { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1060 },
-      { "do": "move", "id": 2, "x": 324, "y": 100, "at": 1070 },
-      { "do": "move", "id": 2, "x": 325, "y": 100, "at": 1080 }
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 710 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 720 },
+      { "do": "move", "id": 1, "x": 70, "y": 100, "at": 750 },
+      { "do": "move", "id": 2, "x": 205, "y": 100, "at": 790 },
+      { "do": "move", "id": 1, "x": 65, "y": 100, "at": 800 }
     ],
-    "gesture": [{ "is": "start", "at": 1080, "x": 172.5, "y": 100, "apart": 305 }],
+    "gesture": [{ "is": "start", "at": 800, "x": 135, "y": 100, "apart": 140 }],
+    "taps": []
+  },
+  {
+    "name": "two fingers: from 80 ms after the Pencil they move the view, and until 300 ms after it they still make no tap",
+    "allowed": 3,
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 600 },
+      { "do": "pen", "phase": "up", "at": 700 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 780 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 790 },
+      { "do": "up", "id": 1, "x": 100, "y": 100, "at": 850 },
+      { "do": "up", "id": 2, "x": 200, "y": 100, "at": 860 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 900 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 910 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 930 },
+      { "do": "up", "id": 1, "x": 50, "y": 100, "at": 940 },
+      { "do": "up", "id": 2, "x": 200, "y": 100, "at": 950 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 930, "x": 125, "y": 100, "apart": 150 },
+      { "is": "end", "at": 940 }
+    ],
     "taps": []
   },
   {
@@ -131,17 +151,17 @@
     "taps": []
   },
   {
-    "name": "two fingers: a third that lands in the 300 ms after the Pencil spoils them for good",
+    "name": "two fingers: a third that lands in the 80 ms after the Pencil spoils them for good",
     "allowed": 3,
     "steps": [
       { "do": "pen", "phase": "down", "at": 700 },
       { "do": "pen", "phase": "up", "at": 701 },
-      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 850 },
-      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 860 },
-      { "do": "down", "id": 3, "x": 300, "y": 100, "at": 870 },
-      { "do": "up", "id": 3, "x": 300, "y": 100, "at": 900 },
-      { "do": "move", "id": 1, "x": 90, "y": 100, "at": 1050 },
-      { "do": "move", "id": 1, "x": 0, "y": 100, "at": 1060 }
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 710 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 715 },
+      { "do": "down", "id": 3, "x": 300, "y": 100, "at": 720 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 850 },
+      { "do": "up", "id": 3, "x": 300, "y": 100, "at": 860 },
+      { "do": "move", "id": 1, "x": 0, "y": 100, "at": 870 }
     ],
     "gesture": [],
     "taps": []
@@ -161,16 +181,16 @@
     "taps": []
   },
   {
-    "name": "two fingers: it works again 300 ms after the Pencil lifted",
+    "name": "two fingers: it works again 80 ms after the Pencil lifted",
     "allowed": 3,
     "steps": [
       { "do": "pen", "phase": "down", "at": 600 },
       { "do": "pen", "phase": "up", "at": 700 },
-      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
-      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
-      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 1050 }
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 780 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "at": 800 },
+      { "do": "move", "id": 1, "x": 50, "y": 100, "at": 830 }
     ],
-    "gesture": [{ "is": "start", "at": 1050, "x": 125, "y": 100, "apart": 150 }],
+    "gesture": [{ "is": "start", "at": 830, "x": 125, "y": 100, "apart": 150 }],
     "taps": []
   },
   {
@@ -340,7 +360,7 @@
     "steps": [
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
       { "do": "move", "id": 1, "x": 126, "y": 100, "at": 1050 },
-      { "do": "move", "id": 1, "x": 130, "y": 100, "wide": 120, "at": 1100 },
+      { "do": "move", "id": 1, "x": 130, "y": 100, "wide": 160, "at": 1100 },
       { "do": "down", "id": 2, "x": 300, "y": 100, "at": 1200 },
       { "do": "move", "id": 2, "x": 270, "y": 100, "at": 1250 }
     ],
@@ -356,7 +376,7 @@
     "allowed": 3,
     "steps": [
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
-      { "do": "down", "id": 2, "x": 200, "y": 100, "wide": 125, "at": 1020 },
+      { "do": "down", "id": 2, "x": 200, "y": 100, "wide": 146, "at": 1020 },
       { "do": "move", "id": 1, "x": 102, "y": 100, "at": 1030 },
       { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1050 },
       { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1060 }
@@ -373,7 +393,7 @@
     "steps": [
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
       { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
-      { "do": "move", "id": 1, "x": 102, "y": 100, "wide": 104, "at": 1030 },
+      { "do": "move", "id": 1, "x": 102, "y": 100, "wide": 146, "at": 1030 },
       { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1050 },
       { "do": "move", "id": 2, "x": 300, "y": 100, "at": 1060 }
     ],
@@ -402,7 +422,7 @@
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
       { "do": "down", "id": 2, "x": 200, "y": 100, "at": 1020 },
       { "do": "move", "id": 2, "x": 230, "y": 100, "at": 1050 },
-      { "do": "move", "id": 1, "x": 90, "y": 100, "wide": 120, "at": 1060 },
+      { "do": "move", "id": 1, "x": 90, "y": 100, "wide": 160, "at": 1060 },
       { "do": "move", "id": 2, "x": 240, "y": 100, "at": 1070 },
       { "do": "up", "id": 2, "x": 240, "y": 100, "at": 1100 }
     ],
@@ -513,7 +533,7 @@
     "steps": [
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
       { "do": "move", "id": 1, "x": 160, "y": 100, "at": 1050 },
-      { "do": "move", "id": 1, "x": 170, "y": 100, "wide": 120, "at": 1060 },
+      { "do": "move", "id": 1, "x": 170, "y": 100, "wide": 160, "at": 1060 },
       { "do": "cancel", "id": 1, "at": 1070 },
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1100 },
       { "do": "move", "id": 1, "x": 124, "y": 100, "at": 1150 },
@@ -567,7 +587,7 @@
     "steps": [
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
       { "do": "move", "id": 1, "x": 126, "y": 100, "at": 1050 },
-      { "do": "down", "id": 2, "x": 250, "y": 100, "wide": 120, "at": 1100 },
+      { "do": "down", "id": 2, "x": 250, "y": 100, "wide": 160, "at": 1100 },
       { "do": "move", "id": 2, "x": 350, "y": 100, "at": 1110 }
     ],
     "gesture": [
@@ -619,7 +639,7 @@
     "name": "one finger: it isn't made by a wide contact",
     "allowed": 3,
     "steps": [
-      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 120, "at": 1000 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 160, "at": 1000 },
       { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1050 }
     ],
     "gesture": [],
@@ -630,7 +650,7 @@
     "allowed": 3,
     "steps": [
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
-      { "do": "move", "id": 1, "x": 105, "y": 100, "wide": 120, "at": 1020 },
+      { "do": "move", "id": 1, "x": 105, "y": 100, "wide": 160, "at": 1020 },
       { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1050 }
     ],
     "gesture": [],
@@ -642,7 +662,7 @@
     "steps": [
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
       { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
-      { "do": "move", "id": 1, "x": 150, "y": 100, "wide": 120, "at": 1060 },
+      { "do": "move", "id": 1, "x": 150, "y": 100, "wide": 160, "at": 1060 },
       { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1070 }
     ],
     "gesture": [
@@ -652,14 +672,14 @@
     "taps": []
   },
   {
-    "name": "one finger: 80 wide is a palm, and a hair less is a finger",
+    "name": "one finger: 130 wide is a palm, and a hair less is a finger",
     "allowed": 3,
     "steps": [
-      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 80, "at": 1000 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 130, "at": 1000 },
       { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1050 },
       { "do": "up", "id": 1, "x": 200, "y": 100, "at": 1100 },
-      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 79.9, "at": 2000 },
-      { "do": "move", "id": 1, "x": 200, "y": 100, "wide": 79.9, "at": 2050 }
+      { "do": "down", "id": 1, "x": 100, "y": 100, "wide": 129.9, "at": 2000 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "wide": 129.9, "at": 2050 }
     ],
     "gesture": [{ "is": "start", "at": 2050, "x": 200, "y": 100, "apart": 0 }],
     "taps": []
@@ -687,58 +707,69 @@
     "taps": []
   },
   {
-    "name": "one finger: it isn't made less than 300 ms after the Pencil, and is with the next touch",
-    "allowed": 3,
-    "steps": [
-      { "do": "pen", "phase": "down", "at": 600 },
-      { "do": "pen", "phase": "up", "at": 701 },
-      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1000 },
-      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1050 },
-      { "do": "up", "id": 1, "x": 125, "y": 100, "at": 1060 },
-      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 1100 },
-      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 1150 }
-    ],
-    "gesture": [{ "is": "start", "at": 1150, "x": 125, "y": 100, "apart": 0 }],
-    "taps": []
-  },
-  {
-    "name": "one finger: landed less than 300 ms after the Pencil lifted, it begins 24 px from where it was right after them",
+    "name": "one finger: it isn't made less than 80 ms after the Pencil, and is with the next touch",
     "allowed": 3,
     "steps": [
       { "do": "pen", "phase": "down", "at": 600 },
       { "do": "pen", "phase": "up", "at": 701 },
       { "do": "down", "id": 1, "x": 100, "y": 100, "at": 710 },
-      { "do": "move", "id": 1, "x": 180, "y": 100, "at": 1000 },
-      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1001 },
-      { "do": "move", "id": 1, "x": 224, "y": 100, "at": 1021 },
-      { "do": "move", "id": 1, "x": 230, "y": 100, "at": 1031 },
-      { "do": "up", "id": 1, "x": 230, "y": 100, "at": 1041 }
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 780 },
+      { "do": "up", "id": 1, "x": 125, "y": 100, "at": 780 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 800 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 850 }
     ],
-    "gesture": [
-      { "is": "start", "at": 1031, "x": 230, "y": 100, "apart": 0 },
-      { "is": "end", "at": 1041, "speed": [750, 0] }
-    ],
+    "gesture": [{ "is": "start", "at": 850, "x": 125, "y": 100, "apart": 0 }],
     "taps": []
   },
   {
-    "name": "one finger: also one that waited for the Pencil's 300 ms begins within a second of its landing",
+    "name": "one finger: landed right after the Pencil lifted, it begins 80 ms after that, from where it is then, and its whole way counts for its speed",
     "allowed": 3,
     "steps": [
       { "do": "pen", "phase": "down", "at": 600 },
       { "do": "pen", "phase": "up", "at": 701 },
-      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 900 },
-      { "do": "move", "id": 1, "x": 100, "y": 100, "at": 1100 },
-      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1900 },
-      { "do": "up", "id": 1, "x": 200, "y": 100, "at": 1990 },
-      { "do": "pen", "phase": "down", "at": 2600 },
-      { "do": "pen", "phase": "up", "at": 2701 },
-      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 2900 },
-      { "do": "move", "id": 1, "x": 100, "y": 100, "at": 3100 },
-      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 3901 }
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 710 },
+      { "do": "move", "id": 1, "x": 140, "y": 100, "at": 750 },
+      { "do": "move", "id": 1, "x": 160, "y": 100, "at": 780 },
+      { "do": "move", "id": 1, "x": 180, "y": 100, "at": 781 },
+      { "do": "up", "id": 1, "x": 180, "y": 100, "at": 800 }
     ],
     "gesture": [
-      { "is": "start", "at": 1900, "x": 200, "y": 100, "apart": 0 },
-      { "is": "end", "at": 1990 }
+      { "is": "start", "at": 781, "x": 180, "y": 100, "apart": 0 },
+      { "is": "end", "at": 800, "speed": [800, 0] }
+    ],
+    "taps": []
+  },
+  {
+    "name": "one finger: after the Pencil's 80 ms too it begins further from its landing than a tap may get, however far it was meanwhile",
+    "allowed": 3,
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 600 },
+      { "do": "pen", "phase": "up", "at": 701 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 710 },
+      { "do": "move", "id": 1, "x": 150, "y": 100, "at": 750 },
+      { "do": "move", "id": 1, "x": 124, "y": 100, "at": 790 },
+      { "do": "move", "id": 1, "x": 125, "y": 100, "at": 800 }
+    ],
+    "gesture": [{ "is": "start", "at": 800, "x": 125, "y": 100, "apart": 0 }],
+    "taps": []
+  },
+  {
+    "name": "one finger: also one that waited for the Pencil's 80 ms begins within a second of its landing",
+    "allowed": 3,
+    "steps": [
+      { "do": "pen", "phase": "down", "at": 600 },
+      { "do": "pen", "phase": "up", "at": 701 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 710 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1710 },
+      { "do": "up", "id": 1, "x": 200, "y": 100, "at": 1800 },
+      { "do": "pen", "phase": "down", "at": 2600 },
+      { "do": "pen", "phase": "up", "at": 2701 },
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 2710 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 3711 }
+    ],
+    "gesture": [
+      { "is": "start", "at": 1710, "x": 200, "y": 100, "apart": 0 },
+      { "is": "end", "at": 1800 }
     ],
     "taps": []
   },
@@ -777,15 +808,15 @@
     "taps": []
   },
   {
-    "name": "one finger: one that was wide in the 300 ms after the Pencil moves nothing after them either",
+    "name": "one finger: one that was wide in the 80 ms after the Pencil moves nothing after them either",
     "allowed": 3,
     "steps": [
       { "do": "pen", "phase": "down", "at": 600 },
       { "do": "pen", "phase": "up", "at": 701 },
-      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 850 },
-      { "do": "move", "id": 1, "x": 100, "y": 100, "wide": 120, "at": 900 },
-      { "do": "move", "id": 1, "x": 100, "y": 100, "at": 1050 },
-      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 1100 }
+      { "do": "down", "id": 1, "x": 100, "y": 100, "at": 710 },
+      { "do": "move", "id": 1, "x": 100, "y": 100, "wide": 160, "at": 740 },
+      { "do": "move", "id": 1, "x": 100, "y": 100, "at": 800 },
+      { "do": "move", "id": 1, "x": 200, "y": 100, "at": 850 }
     ],
     "gesture": [],
     "taps": []

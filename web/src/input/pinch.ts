@@ -2,7 +2,7 @@
 // Pencil contacts as taps.ts, whose limits decide where a tap ends and this begins: a finger that moved this far has
 // spoiled the tap.
 import { PenPhase, ViewFingers } from "../protocol/message";
-import { AFTER_PEN_US, FINGER_LOST_US, QUIET_AFTER_INTERRUPTION_US, TAP_MAX_MOVE_PX } from "./taps";
+import { FINGER_LOST_US, QUIET_AFTER_INTERRUPTION_US, TAP_MAX_MOVE_PX } from "./taps";
 
 // First guesses, to be tuned on the iPad: both keep a palm out, which lands bit by bit, rests, and slides later.
 /** Two fingers that belong together land this close to each other. */
@@ -12,14 +12,21 @@ const TOGETHER_US = 300_000n;
  * Pencil: the limit tells a hand that rests from a finger, and the wait makes no hand rest less.
  */
 const BEGINS_WITHIN_US = 1_000_000n;
+/**
+ * No gesture begins this shortly after the Pencil. Less than the 300 ms of a tap, because a swipe is over in 200 to 300:
+ * with 300 the maintainer often needed two, with 80 the view moved in 156 of 163 touches that went further than a tap may,
+ * and not under a palm that rested while writing (Safari, iPad Air 3, 2026-12-23; PALM_PX was still 80).
+ */
+const AFTER_PEN_US = 80_000n;
 /** A finger's speed when it lifts is that of its moves in this time before. One that rested longer has none. */
 const SPEED_OVER_US = 80_000n;
 /**
- * One contact alone that is this wide moves nothing: it may be the hand's side. With two the width says nothing, because a
- * thumb is as wide: fingers that pinched came out up to 146 wide in Safari on an iPad Air 3 (2026-12-23). How wide a palm
- * is there is [NEEDS VERIFICATION]. Where nobody says, a contact counts as narrow.
+ * One contact alone that is this wide moves nothing: it may be the hand's side. In Safari on an iPad Air 3 (2026-12-23)
+ * swipes of one finger came out up to about 104 wide, and resting hands mostly at about 160 to 225, though one began at
+ * 104. With two the width says nothing, because thumbs that pinched were up to 146. Where nobody says, a contact counts as
+ * narrow. 130 itself is [NEEDS VERIFICATION: writing with a resting palm].
  */
-const PALM_PX = 80;
+const PALM_PX = 130;
 
 /** In CSS px: where the finger is and 0, or the point between two and how far apart they are. */
 export interface Fingers {
@@ -51,12 +58,12 @@ interface Place {
 }
 
 interface Finger {
-  /** Where it landed, or was right after the time in which the Pencil still keeps it from moving anything. */
+  /** Where it landed. */
   from: Place;
   x: number;
   y: number;
   lastUs: bigint;
-  /** Its latest places since `from`, for its speed. */
+  /** Its latest places, for its speed. Also those of the wait after the Pencil: it did move that fast. */
   trail: Place[];
   /** It has been too wide for a finger. */
   isPalm: boolean;
@@ -117,13 +124,9 @@ export class PinchRecognizer {
     }
     Object.assign(finger, { x, y, lastUs: timeUs, isPalm: finger.isPalm || contactPx >= PALM_PX });
     if (this.isSpoiled) return;
-    const place = { x, y, timeUs };
-    if (!this.isMoving && this.isSoonAfterPen(finger.from.timeUs)) {
-      // What it did in that time is without effect, so it begins anew here.
-      if (!this.isSoonAfterPen(timeUs)) Object.assign(finger, { from: place, trail: [place] });
-      return;
-    }
-    finger.trail = [...finger.trail.filter((old) => timeUs - old.timeUs <= SPEED_OVER_US), place];
+    finger.trail = [...finger.trail.filter((old) => timeUs - old.timeUs <= SPEED_OVER_US), { x, y, timeUs }];
+    // Only a wait: how far it gets meanwhile counts.
+    if (!this.isMoving && this.isSoonAfterPen(timeUs)) return;
     if (finger.isPalm && this.fingers.size === 1) {
       // It moves the view no more, but may still be the first of two.
       if (this.isMoving) this.on.abort();

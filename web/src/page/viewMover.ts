@@ -16,11 +16,12 @@ const ANSWER_WAIT_US = 250_000n;
 const GIVE_UP_US = 1_000_000n;
 
 // The glide after a fast swipe. First guesses, to be tuned on the iPad; the speeds are in CSS px a second.
+// The maintainer tried a decay of 120 and 138 ms and asked for more both times.
 /** A slower finger puts the view down where it wants it. */
 const GLIDE_ABOVE = 500;
 const GLIDE_MAX = 2500;
-/** After this long the speed is 1/e of what it was. So a glide goes on for at most 300 px. */
-const GLIDE_DECAY_S = 0.12;
+/** After this long the speed is 1/e of what it was. So a glide goes on for at most 450 px. */
+const GLIDE_DECAY_S = 0.18;
 /** Slower than this it is over. */
 const GLIDE_OVER_BELOW = 20;
 

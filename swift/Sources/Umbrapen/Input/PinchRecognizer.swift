@@ -20,12 +20,12 @@ struct PinchRecognizer {
     }
 
     private struct Finger {
-        /// Where it landed, or was right after the time in which the Pencil still keeps it from moving anything.
+        /// Where it landed.
         var from: Place
         var x: Double
         var y: Double
         var lastUs: UInt64
-        /// Its latest places since `from`, for its speed.
+        /// Its latest places, for its speed. Also those of the wait after the Pencil: it did move that fast.
         var trail: [Place]
         /// It has been too wide for a finger.
         var isPalm: Bool
@@ -37,12 +37,18 @@ struct PinchRecognizer {
     /// From the last finger's landing to the first real move. From the landing also when a finger had to wait after the
     /// Pencil: the limit tells a hand that rests from a finger, and the wait makes no hand rest less.
     private static let beginsWithinUs: Int64 = 1_000_000
+    /// No gesture begins this shortly after the Pencil. Less than the 300 ms of a tap, because a swipe is over in 200 to
+    /// 300: with 300 the maintainer often needed two, with 80 the view moved in 156 of 163 touches that went further than
+    /// a tap may, and not under a palm that rested while writing (Safari, iPad Air 3, 2026-12-23; the
+    /// width below was still 80).
+    private static let afterPenUs: Int64 = 80_000
     /// A finger's speed when it lifts is that of its moves in this time before. One that rested longer has none.
     private static let speedOverUs: Int64 = 80_000
-    /// One contact alone that is this wide moves nothing: it may be the hand's side. With two the width says nothing,
-    /// because a thumb is as wide: fingers that pinched came out up to 146 wide in Safari on an iPad Air 3 (2026-12-23).
-    /// How wide a palm is, and either in this app, is [NEEDS VERIFICATION].
-    private static let palmPt = 80.0
+    /// One contact alone that is this wide moves nothing: it may be the hand's side. In Safari on an iPad Air 3
+    /// (2026-12-23) swipes of one finger came out up to about 104 wide, and resting hands mostly at about 160 to 225,
+    /// though one began at 104. With two the width says nothing, because thumbs that pinched were up to 146. How wide any
+    /// of them is in this app is [NEEDS VERIFICATION].
+    private static let palmPt = 130.0
     /// No surface is this large, so a place further out is none.
     private static let maxPlace = 1_000_000.0
     /// Bits of `ShownView.fingers`.
@@ -111,18 +117,11 @@ struct PinchRecognizer {
         fingers[id] = finger
         guard !isSpoiled else { return }
         guard Self.isPlace(x, y) else { return finish(.abort) }
-        let place = Place(x: x, y: y, timeUs: timeUs)
-        if !isMoving, isSoonAfterPen(finger.from.timeUs) {
-            // What it did in that time is without effect, so it begins anew here.
-            if !isSoonAfterPen(timeUs) {
-                (finger.from, finger.trail) = (place, [place])
-                fingers[id] = finger
-            }
-            return
-        }
         finger.trail.removeAll { microseconds(from: $0.timeUs, to: timeUs) > Self.speedOverUs }
-        finger.trail.append(place)
+        finger.trail.append(Place(x: x, y: y, timeUs: timeUs))
         fingers[id] = finger
+        // Only a wait: how far it gets meanwhile counts.
+        guard isMoving || !isSoonAfterPen(timeUs) else { return }
         if finger.isPalm, fingers.count == 1 {
             // It moves the view no more, but may still be the first of two.
             if isMoving { events.append(.abort) }
@@ -190,7 +189,7 @@ struct PinchRecognizer {
 
     /// Whether the Pencil lifted so shortly before that a finger may still be the hand that held it.
     private func isSoonAfterPen(_ timeUs: UInt64) -> Bool {
-        penEndUs.map { microseconds(from: $0, to: timeUs) < TapRecognizer.afterPenUs } ?? false
+        penEndUs.map { microseconds(from: $0, to: timeUs) < Self.afterPenUs } ?? false
     }
 
     /// Up to the lift and not to the last move, so that a finger that slows to a stop comes out slow.
