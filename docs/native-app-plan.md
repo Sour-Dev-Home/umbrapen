@@ -27,11 +27,17 @@ holds, are in [ADR 0019](adr/0019-native-app-through-testflight.md) (Proposed). 
 | 13 | A listener in the PC's release | Public | — | **Yes** | — |
 | 14 | Mirroring in the app | Both | 12 | **Yes** | **Tries it, films the delay** |
 | 15 | Instant ink, and a sharp picture when the screen rests | Both | 14 | **Yes** | **Tries it, films the delay** |
+| 16 | Problems that explain themselves | Both | 14 | **Yes** | — |
+| 17 | Made-up setups and rough handling | Both | 14 | No | — |
+| 18 | Testers in small groups | — | 13, 16, 17, and a change of ADR 0019 | No | **Decides on each group** |
 
 **After step 12 comes step 14** (decided by the maintainer on 2026-12-24), before anything else that the first version leaves
 out. Steps 14 and 15 get their details when step 12 is done. **Step 14 uses a development build of the PC program: a release
 still has no `/mirror`** (ADR 0019). Before it begins, the maintainer decides on the connection for the pictures, on the
 agreement on the PC (ADR 0016) and on mirroring in a release.
+
+**Fewer signed builds, each with more in it** (decided by the maintainer on 2026-12-24). The first one of the real app holds steps
+9, 10 and 14, so steps 11 and 12 come with it. The second one holds steps 15 and 16, among others.
 
 **At the same time:** steps 1 to 5 (the core) and 6 to 8 (the way to the iPad) don't touch each other. After step 1, step 5
 can go beside 2 to 4. Steps 9 and 10 can go together. Step 13 can go at any time and isn't needed for step 12, which uses a
@@ -211,25 +217,28 @@ With a development build of the PC program. The maintainer's list, results in th
 Decided by the maintainer on 2026-12-24. There is one iPad, one PC and one network to try things on, and the maintainer can't
 check others. So made-up setups come first, and real ones only from testers.
 
-### 14. Problems that explain themselves (second signed build)
+### 16. Problems that explain themselves
 
 - **Builds:** a short event log on each side, kept on the device, with a size limit: connected, connection lost, a stroke ended early,
   mirroring ended and why, monitors and scaling as numbers. **Never** a stroke, a position, anything on the screen, a name, an
-  address or a key. "Report a problem" shows the whole text first, and only the person sends it. No automatic reports.
-- **Proven by:** a test that fails for a field that isn't on the list of allowed ones; a log from a made-up fault that the state test
-  can replay. Security review.
+  address or a key. "Report a problem" shows the whole text first, and only the person sends it. No automatic reports. This is what
+  the threat model (row 13) and ADR 0009 call "Export diagnostics"; row 13 changes with it.
+- **Proven by:** a test that fails for a field that isn't on the list of allowed ones; a log from a made-up fault, replayed by
+  the core's test that walks through random sequences of events.
 
-### 15. Made-up setups and rough handling (before the first tester outside)
+### 17. Made-up setups and rough handling
 
 - **Builds:** tests over a table of made-up monitors (one to three, left of and above the main one, upright, 100 to 300 % scaling)
   for the pen's place, the outline and the picture; a slow, lossy and stuttering connection between the core and the agent;
   random and damaged messages against every reader, for a long run; hours of simulated drawing with memory and delay watched;
   many threads against the agent's session at once; the app's screens in several iPad sizes in the simulator.
-- **What this can't show:** real drivers, routers and firewalls, a newer Pencil with hover, other iPads. The page and the app say
-  plainly what was tried.
+- **What this can't show:** real drivers, routers and firewalls, a newer Pencil with hover, other iPads. The app and its
+  description say plainly what was tried.
 
-### 16. Testers in small groups
+### 18. Testers in small groups
 
+- **Not allowed yet:** ADR 0019 says "Internal only: the maintainer", until the first version works. It changes first, and Apple may
+  review a build for testers outside.
 - 5 to 10 people whose setups differ, then about 50, then everyone. The first group is chosen for what we lack: an iPad with hover,
   two monitors, Windows 10, left-handed use, a different router. Each step waits for the maintainer's OK, and nobody is
   invited or written to before that.
