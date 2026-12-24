@@ -3,8 +3,15 @@
 For the maintainer, before step 6 of [the plan](native-app-plan.md). These steps carry out item 3 of "What the maintainer does,
 in order". The rules behind them are in [the security summary](security-summary.md), part 1, condition 2 and "The PC's token".
 
-**What you get:** the PC can read and change code, pull requests and issues in `umbrapen` and `umbrapen-app`, and nothing
-else on GitHub.
+**What you get:** the PC can read and change code, pull requests and issues in `umbrapen`, `umbrapen-app` and the other
+repositories of the organisation that you choose ("your list"), and nothing else on GitHub. Write your list down now.
+**Never on it:** the signing repository, and any repository with a secret or a workflow that opens GitHub more widely than this
+token, or Apple. You see a repository's secrets by name under its **Settings**, **Secrets and variables**, **Actions**
+`[NEEDS VERIFICATION: the names of these pages]`. Also read its files in `.github/workflows` and look
+for `secrets.`: they name the secrets that a workflow uses. `secrets.GITHUB_TOKEN` doesn't count: it reaches that repository only
+([source](raw-sources/github-machine-accounts-deploy-keys-artifacts.md)). **A repository that deploys something by itself, or holds
+logins for other services, goes on the list only if you accept that a thief of the token could use those.** If you're unsure, leave
+it off.
 
 **Not part of this:** the signing repository. It comes at step 7 of the plan. Whether it gets an owner of its own is still open
 ([backlog](grilling-backlog.md), item 44), and nothing here depends on it.
@@ -53,7 +60,7 @@ Where a step says "stop and ask", describe what you see in a chat on the other d
    support can't let you back in* [P].
 6. Check that your second factor works on a device other than the PC. If the PC holds the only one, add another first.
 7. On the PC, find out how commits are signed. Open PowerShell from the Start menu, go to your copy of `umbrapen` with `cd`, and
-   run this. Then do the same in your copy of `umbrapen-app`:
+   run this. Then do the same in your copy of each other repository on your list:
 
    ```powershell
    git config --get gpg.format
@@ -95,7 +102,7 @@ Now the token:
    | **Expiration** | 90 days |
    | **Resource owner** | The organisation, **not** your own account |
    | **Repository access** | **Only select repositories** |
-   | **Selected repositories** | `umbrapen` and `umbrapen-app`. The link can't choose them, so do it here |
+   | **Selected repositories** | `umbrapen`, `umbrapen-app` and the rest of your list. The link can't choose them, so do it here |
    | **Permissions**, write | Contents, Issues, Pull requests |
    | **Permissions**, read | Actions, Metadata |
    | Every other permission | Not chosen. Above all not Workflows, Secrets, Administration, Environments, Webhooks, and nothing for the organisation |
@@ -125,7 +132,7 @@ only. Then, on the PC:
 
 | Way | Why not |
 |---|---|
-| Making the token in a private browser window on the PC | Your whole account would be signed in there. A stolen session reaches everything, a stolen token two repositories. A private window doesn't hide it from programs that run as you. Condition 2 of the summary excludes it |
+| Making the token in a private browser window on the PC | Your whole account would be signed in there. A stolen session reaches everything, a stolen token only your list. A private window doesn't hide it from programs that run as you. Condition 2 of the summary excludes it |
 | Opening your password manager on the PC for it | It holds the account's password too |
 | Chat, email, a note that syncs, a photo | A copy stays there, and an agent might read it |
 
@@ -229,7 +236,10 @@ If a copy uses SSH, `git remote -v` shows an address that begins with `git@`. Ch
 repository's name with `.git`, using `git remote set-url origin ADDRESS`: a token works over HTTPS only. If `git remote -v` still shows `git@`, stop and ask: a
 setting turns the address back.
 
-**Don't go on until all five work.** Look first at the token's page on the other device: the owner, both repositories, the
+Run the `git push --dry-run` line in your copy of each other repository on your list too. If there is no copy on the PC, clone it
+first.
+
+**Don't go on until all of them work.** Look first at the token's page on the other device: the owner, your whole list, the
 permissions. After a change there, try again.
 
 ## Part 5: close the organisation to other logins (other device)
@@ -299,7 +309,7 @@ If you don't know what it is, end it too: you can sign in again. **SSH and GPG k
     | GPG key | **Keep** the one from part 1, line 7 |
 
     How the page marks the two kinds is `[NEEDS VERIFICATION]`. If you can't tell them apart, delete nothing and ask.
-12. In both repositories, open **Settings**, then **Deploy Keys** [P]. Remove each key that lies on the PC. One with write access can do
+12. In each of the organisation's repositories, open **Settings**, then **Deploy Keys** [P]. Remove each key that lies on the PC. One with write access can do
     what an administrator can [T].
 
 **Browser sessions, last**
@@ -365,7 +375,7 @@ first may work, the second must fail. Watch it yourself: an agent's report isn't
 
 **F: signing.** `main` takes only signed commits ([harness plan](harness-plan.md), step 6).
 
-1. Run the two commands of part 1, line 7 again, in the same two folders. The answers must be the same.
+1. Run the two commands of part 1, line 7 again, in the same folders. The answers must be the same.
 2. Let the next small change go its usual way. On its pull request, on the other device, the commit must show "Verified" [P].
 3. If it doesn't, see "When something breaks". Older commits stay verified, whatever happens to a key [P].
 
@@ -413,7 +423,7 @@ These tokens work only for repositories that the owner itself holds, not where y
 | `git` or `gh` says that the login is wrong | Look at the token's page: is it past its end date, or deleted? An ended token can't be brought back [P]. Make a new one: "Renewal" |
 | `gh` asks you to log in | The window has no `GH_TOKEN`. Run line 19 of part 3. Never `gh auth login` |
 | Sending is refused, and the change touches `.github/workflows` | Meant to be so. Send that change from the other device |
-| "Not found" for a repository that exists | The token doesn't know it. Is it meant to? Only then add it on the token's page |
+| "Not found" for a repository that exists | The token doesn't know it. Is it meant to? Only then check it against "Never on it" at the top, add it on the token's page, and repeat part 4 for it |
 | A commit shows as unverified | On the other device: **SSH and GPG keys**, **New SSH key**, type **signing**, and paste the **public** key, whose file ends in `.pub` [P]. The key itself is still on the PC, because you deleted no files |
 | A deploy key stopped | Make a new one in that repository's **Deploy Keys**, **without** "Allow write access" [P] |
 | Another program lost its access to the organisation | In **OAuth app policy**, click **Review** beside it, then **Grant access** [P], if you want that program there |
@@ -429,7 +439,7 @@ Do it a week early, so that the old token still works if something goes wrong.
 1. Other device: part 2, lines 4 to 8. Add the date to the name. Keep the old token for now.
 2. PC: close the agents, until A to D of part 7 have passed. Then part 3, lines 1 to 3 and 7 to 9, to remove the old entry.
 3. PC: part 3, lines 12 to 14 with the new token, then line 19.
-4. PC: part 4. All five must work.
+4. PC: part 4. Every line must work, for your whole list.
 5. Other device: **Developer settings**, **Personal access tokens**, **Fine-grained tokens**. **Delete** the **old** one [P].
 6. Look through the lists of part 6 again. Anything new that you didn't add yourself is a warning: end it and find out why.
 7. Do part 7. Once the signing repository exists, also make the tries of condition 2.

@@ -79,7 +79,7 @@ another source is named.
 |---|---|
 | Kind | Fine-grained, never classic: a classic one reaches every repository its owner can reach |
 | Owner | The organisation. Such a token has no rights over the maintainer's account, so it can't add an SSH key there |
-| Repositories | "Only select repositories", chosen by name: `umbrapen` and `umbrapen-app`. **Never the signing repository** |
+| Repositories | "Only select repositories", chosen by name: `umbrapen`, `umbrapen-app`, and other repositories of the organisation that the maintainer chooses (2026-12-23), under the rule below. **Never the signing repository** |
 | May write | Contents, pull requests, issues |
 | May read | Metadata, Actions (runs and their logs) |
 | No access | Everything else, above all workflows, secrets, administration, environments, webhooks, and every right over the organisation |
@@ -90,6 +90,13 @@ another source is named.
 - Nobody on the PC can start or repeat a run by hand, because that needs "Actions: write".
 - GitHub says that such a token can't call its Checks API. Whether `gh` still shows the results of checks is
   `[NEEDS VERIFICATION: with the new token]`.
+
+**Other repositories on the same token.** The maintainer keeps the list on the token's page. **None may hold a secret, or run a
+workflow, that opens GitHub more widely than this token, or Apple:** whoever can write there can use it. A workflow's own `GITHUB_TOKEN` doesn't count, because it reaches its repository
+only ([source](raw-sources/github-machine-accounts-deploy-keys-artifacts.md)). What this costs: a
+stolen token can read and change every repository on the list, change whatever is published from it, and take any secret that its
+workflows use. So each needs as few secrets as possible, and after a leak those are replaced too. The rule is checked again at each
+renewal, and before a repository, a secret or a workflow is added. The token still can't reach the signing.
 
 **If the PC works for several owners:** a token reaches one owner only, a person or an organisation. So each owner gets its own
 token, with the same limits. One owned by the person also gets **no account permissions,** which could otherwise add an SSH key.

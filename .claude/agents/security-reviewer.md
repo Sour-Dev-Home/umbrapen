@@ -81,10 +81,36 @@ the maintainer has decided on it.
 8. **Install and file writes.** No administrator rights except the firewall step, which is explicit and reversible.
    Writes only to the app's own folders. No auto-update without checking a signature or pinned hash.
 9. **Third-party code and tools.** No prebuilt binaries committed. Dependencies pinned (`Package.resolved`, lock files,
-   action SHAs). Licences compatible with the project's. Nothing fetched at build or run time unpinned. xtool, the
-   Xcode SDK and usbipd-win are used as the Phase 0 audit allows (`docs/security-summary.md`); flag anything that goes beyond it.
+   action SHAs). Licences compatible with the project's. Nothing fetched at build or run time unpinned. xtool was
+   dropped (ADR 0019): flag any use of it, of an Apple sign-in by a tool, or of usbipd-win's `bind` or `attach`.
 10. **CI.** Workflow tokens read-only by default; no secrets in `pull_request` jobs from forks; any
     `pull_request_target` job never checks out or runs the PR's code; actions pinned to SHAs.
+
+**10a. Signing and the way to the iPad** (ADR 0019; `docs/security-summary.md`, part 1, which is binding: read its
+conditions before you review anything here). Whoever controls signing controls the app on the iPad. Flag:
+- **Secrets in the wrong place.** Any Apple secret, signing key, API key or deploy key, or a workflow that asks for one, in
+  this repository or `umbrapen-app`, and any secret at all in `umbrapen-app`. They belong only in the signing repository, which
+  agents don't reach. The bundle ID and Team ID never stand in this repository.
+- **Anyone but the maintainer starting a signed build:** any trigger other than by hand, such as a branch, a tag, a schedule,
+  `workflow_run` or `repository_dispatch`; a commit named by a branch, a tag or a short SHA; a commit that isn't on the app's
+  `main`, or isn't checked to be the one that was fetched.
+- **Project code beside the keys.** Building and signing in one job, a cache in either, a deploy key still there while
+  project code or package manifests run, or a signing job that runs anything of the project. The bundle ID and entitlements
+  come from the fixed list, never from the build, and a build that differs, or whose SHA-256 does, stops the run.
+- **Loose parts:** missing `permissions: contents: read`, an action that isn't GitHub's own or isn't pinned by full SHA, a
+  runner that isn't GitHub's, Xcode not named by its path, or a build that may resolve packages beyond the committed
+  `Package.resolved`; `pull_request_target`, `workflow_run` or `repository_dispatch` in any workflow; a deploy key that can
+  write; signing outside a temporary keychain; a build taken from another run; a run that doesn't print the commit, the core's
+  version, the build number and the SHA-256.
+- **A wider reach for the PC or for agents:** a token, login, connector, app or key that reaches the signing repository or
+  App Store Connect, that may change workflows, secrets or settings, or that reaches a repository the summary doesn't allow;
+  any instruction to run `gh auth login`, confirm a device code, or put a token in a command, file, log or chat
+  (the steps in `docs/pc-token-steps.md` are allowed).
+- **Steps moved from the maintainer to an agent** (sign-in, payment, keys, reading and naming the commit, the tries of
+  condition 2), and any secret entered before those tries have failed as they must. An agent's report that they did isn't
+  proof.
+- **Builds that reach testers by themselves,** an app that doesn't show its commit and build number, an API key that is an
+  individual key or has a role above Developer, and the legal name or Team ID unmasked in logs.
 
 ## The guards
 
