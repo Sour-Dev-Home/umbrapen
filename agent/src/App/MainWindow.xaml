@@ -157,8 +157,12 @@
 
       <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
 
-      <Button DockPanel.Dock="Bottom" Content="Pen settings" HorizontalAlignment="Stretch"
-              Margin="{StaticResource GapBelow}" Click="OnPen" />
+      <UniformGrid DockPanel.Dock="Bottom" Rows="1" Margin="{StaticResource GapBelow}">
+        <Button Content="Pen settings" HorizontalAlignment="Stretch" Margin="{StaticResource GapRightHalf}"
+                Click="OnPen" />
+        <Button Content="Report a problem" HorizontalAlignment="Stretch" Margin="{StaticResource GapLeftHalf}"
+                Click="OnReport" />
+      </UniformGrid>
 
       <!-- Empty in a release: development builds add a button here. -->
       <StackPanel x:Name="HomeExtra" DockPanel.Dock="Bottom" />
@@ -235,6 +239,24 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
         <app:PenPage DataContext="{Binding Pen}" Margin="{StaticResource ScrollBarRoom}" />
       </ScrollViewer>
+    </DockPanel>
+
+    <DockPanel>
+      <DockPanel.Style>
+        <Style TargetType="DockPanel">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Page}" Value="Report">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DockPanel.Style>
+      <DockPanel DockPanel.Dock="Top" Margin="{StaticResource GapBelow}">
+        <Button DockPanel.Dock="Right" Content="Back" IsCancel="True" Click="OnHome" />
+        <TextBlock Text="Report a problem" Style="{StaticResource Title}" Margin="0" VerticalAlignment="Center" />
+      </DockPanel>
+      <app:ReportPage />
     </DockPanel>
 
     <StackPanel>

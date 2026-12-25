@@ -1,6 +1,7 @@
 #if DEBUG
 using System.Net;
 using System.Net.WebSockets;
+using Umbrapen.Core;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
@@ -275,7 +276,7 @@ internal sealed class MirrorSocket(
             return false;
         // Whatever the reason (ADR 0016, "When unsure, it ends"). After another end, such as a lock, it is no news.
         var isNews = !mirroring.IsEnded;
-        mirroring.Stop();
+        mirroring.Stop(LogEvent.ScreenTaken);
         if (isNews)
             Lost?.Invoke(reason);
         return true;

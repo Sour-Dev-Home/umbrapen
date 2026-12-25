@@ -50,7 +50,10 @@ public sealed partial class WindowModelTests : IDisposable
         _connection = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
         var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add));
-        _window = new WindowModel(_server, _store, _world, _connection, Pen(), figures);
+        _log = new EventLog(LogPath, _logTime);
+        _server.Happened = _log.Add;
+        _server.Watch = new StrokeWatch(_log.AddLost, _ => { });
+        _window = new WindowModel(_server, _store, _world, _connection, Pen(), figures, Report());
         prompt.Window = _window;
         Refresh();
     }
@@ -61,6 +64,7 @@ public sealed partial class WindowModelTests : IDisposable
         _server.Dispose();
         _connection.Dispose();
         _store.Dispose();
+        _log.Dispose();
         _clients.ForEach(c => c.Dispose());
         Directory.Delete(_folder, recursive: true);
     }
@@ -1004,7 +1008,8 @@ public sealed partial class WindowModelTests : IDisposable
             }
         }
 
-        Shows("home-empty", "Not connected", "None yet. Choose Add iPad to pair yours.", "Pause");
+        Shows("home-empty", "Not connected", "None yet. Choose Add iPad to pair yours.", "Pause", "Report a problem");
+        ShowsTheReport(Shows);
         WaitsOnTheHomePage(Shows);
         using (var release = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => { })))

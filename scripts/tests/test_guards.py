@@ -242,7 +242,7 @@ class ReleaseCase(unittest.TestCase):
                 self.assertNotEqual(check_release.check(self.debug, self.release), [])
 
     def test_the_record_of_lost_strokes_in_the_release_is_found(self):
-        for mark in (b"StrokeWatch\0", b"StrokeLoss\0", b"LostPart\0",b"StrokeLine\0", b"StrokeLog\0", b"StrokeFile\0",
+        for mark in (b"StrokeLine\0", b"StrokeLog\0", b"StrokeFile\0",
                      "--log-lost-strokes".encode("utf-16-le"), "umbrapen-lost-strokes.log".encode("utf-16-le")):
             with self.subTest(mark):
                 (self.release / "Umbrapen.Core.dll").write_bytes(b"\0" + mark)

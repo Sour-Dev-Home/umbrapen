@@ -1,5 +1,5 @@
 """Release guard: a released Umbrapen holds no mirroring yet, so no `/mirror` and no capture (ADR 0016, step 4), and no
-record of lost strokes.
+file of `--log-lost-strokes`. The event log, which is in a release, uses the watch for lost strokes too.
 
 Usage: check_release.py [DEBUG_DIR RELEASE_DIR]  (the defaults are the app's build folders)
 
@@ -56,9 +56,6 @@ MARKS = {
     # The record of lost strokes.
     "the start option for lost strokes": "--log-lost-strokes".encode("utf-16-le"),
     "the lost strokes' file name": "umbrapen-lost-strokes.log".encode("utf-16-le"),
-    "the watch for lost strokes": b"StrokeWatch\0",
-    "the reasons of lost strokes": b"StrokeLoss\0",
-    "the lost part of a stroke": b"LostPart\0",
     "the lost strokes' line": b"StrokeLine\0",
     "the lost strokes' queue": b"StrokeLog\0",
     "the lost strokes' file": b"StrokeFile\0",

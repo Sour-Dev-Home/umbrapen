@@ -1,0 +1,54 @@
+<UserControl x:Class="Umbrapen.App.ReportPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:ClassModifier="internal"
+             Focusable="False"
+             IsVisibleChanged="OnShown">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="This is everything that gets sent. Nothing you drew is in it."
+               TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
+
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding PenHint, NotifyOnTargetUpdated=True}" TargetUpdated="OnSaid"
+               AutomationProperties.LiveSetting="Polite" Margin="{StaticResource GapAbove}">
+      <TextBlock.Style>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding PenHint}" Value="{x:Null}">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </TextBlock.Style>
+    </TextBlock>
+    <TextBlock DockPanel.Dock="Bottom" Text="{Binding ProblemReport.Result, NotifyOnTargetUpdated=True}"
+               TargetUpdated="OnSaid" AutomationProperties.LiveSetting="Polite" Margin="{StaticResource GapAbove}">
+      <TextBlock.Style>
+        <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ProblemReport.Result}" Value="{x:Null}">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </TextBlock.Style>
+    </TextBlock>
+    <UniformGrid DockPanel.Dock="Bottom" Rows="1">
+      <Button Content="Copy" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}"
+              Margin="{StaticResource GapRightHalf}" Click="OnCopy" />
+      <Button Content="Delete log" HorizontalAlignment="Stretch" Margin="{StaticResource GapLeftHalf}"
+              Click="OnDelete" />
+    </UniformGrid>
+
+    <TextBox x:Name="Words" DockPanel.Dock="Bottom" Height="{StaticResource WordsHeight}"
+             Text="{Binding ProblemReport.Words, UpdateSourceTrigger=PropertyChanged}" MaxLength="2000"
+             AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+             AutomationProperties.LabeledBy="{Binding ElementName=WordsTitle}" Margin="{StaticResource GapBelow}" />
+    <TextBlock x:Name="WordsTitle" DockPanel.Dock="Bottom" Text="What happened?" FontWeight="SemiBold"
+               Margin="{StaticResource GapBelowSmall}" />
+
+    <!-- With a caret, so that the arrow keys and a screen reader go through it line by line. -->
+    <TextBox x:Name="Report" Text="{Binding ProblemReport.Text, Mode=OneWay}" IsReadOnly="True"
+             IsReadOnlyCaretVisible="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+             VerticalContentAlignment="Top" AutomationProperties.Name="The report" Margin="{StaticResource GapBelow}" />
+  </DockPanel>
+</UserControl>

@@ -613,11 +613,14 @@ public sealed class MirrorSocketTests
         await mirror.ReceiveAsync();
         await mirror.AnswerAsync();
         var made = mirror.Pictures.Made;
+        var told = new ConcurrentQueue<Core.LogEvent>();
+        mirror.Listening.Server.Happened = told.Enqueue;
 
         mirror.Pictures.Loses = (PictureLoss)reason;
         mirror.Later(20);
 
         await mirror.ClosedAsync();
+        Assert.Equal([Core.LogEvent.ScreenTaken], told);
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
         Assert.True(mirror.Mirroring.IsEnded);
         Assert.InRange(mirror.Pictures.Made, made, made + 1);

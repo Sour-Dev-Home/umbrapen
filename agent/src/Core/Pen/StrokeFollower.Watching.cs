@@ -1,9 +1,8 @@
-#if DEBUG
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Core.Pen;
 
-/// <summary>Tells <see cref="StrokeWatch"/> what became of each frame. In development builds only.</summary>
+/// <summary>Tells <see cref="StrokeWatch"/> what became of each frame.</summary>
 public sealed partial class StrokeFollower
 {
     /// <summary>Set before the first frame, or null.</summary>
@@ -30,4 +29,3 @@ public sealed partial class StrokeFollower
 
     partial void NoteEnd() => Watch?.End();
 }
-#endif

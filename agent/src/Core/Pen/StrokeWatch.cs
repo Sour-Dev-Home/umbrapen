@@ -1,11 +1,11 @@
-#if DEBUG
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Core.Pen;
 
 /// <summary>
-/// Finds the strokes that arrived but weren't drawn from their start, for <c>--log-lost-strokes</c>. It tells an enum or
-/// a count and nothing of the stroke itself. From any thread: its lock is never held while something waits.
+/// Finds the strokes that arrived but weren't drawn from their start, for the event log and <c>--log-lost-strokes</c>.
+/// It tells an enum or a count and nothing of the stroke itself. From any thread: its lock is never held while something
+/// waits.
 /// </summary>
 /// <param name="lost">Told once for each lost stroke, when it is over. Must not wait or throw.</param>
 /// <param name="fine">
@@ -169,4 +169,3 @@ public sealed class StrokeWatch(Action<StrokeLoss, LostPart> lost, Action<int> f
 
     private static bool IsEnd(PenPhase phase) => phase is PenPhase.Up or PenPhase.Cancel;
 }
-#endif

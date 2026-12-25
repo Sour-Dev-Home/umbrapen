@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
+using Umbrapen.Core;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Injection;
@@ -33,6 +34,7 @@ internal sealed class Agent : IDisposable
     private readonly RepeatingTimer _penTimer;
     private readonly RepeatingTimer _serverTimer;
     private readonly RepeatingTimer _connectionTimer;
+    private readonly EventLog _events;
 #if DEBUG
     private readonly StrokeLog? _strokeLog;
 #endif
@@ -58,12 +60,17 @@ internal sealed class Agent : IDisposable
         var pen = _pen = new PenInput(_sink, monitor, clock, delay);
         var prompt = new PostedPrompt(post);
         var taps = new TapKeys(new SyntheticKeyboard(), clock);
-        _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay, taps);
+        var events = _events = new EventLog(
+            Path.Combine(Path.GetDirectoryName(settingsPath)!, EventLog.FileName), TimeProvider.System);
+        events.Add(LogEvent.Started);
+        _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay, taps) { Happened = events.Add };
+        var addLost = AgentWiring.LostStrokes(_server, events.AddLost);
+        StrokeWatch? watch = null;
         Func<string>? mirrorTimes = null;
 #if DEBUG
         var arguments = Environment.GetCommandLineArgs();
-        _strokeLog = StrokeLog.For(arguments, Path.GetTempPath());
-        pen.Watch = _server.Watch = _strokeLog?.Watch;
+        _strokeLog = StrokeLog.For(arguments, Path.GetTempPath(), addLost);
+        watch = _strokeLog?.Watch;
         var isScreen = MirrorOption.IsScreenAsked(arguments);
         if (isScreen || MirrorOption.IsAsked(arguments))
         {
@@ -89,11 +96,14 @@ internal sealed class Agent : IDisposable
                     AgentWiring.MirrorLosses(tell));
         }
 #endif
+        pen.Watch = _server.Watch = watch ?? new StrokeWatch(addLost, _ => { });
         // Everything goes on after an error, and the user hears about the first one.
         void OnError(Exception e)
         {
-            if (Interlocked.Exchange(ref _errors, 1) == 0)
-                post(() => Window!.Report($"The pen had a problem ({e.GetType().Name}). If it doesn't draw, restart Umbrapen."));
+            _server.SayPenFailed();
+            if (Interlocked.Exchange(ref _errors, 1) != 0)
+                return;
+            post(() => Window!.Report($"The pen had a problem ({e.GetType().Name}). If it doesn't draw, restart Umbrapen."));
         }
 
         _connection = new Connection(
@@ -106,7 +116,10 @@ internal sealed class Agent : IDisposable
                 new PenGuard(clock, () => _server.Status.LastPenInputUs), pressing: () => pen.Pressing01),
             delay is null
                 ? null
-                : new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, mirrorTimes));
+                : new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, mirrorTimes),
+            new ReportModel(
+                events.Read, events.TryDelete, MonitorSize.ReadAll, System.Windows.Clipboard.SetText,
+                System.Windows.Clipboard.GetText, TimeProvider.System));
         prompt.Window = Window;
         // A notice of its own, so that it doesn't use up the one report of a later error.
         _desktopWatch = _messages.Run(
@@ -127,7 +140,7 @@ internal sealed class Agent : IDisposable
     public bool RegisterPauseKey()
     {
         var pressed = AgentWiring.PauseKey(
-            _server.StopPictures, _post, () => Window.SetPaused(!Window.IsPaused));
+            () => _server.StopPictures(LogEvent.ScreenPaused), _post, () => Window.SetPaused(!Window.IsPaused));
         _pauseKey = _messages.Run(() => new PauseHotkey(pressed));
         return _pauseKey.IsRegistered;
     }
@@ -172,6 +185,8 @@ internal sealed class Agent : IDisposable
                 // Last: the end of the session above left its count to write.
                 _strokeLog?.Dispose();
 #endif
+                _events.Add(LogEvent.Closed);
+                _events.Dispose();
             }
         }
     }

@@ -106,12 +106,14 @@ Umbrapen, and its last line is the count. Cases to know:
 
 - **These leave no line either:** a stroke too light to draw; one that was cut off after its start; one made while Umbrapen
   was paused or the iPad not connected; a whole stroke that the next one overtook on the network; and lines that couldn't
-  be written, which nothing tells you. Nothing is written when `umbrapen-lost-strokes.log` is a link to another file.
+  be written, which nothing tells you. Nothing is written when `umbrapen-lost-strokes.log` is a symbolic link; a hard
+  link, or a `%TEMP%` that leads elsewhere, isn't noticed.
 - **This leaves a line although nothing is missing:** a stroke that was dropped before the pen, but would have been too light
   to draw. The agent can't know that when it drops it.
 
 **The file** holds at most 256 KB; then it begins afresh. To delete it, delete `umbrapen-lost-strokes.log` in `%TEMP%`,
-at any time. Start Umbrapen without the switch, and nothing is written.
+at any time. Start Umbrapen without the switch, and this file isn't written. The event log behind "Report a problem" is another
+file, and always on ([threat model](../docs/threat-model.md), row 13).
 
 Needs the .NET SDK version in `global.json`. From the repository root, in Git Bash:
 
