@@ -1155,6 +1155,7 @@ public sealed partial class WindowModelTests : IDisposable
             "Show the main monitor?",
             "iPad",
             "Whoever holds that iPad can see the whole screen, whatever part of it the iPad shows now: messages, notifications, passwords you make visible.",
+            "In a call or a recording, people don't see the sign that an iPad is watching. Tell them.",
             "That is all of the main monitor, 1920 × 1080 pixels. No other monitor is shown.",
             "With the pen, whoever holds that iPad can click anywhere on this screen, control this PC and type on it.",
             "It has no time limit while the iPad is touched. It pauses after 10 minutes without a touch on the iPad. A touch within the next hour goes on without asking you, and so does the same iPad after up to a minute without a connection. Ctrl+Alt+P ends it at once.",
@@ -1262,6 +1263,8 @@ public sealed partial class WindowModelTests : IDisposable
     private static void SignStaysOnTheMainMonitor(MirrorSign sign)
     {
         var window = new WindowInteropHelper(sign).EnsureHandle();
+        // Kept out of captures before it is ever shown, so it is in no picture for the iPad: WDA_EXCLUDEFROMCAPTURE.
+        Assert.Equal(0x11u, AffinityOf(window));
         // WM_DISPLAYCHANGE, and WM_DPICHANGED, which brings the window's new edges.
         foreach (var message in new uint[] { 0x007E, 0x02E0 })
         {

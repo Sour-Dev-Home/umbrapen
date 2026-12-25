@@ -9,9 +9,10 @@ namespace Umbrapen.App;
 /// <summary>
 /// The sign at the top edge of the main monitor while an iPad sees it, or may again without a question (ADR 0016): it
 /// stays while the pictures are paused and while a lost iPad may come back, and then says so. It shows whatever else is
-/// quiet, takes no focus, and isn't kept out of screen sharing: the people watching must see it too. A new one each
-/// time, because a window says only once that it was drawn. It looks after itself, and the model decides what a fault
-/// ends.
+/// quiet and takes no focus. Since 2026-12-25, by the maintainer's decision, it is kept out of every capture
+/// (<see cref="CaptureShield"/>), because it covered the picture on the iPad: so people in a call or a recording don't
+/// see it either, and the person at the PC has to tell them. A new one each time, because a window says only once that
+/// it was drawn. It looks after itself, and the model decides what a fault ends.
 /// </summary>
 internal sealed partial class MirrorSign : Window
 {
@@ -76,6 +77,8 @@ internal sealed partial class MirrorSign : Window
         base.OnSourceInitialized(e);
         var window = new WindowInteropHelper(this).Handle;
         SignWindow.NeverActivate(window);
+        // Before it is first shown. When Windows refuses, the sign is in the pictures: it holds no secret.
+        _ = CaptureShield.TrySet(window, keepOut: true);
         HwndSource.FromHwnd(window).AddHook((nint _, int message, nint _, nint _, ref bool handled) =>
         {
             if (message is DisplayChange or DpiChange)
