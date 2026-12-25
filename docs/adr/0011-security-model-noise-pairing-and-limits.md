@@ -61,7 +61,8 @@ this weakness.
 2. The handshake passes published Noise vectors, and all runtimes pass the shared ones.
 3. A fuzz test covers the envelope and the handshake parser. On 2026-12-22 the maintainer accepted seeded random tests
    for this during development (`SecureChannelTests`, `NoiseHandshakeTests`). A coverage-guided fuzzer is still needed
-   before any public release.
+   before any public release. Built on 2026-12-24 with SharpFuzz, which the maintainer approved for testing only:
+   [`agent/tests/Fuzz`](../../agent/tests/Fuzz/README.md), run by hand.
 4. The `security-reviewer` agent finds nothing critical or important.
 
 **Before any paid release:** an outside expert reviews the handshake, pairing and envelope.

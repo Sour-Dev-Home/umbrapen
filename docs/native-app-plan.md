@@ -296,7 +296,8 @@ same day. **Go through this list before every signed build,** and take a line ou
 - What to do after a security incident, beyond signing (harness checklist).
 - `PRIVACY.md`, with a check of the hosts that the programs reach (harness checklist).
 - A troubleshooting page (backlog).
-- A coverage-guided fuzzer: ADR 0011 needs it before any public release.
+- An hour of the fuzzer for each target, also with `--release` ([`agent/tests/Fuzz`](../agent/tests/Fuzz/README.md)):
+  ADR 0011 needs a coverage-guided fuzzer before any public release.
 - The agent's words in a file that can be translated (ADR 0009), a changelog, and templates for issues (ADR 0006).
 
 **With build 2, which changes how drawing feels**
