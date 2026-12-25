@@ -1,0 +1,349 @@
+"""Tests for agent/packaging/store-test: the two manifests, and the script's questions. Nothing is built or registered.
+Run from the repo root: python scripts/tests/test_store_package.py"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ElementTree
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "guards"))
+import check_private  # noqa: E402
+
+FOLDER = ROOT / "agent" / "packaging" / "store-test"
+PEN = FOLDER / "pen" / "AppxManifest.xml"
+APP = FOLDER / "app" / "AppxManifest.xml"
+SCRIPT = FOLDER / "package-test.ps1"
+DOC = ROOT / "docs" / "store-package-test.md"
+
+SCHEMAS = "{http://schemas.microsoft.com/appx/manifest/"
+BASE = SCHEMAS + "foundation/windows10}"
+RESTRICTED = SCHEMAS + "foundation/windows10/restrictedcapabilities}"
+UAP = SCHEMAS + "uap/windows10}"
+UAP5 = SCHEMAS + "uap/windows10/5}"
+UAP10 = SCHEMAS + "uap/windows10/10}"
+DESKTOP4 = SCHEMAS + "desktop/windows10/4}"
+
+
+def read(manifest: pathlib.Path) -> ElementTree.Element:
+    return ElementTree.parse(manifest).getroot()
+
+
+def only_program(package: ElementTree.Element) -> ElementTree.Element:
+    (program,) = package.findall(f"{BASE}Applications/{BASE}Application")
+    return program
+
+
+class ManifestCase(unittest.TestCase):
+    def test_they_ask_for_full_trust_and_nothing_else(self):
+        for manifest in (PEN, APP):
+            with self.subTest(manifest.parent.name):
+                asked = [(entry.tag, entry.attrib) for entry in read(manifest).iterfind(f"{BASE}Capabilities/*")]
+                self.assertEqual(asked, [(f"{RESTRICTED}Capability", {"Name": "runFullTrust"})])
+
+    def test_they_change_nothing_else_in_windows(self):
+        """An extension could add a firewall rule or a start at login. The pen test has one: its command."""
+        for manifest, expected in ((PEN, ["windows.appExecutionAlias"]), (APP, [])):
+            with self.subTest(manifest.parent.name):
+                found = [entry.get("Category") for entry in read(manifest).iter() if entry.tag.endswith("}Extension")]
+                self.assertEqual(found, expected)
+
+    def test_they_cannot_be_taken_for_a_release_or_for_each_other(self):
+        for manifest, name, shown in ((PEN, "UmbrapenPenTestPackage", "Umbrapen pen test package"),
+                                      (APP, "UmbrapenPackageTest", "Umbrapen package test")):
+            with self.subTest(manifest.parent.name):
+                package = read(manifest)
+                identity = package.find(f"{BASE}Identity")
+                self.assertEqual(identity.get("Name"), name)
+                self.assertEqual(identity.get("Publisher"), "CN=UmbrapenPackageTest")
+                self.assertEqual(package.findtext(f"{BASE}Properties/{BASE}DisplayName"), shown)
+                self.assertEqual(package.findtext(f"{BASE}Properties/{BASE}PublisherDisplayName"), "Made up for a test")
+
+    def test_the_app_runs_as_an_ordinary_program(self):
+        program = only_program(read(APP))
+        self.assertEqual(program.get("Executable"), "Umbrapen.exe")
+        self.assertEqual(program.get(f"{UAP10}TrustLevel"), "mediumIL")
+        self.assertEqual(program.get(f"{UAP10}RuntimeBehavior"), "packagedClassicApp")
+
+    def test_the_pen_test_is_an_ordinary_program_with_a_command_for_the_terminal(self):
+        program = only_program(read(PEN))
+        extension = program.find(f"{BASE}Extensions/{UAP5}Extension")
+        for entry in (program, extension):
+            self.assertEqual(entry.get("Executable"), "PenTest.exe")
+            self.assertEqual(entry.get("EntryPoint"), "Windows.FullTrustApplication")
+        alias = extension.find(f"{UAP5}AppExecutionAlias")
+        self.assertEqual(alias.get(f"{DESKTOP4}Subsystem"), "console")
+        self.assertEqual([entry.get("Alias") for entry in alias], ["umbrapen-pen-test.exe"])
+        self.assertEqual(program.find(f"{UAP}VisualElements").get("AppListEntry"), "none")
+
+    def test_the_prefixes_that_old_windows_may_skip_are_all_declared(self):
+        """Windows refuses a manifest that lists a prefix it doesn't declare."""
+        for manifest in (PEN, APP):
+            with self.subTest(manifest.parent.name):
+                declared = set(re.findall(r"xmlns:(\w+)=", manifest.read_text(encoding="utf-8")))
+                self.assertEqual(set(read(manifest).get("IgnorableNamespaces").split()), declared)
+
+    def test_no_file_holds_a_local_path(self):
+        for path in (PEN, APP, SCRIPT, DOC):
+            text = path.read_text(encoding="utf-8")
+            for pattern, what in check_private.GENERAL:
+                self.assertIsNone(re.search(pattern, text, re.IGNORECASE), f"{path.name}: {what}")
+
+
+class ScriptTextCase(unittest.TestCase):
+    def test_it_has_no_command_that_changes_the_pc_in_another_way(self):
+        text = SCRIPT.read_text(encoding="ascii")  # Windows PowerShell reads a file without a BOM in the PC's code page.
+        for command in ("RunAs", "NetFirewallRule -", "New-NetFirewallRule", "netsh", "certutil", "Certificate", "Cert:",
+                        "Set-ItemProperty", "New-ItemProperty", "reg add", "Start-Process", "Stop-Process", "AllowUnsigned"):
+            pattern = rf"^(?!\s*#).*{re.escape(command)}"
+            self.assertIsNone(re.search(pattern, text, re.MULTILINE), command)
+
+    def test_it_uses_the_names_of_the_manifests(self):
+        text = SCRIPT.read_text(encoding="ascii")
+        for manifest in (PEN, APP):
+            self.assertIn(f"$name = '{read(manifest).find(f'{BASE}Identity').get('Name')}'", text)
+
+
+# Functions win over commands of the same name, so the script can only reach these. What it asked for goes into a file.
+# A file named after a package stands for its registration.
+FAKES = """
+function global:Note($what) { Add-Content -LiteralPath $env:FAKE_LOG -Value $what }
+function global:Get-AppxPackage {
+    param($Name, $ErrorAction)
+    if (Test-Path -LiteralPath "$env:FAKE_WINDOWS\\$Name") {
+        [pscustomobject] @{
+            PackageFullName = "${Name}_1.0.0.0_x64__fake"
+            InstallLocation = (Get-Content -Raw -LiteralPath "$env:FAKE_WINDOWS\\$Name")
+        }
+    }
+}
+function global:Add-AppxPackage {
+    param([switch] $Register, $Path, $ErrorAction)
+    $kind = Split-Path (Split-Path $Path) -Leaf
+    Note "add:$kind"
+    $name = @{ pen = 'UmbrapenPenTestPackage'; app = 'UmbrapenPackageTest' }[$kind]
+    Set-Content -NoNewline -LiteralPath "$env:FAKE_WINDOWS\\$name" -Value (Split-Path $Path)
+}
+function global:Remove-AppxPackage {
+    param($Package, $ErrorAction)
+    Note "remove:$Package"
+    Remove-Item -LiteralPath "$env:FAKE_WINDOWS\\$($Package.Split('_')[0])"
+}
+function global:Get-Process { param($Name, $ErrorAction) if ($env:FAKE_RUNNING -eq $Name) { $Name } }
+function global:Get-ItemProperty {
+    param($LiteralPath, $ErrorAction)
+    if ($LiteralPath -eq 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock') {
+        [pscustomobject] @{ AllowDevelopmentWithoutDevLicense = [int] $env:FAKE_MODE }
+    }
+}
+function global:dotnet { Note 'dotnet' }
+$words = @($env:FAKE_WORDS.Split(' '))
+& $env:FAKE_SCRIPT @words
+exit $LASTEXITCODE
+"""
+
+NAMES = {"pen": "UmbrapenPenTestPackage", "app": "UmbrapenPackageTest"}
+PROGRAMS = {"pen": "PenTest", "app": "Umbrapen"}
+
+
+@unittest.skipUnless(os.name == "nt", "Windows PowerShell only")
+class ScriptCase(unittest.TestCase):
+    """A copy of the script in a scratch folder, with made-up Windows commands and a made-up data folder."""
+
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.script = self.tmp / "a" / "b" / "c" / SCRIPT.name  # As deep as in the repository.
+        self.script.parent.mkdir(parents=True)
+        shutil.copy(SCRIPT, self.script)
+        for kind in NAMES:
+            (self.script.parent / kind).mkdir()
+            (self.script.parent / kind / "AppxManifest.xml").write_text("made up", encoding="utf-8")
+        self.local = self.tmp / "local"
+        self.other = self.local / "Packages" / "SomebodyElse_fake"
+        self.other.mkdir(parents=True)
+        self.windows = self.tmp / "windows"
+        self.windows.mkdir()
+        self.log = self.tmp / "log.txt"
+
+    def package(self, kind: str) -> pathlib.Path:
+        return self.script.parent / "bin" / kind
+
+    def data(self, kind: str) -> pathlib.Path:
+        return self.local / "Packages" / f"{NAMES[kind]}_fake"
+
+    def registered(self, kind: str) -> pathlib.Path:
+        return self.windows / NAMES[kind]
+
+    def prepare(self, kind: str) -> None:
+        # Not a manifest, so that the real command would refuse it too.
+        for name in ("AppxManifest.xml", "logos/tile.png", f"{PROGRAMS[kind]}.exe", "page/index.html"):
+            path = self.package(kind) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("made up", encoding="utf-8")
+
+    def register(self, kind: str) -> None:
+        self.prepare(kind)
+        self.registered(kind).write_text(str(self.package(kind)), encoding="ascii")
+        (self.data(kind) / "LocalCache" / "Local" / "Umbrapen").mkdir(parents=True, exist_ok=True)
+
+    def run_script(self, words: str, answer: str = "", mode: int = 1, running: str = "") -> tuple[int, str]:
+        env = dict(os.environ, LOCALAPPDATA=str(self.local), FAKE_LOG=str(self.log), FAKE_MODE=str(mode),
+                   FAKE_WINDOWS=str(self.windows), FAKE_RUNNING=running, FAKE_SCRIPT=str(self.script), FAKE_WORDS=words)
+        env.pop("PSModulePath", None)  # PowerShell 7's own would hide Windows PowerShell's modules.
+        done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", FAKES], env=env,
+                              input=answer + "\n", capture_output=True, text=True, timeout=120)
+        return done.returncode, done.stdout + done.stderr
+
+    def calls(self) -> list[str]:
+        return self.log.read_text(encoding="utf-8").split() if self.log.is_file() else []
+
+    def assert_refused(self, result: tuple[int, str], why: str) -> None:
+        code, out = result
+        self.assertEqual(code, 1, out)
+        self.assertIn(why, out)
+        self.assertIn("Nothing was changed.", out)
+        self.assertEqual(self.calls(), [])
+
+    def test_register_does_nothing_without_a_typed_yes(self):
+        for kind in NAMES:
+            self.prepare(kind)
+            for answer in ("", "y", "no", "yes please"):
+                with self.subTest(kind=kind, answer=answer):
+                    self.assert_refused(self.run_script(f"register {kind}", answer), "That was not a yes.")
+
+    def test_the_small_test_is_what_you_get_without_a_second_word(self):
+        self.prepare("pen")
+        self.prepare("app")
+        code, out = self.run_script("register", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.calls(), ["add:pen"])
+        self.assertIn("umbrapen-pen-test self", out)
+
+    def test_the_app_is_registered_only_when_it_is_named(self):
+        self.prepare("app")
+        self.assert_refused(self.run_script("register", "yes"), "no complete package")
+        code, out = self.run_script("register app", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.calls(), ["add:app"])
+
+    def test_register_says_that_developer_mode_is_off(self):
+        self.prepare("pen")
+        self.assert_refused(self.run_script("register", "yes", mode=0), "Developer mode is off")
+
+    def test_only_the_app_needs_the_real_list_of_ipads_out_of_the_way(self):
+        (self.local / "Umbrapen").mkdir()
+        self.prepare("app")
+        self.assert_refused(self.run_script("register app", "yes"), "Umbrapen-before-test")
+        self.prepare("pen")
+        code, out = self.run_script("register", "yes")
+        self.assertEqual(code, 0, out)
+
+    def test_register_stops_when_an_earlier_test_was_not_undone(self):
+        self.prepare("app")
+        (self.local / "Umbrapen").mkdir()
+        (self.local / "Umbrapen-before-test").mkdir()
+        code, out = self.run_script("register app", "yes")
+        self.assert_refused((code, out), "an earlier test wasn't undone")
+        self.assertNotIn("Rename that folder", out)
+
+    def test_register_with_the_folder_out_of_the_way_says_to_leave_it_so(self):
+        self.prepare("app")
+        (self.local / "Umbrapen-before-test").mkdir()
+        code, out = self.run_script("register app", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn('its old name back before you ran "remove app"', out)
+
+    def test_register_refuses_a_manifest_that_is_not_the_committed_one(self):
+        self.prepare("pen")
+        (self.package("pen") / "AppxManifest.xml").write_text("Made up", encoding="utf-8")
+        self.assert_refused(self.run_script("register", "yes"), "isn't the one in this repository")
+
+    def test_nothing_is_deleted_through_a_link(self):
+        """bin as a junction, and then only the package's own folder."""
+        away = self.tmp / "away"
+        kept = away / "pen" / "file.txt"
+        kept.parent.mkdir(parents=True)
+        kept.write_text("somebody's", encoding="utf-8")
+        page = self.tmp / "a" / "web" / "dist"  # So that only the link can stop prepare.
+        page.mkdir(parents=True)
+        for link, target in ((self.package("pen").parent, away), (self.package("pen"), away / "pen")):
+            link.parent.mkdir(exist_ok=True)
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+            for words in ("prepare", "remove"):
+                with self.subTest(link=link.name, words=words):
+                    self.assert_refused(self.run_script(words, "yes"), "is a link to another place")
+                    self.assertTrue(kept.is_file())
+            link.rmdir()  # The link alone.
+
+    def test_remove_names_the_other_folder_that_a_package_came_from(self):
+        self.register("pen")
+        code, out = self.run_script("remove", "no")
+        self.assertNotIn("another folder", out)
+        self.registered("pen").write_text("X:\\elsewhere\\pen", encoding="ascii")
+        code, out = self.run_script("remove", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("registered from another folder, which stays: X:\\elsewhere\\pen", out)
+
+    def test_nothing_happens_while_the_program_runs(self):
+        for kind, why in (("pen", "The pen test is running"), ("app", "Umbrapen is running")):
+            with self.subTest(kind):
+                self.register(kind)
+                running = PROGRAMS[kind]
+                self.assert_refused(self.run_script(f"remove {kind}", "yes", running=running), why)
+                self.registered(kind).unlink()
+                self.assert_refused(self.run_script(f"register {kind}", "yes", running=running), why)
+
+    def test_prepare_leaves_a_registered_package_alone(self):
+        for kind, again in (("pen", '"remove" first'), ("app", '"remove app" first')):
+            with self.subTest(kind):
+                self.register(kind)
+                self.assert_refused(self.run_script(f"prepare {kind}"), again)
+                self.assertTrue(self.package(kind).is_dir())
+
+    def test_remove_does_nothing_without_a_typed_yes(self):
+        self.register("pen")
+        self.assert_refused(self.run_script("remove", "no"), "That was not a yes.")
+        self.assertTrue(self.package("pen").is_dir())
+        self.assertTrue(self.data("pen").is_dir())
+
+    def test_remove_takes_away_one_package_and_nothing_else(self):
+        for kind, other in (("pen", "app"), ("app", "pen")):
+            with self.subTest(kind):
+                self.register(kind)
+                self.register(other)
+                self.log.unlink(missing_ok=True)
+                code, out = self.run_script(f"remove {kind}", "yes")
+                self.assertEqual(code, 0, out)
+                self.assertEqual(self.calls(), [f"remove:{NAMES[kind]}_1.0.0.0_x64__fake"])
+                self.assertFalse(self.package(kind).exists())
+                self.assertFalse(self.data(kind).exists())
+                self.assertTrue(self.package(other).is_dir())
+                self.assertTrue(self.data(other).is_dir())
+                self.assertTrue(self.registered(other).is_file())
+                self.assertTrue(self.other.is_dir())
+                # The firewall is no part of the small test.
+                self.assertEqual("firewall" in out, kind == "app")
+
+    def test_removing_the_app_says_what_to_put_back_and_deletes_no_folder_of_the_user(self):
+        self.register("app")
+        own, kept = self.local / "Umbrapen", self.local / "Umbrapen-before-test"
+        own.mkdir()
+        kept.mkdir()
+        code, out = self.run_script("remove app", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("in the package's own folder: yes", out)
+        self.assertIn("name Umbrapen-before-test Umbrapen again", out)
+        self.assertTrue(own.is_dir())
+        self.assertTrue(kept.is_dir())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -367,6 +367,7 @@ fi
 if [ "$stage" = public ] || [ "$local_stage" -eq 1 ]; then
   step "guard tests" "$py" scripts/tests/test_guards.py
   step "check tests" "$py" scripts/tests/test_check.py
+  step "package test: manifest and script" "$py" scripts/tests/test_store_package.py
   step "source headers" guard check_sources.py docs/raw-sources
   # The agent's own steps ask it again, because they alone run the tests.
   if [ "$stage" = public ]; then
