@@ -43,6 +43,16 @@ public sealed class HalfOpenHandshakesTests : IDisposable
     }
 
     [Fact]
+    public void An_expired_handshake_cannot_be_finished_when_nothing_else_came_since()
+    {
+        var one = Add(KeyA, Now);
+
+        Assert.False(_table.TryFind(one.Channel.SessionId, Now + (5 * Second) + 1, out _));
+
+        AssertDisposed(one.Channel);
+    }
+
+    [Fact]
     public void The_ninth_of_a_key_pushes_out_the_oldest_of_that_key_only()
     {
         var other = Add(KeyB, Now);

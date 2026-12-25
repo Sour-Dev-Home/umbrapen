@@ -138,6 +138,7 @@ public sealed class PenSettingsFollowerTests : IDisposable
         Assert.Equal(
             ["hover 100", "hover 200", "touch 300 512", "hover 300", "hover 500", "touch 600 512", "hover 600"],
             _pen.Log);
+        Assert.All(_pen.States.Where(s => s.Contact == PenContact.Hover), s => Assert.Equal(0u, s.Pressure));
     }
 
     [Fact]

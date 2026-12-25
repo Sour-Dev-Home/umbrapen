@@ -438,6 +438,85 @@ public sealed class ServerMirroringTests : IDisposable
         "silent session", "new session", "bye", "new code", "stale offer",
     ];
 
+    // App.Tests has the same for a pause and a disconnection.
+    [Theory]
+    [InlineData("session changed")]
+    [InlineData("suspending")]
+    [InlineData("resumed")]
+    public void After_an_end_a_new_yes_shows_the_monitor_again(string end)
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+        Agree();
+        End(end, client);
+        for (var i = 0; i < 700; i++)
+        {
+            _world.NowMicros += 100 * Ms;
+            _server.Tick();
+        }
+
+        Hello(Activate());
+
+        Assert.True(_server.AnswerMirroring(Ask(), show: true));
+        Assert.False(_server.CurrentMirroring!.IsEnded);
+    }
+
+    // The lift can hang in Windows, and the pictures must not go on behind a lock meanwhile.
+    [Theory]
+    [InlineData("desktop closed", false)]
+    [InlineData("bye", false)]
+    [InlineData("lost connection", true)]
+    public void The_pictures_have_ended_when_the_lift_begins(string end, bool isStillAgreed)
+    {
+        var (client, mirroring, iPad) = Mirrored();
+        using var owned = iPad;
+        (bool IsEnded, bool IsAgreed)? atLift = null;
+        _world.OnLift = _world.OnInterrupt = () => atLift ??= (mirroring.IsEnded, _server.IsMirroringAgreed);
+
+        if (end != "lost connection")
+            End(end, client);
+        for (var i = 0; i < 31 && end == "lost connection"; i++)
+        {
+            _world.NowMicros += 100 * Ms;
+            _server.SignSeen();
+            _server.Tick();
+        }
+
+        Assert.Equal((true, isStillAgreed), atLift);
+    }
+
+    // Either of the two holds the pen alone. Both together must too.
+    [Fact]
+    public void Ticks_that_stall_while_the_question_is_open_do_not_give_the_pen_back()
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+        _ = Ask();
+        _world.Input.Clear();
+
+        _world.NowMicros += 1_001 * Ms;
+        client.Send(_server, _world.PenFrame);
+
+        Assert.Empty(_world.Input);
+    }
+
+    [Fact]
+    public void A_code_that_nobody_used_prevents_the_question_until_it_expires()
+    {
+        Enable();
+        var client = Activate();
+        Hello(client);
+        _server.ShowPairingCode();
+
+        Live(client, seconds: 120);
+        Assert.Null(_server.AskToMirror());
+        Live(client, seconds: 1);
+
+        _ = Ask();
+    }
+
     [Theory]
     [MemberData(nameof(Ends))]
     public void Every_end_of_the_pen_ends_the_mirroring_for_good(string end)

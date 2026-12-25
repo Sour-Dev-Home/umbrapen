@@ -54,6 +54,9 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     /// <summary>Runs while the pen is lifted at the end of a session, under the server's lock.</summary>
     public Action? OnLift { get; set; }
 
+    /// <summary>Runs while the pen is taken away without the end of its session, under the server's lock.</summary>
+    public Action? OnInterrupt { get; set; }
+
     /// <summary>Runs when the question closes, as a window's own closing event would.</summary>
     public Action<PairingRequest>? OnClose { get; set; }
 
@@ -160,6 +163,7 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     {
         Assert.False(_inPen, "The pen was taken away while a message was being handled");
         Interruptions++;
+        OnInterrupt?.Invoke();
         if (PenFails)
             throw new InvalidOperationException("The pen broke");
     }

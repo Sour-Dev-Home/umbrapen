@@ -69,21 +69,27 @@ public sealed class MirrorScopeTests
     {
         var area = Agreed.Area;
         var inside = new PenRegion(area.Left + 1, area.Top + 1, area.Width - 1, area.Height - 1);
-        var outside = new PenRegion(area.Left + 1, area.Top, area.Width, area.Height);
 
         Assert.Equal(((byte)5, inside), Agreed.Shown(new PenView(5, Place.Edges, inside, ViewFingers.Two)));
-        Assert.Equal(((byte)0, area), Agreed.Shown(new PenView(5, Place.Edges, outside, ViewFingers.Two)));
         Assert.Equal(((byte)0, area), Agreed.Shown(null));
+        foreach (var (x, y) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+        {
+            var outside = new PenRegion(area.Left + x, area.Top + y, area.Width, area.Height);
+            Assert.Equal(((byte)0, area), Agreed.Shown(new PenView(5, Place.Edges, outside, ViewFingers.Two)));
+        }
     }
 
-    [Fact]
-    public void Its_own_header_fits_and_a_pixel_more_on_any_side_does_not()
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(2560, 100)] // Right of the first monitor and lower.
+    [InlineData(-3840, -100)]
+    public void Its_own_header_fits_and_a_pixel_more_on_any_side_does_not(int left, int top)
     {
         // Every size of a wide monitor whose fractions 32 bits can't hold exactly.
         for (var pixels = 1; pixels < 3839; pixels++)
         {
-            var monitor = new PenRegion(0, 0, 3840, 2160);
-            var area = new PenRegion(pixels, 1, 3839 - pixels, 1079);
+            var monitor = new PenRegion(left, top, 3840, 2160);
+            var area = new PenRegion(left + pixels, top + 1, 3839 - pixels, 1079);
             var agreed = new MirrorScope(Place with { Edges = monitor }, area);
             Assert.True(agreed.Holds(agreed.Header(0, area, 64, 48)));
 

@@ -165,6 +165,21 @@ public sealed class ViewFollowerTests : IDisposable
         Assert.Equal(View(3, new PenRegion(250, 0, 500, 1000)), _follower.View);
     }
 
+    [Fact]
+    public void An_iPad_that_is_turned_with_the_whole_monitor_in_view_draws_where_its_new_shape_says()
+    {
+        _follower.SetSurface(2, 100, 50);
+        Want(0, 0, 1);
+        Assert.Equal(Screen, _follower.View!.Shown);
+        var before = _follower.View.Number;
+
+        _follower.SetSurface(3, 50, 100);
+        Frame(1, PenPhase.Down, 0.2f);
+
+        Assert.Equal((Screen, (byte)(before + 1)), (_follower.View.Shown, _follower.View.Number));
+        Assert.Equal((200, 500), (_pen.Last.X, _pen.Last.Y));
+    }
+
     [Theory]
     [InlineData(PenPhase.Down)]
     [InlineData(PenPhase.Hover)]
@@ -257,6 +272,8 @@ public sealed class ViewFollowerTests : IDisposable
         // No tick in between: the page still believed the old view when it sent this.
         Frame(1, PenPhase.Down, 0.2f);
         Assert.Empty(_pen.Log);
+        // The Pencil is on the glass all the same, so a finger's tap must not press anything.
+        Assert.True(_follower.IsStrokeOpen(Now));
 
         Frame(1, PenPhase.Move, 0.2f);
         Assert.Equal(["touch 200 512"], _pen.Log);
