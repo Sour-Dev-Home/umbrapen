@@ -264,6 +264,30 @@ public sealed class EventLogTests : IDisposable
         Assert.InRange(lines * (EventLine.MaxLength + 1), 1, EventFile.MaxBytes);
     }
 
+    /// <summary>The thread pool may be used up, above all when something is wrong, and then the log counts most.</summary>
+    [Fact]
+    public void Nothing_waits_for_the_thread_pool()
+    {
+        var fromThePool = new List<bool>();
+        void Note() => fromThePool.Add(Thread.CurrentThread.IsThreadPoolThread);
+        using var hasWritten = new ManualResetEventSlim();
+        using (var queue = new WriteQueue<int>(
+            (_, _) =>
+            {
+                Note();
+                hasWritten.Set();
+            },
+            _time,
+            quitLimit: Limit))
+        {
+            queue.Leave(1);
+            Assert.True(hasWritten.Wait(Limit, TestContext.Current.CancellationToken));
+            Assert.True(queue.TryUseFile(Note, Limit));
+        }
+
+        Assert.Equal([false, false], fromThePool);
+    }
+
     [Fact]
     public void Deleting_also_throws_away_what_is_not_written_yet()
     {
