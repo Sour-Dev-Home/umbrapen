@@ -63,6 +63,13 @@ internal sealed class EventLog : IDisposable
     public void AddLost(StrokeLoss loss, LostPart part) =>
         Add(part == LostPart.All ? LogEvent.StrokeNotDrawn : LogEvent.StrokeLostStart, loss);
 
+    /// <summary>
+    /// Writes the entry about a crash after everything that is left, whatever the limits say: there is one in a run.
+    /// False when it isn't in the file, or not in time.
+    /// </summary>
+    public bool TryAddLast(LogEvent what, TimeSpan limit) =>
+        _queue.TryUseFile(() => _file.Add(new EventLine(UtcNow, what, StrokeLoss.None), UtcNow), limit);
+
     /// <summary>What it remembers, the oldest first, or null when the file can't be read, or not in time.</summary>
     public IReadOnlyList<EventLine>? Read()
     {

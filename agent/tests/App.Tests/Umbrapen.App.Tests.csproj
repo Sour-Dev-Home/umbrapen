@@ -19,5 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/App/Umbrapen.App.csproj" />
+    <!-- Started by CrashProcessTests. Its files are copied beside the tests; none of its code is used. -->
+    <ProjectReference Include="../CrashChild/Umbrapen.CrashChild.csproj" ReferenceOutputAssembly="true" />
   </ItemGroup>
 </Project>

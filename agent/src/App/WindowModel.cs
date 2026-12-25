@@ -9,7 +9,7 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.App;
 
 /// <summary>What the window and the tray icon show, and what their buttons do. Used by the window's thread only.</summary>
-internal sealed partial class WindowModel : INotifyPropertyChanged
+internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
 {
     private const long SecondUs = 1_000_000;
     private const long TooSoonUs = 500_000;

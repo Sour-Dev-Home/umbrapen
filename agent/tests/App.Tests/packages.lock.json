@@ -140,6 +140,12 @@
       "umbrapen.core": {
         "type": "Project"
       },
+      "umbrapen.crashchild": {
+        "type": "Project",
+        "dependencies": {
+          "Umbrapen": "[1.0.0, )"
+        }
+      },
       "umbrapen.injection": {
         "type": "Project",
         "dependencies": {

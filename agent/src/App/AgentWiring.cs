@@ -10,6 +10,21 @@ internal static class AgentWiring
         "Umbrapen is closing, and the last change to the pen settings may be lost. "
         + "Please check them the next time you open Umbrapen.";
 
+    public const string PenProblem = "The pen had a problem. If it doesn't draw, restart Umbrapen.";
+
+    /// <summary>Lets go of the pen after a crash: the session ends, and then the pen's device goes, whatever it did.</summary>
+    public static void LetGo(SessionServer server, PenInput pen)
+    {
+        try
+        {
+            server.Dispose();
+        }
+        finally
+        {
+            pen.LetGo();
+        }
+    }
+
     /// <summary>Shows a notice from the window's thread, later: the window may not be there yet.</summary>
     public static Action<string> Notices(Action<Action> post, Func<WindowModel> window) =>
         notice => post(() => window().Report(notice));
@@ -53,8 +68,8 @@ internal static class AgentWiring
     /// <summary>
     /// A notice for a failure of mirroring, which leaves the pen working: apart from the one report of the pen's own.
     /// </summary>
-    public static Action<Exception> MirrorFailures(Action<string> tell) => failure => tell(
-        $"Mirroring stopped ({failure.GetType().Name}). The pen still works. To try again, choose it here again.");
+    public static Action<Exception> MirrorFailures(Action<string> tell) => _ => tell(
+        "Mirroring stopped because of a problem. The pen still works. To try again, choose it here again.");
 
     /// <summary>A notice for a source of pictures that lost its access to the screen.</summary>
     public static Action<PictureLoss> MirrorLosses(Action<string> tell) => loss => tell(

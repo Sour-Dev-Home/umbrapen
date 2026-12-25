@@ -152,7 +152,8 @@ internal sealed class MirrorSocket(
     {
         WaitHandle? turns = null;
         // At the end, another thread clears what a wait for the screen that hangs would keep.
-        using var clearing = abort.Register(() => _ = Task.Run(Clear));
+        // Not a task: nobody waits for it, so an error in it would never be heard of.
+        using var clearing = abort.Register(() => ThreadPool.QueueUserWorkItem(_ => Clear()));
         try
         {
             turns = Turns?.Invoke();

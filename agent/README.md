@@ -4,8 +4,13 @@ Receives pen samples from the iPad and gives them to Windows as a real pen. So f
 protocol's messages, move a simulated pen, encrypt a session's packets, pair a device, store its
 key and decide which one has the pen. Its window and tray icon (`src/App`) work. "Add iPad"
 opens TCP port 47810 on a private network, and so does resuming after a pause that sent an iPad away (ADR 0012). With a
-paired iPad, starting Umbrapen and "Connect iPad" open it too, for 10 minutes (ADR 0018). It needs the rule of `scripts/firewall-allow.ps1` and a debug
+paired iPad, starting Umbrapen and "Connect iPad" open it too, for 10 minutes (ADR 0018). It needs a rule in [Windows Firewall](#windows-firewall) and a debug
 build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program.
+
+**After an error that nothing caught,** on any thread, Umbrapen lets go of the pen, writes one entry into the event log,
+starts a second copy that shows only the message (`--after-problem`), and ends. A crash of that copy shows a plain Windows box.
+Some errors can't be caught: after a stack overflow, a fail-fast or an access violation in native code, Windows ends
+Umbrapen at once, without a message, an entry or a lift of its own.
 
 **Pen settings** (in the window): the feel (Soft, Normal, Firm or your own pressure curve, "Custom"). A change counts
 from the next stroke, without
@@ -458,3 +463,15 @@ finger, the start and "Recenter" is new.
 13. **A long zoom, with mirroring only.** With the monitor at its full resolution, zoom in and out for a minute: the picture keeps following, and lines drawn right after come without a delay. Then
     zoom so that the outline runs across the sign on the monitor, and press its Stop under the outline with the mouse
     while it shows: mirroring ends at the first click.
+
+## Windows Firewall
+Until there is an installer, an administrator lets the iPad in once. In a PowerShell window that was opened with "Run as
+administrator", in the repository's folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\firewall-allow.ps1 -Program <path to Umbrapen.exe>
+```
+
+When Umbrapen says that another rule is in the way, the same script lists the rules that it found and changes nothing.
+Windows makes such rules when its own question about the program is answered. Remove them under "Inbound Rules" in "Windows
+Defender Firewall with Advanced Security", then run the script again. `scripts/firewall-remove.ps1` takes the rule away.

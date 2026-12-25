@@ -171,6 +171,20 @@ public sealed class HappenedTests : IDisposable
             _told);
     }
 
+    /// <summary>Windows announces the sleep, and the iPad says goodbye before the PC sleeps.</summary>
+    [Fact]
+    public void A_goodbye_just_before_a_sleep_is_not_said_later_as_a_loss()
+    {
+        Connect();
+        _server.Suspending();
+        _client.Send(_server, seq => new Message.Bye(seq, 0));
+        WakeAfterHours("message");
+
+        _world.Activate(_server, _again);
+
+        Assert.Equal([LogEvent.Connected, LogEvent.PenOffSleep, LogEvent.Connected], _told);
+    }
+
     [Theory]
     [InlineData(4_000, true)]
     [InlineData(4_000, false)]

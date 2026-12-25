@@ -1,0 +1,100 @@
+using System.IO;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Text.RegularExpressions;
+
+namespace Umbrapen.App.Tests;
+
+/// <summary>
+/// Nobody who uses Umbrapen should ever see a type's name, an error's own text, a path, a script or JSON. The words in
+/// the XAML files are looked at when the pages are drawn (<see cref="WindowModelTests"/>).
+/// </summary>
+public sealed partial class PlainWordsTests
+{
+    [Fact]
+    public void No_sentence_in_the_program_shows_code()
+    {
+        using var file = new PEReader(File.OpenRead(typeof(App).Assembly.Location));
+        var reader = file.GetMetadataReader();
+        var sentences = new List<string>();
+        // The heap begins with an empty string.
+        for (var at = MetadataTokens.UserStringHandle(1); !at.IsNil; at = reader.GetNextHandle(at))
+        {
+            // Without the places for numbers and names.
+            var text = Place().Replace(reader.GetUserString(at), "1");
+            if (Sentence().IsMatch(text))
+                sentences.Add(text);
+        }
+
+        // The control: these are among them.
+        Assert.Contains(CrashMessage.PenMayBeDown, sentences);
+        Assert.Contains(ProblemTexts.Of(ConnectionProblem.NoPage), sentences);
+        Assert.All(sentences, AssertPlain);
+    }
+
+    /// <summary>What an error says of itself can hold a path or a type. The program never even asks for it.</summary>
+    [Fact]
+    public void The_program_never_reads_the_text_the_stack_or_the_type_of_an_error()
+    {
+        // The control: a call on an error that is there.
+        Assert.Equal(["CrashPlace"], CallersOf("Exception.GetBaseException"));
+        Assert.Empty(CallersOf("Exception.get_Message"));
+        Assert.Empty(CallersOf("Exception.get_StackTrace"));
+        Assert.Empty(CallersOf("Exception.GetType"));
+        // The compiler of the XAML files makes this one.
+        Assert.Equal(["GeneratedInternalTypeHelper"], CallersOf("Object.GetType"));
+    }
+
+    /// <summary>The classes with a method that calls this method of .NET's.</summary>
+    private static List<string> CallersOf(string called)
+    {
+        const byte Call = 0x28;
+        const byte CallVirtual = 0x6F;
+        using var file = new PEReader(File.OpenRead(typeof(App).Assembly.Location));
+        var reader = file.GetMetadataReader();
+        var callers = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var handle in reader.MemberReferences)
+        {
+            var member = reader.GetMemberReference(handle);
+            if (member.Parent.Kind != HandleKind.TypeReference)
+                continue;
+            var type = reader.GetTypeReference((TypeReferenceHandle)member.Parent);
+            if ($"{reader.GetString(type.Name)}.{reader.GetString(member.Name)}" != called)
+                continue;
+            var token = BitConverter.GetBytes(MetadataTokens.GetToken(handle));
+            foreach (var method in reader.MethodDefinitions.Select(reader.GetMethodDefinition))
+            {
+                if (method.RelativeVirtualAddress == 0)
+                    continue;
+                var code = file.GetMethodBody(method.RelativeVirtualAddress).GetILBytes().AsSpan();
+                if (code.IndexOf([Call, .. token]) >= 0 || code.IndexOf([CallVirtual, .. token]) >= 0)
+                    callers.Add(reader.GetString(reader.GetTypeDefinition(method.GetDeclaringType()).Name));
+            }
+        }
+
+        return [.. callers];
+    }
+
+    [Theory]
+    [InlineData("It failed (NullReferenceException).")]
+    [InlineData("It failed (PenWaits).")]
+    [InlineData("Run scripts\\firewall-allow and try again.")]
+    [InlineData("Run firewall-allow.ps1 and try again.")]
+    [InlineData("It failed: {\"a\": 1}")]
+    [InlineData("It failed in Umbrapen.Session.")]
+    public void The_look_finds_code_that_is_there(string text) =>
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertPlain(text));
+
+    internal static void AssertPlain(string text) => Assert.DoesNotMatch(Code(), text);
+
+    [GeneratedRegex("^[A-Z][a-z']* [A-Za-z'].*", RegexOptions.Singleline)]
+    private static partial Regex Sentence();
+
+    [GeneratedRegex(@"\{\d(:[^}]*)?\}")]
+    private static partial Regex Place();
+
+    // A backslash, a brace, a file with code in it, a name with dots, or words written together.
+    [GeneratedRegex(@"Exception|[\\{}]|\.(ps1|exe|dll|json|cs)\b|Umbrapen\.\w|\b[A-Z][a-z]+[A-Z]\w*")]
+    private static partial Regex Code();
+}

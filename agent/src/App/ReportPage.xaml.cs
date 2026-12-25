@@ -7,7 +7,7 @@ using System.Windows.Threading;
 
 namespace Umbrapen.App;
 
-/// <summary>"Report a problem". Its data is the <see cref="WindowModel"/>, whose report it shows.</summary>
+/// <summary>"Report a problem". Its data is the <see cref="IReportHost"/> whose report it shows.</summary>
 internal sealed partial class ReportPage : UserControl
 {
     public ReportPage()
@@ -18,7 +18,7 @@ internal sealed partial class ReportPage : UserControl
         CommandManager.AddPreviewCanExecuteHandler(this, OnMayPaste);
     }
 
-    private WindowModel Model => (WindowModel)DataContext;
+    private IReportHost Model => (IReportHost)DataContext;
 
     // The text first: a screen reader begins with what is sent.
     private void OnShown(object sender, DependencyPropertyChangedEventArgs e)

@@ -201,8 +201,9 @@ public sealed class MirroringTests
         AgentWiring.MirrorFailures(told.Add)(new InvalidOperationException("secret detail"));
 
         var notice = Assert.Single(told);
-        Assert.Contains("Mirroring stopped (InvalidOperationException)", notice, StringComparison.Ordinal);
+        Assert.StartsWith("Mirroring stopped because of a problem.", notice, StringComparison.Ordinal);
         Assert.DoesNotContain("secret detail", notice, StringComparison.Ordinal);
+        PlainWordsTests.AssertPlain(notice);
     }
 
     [Fact]
