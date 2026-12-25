@@ -240,9 +240,9 @@ check others. So made-up setups come first, and real ones only from testers.
 - **Not allowed yet:** ADR 0019 says "Internal only: the maintainer", until the first version works. It changes first, and Apple may
   review a build for testers outside.
 - **Nobody is picked by hand** (decided by the maintainer on 2026-12-24; it replaces a first group chosen by setup). Proposed, not
-  decided: a public TestFlight link ([source](raw-sources/apple-testflight.md)) with a cap of 10 people, then about 50, then open.
-  Each step waits for the maintainer's OK, and nobody is invited or written to before that.
-- Because nobody knows who joins, the text for testers asks for the iPad, the Pencil and the PC's setup. Most wanted is what we lack:
+  decided: a public TestFlight link ([source](raw-sources/apple-testflight.md)) with a cap of 10 people, then about 50, then open
+  `[NEEDS VERIFICATION: that the link can have a cap]`. Each step waits for the maintainer's OK, and nobody is invited or written to before that.
+- Proposed: because nobody knows who joins, the text for testers asks for the iPad, the Pencil and the PC's setup. Most wanted is what we lack:
   an iPad with hover, two monitors, Windows 10, left-handed use, a different router.
 - **A public support address of its own** (decided on the same day). The maintainer creates it before the first testers outside.
 - Feedback, as proposed: three questions after the first week, one private list, and a short answer to everyone. In this order: safety
@@ -253,8 +253,11 @@ check others. So made-up setups come first, and real ones only from testers.
 
 - **The first try after build 1:** whether a program installed from a Store package may inject pen input `[NEEDS VERIFICATION]`. The
   Microsoft Store is the chosen way to PCs (ADR 0004), so everything about installing depends on it.
-- A website with a product page, a privacy page and a support page. It begins as a page of the maintainer's portfolio.
-- Store texts, pictures of the app and an icon. Drafts exist outside this repository.
+- **ADR 0004 changes first:** it asks for an organisation before any paid release. The maintainer decided on 2026-12-24 that releasing as
+  an individual is fine. What the EU shows about a trader is still open, and nothing paid is released there before it's decided.
+- A website with a product page, a privacy page and a support page. It begins as a page of the maintainer's portfolio (agreed on
+  2026-12-24).
+- Store texts, pictures of the app and an icon.
 - Limits for mirroring in a release: ADR 0019 leaves it out of one today, so that needs a decision first.
 - **By February 1, 2027:** find out whether the yearly report to the US about encryption is due
   ([source](raw-sources/apple-export-compliance.md)).
