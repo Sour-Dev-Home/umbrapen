@@ -34,4 +34,7 @@
   sliders move it at once.
 - **The dot reads one number** that the pen's path leaves in memory: the Pencil's own pressure, or nothing. No lock, no
   queue. The window reads it about 30 times a second while the page is shown. It isn't written to a file or a log.
-- The iPad still sends raw pressure, and nothing in the protocol changes.
+- The iPad's web page still sends raw pressure, and nothing in the protocol changes. **Since 2026-12-25 the native app can
+  change the pressure before it sends it,** when its user switches "Light touch" or "Steady hand" on
+  (0014, "In the native app"). Both are off at first. The PC's curve then works on what arrives, so the two add up; the PC
+  can't tell.
