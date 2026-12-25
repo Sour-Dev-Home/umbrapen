@@ -3,6 +3,7 @@
 #   public  needs no secrets: script tests, source headers and protocol vectors. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
 #   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
+#           CI's `web` job runs this.
 #   swift   the Swift core only: which file imports the crypto library, then format, build and tests in a container
 #           without a network. Another one fetches the pinned packages first, when they changed. Then the core against
 #           the agent, whose tests are built for it (locked restore). Not in CI yet.
