@@ -26,7 +26,8 @@ Only 10 (the dongle's USB IDs) stays open, until milestone 7.
    and 10 minutes);
 2. a lost connection ends it, as in ADR 0015;
 3. never together with remote control in the Safari page; in the native app both, each with its own agreement;
-4. the sign shows in quiet mode too, and isn't hidden from screen sharing;
+4. the sign shows in quiet mode too, and isn't hidden from screen sharing (the second part reversed on 2026-12-25,
+   ADR 0016);
 5. Desktop Duplication, and JPEG on the processor first;
 6. the new rule 7a for the security reviewer.
 

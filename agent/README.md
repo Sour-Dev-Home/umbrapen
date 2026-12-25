@@ -194,7 +194,10 @@ stroke over it goes to it.
 1. It is there before the first picture, and goes when the pictures go.
 2. Type in another program and click "Stop" in the sign: the pictures end, the pen still draws, and typing goes on in that
    program without a click.
-3. It stays on top of other windows, and shows in a screenshot.
+3. It stays on top of other windows, and is in no capture: take a screenshot (Win+Shift+S) and look at the iPad. The sign
+   is in neither, and both show what is behind it. People you share your screen with don't see it either, so tell them that
+   an iPad sees your screen. **Not tried yet.** Then tap the top middle with the Pencil, where "Stop" stands unseen: the
+   pictures end, the pen still draws, and no button stays pressed. Also look at the sign through Windows' Magnifier.
 4. **No false alarm.** While it shows, press Win+D twice; go to another virtual desktop and back (Win+Ctrl+Right, Win+Ctrl+Left),
    slowly and several times fast; play a video on the full screen; start a full-screen program; open the Start menu and
    Win+Tab. The sign stays visible and **the pictures go on.** If they stop, the window says why ("because its sign ..."):

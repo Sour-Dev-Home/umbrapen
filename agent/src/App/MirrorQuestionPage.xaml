@@ -38,6 +38,8 @@
                    FontWeight="SemiBold" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="Whoever holds that iPad can see the whole screen, whatever part of it the iPad shows now: messages, notifications, passwords you make visible."
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
+        <TextBlock Text="In a call or a recording, people don't see the sign that an iPad is watching. Tell them."
+                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="{Binding MirrorArea}" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="It has no time limit while the iPad is touched. It pauses after 10 minutes without a touch on the iPad. A touch within the next hour goes on without asking you, and so does the same iPad after up to a minute without a connection. Ctrl+Alt+P ends it at once."
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
