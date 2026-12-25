@@ -21,9 +21,9 @@ internal sealed partial class SessionServer
     private bool _hasWoken;
     private int _saidPenFailed;
 
-    // An end wasn't said because of that. The next session says so at its own beginning, which tells no new time.
-    // Under the lock.
-    private bool _hidEnd;
+    // A loss wasn't said because of that. The next session says so at its own beginning, which tells no new time. An
+    // iPad that said goodbye lost nothing, so that end stays unsaid. Under the lock.
+    private bool _hidLoss;
 
     /// <summary>
     /// Whether the event log must hear nothing about the iPad now: the PC slept, and the iPad hasn't been heard since.
@@ -112,7 +112,8 @@ internal sealed partial class SessionServer
             return;
         if (_isAsleep)
         {
-            _hidEnd = true;
+            // None without a drop is the iPad's own goodbye. The port that closes says Finished.
+            _hidLoss = isDrop || reason != ByeReason.None;
             return;
         }
 
@@ -123,9 +124,9 @@ internal sealed partial class SessionServer
 
     private void SayConnected()
     {
-        if (_hidEnd)
+        if (_hidLoss)
             Happened?.Invoke(LogEvent.ConnectionLostEarlier);
-        _hidEnd = false;
+        _hidLoss = false;
         Happened?.Invoke(LogEvent.Connected);
     }
 

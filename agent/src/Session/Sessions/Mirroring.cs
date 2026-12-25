@@ -282,7 +282,8 @@ internal sealed class Mirroring
             return;
         _ = _abort.CancelAsync();
         _wake.Set();
-        _ = Task.Run(Wipe);
+        // Not a task: nobody waits for it, so an error in it would never be heard of.
+        ThreadPool.QueueUserWorkItem(_ => Wipe());
     }
 
     private bool HasRoom() => !_ended && _connection is not null && _sent - _answered < MaxOnTheirWay;

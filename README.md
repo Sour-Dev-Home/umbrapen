@@ -19,6 +19,10 @@ core in [`swift/`](swift/), and the page that stands in for the app during devel
   network, later also over USB.
 - A Windows agent injects it as a real pen through Windows' synthetic pointer API. Apps that read Windows Ink see a pen.
 
+## Windows Firewall
+Windows Firewall keeps your iPad out until an administrator of the PC lets it in, once. If Umbrapen says that this is
+missing, or that another rule is in the way, follow [the steps for Windows Firewall](agent/README.md#windows-firewall).
+
 ## How this project is built
 Much of the code and documentation is written with AI assistance (Claude), under the maintainer's direction. Each
 design decision is recorded by a person in an ADR, and every change is checked by commit guards and CI:

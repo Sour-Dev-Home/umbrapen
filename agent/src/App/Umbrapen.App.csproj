@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Umbrapen.App.Tests" />
+    <InternalsVisibleTo Include="Umbrapen.CrashChild" />
     <PackageReference Include="QRCoder" />
     <ProjectReference Include="../Core/Umbrapen.Core.csproj" />
     <ProjectReference Include="../Injection/Umbrapen.Injection.csproj" />

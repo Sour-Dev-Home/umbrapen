@@ -12,7 +12,7 @@ internal sealed class WriteQueue<T> : IDisposable
     private const int Places = 64;
 
     // Far longer than a line takes, and short enough that Quit doesn't seem to hang.
-    private static readonly TimeSpan LastLinesLimit = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan UsualQuitLimit = TimeSpan.FromSeconds(1);
 
     private readonly Channel<(long Timestamp, T What)> _left =
         Channel.CreateBounded<(long Timestamp, T What)>(new BoundedChannelOptions(Places));
@@ -21,21 +21,34 @@ internal sealed class WriteQueue<T> : IDisposable
     private readonly Lock _file = new();
     private readonly Action<DateTimeOffset, T> _write;
     private readonly TimeProvider _time;
-    private readonly Task _writing;
+    private readonly TimeSpan _quitLimit;
+
+#pragma warning disable CA2213 // A writer that hangs may still use it after the end. It holds nothing of Windows.
+    private readonly SemaphoreSlim _hasMore = new(0);
+#pragma warning restore CA2213
+
+    // A thread of its own, because the thread pool may be used up, above all when something is wrong.
+    private readonly Thread _writing;
 
     /// <param name="write">Writes one, with the time when it was left. It may take long, and it may throw.</param>
     /// <param name="time">For that time.</param>
-    public WriteQueue(Action<DateTimeOffset, T> write, TimeProvider time)
+    /// <param name="quitLimit">How long the end waits for what is left. Only tests give one, for a busy PC.</param>
+    public WriteQueue(Action<DateTimeOffset, T> write, TimeProvider time, TimeSpan? quitLimit = null)
     {
-        (_write, _time) = (write, time);
-        _writing = Task.Run(WriteAll);
+        (_write, _time, _quitLimit) = (write, time, quitLimit ?? UsualQuitLimit);
+        _writing = new Thread(WriteAll) { IsBackground = true, Name = "log" };
+        _writing.Start();
     }
 
     /// <summary>
     /// Never waits. A timestamp counts from the PC's start and says no date: the writer finds that, so that the pen's
     /// threads never ask for it.
     /// </summary>
-    public void Leave(T what) => _left.Writer.TryWrite((_time.GetTimestamp(), what));
+    public void Leave(T what)
+    {
+        if (_left.Writer.TryWrite((_time.GetTimestamp(), what)))
+            _hasMore.Release();
+    }
 
     /// <summary>
     /// Writes what was left so far, then does something with the file while nobody else uses it. Waits a bounded time: false when it took longer, and
@@ -43,9 +56,8 @@ internal sealed class WriteQueue<T> : IDisposable
     /// </summary>
     /// <param name="use">What to do.</param>
     /// <param name="limit">How long to wait.</param>
-    public bool TryUseFile(Action use, TimeSpan limit)
-    {
-        var using_ = Task.Run(() =>
+    public bool TryUseFile(Action use, TimeSpan limit) => Bounded.TryRun(
+        () =>
         {
             lock (_file)
             {
@@ -54,29 +66,24 @@ internal sealed class WriteQueue<T> : IDisposable
                     Write(one);
                 use();
             }
-        });
-        try
-        {
-            return using_.Wait(limit);
-        }
-        catch (AggregateException)
-        {
-            // The caller only hears that it didn't work: an exception's text can hold a path.
-            return false;
-        }
-    }
+        },
+        limit);
 
     /// <summary>Waits a bounded time for what is left.</summary>
     public void Dispose()
     {
         _left.Writer.TryComplete();
-        _writing.Wait(LastLinesLimit);
+        _hasMore.Release();
+        _writing.Join(_quitLimit);
     }
 
-    private async Task WriteAll()
+    private void WriteAll()
     {
-        while (await _left.Reader.WaitToReadAsync().ConfigureAwait(false))
+        // Completed means: no more will come, and none is left.
+        while (!_left.Reader.Completion.IsCompleted)
         {
+            // Once for each one, and once for the end. Finding none is fine: TryUseFile may have written it.
+            _hasMore.Wait();
             lock (_file)
             {
                 if (_left.Reader.TryRead(out var one))

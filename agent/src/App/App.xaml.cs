@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using Umbrapen.Core;
 using Umbrapen.Platform;
 
 namespace Umbrapen.App;
@@ -12,6 +13,15 @@ internal sealed partial class App : Application
 {
     private const string SignalName = "Umbrapen.ShowWindow";
     private static readonly TimeSpan RefreshPeriod = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan RecordLimit = TimeSpan.FromSeconds(1);
+
+    // The process that crashed ends itself right after it started the message.
+    private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(10);
+
+    private static readonly string Folder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Umbrapen");
+
+    private static readonly CrashLog AfterCrash = new(Path.Combine(Folder, EventLog.FileName), TimeProvider.System);
 
     private Agent? _agent;
     private TrayIcon? _tray;
@@ -20,26 +30,22 @@ internal sealed partial class App : Application
     private DispatcherTimer? _refresh;
     private Action? _stopOutline;
     private int _isOpening;
-    private bool _isStopping;
 
     /// <summary>Whether the real agent runs, with its pen, tray icon and window. Never in a test.</summary>
     public bool HasAgent => _agent is not null;
 
-    public void StartAgent()
-    {
-        DispatcherUnhandledException += OnUnhandled;
-        if (Environment.IsPrivilegedProcess)
-        {
-            Stop("Umbrapen doesn't run as administrator. Please start it normally.");
-            return;
-        }
+    /// <summary>The event log, once the agent begins to start.</summary>
+    public EventLog? Events { get; private set; }
 
-        var folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Umbrapen");
+    /// <summary>For a copy that was started as administrator.</summary>
+    public void Refuse() => Stop("Umbrapen doesn't run as administrator. Please start it normally.");
+
+    public void StartAgent(CrashHandler crash)
+    {
         DeviceStore store;
         try
         {
-            store = DeviceStore.Open(Path.Combine(folder, "devices.dat"), TimeProvider.System);
+            store = DeviceStore.Open(Path.Combine(Folder, "devices.dat"), TimeProvider.System);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -50,8 +56,48 @@ internal sealed partial class App : Application
             return;
         }
 
-        _agent = new Agent(store, Path.Combine(folder, "settings.json"), action => Dispatcher.BeginInvoke(action));
+        Events = new EventLog(Path.Combine(Folder, EventLog.FileName), TimeProvider.System);
+        _agent = new Agent(
+            store, Events, Path.Combine(Folder, "settings.json"), action => Dispatcher.BeginInvoke(action), crash);
         Show(_agent, _agent.Window);
+    }
+
+    /// <summary>
+    /// Shows the message after a crash and nothing else: no pen, no port, no tray icon, and the list of iPads stays
+    /// free for the copy that "Start again" starts.
+    /// </summary>
+    public void ShowCrash(AfterProblem after)
+    {
+        var report = new ReportModel(
+            AfterCrash.Read, AfterCrash.TryDelete, MonitorSize.ReadAll, Clipboard.SetText, Clipboard.GetText,
+            TimeProvider.System);
+        var window = new CrashWindow(new CrashModel(
+            after.IsPenUp, () => Task.Run(() => after.Crashed?.WaitForEnd(EndLimit) ?? true), CrashMessage.StartAgain,
+            report));
+        window.Closed += (_, _) => Shutdown();
+        window.Open();
+    }
+
+    /// <summary>After a crash, on the thread that failed: lets go of the pen, for good. It may throw.</summary>
+    public void LiftPen() => _agent?.LiftPen();
+
+    /// <summary>The same without the sessions, on another thread, when that takes too long. It may throw.</summary>
+    public void LiftPenAlone() => _agent?.LiftPenAlone();
+
+    /// <summary>After a crash: takes the outline off the monitor, and the tray icon, which would stay behind.</summary>
+    public void ClearScreen() => Dispatcher.Invoke(() =>
+    {
+        _stopOutline?.Invoke();
+        _tray?.Dispose();
+    });
+
+    /// <summary>Writes the entry about a crash, through the event log when there is one. It may throw.</summary>
+    public static void Record(EventLog? events, LogEvent what)
+    {
+        if (events is null)
+            AfterCrash.Add(what);
+        else
+            events.TryAddLast(what, RecordLimit);
     }
 
     private void Show(Agent agent, WindowModel model)
@@ -119,38 +165,9 @@ internal sealed partial class App : Application
         base.OnExit(e);
     }
 
-    // The process's one handler for the unexpected: it takes the pen away and ends the app, because nobody knows what
-    // still works.
-    private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
-    {
-        e.Handled = true;
-        Stop($"Umbrapen has to close because of an unexpected error ({e.Exception.GetType().Name}).");
-    }
-
+    // Before there is an agent, so there is no pen to let go of.
     private void Stop(string reason)
     {
-        // The message box goes on handling messages, so another error can arrive behind it.
-        if (_isStopping)
-            return;
-        _isStopping = true;
-        // First, because it covers the monitor, and nobody could work under it while the message waits.
-        _stopOutline?.Invoke();
-        _refresh?.Stop();
-        _window?.IsQuitting = true;
-        try
-        {
-            _agent?.Dispose();
-        }
-#pragma warning disable CA1031 // The app ends anyway, and the user must still hear why.
-        catch (Exception error)
-#pragma warning restore CA1031
-        {
-            reason += $"\n\nThe pen may not have been let go ({error.GetType().Name}). If it is stuck, restart Windows.";
-        }
-
-        // Before the message, so that a new copy started behind it gets it, as the agent's end gave back the shortcut.
-        _signal?.Dispose();
-        _signal = null;
         MessageBox.Show(reason, "Umbrapen", MessageBoxButton.OK, MessageBoxImage.Warning);
         Shutdown(1);
     }

@@ -29,7 +29,7 @@ internal sealed class Agent : IDisposable
     private readonly SessionServer _server;
     private readonly Connection _connection;
     private readonly Action<Action> _post;
-    private readonly MessageThread _messages = new();
+    private readonly MessageThread _messages;
     private readonly DesktopWatch _desktopWatch;
     private readonly RepeatingTimer _penTimer;
     private readonly RepeatingTimer _serverTimer;
@@ -43,11 +43,13 @@ internal sealed class Agent : IDisposable
     private bool _disposed;
 
     /// <param name="store">The paired devices. The agent disposes it.</param>
+    /// <param name="events">The event log. The agent disposes it.</param>
     /// <param name="settingsPath">The file with what the user chose about the pen.</param>
     /// <param name="post">Runs an action on the window's thread later.</param>
-    public Agent(DeviceStore store, string settingsPath, Action<Action> post)
+    /// <param name="crash">For what nobody catches on the thread for messages.</param>
+    public Agent(DeviceStore store, EventLog events, string settingsPath, Action<Action> post, CrashHandler crash)
     {
-        (_store, _post) = (store, post);
+        (_store, _events, _post, _messages) = (store, events, post, new MessageThread(crash));
         var clock = new SystemClock();
         var monitor = MainScreen();
         _sink = new SyntheticPointerSink(monitor);
@@ -60,8 +62,6 @@ internal sealed class Agent : IDisposable
         var pen = _pen = new PenInput(_sink, monitor, clock, delay);
         var prompt = new PostedPrompt(post);
         var taps = new TapKeys(new SyntheticKeyboard(), clock);
-        var events = _events = new EventLog(
-            Path.Combine(Path.GetDirectoryName(settingsPath)!, EventLog.FileName), TimeProvider.System);
         events.Add(LogEvent.Started);
         _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay, taps) { Happened = events.Add };
         var addLost = AgentWiring.LostStrokes(_server, events.AddLost);
@@ -103,7 +103,7 @@ internal sealed class Agent : IDisposable
             _server.SayPenFailed();
             if (Interlocked.Exchange(ref _errors, 1) != 0)
                 return;
-            post(() => Window!.Report($"The pen had a problem ({e.GetType().Name}). If it doesn't draw, restart Umbrapen."));
+            post(() => Window!.Report(AgentWiring.PenProblem));
         }
 
         _connection = new Connection(
@@ -144,6 +144,18 @@ internal sealed class Agent : IDisposable
         _pauseKey = _messages.Run(() => new PauseHotkey(pressed));
         return _pauseKey.IsRegistered;
     }
+
+    /// <summary>
+    /// After a crash: lets go of the pen, and nothing can move it again. Nothing else, because the rest waits for
+    /// threads that may be the one that failed. It may throw.
+    /// </summary>
+    public void LiftPen() => AgentWiring.LetGo(_server, _pen);
+
+    /// <summary>
+    /// The same without the server, whose lock another thread may hold and never give back. It may throw, or hang when
+    /// that thread also holds the pen's.
+    /// </summary>
+    public void LiftPenAlone() => _pen.LetGo();
 
     public void Dispose()
     {

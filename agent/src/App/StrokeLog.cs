@@ -24,14 +24,17 @@ internal sealed class StrokeLog : IDisposable
     /// <param name="write">Writes one line. It may take long, and it may throw.</param>
     /// <param name="time">For the lines' local time.</param>
     /// <param name="lost">Also told of each lost stroke, or null. Must not wait or throw.</param>
-    public StrokeLog(Action<string> write, TimeProvider time, Action<StrokeLoss, LostPart>? lost = null)
+    /// <param name="quitLimit">How long the end waits for the last lines. Only tests give one, for a busy PC.</param>
+    public StrokeLog(
+        Action<string> write, TimeProvider time, Action<StrokeLoss, LostPart>? lost = null, TimeSpan? quitLimit = null)
     {
         _losses = new RateLimit(LossesPerSecond, TimeSpan.FromSeconds(1), time);
         _queue = new WriteQueue<Event>(
             (at, what) => write(new StrokeLine(
                 TimeZoneInfo.ConvertTime(at, time.LocalTimeZone).DateTime, what.Loss, what.Part, what.FineStrokes)
                 .ToString()),
-            time);
+            time,
+            quitLimit);
         Watch = new StrokeWatch(
             (loss, part) =>
             {
@@ -49,10 +52,14 @@ internal sealed class StrokeLog : IDisposable
     /// <param name="arguments">As Windows gives them: the program's own name first.</param>
     /// <param name="folder">Where the file goes.</param>
     /// <param name="lost">Also told of each lost stroke, or null. Must not wait or throw.</param>
+    /// <param name="quitLimit">How long the end waits for the last lines. Only tests give one, for a busy PC.</param>
     public static StrokeLog? For(
-        IReadOnlyList<string> arguments, string folder, Action<StrokeLoss, LostPart>? lost = null) =>
+        IReadOnlyList<string> arguments,
+        string folder,
+        Action<StrokeLoss, LostPart>? lost = null,
+        TimeSpan? quitLimit = null) =>
         arguments.Skip(1).Contains(Option)
-            ? new StrokeLog(new StrokeFile(Path.Combine(folder, FileName)).Add, TimeProvider.System, lost)
+            ? new StrokeLog(new StrokeFile(Path.Combine(folder, FileName)).Add, TimeProvider.System, lost, quitLimit)
             : null;
 
     /// <summary>Waits a bounded time for the lines that are left.</summary>

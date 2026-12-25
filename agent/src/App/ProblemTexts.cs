@@ -28,13 +28,13 @@ internal static class ProblemTexts
         ConnectionProblem.SeveralNetworks =>
             "This PC is on several private networks. Disconnect the others, such as a VPN, and try again.",
         ConnectionProblem.FirewallMissing =>
-            "Windows Firewall doesn't let your iPad in yet. Run scripts\\firewall-allow.ps1 once as administrator and try again.",
+            "Windows Firewall doesn't let your iPad in yet. An administrator has to allow it once: see \"Windows Firewall\" in Umbrapen's instructions. Then try again.",
         ConnectionProblem.FirewallOther =>
-            "Windows Firewall has another rule for Umbrapen that is in the way. Run scripts\\firewall-allow.ps1 as administrator to see it.",
+            "Another rule in Windows Firewall is in the way. An administrator has to remove it: see \"Windows Firewall\" in Umbrapen's instructions. Then try again.",
         ConnectionProblem.PortTaken =>
             $"Another program uses the port that Umbrapen needs ({ConnectionParts.Port}). Close it, or restart Windows, and try again.",
         ConnectionProblem.NoPage =>
-            "This copy of Umbrapen has no page for your iPad. Build the page, then Umbrapen, and try again.",
+            "This copy of Umbrapen isn't complete: the page for your iPad is missing. Please get a new copy of Umbrapen.",
         ConnectionProblem.NetworkChanged =>
             "The network changed, so your iPad was disconnected. Choose Add iPad to connect it again.",
         ConnectionProblem.NetworkChangedWhileWaiting =>

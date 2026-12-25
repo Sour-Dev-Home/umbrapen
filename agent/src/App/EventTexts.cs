@@ -31,6 +31,11 @@ internal static class EventTexts
         LogEvent.PenBack => "Pen on again",
         LogEvent.PenFailed => "The pen had a problem",
         LogEvent.ScreenStarted => "PC screen started",
+        LogEvent.CrashedWindow => "Umbrapen had a problem and closed: window",
+        LogEvent.CrashedPen => "Umbrapen had a problem and closed: pen",
+        LogEvent.CrashedNetwork => "Umbrapen had a problem and closed: network",
+        LogEvent.CrashedPicture => "Umbrapen had a problem and closed: picture",
+        LogEvent.CrashedOther => "Umbrapen had a problem and closed: other",
         LogEvent.LeftOut => "More happened than fits here, so some events are missing",
         _ => throw new ArgumentOutOfRangeException(nameof(line)),
     };

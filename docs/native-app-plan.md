@@ -159,7 +159,8 @@ and starts it, from another device.
   TestFlight before the maintainer has given the new answer (backlog, item 41).
 - **Builds:** the key storage; the WebSocket on Apple's Network framework as a `FrameTransport`; the camera view that reads
   the code; the texts for the camera and the local network; the messages for each state.
-- **Asks first:** when a pairing is stored, a new code pairs only after the app has shown the PC's address from the code and
+- **Asks first:** when a pairing is stored, a new code pairs only after the app has asked whether the code was just scanned from
+  the Umbrapen window on the person's own PC, without showing addresses (decided by the maintainer on 2026-12-24), and
   the user has agreed to replace the pairing. The question also offers to remove the PC first, for when someone may have
   stolen the earlier key (`spec-v0.md` §5, "Two stored pairings").
 - **Proven by, in the simulator:** a key is stored, read, replaced and deleted, with the right protection class and never synchronised; a first launch wipes a key left
@@ -225,6 +226,8 @@ check others. So made-up setups come first, and real ones only from testers.
   automatic reports. This is what ADR 0009 calls "Export diagnostics"; what it holds is in the threat model (row 13).
 - **Built on the PC** (approved by the maintainer on 2026-12-24): the log is always on, keeps 7 days and at most 256 KB, and
   "Delete log" stands beside the report. "Copy" is all that the program does with a report.
+- **Crashes:** after one, a person sees only plain words and what to do, never an error's text; the log gets one of a few fixed
+  kinds. Built on the PC. The app can't show anything while it crashes, so it says it at its next start.
 - **Not built:** the iPad's half. **Not decided:** how a report travels.
 - **Proven by:** a test that fails for a field that isn't on the list of allowed ones; a whole session with known keys, names and
   addresses, searched for in the file and the report. Still to do: a log from a made-up fault, replayed by the core's test that

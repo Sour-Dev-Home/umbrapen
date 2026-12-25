@@ -47,7 +47,8 @@ public sealed class EventLogTests : IDisposable
             + "ScreenUnused 49, ScreenSignGone 50, ScreenForCode 51, ScreenRemoved 52, ScreenTaken 53, "
             + "ScreenNotShown 54, ScreenTwice 55, ScreenFailed 56, ScreenClosed 57, NoNetwork 60, "
             + "NetworkNotPrivate 61, SeveralNetworks 62, FirewallMissing 63, FirewallOther 64, PortTaken 65, "
-            + "NoPage 66, NetworkChanged 67, LeftOut 90",
+            + "NoPage 66, NetworkChanged 67, CrashedWindow 70, CrashedPen 71, CrashedNetwork 72, CrashedPicture 73, "
+            + "CrashedOther 74, LeftOut 90",
             string.Join(", ", Enum.GetValues<LogEvent>().Select(what => $"{what} {(int)what}")));
         Assert.Equal(
             "None 0, OlderView 1, NoSurface 2, TooFast 3, AfterInterruption 4, StartNotReceived 5, WindowsRefused 6, "
@@ -217,7 +218,7 @@ public sealed class EventLogTests : IDisposable
     [Fact]
     public void After_7_days_an_event_goes_by_itself_also_when_nothing_happens()
     {
-        using var log = new EventLog(LogPath, _time);
+        using var log = new EventLog(LogPath, _time, Limit);
         log.Add(LogEvent.Connected);
         Assert.Single(log.Read()!);
 
@@ -235,7 +236,7 @@ public sealed class EventLogTests : IDisposable
     [Fact]
     public void Lost_strokes_without_end_leave_room_for_the_rest()
     {
-        using var log = new EventLog(LogPath, _time);
+        using var log = new EventLog(LogPath, _time, Limit);
         for (var i = 0; i < 1_000; i++)
         {
             log.AddLost(StrokeLoss.TooFast, LostPart.All);
@@ -261,6 +262,48 @@ public sealed class EventLogTests : IDisposable
         var lines = stretches * ((Enum.GetValues<EventLog.Source>().Length * EventLog.MostInAStretch) + 1);
 
         Assert.InRange(lines * (EventLine.MaxLength + 1), 1, EventFile.MaxBytes);
+    }
+
+    /// <summary>The thread pool may be used up, above all when something is wrong, and then the log counts most.</summary>
+    [Fact]
+    public void Nothing_waits_for_the_thread_pool()
+    {
+        var fromThePool = new List<bool>();
+        void Note() => fromThePool.Add(Thread.CurrentThread.IsThreadPoolThread);
+        using var hasWritten = new ManualResetEventSlim();
+        using (var queue = new WriteQueue<int>(
+            (_, _) =>
+            {
+                Note();
+                hasWritten.Set();
+            },
+            _time,
+            quitLimit: Limit))
+        {
+            queue.Leave(1);
+            Assert.True(hasWritten.Wait(Limit, TestContext.Current.CancellationToken));
+            Assert.True(queue.TryUseFile(Note, Limit));
+        }
+
+        Assert.Equal([false, false], fromThePool);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // Then somebody else took the line that the writer was woken for.
+    public void With_nothing_left_the_end_comes_at_once(bool isEmptiedByAnother)
+    {
+        var queue = new WriteQueue<int>((_, _) => { }, _time, quitLimit: Timeout.InfiniteTimeSpan);
+        if (isEmptiedByAnother)
+        {
+            queue.Leave(1);
+            Assert.True(queue.TryUseFile(() => { }, Limit));
+        }
+
+        var quit = new Thread(queue.Dispose) { IsBackground = true };
+        quit.Start();
+
+        Assert.True(quit.Join(Limit));
     }
 
     [Fact]
@@ -294,7 +337,7 @@ public sealed class EventLogTests : IDisposable
     [Fact]
     public void Deleting_deletes_the_file_and_says_so_when_it_cannot()
     {
-        using var log = new EventLog(LogPath, _time);
+        using var log = new EventLog(LogPath, _time, Limit);
         Assert.True(log.TryDelete());
         log.Add(LogEvent.Connected);
         Assert.Single(log.Read()!);
@@ -313,7 +356,7 @@ public sealed class EventLogTests : IDisposable
     {
         // A folder stands in its place.
         Directory.CreateDirectory(LogPath);
-        using var log = new EventLog(LogPath, _time);
+        using var log = new EventLog(LogPath, _time, Limit);
 
         log.Add(LogEvent.Connected);
         _time.GoOff();

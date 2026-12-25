@@ -10,11 +10,13 @@ internal sealed class MessageThread : IDisposable
 {
     private readonly Dispatcher _dispatcher;
 
-    public MessageThread()
+    /// <param name="crash">For an error in what a message sets off. Those of <see cref="Run{T}"/> are the caller's.</param>
+    public MessageThread(CrashHandler crash)
     {
         var made = new TaskCompletionSource<Dispatcher>();
         var thread = new Thread(() =>
         {
+            crash.Watch(Dispatcher.CurrentDispatcher, isWindow: false);
             made.SetResult(Dispatcher.CurrentDispatcher);
             Dispatcher.Run();
         })

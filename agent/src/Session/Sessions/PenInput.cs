@@ -143,6 +143,16 @@ internal sealed partial class PenInput : IPenInput
         }
     }
 
+    /// <summary>
+    /// After an error that may have come in the middle of a move, when nobody knows whether the pen touches: disposes the
+    /// sink, which takes the pen away for good.
+    /// </summary>
+    public void LetGo()
+    {
+        lock (_turn)
+            _sink.Dispose();
+    }
+
     // For the record of lost strokes (PenInput.Watching.cs).
     partial void NoteFailure(Message.PenFrame frame, long nowUs);
 

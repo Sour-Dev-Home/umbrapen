@@ -50,7 +50,7 @@ public sealed partial class WindowModelTests : IDisposable
         _connection = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
         var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add));
-        _log = new EventLog(LogPath, _logTime);
+        _log = new EventLog(LogPath, _logTime, fileLimit: TimeSpan.FromSeconds(10));
         _server.Happened = _log.Add;
         _server.Watch = new StrokeWatch(_log.AddLost, _ => { });
         _window = new WindowModel(_server, _store, _world, _connection, Pen(), figures, Report());
@@ -1004,10 +1004,12 @@ public sealed partial class WindowModelTests : IDisposable
                 Assert.Equal(isDark, renderer.IsDark);
                 Assert.Empty(renderer.Unreadable());
                 Assert.All(texts, text => Assert.Contains(text, shown));
+                Assert.All(shown, PlainWordsTests.AssertPlain);
                 Assert.Equal(page.StartsWith("home", StringComparison.Ordinal), shown.Contains("Add iPad"));
             }
         }
 
+        TheMessagesAfterACrash(app);
         Shows("home-empty", "Not connected", "None yet. Choose Add iPad to pair yours.", "Pause", "Report a problem");
         ShowsTheReport(Shows);
         WaitsOnTheHomePage(Shows);
@@ -1038,6 +1040,17 @@ public sealed partial class WindowModelTests : IDisposable
             "Network, the slowest stage", AutomationProperties.GetName(rows[4]), StringComparison.Ordinal);
         _delay.Reset();
         _window.Refresh();
+        foreach (var problem in new[]
+        {
+            ConnectionProblem.FirewallMissing, ConnectionProblem.FirewallOther, ConnectionProblem.NoPage,
+        })
+        {
+            // Takes the notice before it away.
+            _window.SetPaused(false);
+            _window.Explain(problem);
+            Shows($"home-problem-{problem}", ProblemTexts.Of(problem));
+        }
+
         _network.Network = new HomeNetwork.NotPrivate();
         _window.AddDevice();
         Shows("home-public", _window.Notice!, "Open network settings");

@@ -21,7 +21,7 @@ public sealed partial class MessageThreadTests
         Assert.True(world.TryAdd(new byte[16], new byte[32], "iPad"));
         using var server = new SessionServer(world, world, world, world, world);
         using var lifted = new ManualResetEventSlim();
-        using var messages = new MessageThread();
+        using var messages = new MessageThread(CrashTests.NoCrash());
         var receiver = messages.Run(() =>
         {
             var made = new HwndSource(new HwndSourceParameters("Umbrapen test", 0, 0) { WindowStyle = 0 });
@@ -46,7 +46,7 @@ public sealed partial class MessageThreadTests
     [Fact]
     public void It_runs_what_it_is_given_on_a_thread_of_its_own()
     {
-        using var messages = new MessageThread();
+        using var messages = new MessageThread(CrashTests.NoCrash());
 
         var first = messages.Run(() => Environment.CurrentManagedThreadId);
 
