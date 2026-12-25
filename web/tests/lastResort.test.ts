@@ -75,8 +75,11 @@ it("is loaded before the page's own code, and its words are in the page itself",
   expect(html.indexOf("/lastResort.js")).toBeGreaterThan(html.indexOf('id="problem-reload"'));
   expect(html.indexOf("/lastResort.js")).toBeLessThan(html.indexOf("/src/page/main.ts"));
   expect(html).toContain("<h1>Something went wrong</h1>");
-  // The page's security policy allows no script inside it.
-  expect(html).not.toMatch(/<script>|\son\w+=/);
+  // The page's security policy allows no script inside it: each one is a file, and nothing stands between its tags.
+  const scripts = html.toLowerCase().split("<script").slice(1);
+  expect(scripts.length).toBe(2);
+  for (const script of scripts) expect(script).toMatch(/^[^>]* src="[^"]+"><\//);
+  expect(html).not.toMatch(/\son\w+=/i);
 });
 
 /** The type makes a new status fail here until it is listed. */
@@ -87,7 +90,7 @@ const STATUSES: Record<PageStatus, true> = {
 };
 
 it("no text of the page shows code", () => {
-  const html = read("../index.html").replace(/<script.*<\/script>/g, "");
+  const html = read("../index.html");
   const texts = [
     ...[...html.matchAll(/>([^<]*\w[^<]*)</g)].map((found) => found[1]!),
     ...[...html.matchAll(/(?:title|aria-label)="([^"]*)"/g)].map((found) => found[1]!),
