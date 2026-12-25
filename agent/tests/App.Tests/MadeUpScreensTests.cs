@@ -32,6 +32,7 @@ public sealed class MadeUpScreensTests
         var (width, height) = (screens.Main.Width, screens.Main.Height);
         var window = ViewOutline.WindowSize(screens.Pen, (width, height));
         Assert.Equal((width, height - 1), window);
+        var looks = 0;
         foreach (var surface in Surfaces)
         {
             var rule = new OutlineRule(Fade);
@@ -44,6 +45,7 @@ public sealed class MadeUpScreensTests
                 var view = View(++number, part);
                 do
                 {
+                    looks++;
                     var shown = rule.Look(view, nowUs += 8_333, isAnimated: true)!.Value;
                     // Left and width are rounded apart, so a pixel more is possible on the way.
                     Assert.True(
@@ -58,6 +60,9 @@ public sealed class MadeUpScreensTests
                 AssertDrawnOn(rests, screens.Main.ScalePercent);
             }
         }
+
+        // It eased from one to the next, so places on the way were looked at too.
+        Assert.True(looks > 10 * Surfaces.Length * Wishes.Length, $"Only {looks} looks");
 
         PenView View(byte number, PenRegion part) => new(number, screens.Pen, part, ViewFingers.Two);
     }
@@ -96,10 +101,12 @@ public sealed class MadeUpScreensTests
     [Fact]
     public void Of_all_outputs_only_the_agreed_monitor_in_its_old_place_is_shown()
     {
+        var agreements = 0;
         foreach (var (before, agreedOn) in MadeUpScreens.Table)
         {
             if (Reach(agreedOn, agreedOn.Pen) is not { } agreed)
                 continue;
+            agreements++;
             foreach (var (after, now) in MadeUpScreens.Table)
             {
                 // The main monitor kept its size, is not turned and has the same place from the corner of them all.
@@ -114,6 +121,8 @@ public sealed class MadeUpScreensTests
                 }
             }
         }
+
+        Assert.True(agreements > 1, $"Only {agreements} agreements");
     }
 
     [Theory]

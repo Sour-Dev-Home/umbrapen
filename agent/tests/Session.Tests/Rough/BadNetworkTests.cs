@@ -69,6 +69,9 @@ public sealed class BadNetworkTests : IDisposable
         Assert.True(drawing.Drawn > 100, $"Only {drawing.Drawn} samples were drawn, so little was tested");
         var least = drawing.StrokesBegun * Weathers[weather].WholePercent / 100;
         Assert.True(drawing.Whole >= least, $"{drawing.Whole} of {drawing.StrokesBegun} strokes were drawn whole");
+        // Where nothing arrives for longer than the limit now and then, the watchdog had something to do.
+        if (Weathers[weather].Weather is { LongestStall: > 200 } or { LossPercent: > 0, IsStream: true })
+            Assert.True(drawing.Gaps > 0, "The pen was never raised in a gap");
         AssertAllIsWellAgain();
     }
 
@@ -78,11 +81,17 @@ public sealed class BadNetworkTests : IDisposable
     {
         var random = Begin(weather, seed);
 
+        var (pausedWhileDown, lockedWhileDown) = (0, 0);
         for (var i = 0; i < 25; i++)
         {
             Pass(random.Next(300, 3_000) * Ms);
-            if (random.Next(3) == 0)
+            // Mostly in the middle of a stroke. On the worst network that takes a while.
+            for (var waits = random.Next(5) == 0 ? 0 : 5_000; waits > 0 && !_agent.Paper.Touches; waits--)
+                Pass(StepUs);
+            var isDown = _agent.Paper.Touches;
+            if (i % 3 == 0)
             {
+                pausedWhileDown += isDown ? 1 : 0;
                 _agent.Server.Pause();
                 Assert.Equal(PenContact.OutOfRange, _agent.Paper.Last.Contact);
                 var calls = _agent.Paper.Calls;
@@ -93,6 +102,7 @@ public sealed class BadNetworkTests : IDisposable
                 continue;
             }
 
+            lockedWhileDown += isDown ? 1 : 0;
             _agent.Server.SessionChanged();
             Assert.Equal(PenContact.OutOfRange, _agent.Paper.Last.Contact);
             _iPad.Drawing.Interrupted();
@@ -102,6 +112,9 @@ public sealed class BadNetworkTests : IDisposable
             Assert.Equal(before, _agent.Paper.Calls);
         }
 
+        Assert.True(
+            pausedWhileDown > 0 && lockedWhileDown > 0,
+            $"The pen was down at {pausedWhileDown} pauses and {lockedWhileDown} locks");
         AssertAllIsWellAgain();
     }
 

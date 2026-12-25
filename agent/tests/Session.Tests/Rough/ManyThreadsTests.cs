@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
-using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
 using Umbrapen.Session.Tests.Sessions;
@@ -18,10 +17,18 @@ namespace Umbrapen.Session.Tests.Rough;
 public sealed class ManyThreadsTests : IDisposable
 {
     private const long Ms = RoughAgent.Ms;
-    private const int Turns = 3_000;
 
-    // Only a thread that is stuck needs it: all of them together take about a second.
-    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(2);
+    // One turn is 10 ms of the clock.
+    private const int UsualTurns = 3_000;
+    private const int MostTurns = 60_000;
+
+    private const string Code = "a code was shown";
+    private const string Refused = "a code was refused, because of a pause";
+    private const string Asked = "the user was asked about a device";
+    private const string Added = "a device was added";
+    private const string Mirrored = "mirroring was agreed to";
+    private const string MirrorSeen = "mirroring ran";
+    private const string Locked = "nothing was drawn on a locked PC";
 
     private static readonly PenRegion Region = new(0, 0, 1920, 1080);
     private static readonly MirrorScope Screen = new(new MonitorPlace("one", Region, 0), Region);
@@ -29,18 +36,23 @@ public sealed class ManyThreadsTests : IDisposable
     private static readonly byte[] Id = [.. Enumerable.Repeat((byte)0xA, 16)];
     private static readonly byte[] OtherId = [.. Enumerable.Repeat((byte)0xB, 16)];
 
-    private readonly RoughAgent _agent = new(Region);
-    private readonly ConcurrentQueue<string> _errors = new();
+    // Seen by the iPads or in the server's answers: that a method was called says little.
+    private static readonly string[] MustHappen =
+    [
+        Code, Asked, Added, Mirrored, MirrorSeen, Locked, Goodbye(ByeReason.Paused), Goodbye(ByeReason.DeviceRemoved),
+        Goodbye(ByeReason.Finished),
+    ];
 
-    // One for each 10 ms of the clock.
-    private int _turn;
-    private int _iPadsTurn;
-    private volatile bool _isOver;
+    private readonly RoughAgent _agent = new(Region);
+    private readonly Turns _turns = new(MostTurns + (MostTurns / 4));
+    private readonly ConcurrentQueue<string> _errors = new();
+    private readonly ConcurrentDictionary<string, int> _happened = new();
     private volatile bool _isOtherScreen;
     private bool _isStuck;
 
     public ManyThreadsTests()
     {
+        _agent.Paper.TakesTime = true;
         _agent.Pair(Id, Key);
         _agent.Pair(OtherId, Key);
         _agent.Server.EnableMirroring<NoPictures>(
@@ -64,68 +76,77 @@ public sealed class ManyThreadsTests : IDisposable
     public void Everything_at_once_leaves_no_thread_waiting_and_the_pen_up(int seed)
     {
         var drawn = 0L;
-        (string Name, Action<Random> Work)[] all =
-        [
-            ("iPad", random => Draw(Id, random, setsPace: true)),
-            ("other iPad", random => Draw(OtherId, random, setsPace: false)),
-            ("ticks", Tick),
-            ("pause", random => Again(random, 400, () =>
-            {
-                Server.Pause();
-                Server.Resume();
-            })),
-            ("disconnect", random => Again(random, 300, () => Server.Disconnect(ByeReason.Finished))),
-            ("remove", random => Again(random, 500, () => Remove(random.Next(2) == 0 ? Id : OtherId))),
-            ("lock", random => Again(random, 700, () => LockFor(random))),
-            ("display", random => Again(random, 100, () =>
-            {
-                _isOtherScreen = !_isOtherScreen;
-                Server.ScreenChanged();
-            })),
-            ("pair", random => Again(random, 300, () => PairGuest(random))),
-            ("mirror", random => Again(random, 100, () => Mirror(random))),
-            ("window", random => Again(random, 5, () =>
-            {
-                _ = (Server.Status, Server.MirrorState, Server.IsMirroring, Server.IsPenBusy);
-                _agent.Pen.Choose(PenSettings.Default with { Feel = (PenFeel)random.Next(3) });
-            })),
-        ];
-        var threads = all.Select((one, i) => new Thread(() => Guard(one.Name, one.Work, new Random(seed + (1_000 * i))))
+        var number = 0;
+        Start("iPad", random => Draw(Id, random, setsPace: true));
+        Start("other iPad", random => Draw(OtherId, random, setsPace: false));
+        Start("ticks", _ => Tick());
+        StartAgain("pause", 400, _ => PauseAndResume());
+        StartAgain("disconnect", 300, _ => Server.Disconnect(ByeReason.Finished));
+        StartAgain("remove", 300, random => Remove(random.Next(2) == 0 ? Id : OtherId));
+        StartAgain("lock", 700, LockFor);
+        StartAgain("display", 100, _ =>
         {
-            IsBackground = true,
-            Name = one.Name,
-        }).ToList();
-
-        threads.ForEach(thread => thread.Start());
+            _isOtherScreen = !_isOtherScreen;
+            Server.ScreenChanged();
+        });
+        StartAgain("pair", 150, PairGuest);
+        StartAgain("mirror", 60, Mirror);
+        StartAgain("window", 5, random =>
+        {
+            _ = (Server.Status, Server.IsMirroring, Server.IsPenBusy);
+            _agent.Pen.Choose(PenSettings.Default with { Feel = (PenFeel)random.Next(3) });
+        });
         // The program quits in the middle of it all.
-        var ends = new Thread(() => Guard("end", _ =>
+        Start("end", _ =>
         {
-            // Longer when the threads met so that the pen hardly ever got to draw.
-            for (var turn = Turns; turn < 20 * Turns && (drawn = _agent.Paper.Contacts) <= 50; turn += 100)
-                WaitForTurn(turn);
-            Server.Dispose();
-            WaitForTurn(Volatile.Read(ref _turn) + 200);
-            _isOver = true;
-        }, new Random(seed)))
-        { IsBackground = true, Name = "end" };
-        ends.Start();
-        threads.Add(ends);
+            // Longer when the threads met so that something hasn't happened yet.
+            for (var turn = UsualTurns; turn == UsualTurns || (turn < MostTurns && !HasAllHappened(drawn)); turn += 100)
+            {
+                _turns.WaitFor(turn);
+                drawn = _agent.Paper.Contacts;
+            }
 
-        var until = DateTime.UtcNow + Patience;
-        var stuck = threads.Where(thread => !thread.Join(Left(until))).Select(thread => thread.Name).ToList();
-        (_isOver, _isStuck) = (true, stuck.Count > 0);
+            Server.Dispose();
+            _turns.Pass(200);
+            _turns.End();
+        });
+
+        var stuck = _turns.JoinAll();
+        _isStuck = stuck is not null;
 
         Assert.Empty(_errors);
-        Assert.True(!_isStuck, $"Still waiting: {string.Join(", ", stuck)}");
+        Assert.True(!_isStuck, stuck);
         Assert.Null(_agent.Paper.Mistake);
         Assert.Equal(PenContact.OutOfRange, _agent.Paper.Last.Contact);
         Assert.Null(Server.Status.ConnectedKeyId);
         Assert.False(Server.IsMirroring);
-        Assert.True(drawn > 50, $"Only {drawn} touches, so little was tested");
+        Assert.True(
+            HasAllHappened(drawn),
+            $"{drawn} touches, never: {string.Join(", ", MustHappen.Where(what => !_happened.ContainsKey(what)))}. "
+            + $"But: {string.Join(", ", _happened.Select(one => $"{one.Key} ({one.Value})"))}");
+
+        void Start(string name, Action<Random> work)
+        {
+            var random = new Random(seed + (1_000 * number++));
+            _turns.Start(name, () => Guard(name, work, random));
+        }
+
+        // Turns and not time, so that a busy PC doesn't end the run before the threads had work.
+        void StartAgain(string name, int everyTurns, Action<Random> action) => Start(name, random =>
+        {
+            while (!_turns.IsOver)
+            {
+                action(random);
+                _turns.Pass(random.Next(1, 2 * everyTurns));
+            }
+        });
     }
 
-    private static TimeSpan Left(DateTime until) =>
-        until - DateTime.UtcNow is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    private static string Goodbye(ByeReason reason) => $"an iPad read the goodbye \"{reason}\"";
+
+    private bool HasAllHappened(long drawn) => drawn > 50 && MustHappen.All(_happened.ContainsKey);
+
+    private void Note(string what) => _happened.AddOrUpdate(what, 1, (_, times) => times + 1);
 
     private void Guard(string name, Action<Random> work, Random random)
     {
@@ -138,44 +159,30 @@ public sealed class ManyThreadsTests : IDisposable
 #pragma warning restore CA1031
         {
             _errors.Enqueue($"{name}: {error}");
-            _isOver = true;
+            _turns.End();
         }
     }
 
-    // Turns and not time: however busy the PC is, each thread gets about its share.
-    private void Again(Random random, int everyTurns, Action action)
+    private void Tick()
     {
-        while (!_isOver)
-        {
-            action();
-            WaitForTurn(Volatile.Read(ref _turn) + random.Next(1, 2 * everyTurns));
-        }
-    }
-
-    private void WaitForTurn(int turn)
-    {
-        var wait = default(SpinWait);
-        while (!_isOver && Volatile.Read(ref _turn) < turn)
-            wait.SpinOnce(sleep1Threshold: -1);
-    }
-
-    private void Tick(Random random)
-    {
-        for (var turn = 1; !_isOver; turn++)
+        while (!_turns.IsOver)
         {
             _agent.Advance(10 * Ms);
-            Volatile.Write(ref _turn, turn);
             _agent.Pen.Tick();
-            if (turn % 10 == 0)
+            if (_turns.Now % 10 == 0)
                 Server.Tick();
-            // The iPad's thread is never far behind the clock, however busy the PC is.
-            var wait = default(SpinWait);
-            while (!_isOver && Volatile.Read(ref _iPadsTurn) < turn - 2)
-                wait.SpinOnce(sleep1Threshold: -1);
+            _turns.Next();
         }
 
         // As in the program: the pen's ticks go on until the end.
         _agent.Pen.Tick();
+    }
+
+    private void PauseAndResume()
+    {
+        Server.Pause();
+        _turns.Pass(3);
+        Server.Resume();
     }
 
     private void Remove(byte[] keyId)
@@ -199,8 +206,20 @@ public sealed class ManyThreadsTests : IDisposable
                 Server.Resumed();
                 break;
             default:
+                var before = _agent.Paper.Contacts;
                 _agent.IsOpen = false;
-                WaitForTurn(Volatile.Read(ref _turn) + random.Next(1, 30));
+                // At the latest the next of the server's ticks sees it.
+                _turns.Pass(25);
+                var drawn = _agent.Paper.Contacts;
+                _turns.Pass(random.Next(1, 30));
+                if (!_turns.IsOver)
+                {
+                    Assert.Equal(drawn, _agent.Paper.Contacts);
+                    // Only when there was something to stop.
+                    if (drawn > before)
+                        Note(Locked);
+                }
+
                 _agent.IsOpen = true;
                 break;
         }
@@ -212,10 +231,16 @@ public sealed class ManyThreadsTests : IDisposable
         try
         {
             secret = Server.ShowPairingCode();
+            Note(Code);
+        }
+        catch (ObjectDisposedException)
+        {
+            return; // The program is over.
         }
         catch (InvalidOperationException)
         {
-            return; // Paused, or over.
+            Note(Refused);
+            return;
         }
 
         var mailbox = new Mailbox();
@@ -225,8 +250,13 @@ public sealed class ManyThreadsTests : IDisposable
         {
             guest.Finish(reply);
             Server.Receive(guest.Seal(seq => new Message.DeviceName(seq, "Guest")), mailbox);
-            if (_agent.Question is { } question && random.Next(3) != 0)
-                Server.AnswerPairing(question, random.Next(2) == 0);
+            if (_agent.Question is { } question)
+            {
+                Note(Asked);
+                if (random.Next(4) != 0)
+                    Server.AnswerPairing(question, random.Next(3) != 0);
+                Store(guest, mailbox);
+            }
         }
 
         if (random.Next(2) == 0)
@@ -235,14 +265,29 @@ public sealed class ManyThreadsTests : IDisposable
             Server.ForgetPairingCode();
     }
 
+    private void Store(TestClient guest, Mailbox mailbox)
+    {
+        var added = _agent.Added;
+        foreach (var message in mailbox.Take(guest))
+        {
+            if (message is Message.PairingKey own)
+                Server.Receive(guest.Seal(seq => new Message.PairingKeyAck(seq, own.KeyId)), mailbox);
+        }
+
+        if (_agent.Added > added)
+            Note(Added);
+    }
+
     private void Mirror(Random random)
     {
         Server.SignSeen();
-        if (Server.AskToMirror() is { } question)
-            Server.AnswerMirroring(question, random.Next(5) != 0);
+        if (Server.AskToMirror() is { } question && Server.AnswerMirroring(question, random.Next(5) != 0))
+            Note(Mirrored);
         Server.LookBeforePicture();
+        if (Server.MirrorState == MirrorState.Running)
+            Note(MirrorSeen);
         // Until the iPad has shown a picture, which this one never does, the pen waits.
-        WaitForTurn(Volatile.Read(ref _turn) + random.Next(1, 40));
+        _turns.Pass(random.Next(1, 40));
         Server.StopPictures();
     }
 
@@ -254,19 +299,16 @@ public sealed class ManyThreadsTests : IDisposable
         {
             var mailbox = new Mailbox();
             byte view = 0;
-            for (var i = 0; !_isOver; i++)
+            for (var i = 0; !_turns.IsOver; i++)
             {
                 if (setsPace)
-                {
-                    Volatile.Write(ref _iPadsTurn, i);
-                    WaitForTurn(i);
-                }
+                    _turns.Lead(i);
                 else
-                {
-                    WaitForTurn(Volatile.Read(ref _turn) + 1);
-                }
+                    _turns.Pass(1);
 
-                if (client is null || mailbox.IsEnded || random.Next(1_000) == 0)
+                if (mailbox.Ended is { } reason)
+                    Note(Goodbye(reason));
+                if (client is null || mailbox.Ended is not null || random.Next(1_000) == 0)
                 {
                     client?.Dispose();
                     mailbox = new Mailbox();
@@ -314,48 +356,6 @@ public sealed class ManyThreadsTests : IDisposable
         var now = (ulong)_agent.NowMicros;
         var sample = new PenSample(now, 0.5f, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, phase, default, 0);
         return new Message.PenFrame(seq, stroke, now, new[] { sample }, default, view);
-    }
-
-    /// <summary>What the server sent to one connection, from any of its threads.</summary>
-    private sealed class Mailbox : IPeer
-    {
-        private readonly ConcurrentQueue<byte[]> _packets = new();
-
-        public bool IsEnded { get; private set; }
-
-        public void Send(byte[] datagram) => _packets.Enqueue(datagram);
-
-        public byte[]? TakeReply() =>
-            _packets.TryDequeue(out var packet) && packet[0] == (byte)PacketKind.HandshakeReply ? packet : null;
-
-        public IEnumerable<Message> Take(TestClient client)
-        {
-            while (_packets.TryDequeue(out var packet))
-            {
-                var message = client.Open(packet);
-                Assert.NotNull(message);
-                IsEnded |= message is Message.Bye;
-                yield return message;
-            }
-        }
-    }
-
-    private sealed class NoPictures : INamedPictureSource
-    {
-        public static string WhatItShows => "Nothing.";
-
-        public bool Draw(long nowUs, out PictureLoss? loss) => throw new InvalidOperationException("No pictures here.");
-
-        public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
-            throw new InvalidOperationException("No pictures here.");
-
-        public void Clear()
-        {
-        }
-
-        public void Dispose()
-        {
-        }
     }
 }
 #endif

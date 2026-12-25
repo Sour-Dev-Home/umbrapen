@@ -12,6 +12,12 @@ public sealed class RandomBodyTests
 {
     private const int HeaderBytes = 8;
 
+    // Those of spec-v0 §3.
+    private static readonly byte[] Types =
+    [
+        0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x20, 0x21, 0x30, 0x40, 0x41, 0x42,
+    ];
+
     public static TheoryData<int> Seeds => LongRun.Seeds(3);
 
     [Theory]
@@ -19,10 +25,13 @@ public sealed class RandomBodyTests
     public void Any_body_is_read_or_refused_by_the_first_rule_that_it_breaks(int seed)
     {
         var random = new Random(seed);
+        var read = new Dictionary<Type, int>();
         for (var i = 0; i < 60_000; i++)
         {
             var bytes = new byte[random.Next(random.Next(4) == 0 ? 1_300 : 100)];
             random.NextBytes(bytes);
+            if (bytes.Length > 1 && random.Next(4) != 0)
+                bytes[1] = Types[random.Next(Types.Length)];
             // Mostly a right beginning, so that the body is looked at.
             if (bytes.Length > 0 && random.Next(10) != 0)
                 bytes[0] = 0;
@@ -43,6 +52,8 @@ public sealed class RandomBodyTests
             Assert.True(allocated <= 8_192 + (3 * bytes.Length), $"{bytes.Length} bytes reserved {allocated}");
             Assert.Equal(isRead, message is not null);
             Assert.Equal(isRead, error == DecodeError.None);
+            if (message is not null)
+                read[message.GetType()] = read.GetValueOrDefault(message.GetType()) + 1;
             var expected = bytes.Length < HeaderBytes ? DecodeError.TooShort
                 : bytes[0] != 0 ? DecodeError.BadVersion
                 : BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2)) != bytes.Length ? DecodeError.LengthMismatch
@@ -52,6 +63,13 @@ public sealed class RandomBodyTests
             else
                 Assert.False(error is DecodeError.TooShort or DecodeError.BadVersion or DecodeError.LengthMismatch);
         }
+
+        // Every kind of message that there is, so none is always refused. Only the edges of a ShownView, which the agent
+        // sends and never gets, are too many to be right by chance: CodecTests has right ones.
+        var kinds = typeof(Message).GetNestedTypes()
+            .Where(type => type.IsSubclassOf(typeof(Message)) && type != typeof(Message.ShownView));
+        Assert.All(kinds, kind => Assert.Contains(kind, read.Keys));
+        Assert.True(read.Values.Sum() > 1_000, $"Only {read.Values.Sum()} bodies were read");
     }
 
     [Theory]

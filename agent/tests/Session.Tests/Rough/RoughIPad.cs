@@ -68,6 +68,9 @@ internal sealed class RoughIPad : IDisposable
 
     public bool IsStrokeUnderWay => _done < _length || _endsLeft > 0;
 
+    /// <summary>Whether the pencil stays away for at least this long.</summary>
+    public bool RestsFor(long us) => !IsStrokeUnderWay && _nextFrameUs - _agent.NowMicros > us;
+
     public int Connections { get; private set; }
 
     public ulong NowUs => (ulong)(_agent.NowMicros + _aheadUs);
@@ -211,6 +214,7 @@ internal sealed class Drawing(RoughAgent agent)
     private (int Stroke, int Number)? _last;
     private bool _awaitsDown;
     private int _lastOver;
+    private bool _wasDown;
 
     /// <summary>The first rule that was broken, or null.</summary>
     public string? Mistake { get; private set; }
@@ -227,6 +231,9 @@ internal sealed class Drawing(RoughAgent agent)
 
     /// <summary>Strokes that were drawn from the first sample to the last.</summary>
     public int Whole { get; private set; }
+
+    /// <summary>How often the pen came up in the middle of a stroke.</summary>
+    public int Gaps { get; private set; }
 
     public void Begin(int stroke, int length)
     {
@@ -250,6 +257,9 @@ internal sealed class Drawing(RoughAgent agent)
     /// <summary>Called all the time, also when nothing arrives.</summary>
     public void Look()
     {
+        if (_wasDown && !agent.Paper.Touches && _last is { } last && last.Number < At(last.Stroke).Length - 1)
+            Gaps++;
+        _wasDown = agent.Paper.Touches;
         if (agent.Paper.Touches && agent.NowMicros - agent.Paper.LastUs > LongestStillUs)
             Mistake ??= $"The pen stayed down for {(agent.NowMicros - agent.Paper.LastUs) / Ms} ms without a frame";
     }

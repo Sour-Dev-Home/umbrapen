@@ -13,6 +13,7 @@ public sealed class RandomFrameTests
     public void Any_bytes_end_at_the_same_frame_however_they_are_cut(int seed)
     {
         var random = new Random(seed);
+        var headers = new HashSet<int>();
         for (var i = 0; i < 300; i++)
         {
             var bytes = new byte[2_000];
@@ -21,11 +22,46 @@ public sealed class RandomFrameTests
             for (var at = 1; at < bytes.Length; at += random.Next(1, 8))
                 bytes[at] = (byte)random.Next(6);
 
+            var frames = Frames(bytes, headers);
             var whole = EndsAt([bytes]);
             var pieces = EndsAt(Pieces(bytes, random));
 
-            Assert.True(whole == pieces, $"Round {i}: {whole} frames in one piece, {pieces} in many");
+            Assert.True(frames > 0);
+            Assert.True(
+                frames == whole && frames == pieces,
+                $"Round {i}: {frames} frames, but {whole} counted in one piece and {pieces} in many");
         }
+
+        // With and without a mask, and the three ways to write a length.
+        Assert.Equal([2, 4, 6, 8, 10, 14], headers.Order());
+    }
+
+    /// <summary>Another reader of the same rules (RFC 6455 §5.2), which has all bytes at once.</summary>
+    private static int Frames(byte[] bytes, HashSet<int> headers)
+    {
+        var frames = 0;
+        for (var at = 0L; at + 2 <= bytes.Length;)
+        {
+            var (isMasked, length) = (bytes[at + 1] >= 0x80, (ulong)(bytes[at + 1] % 0x80));
+            var more = length switch { 126 => 2, 127 => 8, _ => 0 };
+            var header = 2 + more + (isMasked ? 4 : 0);
+            if (at + header > bytes.Length)
+                break;
+            if (more > 0)
+            {
+                length = 0;
+                for (var i = 0; i < more; i++)
+                    length = (length << 8) | bytes[at + 2 + i];
+            }
+
+            headers.Add(header);
+            frames++;
+            if (length > (ulong)bytes.Length)
+                break;
+            at += header + (long)length;
+        }
+
+        return frames;
     }
 
     /// <summary>How many frames were allowed in the smallest budget that takes all of these bytes.</summary>

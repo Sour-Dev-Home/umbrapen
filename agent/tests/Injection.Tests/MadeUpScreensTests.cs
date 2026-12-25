@@ -33,6 +33,9 @@ public sealed class MadeUpScreensTests
                 using var desk = new Desk(screens, surface, view);
                 var part = desk.Part;
                 Assert.True(screens.Pen.Contains(part));
+                // Without a wish the view has the iPad's shape, so it may be narrower than the monitor.
+                if (view is { } wanted)
+                    Assert.Equal(wanted.Size < 1, part != screens.Pen);
                 foreach (var y in (float[])[0, 0.5f, 1])
                 {
                     foreach (var x in (float[])[0, 0.5f, 1])
@@ -66,6 +69,7 @@ public sealed class MadeUpScreensTests
                 foreach (var (x, y) in ((int, int)[])[(0, 0), (1, 0), (0, 1), (1, 1)])
                 {
                     using var desk = new Desk(screens, surface, (x, y, size));
+                    Assert.Equal(size < 1, desk.Part != screens.Pen);
                     desk.Draw(PenPhase.Down, x, y);
 
                     // In Windows' desktop pixels, where the main monitor's corner is 0, 0 whatever stands beside it.
@@ -125,6 +129,12 @@ public sealed class MadeUpScreensTests
         // Up to the far corner, which is beside every monitor after some of these changes.
         for (var i = 0; i < 60; i++)
             desk.Draw(PenPhase.Move, 0.5f + (i / 118f), 0.5f + (i / 118f));
+        var (farX, farY) = (screens.Pen.Left + screens.Pen.Width - 1, screens.Pen.Top + screens.Pen.Height - 1);
+        var endsBeside = desk.Windows.Screens.At(farX, farY) is null;
+        if (endsBeside && refusesBeside)
+            Assert.True(desk.Windows.Refused > 0);
+        else
+            Assert.Equal((farX, farY), desk.Windows.Contact);
         if (endArrives)
         {
             desk.Draw(PenPhase.Up, 1, 1);
@@ -140,9 +150,7 @@ public sealed class MadeUpScreensTests
         desk.Windows.Screens = screens;
         var refused = desk.Windows.Refused;
         desk.Draw(PenPhase.Down, 1, 1);
-        Assert.Equal(
-            (screens.Pen.Left + screens.Pen.Width - 1, screens.Pen.Top + screens.Pen.Height - 1),
-            desk.Windows.Contact);
+        Assert.Equal((farX, farY), desk.Windows.Contact);
         desk.Draw(PenPhase.Up, 1, 1);
         Assert.Null(desk.Windows.Contact);
         Assert.Equal(refused, desk.Windows.Refused);

@@ -147,6 +147,9 @@ internal sealed class Paper(IClock clock, PenRegion region) : IPenSink
 
     public PenState Last { get; private set; }
 
+    /// <summary>Whether a call takes a little, as with Windows, so that a second one at once is likely to be seen.</summary>
+    public bool TakesTime { get; set; }
+
     /// <summary>When the pen was last moved, raised or lifted.</summary>
     public long LastUs { get; private set; }
 
@@ -190,6 +193,8 @@ internal sealed class Paper(IClock clock, PenRegion region) : IPenSink
         Interlocked.Increment(ref _calls);
         if (Interlocked.Exchange(ref _inside, 1) != 0)
             Mistake ??= "Two calls to the pen at once";
+        if (TakesTime)
+            Thread.SpinWait(2_000);
     }
 
     private void Become(in PenState state)

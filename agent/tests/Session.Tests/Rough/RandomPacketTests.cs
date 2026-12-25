@@ -1,7 +1,8 @@
+using System.Globalization;
+using System.Text;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
-using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Tests.Sessions;
 using Umbrapen.Tests.Shared;
 
@@ -46,7 +47,7 @@ public sealed class RandomPacketTests : IDisposable
         for (var i = 0; i < 4_000; i++)
         {
             var good = _client.Seal(seq => Frame(seq, i % 50 == 0 ? PenPhase.Down : PenPhase.Move, (ushort)(i / 50)));
-            var bad = old.Count > 0 && random.Next(4) == 0 ? old[random.Next(old.Count)] : Damage(good, random);
+            var bad = old.Count > 0 && random.Next(4) == 0 ? old[random.Next(old.Count)] : Damaged.Copy(good, random);
             var (calls, dropped) = (_agent.Paper.Calls, _agent.Server.DroppedPackets);
 
             Receive(bad);
@@ -74,6 +75,8 @@ public sealed class RandomPacketTests : IDisposable
     {
         var random = new Random(seed);
         var late = new List<byte[]>();
+        var views = new HashSet<PenRegion?>();
+        var (leftDown, injected) = (0, 0L);
         for (var round = 0; round < 40; round++)
         {
             Connect();
@@ -104,15 +107,46 @@ public sealed class RandomPacketTests : IDisposable
             }
 
             late.Clear();
+            views.Add(_agent.Pen.View?.Shown);
+            leftDown += _agent.Paper.Touches ? 1 : 0;
+            injected += _agent.Delay.Summarise().Injected;
             AssertThePenComesUp();
         }
 
         Assert.True(_agent.Paper.Contacts > 500, $"Only {_agent.Paper.Contacts} touches, so little was tested");
+        Assert.True(leftDown > 0, "The pen was never down when the packets stopped");
+        Assert.True(views.Count > 10, $"Only {views.Count} views, so none was moved");
         Assert.True(_agent.Server.UnreadableMessages > 0);
-        // At most 40 presses in 10 s, whatever is sent (spec-v0 §4 rule 7).
-        Assert.InRange(_agent.Keyboard.Sent, 1, 40 * (1 + (_agent.NowMicros / (10 * RoughAgent.Second))));
-        _ = _agent.Delay.Summarise();
+        Assert.True(_agent.Keyboard.Sent > 0);
+        Assert.True(injected > 0);
         AssertTheNextStrokeDraws();
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void However_often_fingers_and_buttons_press_40_count_in_10_seconds(int seed)
+    {
+        var random = new Random(seed);
+        Connect();
+        var counted = new List<long>();
+        for (var i = 0; i < 1_000; i++)
+        {
+            _agent.Pass(random.Next(5, 16) * 10 * Ms);
+            AnswerPings();
+            var (nowUs, sent) = (_agent.NowMicros, _agent.Keyboard.Sent);
+            _client.Send(_agent.Server, seq => random.Next(2) == 0
+                ? new Message.ButtonEvent(
+                    seq, (ulong)nowUs, (ButtonKind)random.Next(1, 3), ButtonPhase.Ended)
+                : new Message.ToolEvent(seq, (ulong)nowUs, (ToolId)random.Next(1, 3), ButtonPhase.Ended));
+            if (_agent.Keyboard.Sent > sent)
+                counted.Add(nowUs);
+        }
+
+        // Spec-v0 §4 rule 7. About 55 of them would count without the limit, so it is reached and never passed.
+        Assert.True(counted.Count > 200, $"Only {counted.Count} counted");
+        Assert.All(counted.Zip(counted.Skip(1)), two => Assert.True(two.Second - two.First >= 100 * Ms));
+        var fastestUs = counted.Zip(counted.Skip(40)).Min(two => two.Second - two.First);
+        Assert.InRange(fastestUs, 10 * RoughAgent.Second, 10_500 * Ms);
     }
 
     [Theory]
@@ -120,7 +154,7 @@ public sealed class RandomPacketTests : IDisposable
     public void Whatever_a_device_sends_while_it_pairs_it_never_draws_and_its_name_is_safe_to_show(int seed)
     {
         var random = new Random(seed);
-        var (asked, saved) = (0, 0);
+        var (asked, saved, cleaned) = (0, 0, 0);
         for (var round = 0; round < 150; round++)
         {
             var secret = _agent.Server.ShowPairingCode();
@@ -131,11 +165,13 @@ public sealed class RandomPacketTests : IDisposable
             {
                 var added = _agent.Added;
                 var acks = false;
+                string? sentName = null;
                 byte[] packet;
                 switch (random.Next(10))
                 {
                     case 0:
-                        packet = guest.Seal(seq => new Message.DeviceName(seq, Name(random)));
+                        sentName = _agent.Question is null ? Name(random) : "again";
+                        packet = guest.Seal(seq => new Message.DeviceName(seq, sentName));
                         break;
                     case 1 when ownId is not null && random.Next(4) == 0:
                         packet = guest.Seal(seq => new Message.PairingKeyAck(seq, ownId));
@@ -152,6 +188,7 @@ public sealed class RandomPacketTests : IDisposable
                 if (_agent.Question is { } question)
                 {
                     asked++;
+                    cleaned += sentName is not null && !IsHarmless(sentName) ? 1 : 0;
                     AssertSafeToShow(question.DeviceName);
                     if (random.Next(20) == 0)
                         _agent.Server.AnswerPairing(question, random.Next(4) != 0);
@@ -170,6 +207,7 @@ public sealed class RandomPacketTests : IDisposable
 
         Assert.Equal(0, _agent.Paper.Contacts);
         Assert.True(asked > 0 && saved > 0, $"Asked {asked} times and saved {saved}, so little was tested");
+        Assert.True(cleaned > 10, $"Only {cleaned} names had something to clean");
     }
 
     [Fact]
@@ -209,10 +247,14 @@ public sealed class RandomPacketTests : IDisposable
     private static void AssertSafeToShow(string name)
     {
         Assert.InRange(name.Length, 1, 64);
-        Assert.Equal(name, DeviceNameText.Clean(name));
-        Assert.DoesNotContain(name, char.IsControl);
-        Assert.DoesNotContain('\u202E', name);
+        Assert.True(IsHarmless(name), name);
     }
+
+    // Nothing that is invisible, turns the direction or begins a new line. Not asked of the code under test.
+    private static bool IsHarmless(string name) => name.EnumerateRunes().All(rune =>
+        Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Control or UnicodeCategory.Format
+            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator or UnicodeCategory.PrivateUse
+            or UnicodeCategory.OtherNotAssigned));
 
     private static string Name(Random random)
     {
@@ -230,37 +272,6 @@ public sealed class RandomPacketTests : IDisposable
         }
 
         return name;
-    }
-
-    private static byte[] Damage(byte[] packet, Random random)
-    {
-        var bad = packet.ToArray();
-        switch (random.Next(5))
-        {
-            case 0:
-                Array.Resize(ref bad, random.Next(bad.Length));
-                break;
-            case 1:
-                Array.Resize(ref bad, bad.Length + random.Next(1, 3_000));
-                break;
-            case 2:
-                var other = new byte[random.Next(1, 1_400)];
-                random.NextBytes(other);
-                packet.AsSpan(0, Math.Min(13, other.Length)).CopyTo(other);
-                bad = other;
-                break;
-            default:
-                for (var flips = random.Next(1, 4); flips > 0; flips--)
-                {
-                    // Never the same bit twice, which would mend it.
-                    var at = (random.Next(bad.Length / 4) * 4) + flips;
-                    bad[Math.Min(at, bad.Length - 1)] ^= (byte)(1 << random.Next(8));
-                }
-
-                break;
-        }
-
-        return bad;
     }
 
     // Now and then one that is far off, as after a wrap or from a program that counts wrongly.

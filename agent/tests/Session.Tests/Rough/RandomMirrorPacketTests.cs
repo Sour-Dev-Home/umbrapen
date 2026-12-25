@@ -31,7 +31,7 @@ public sealed class RandomMirrorPacketTests
             var first = Answer(iPad, 0);
 
             for (var i = 0; i < 20; i++)
-                Assert.False(mirroring.TryReceive(Damage(first, random), new object()));
+                Assert.False(mirroring.TryReceive(Damaged.Copy(first, random), new object()));
             Assert.True(mirroring.CanBind);
             Assert.True(mirroring.TryReceive(first, connection));
 
@@ -41,7 +41,8 @@ public sealed class RandomMirrorPacketTests
                 Assert.True(mirroring.TrySeal([2], new byte[64], null, out _));
                 var answer = Answer(iPad, ++answered);
                 // Another connection can't answer for the iPad's, not even with its own packet.
-                Assert.False(mirroring.TryReceive(random.Next(2) == 0 ? answer : Damage(answer, random), new object()));
+                var strange = random.Next(2) == 0 ? answer : Damaged.Copy(answer, random);
+                Assert.False(mirroring.TryReceive(strange, new object()));
                 Assert.True(mirroring.TryReceive(answer, connection));
             }
 
@@ -49,7 +50,7 @@ public sealed class RandomMirrorPacketTests
             var wrong = random.Next(3) switch
             {
                 0 => first, // Once more.
-                1 => Damage(Answer(iPad, answered + 1), random),
+                1 => Damaged.Copy(Answer(iPad, answered + 1), random),
                 _ => Seal(iPad, WrongMessage(random, answered)),
             };
             Assert.False(mirroring.TryReceive(wrong, connection));
@@ -72,16 +73,6 @@ public sealed class RandomMirrorPacketTests
                 return bytes;
             }
         }
-    }
-
-    private static byte[] Damage(byte[] packet, Random random)
-    {
-        var bad = packet.ToArray();
-        if (random.Next(3) == 0)
-            Array.Resize(ref bad, random.Next(2) == 0 ? random.Next(bad.Length) : bad.Length + random.Next(1, 2_000));
-        else
-            bad[random.Next(bad.Length)] ^= (byte)(1 << random.Next(8));
-        return bad;
     }
 
     private static byte[] Answer(PictureChannel iPad, ulong shown)
