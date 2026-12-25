@@ -173,7 +173,8 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
 8. **A `ToolEvent` follows rule 7,** with its own switch on the PC (on by default) in place of the taps' switch. The
    two rate limits are shared by taps and tools, and the `seq` must be newer than that of the last tap or tool
    ([ADR 0014](../adr/0014-tools-on-the-ipad.md)).
-9. **A touch too light to draw hovers.** The iPad sends raw pressure; the agent applies the user's curve. While a `Down`
+9. **A touch too light to draw hovers.** The iPad sends raw pressure (the native app may have changed
+   it for its user, ADR 0014, and the agent can't tell); the agent applies the user's curve. While a `Down`
    or `Move` isn't above the curve's `start`, the pen hovers, and a contact is raised where it last was. The stroke stays
    open for rules 3, 4 and 7, and touches as soon as it is pressed harder
    ([ADR 0017](../adr/0017-adjustable-pressure-curve.md)). With a `start` of 0 every touch draws.

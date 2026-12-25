@@ -228,7 +228,8 @@ check others. So made-up setups come first, and real ones only from testers.
   "Delete log" stands beside the report. "Copy" is all that the program does with a report.
 - **Crashes:** after one, a person sees only plain words and what to do, never an error's text; the log gets one of a few fixed
   kinds. Built on the PC. The app can't show anything while it crashes, so it says it at its next start.
-- **Not built:** the iPad's half. **Not decided:** how a report travels.
+- **Built in the app** (2026-12-25): the iPad's log and its "Report a problem". The person sends the report with iPadOS's
+  share menu; the app sends nothing by itself. Not tried on a real iPad yet.
 - **Proven by:** a test that fails for a field that isn't on the list of allowed ones; a whole session with known keys, names and
   addresses, searched for in the file and the report. Still to do: a log from a made-up fault, replayed by the core's test that
   walks through random sequences of events.

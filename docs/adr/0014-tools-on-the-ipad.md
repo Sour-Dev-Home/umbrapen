@@ -5,6 +5,8 @@
   "Undo, redo and brush size", "The view: any part of the screen")
 - Amended on 2026-12-23, decided by the maintainer: the drawing area is gone, and the view moves over the whole screen
   with one finger or two, see "The view: any part of the screen"
+- Amended on 2026-12-24 and 25, decided by the maintainer: the native app's bar and its help for hands, see "In the native
+  app"
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches" and "Screen mapping", and
   [0013](0013-undo-and-redo-by-finger-taps.md), "Two commands: undo and redo"
@@ -35,6 +37,8 @@
 | Quiet mode | **The tray icon still shows a connection,** and pairing still asks | ADR 0011 requires the icon (threat 12). Decided by the maintainer |
 
 ## The bar
+
+This section is about the web page's bar. What differs in the native app is under "In the native app".
 
 - It can be dragged to any edge, folds to one button, and is slightly transparent. Eraser, undo and redo are always
   shown; the rest unfolds.
@@ -208,6 +212,19 @@ does in each program. A straight line without a key, drawn by the agent at the l
 | Programs that run as administrator are out of reach | **For sent keys:** only "an equal or lesser integrity level". It says nothing about the pen (threat 9) |
 | Whether the return value shows a block | **No.** It won't "indicate the failure was caused by UIPI blocking", so a full number doesn't prove that a release arrived. A tap's press and release go in one call, so **taps keep 0013's rule** |
 | How to detect a lock or an administrator prompt | **Built** (`spec-v0.md` §6, "Lock"), with the session's lock flags and `UOI_IO` instead of `OpenInputDesktop`. How soon after a lock they change is `[NEEDS VERIFICATION]` |
+
+## In the native app (decided by the maintainer on 2026-12-24 and 25)
+
+| Decision | Chosen | Rejected | What we gave up | Revisit when |
+|---|---|---|---|---|
+| Which tools | **The user arranges the bar on the working screen:** tools are dragged on and off, or tapped | A settings page with a list | — | — |
+| Direction | **The bar follows its edge:** one column at the sides and one row at the top and bottom, unless the user gave it more, and it turns while it is dragged, not only when it is let go | A bar that floats anywhere; a fixed direction | A bar in the middle of the drawing | — |
+| Size and shape | **A curved corner to drag, always visible:** larger buttons, or more columns or rows, for example a square. The menu with three sizes stays for people who can't drag. The rules against a resting hand hold for the corner too | Only the menu | A little room at the bar's corner | The corner is moved by accident |
+| Light touch | **Off at first.** The user draws a light, a normal and a firm stroke, and the app bends the pressure so that a firm press that is still comfortable gives nearly the full one | Naming it after an illness | Small changes of pressure count for more | Tried by people who need it |
+| Steady hand | **Off (at first), Some or More.** Position and, more lightly, pressure are smoothed on the iPad; the line catches up when the Pencil lifts | On by default | The line follows a little later | Tried by people who need it |
+| Quick double taps | **The app sends both,** because people undo several times quickly. Only while the bar's tools are being changed is a second tap within 0.4 s ignored. The PC's limits (`spec-v0.md` §6) stay | Ignoring the second of two quick taps, for shaking hands | — | — |
+
+The new bar (turning while it is dragged, and the corner) isn't merged yet, because it hasn't been built on a Mac; the rest is, but none of it has been tried on a real iPad.
 
 ## Consequences
 
