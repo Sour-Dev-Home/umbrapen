@@ -57,6 +57,13 @@ internal sealed class TestClient : IPeer, IDisposable
         return datagram;
     }
 
+    /// <summary>Seals bytes that need not be a message: what a client with a valid key and bad intentions can send.</summary>
+    public byte[] SealBytes(ReadOnlySpan<byte> bytes)
+    {
+        Assert.True(_channel!.TrySeal(bytes, out var datagram));
+        return datagram;
+    }
+
     public void Send(SessionServer server, Func<uint, Message> create) => server.Receive(Seal(create), this);
 
     /// <summary>Takes the messages the server sent since the last call.</summary>
@@ -72,6 +79,15 @@ internal sealed class TestClient : IPeer, IDisposable
 
         Received.Clear();
         return messages;
+    }
+
+    /// <summary>Reads one packet, or gives null when it came twice or belongs to another session.</summary>
+    public Message? Open(byte[] datagram)
+    {
+        if (_channel is null || !_channel.TryOpen(datagram, out var bytes))
+            return null;
+        Assert.True(Codec.TryDecode(bytes, out var message, out _));
+        return message;
     }
 
     public void Dispose()

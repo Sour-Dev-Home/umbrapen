@@ -800,27 +800,5 @@ public sealed class ServerMirroringTests : IDisposable
 
     private void Hello(TestClient client) =>
         client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
-
-    private sealed class NoPictures : INamedPictureSource
-    {
-        public static string WhatItShows => "Nothing.";
-
-        public bool Draw(long nowUs, out PictureLoss? loss)
-        {
-            loss = null;
-            return false;
-        }
-
-        public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
-            throw new InvalidOperationException("No pictures here.");
-
-        public void Clear()
-        {
-        }
-
-        public void Dispose()
-        {
-        }
-    }
 }
 #endif

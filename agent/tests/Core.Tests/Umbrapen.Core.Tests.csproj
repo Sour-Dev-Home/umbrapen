@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Allocations.cs" Link="Allocations.cs" />
+    <Compile Include="../Shared/LongRun.cs" Link="LongRun.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Core/Umbrapen.Core.csproj" />

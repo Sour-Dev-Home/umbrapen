@@ -12,6 +12,7 @@
   <ItemGroup>
     <!-- PenTest's pure parts, without its windows. -->
     <Compile Include="../../tools/PenTest/Comparison.cs;../../tools/PenTest/TestStrokes.cs" LinkBase="PenTest" />
+    <Compile Include="../Shared/MadeUpScreens.cs" Link="MadeUpScreens.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Injection/Umbrapen.Injection.csproj" />

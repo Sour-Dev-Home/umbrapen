@@ -11,6 +11,7 @@
   <ItemGroup>
     <!-- The simulated client and pen of the session tests. -->
     <Compile Include="../Session.Tests/Sessions/TestClient.cs;../Session.Tests/Sessions/World.cs" LinkBase="Session" />
+    <Compile Include="../Shared/LongRun.cs" Link="LongRun.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Network/Umbrapen.Network.csproj" />
