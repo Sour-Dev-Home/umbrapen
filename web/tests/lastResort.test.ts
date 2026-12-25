@@ -75,11 +75,13 @@ it("is loaded before the page's own code, and its words are in the page itself",
   expect(html.indexOf("/lastResort.js")).toBeGreaterThan(html.indexOf('id="problem-reload"'));
   expect(html.indexOf("/lastResort.js")).toBeLessThan(html.indexOf("/src/page/main.ts"));
   expect(html).toContain("<h1>Something went wrong</h1>");
-  // The page's security policy allows no script inside it: each one is a file, and nothing stands between its tags.
-  const scripts = html.toLowerCase().split("<script").slice(1);
-  expect(scripts.length).toBe(2);
-  for (const script of scripts) expect(script).toMatch(/^[^>]* src="[^"]+"><\//);
-  expect(html).not.toMatch(/\son\w+=/i);
+  // The page's security policy allows no script inside it, only these two files.
+  const scripts = html.split(/(?=<script)/i).slice(1).map((script) => script.split("\n")[0]);
+  expect(scripts).toEqual([
+    '<script src="/lastResort.js"></script>',
+    '<script type="module" src="/src/page/main.ts"></script>',
+  ]);
+  expect(html).not.toMatch(/[\s"'/]on\w+\s*=|javascript:/i);
 });
 
 /** The type makes a new status fail here until it is listed. */

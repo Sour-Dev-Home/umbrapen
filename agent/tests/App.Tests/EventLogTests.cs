@@ -288,6 +288,24 @@ public sealed class EventLogTests : IDisposable
         Assert.Equal([false, false], fromThePool);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // Then somebody else took the line that the writer was woken for.
+    public void With_nothing_left_the_end_comes_at_once(bool isEmptiedByAnother)
+    {
+        var queue = new WriteQueue<int>((_, _) => { }, _time, quitLimit: Timeout.InfiniteTimeSpan);
+        if (isEmptiedByAnother)
+        {
+            queue.Leave(1);
+            Assert.True(queue.TryUseFile(() => { }, Limit));
+        }
+
+        var quit = new Thread(queue.Dispose) { IsBackground = true };
+        quit.Start();
+
+        Assert.True(quit.Join(Limit));
+    }
+
     [Fact]
     public void Deleting_also_throws_away_what_is_not_written_yet()
     {

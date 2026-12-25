@@ -58,7 +58,7 @@ public sealed class StrokeLogTests : IDisposable
     [Fact]
     public void Each_lost_stroke_gets_one_line_and_the_count_comes_at_the_end()
     {
-        using (var log = StrokeLog.For(["Umbrapen.exe", "--log-lost-strokes"], _folder))
+        using (var log = StrokeLog.For(["Umbrapen.exe", "--log-lost-strokes"], _folder, quitLimit: Limit))
         {
             Assert.NotNull(log);
             Lose(log, 1);

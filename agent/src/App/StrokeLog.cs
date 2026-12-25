@@ -52,10 +52,14 @@ internal sealed class StrokeLog : IDisposable
     /// <param name="arguments">As Windows gives them: the program's own name first.</param>
     /// <param name="folder">Where the file goes.</param>
     /// <param name="lost">Also told of each lost stroke, or null. Must not wait or throw.</param>
+    /// <param name="quitLimit">How long the end waits for the last lines. Only tests give one, for a busy PC.</param>
     public static StrokeLog? For(
-        IReadOnlyList<string> arguments, string folder, Action<StrokeLoss, LostPart>? lost = null) =>
+        IReadOnlyList<string> arguments,
+        string folder,
+        Action<StrokeLoss, LostPart>? lost = null,
+        TimeSpan? quitLimit = null) =>
         arguments.Skip(1).Contains(Option)
-            ? new StrokeLog(new StrokeFile(Path.Combine(folder, FileName)).Add, TimeProvider.System, lost)
+            ? new StrokeLog(new StrokeFile(Path.Combine(folder, FileName)).Add, TimeProvider.System, lost, quitLimit)
             : null;
 
     /// <summary>Waits a bounded time for the lines that are left.</summary>
