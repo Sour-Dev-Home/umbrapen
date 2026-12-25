@@ -2,6 +2,7 @@
   2026-06-17) ;
   https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap5-executionalias (updated 2026-06-17) ;
   https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap-visualelements (updated 2026-06-17) ;
+  https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-application (updated 2026-06-17) ;
   https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/desktop-to-uwp-extensions (updated 2026-09-28) ;
   https://learn.microsoft.com/en-us/windows/uwp/launch-resume/console-uwp (updated 2025-06-10) ;
   https://learn.microsoft.com/en-us/windows/win32/api/appmodel/nf-appmodel-getcurrentpackagefullname (updated 2025-07-01)
@@ -26,7 +27,14 @@ apps, not of full-trust programs.
 
 **An example from Microsoft on the PC.** The manifest of the installed package `MicrosoftWindows.WindowsSandbox`, read on
 2026-12-25, declares its command `wsb.exe` in this form: `uap5:Extension` with `EntryPoint="Windows.FullTrustApplication"`,
-in it `uap5:AppExecutionAlias` with `desktop4:Subsystem="console"`, and `AppListEntry="none"`.
+in it `uap5:AppExecutionAlias` with `desktop4:Subsystem="console"`, and `AppListEntry="none"`. Its `Application` element also
+has `desktop4:SupportsMultipleInstances="true"`.
+
+**That attribute is required.** Without it, `Add-AppxPackage -Register` and `makeappx pack` (Windows SDK 10.0.26100.0) both refused
+our manifest on 2026-12-25: "error 0x80080204: App manifest validation error: [...] The AppExecutionAlias element cannot declare the
+attribute Subsystem with value console without declaring the attribute SupportsMultipleInstances with value true in element
+Application." Microsoft's page about the `Application` element says it only of console apps in general: "Console apps will always be multi-instanced and must explicitly declare
+**SupportsMultipleInstances**."
 
 ## Which package a process belongs to
 
