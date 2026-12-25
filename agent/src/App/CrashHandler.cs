@@ -7,8 +7,10 @@ namespace Umbrapen.App;
 /// .NET ends a process whose background thread failed. So it lets go of the pen, has another process say what happened,
 /// and ends this one.
 /// </summary>
+/// <param name="steps">What it does, one after the other.</param>
+/// <param name="patience">How many times its limits it waits. Only tests give more than 1, for a busy PC.</param>
 #pragma warning disable CA1001 // It lives as long as the process, and a thread may wait here until that ends.
-internal sealed class CrashHandler(CrashSteps steps)
+internal sealed class CrashHandler(CrashSteps steps, int patience = 1)
 #pragma warning restore CA1001
 {
     /// <summary>Longer than a lift takes. After that the process ends anyway, and Windows takes its pen away.</summary>
@@ -74,10 +76,12 @@ internal sealed class CrashHandler(CrashSteps steps)
     {
         try
         {
-            var isPenUp = _hasLifted.Wait(LiftLimit) ? _isPenUp : Bounded.TryRun(steps.LiftAlone, LiftAloneLimit);
-            _hasCleared.Wait(ClearLimit);
-            Bounded.TryRun(() => steps.Record(CrashPlace.Of(error, isWindow)), RecordLimit);
-            if (steps.Show is not { } show || !Bounded.TryRun(() => show(isPenUp), ShowLimit))
+            var isPenUp = _hasLifted.Wait(LiftLimit * patience)
+                ? _isPenUp
+                : Bounded.TryRun(steps.LiftAlone, LiftAloneLimit * patience);
+            _hasCleared.Wait(ClearLimit * patience);
+            Bounded.TryRun(() => steps.Record(CrashPlace.Of(error, isWindow)), RecordLimit * patience);
+            if (steps.Show is not { } show || !Bounded.TryRun(() => show(isPenUp), ShowLimit * patience))
             {
                 // Time to read a box that ends with the program. But a pen that may be down goes first: the end of the
                 // program usually lifts it.

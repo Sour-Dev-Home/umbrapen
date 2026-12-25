@@ -12,7 +12,7 @@ internal sealed class WriteQueue<T> : IDisposable
     private const int Places = 64;
 
     // Far longer than a line takes, and short enough that Quit doesn't seem to hang.
-    private static readonly TimeSpan LastLinesLimit = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan UsualQuitLimit = TimeSpan.FromSeconds(1);
 
     private readonly Channel<(long Timestamp, T What)> _left =
         Channel.CreateBounded<(long Timestamp, T What)>(new BoundedChannelOptions(Places));
@@ -21,13 +21,15 @@ internal sealed class WriteQueue<T> : IDisposable
     private readonly Lock _file = new();
     private readonly Action<DateTimeOffset, T> _write;
     private readonly TimeProvider _time;
+    private readonly TimeSpan _quitLimit;
     private readonly Task _writing;
 
     /// <param name="write">Writes one, with the time when it was left. It may take long, and it may throw.</param>
     /// <param name="time">For that time.</param>
-    public WriteQueue(Action<DateTimeOffset, T> write, TimeProvider time)
+    /// <param name="quitLimit">How long the end waits for what is left. Only tests give one, for a busy PC.</param>
+    public WriteQueue(Action<DateTimeOffset, T> write, TimeProvider time, TimeSpan? quitLimit = null)
     {
-        (_write, _time) = (write, time);
+        (_write, _time, _quitLimit) = (write, time, quitLimit ?? UsualQuitLimit);
         _writing = Task.Run(WriteAll);
     }
 
@@ -70,7 +72,7 @@ internal sealed class WriteQueue<T> : IDisposable
     public void Dispose()
     {
         _left.Writer.TryComplete();
-        _writing.Wait(LastLinesLimit);
+        _writing.Wait(_quitLimit);
     }
 
     private async Task WriteAll()

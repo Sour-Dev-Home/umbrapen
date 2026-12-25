@@ -7,10 +7,12 @@ namespace Umbrapen.App;
 /// The event log's file without the program that keeps it: for an error before there is an <see cref="EventLog"/>, and
 /// for the message after a crash. It never tidies the file up, because a new copy may be running and use it.
 /// </summary>
-internal sealed class CrashLog(string path, TimeProvider time)
+/// <param name="path">The event log's file.</param>
+/// <param name="time">The PC's time.</param>
+/// <param name="fileLimit">How long to wait for the file, usually 1 s. Only tests give one, for a busy PC.</param>
+internal sealed class CrashLog(string path, TimeProvider time, TimeSpan? fileLimit = null)
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(1);
-
+    private readonly TimeSpan _limit = fileLimit ?? TimeSpan.FromSeconds(1);
     private readonly EventFile _file = new(path);
 
     private DateTime UtcNow => time.GetUtcNow().UtcDateTime;
@@ -22,9 +24,9 @@ internal sealed class CrashLog(string path, TimeProvider time)
     public IReadOnlyList<EventLine>? Read()
     {
         IReadOnlyList<EventLine>? lines = null;
-        return Bounded.TryRun(() => lines = _file.Read(UtcNow), Limit) ? lines : null;
+        return Bounded.TryRun(() => lines = _file.Read(UtcNow), _limit) ? lines : null;
     }
 
     /// <summary>Deletes the file. False when that didn't work, or not in time.</summary>
-    public bool TryDelete() => Bounded.TryRun(_file.Delete, Limit);
+    public bool TryDelete() => Bounded.TryRun(_file.Delete, _limit);
 }

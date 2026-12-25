@@ -30,7 +30,7 @@ public sealed class CrashTests : IDisposable
     private Action _show = () => { };
     private Action _record = () => { };
 
-    public CrashTests() => _log = new EventLog(LogPath, _time);
+    public CrashTests() => _log = new EventLog(LogPath, _time, Patience);
 
     private string LogPath => Path.Combine(_folder, "events.log");
 
@@ -118,7 +118,8 @@ public sealed class CrashTests : IDisposable
         _lift = () => AgentWiring.LetGo(server, pen);
         _liftAlone = pen.LetGo;
         _show = () => events.Add("message");
-        var crash = Handler(end: release.Set);
+        // The first lift hangs until its limit, so not longer than needed for the second one.
+        var crash = Handler(end: release.Set, patience: 3);
 
         Run(() => crash.Handle(new InvalidOperationException(Secret), isWindow: false));
 
@@ -141,7 +142,8 @@ public sealed class CrashTests : IDisposable
         };
         // Then it holds the pen's lock too.
         _liftAlone = release.Wait;
-        var crash = Handler(end: release.Set);
+        // Both hang until their limits.
+        var crash = Handler(end: release.Set, patience: 1);
 
         Run(() => crash.Handle(new InvalidOperationException(Secret), isWindow: false));
 
@@ -164,7 +166,7 @@ public sealed class CrashTests : IDisposable
     [Fact]
     public void A_crash_of_the_message_itself_shows_one_plain_box_and_starts_nothing()
     {
-        var crash = new CrashHandler(Steps() with { Show = null });
+        var crash = new CrashHandler(Steps() with { Show = null }, patience: 10);
 
         ThrowOn("window", crash);
 
@@ -251,7 +253,7 @@ public sealed class CrashTests : IDisposable
     [Fact]
     public void Without_an_event_log_the_entry_still_gets_into_the_file()
     {
-        var log = new CrashLog(LogPath, _time);
+        var log = new CrashLog(LogPath, _time, Patience);
 
         log.Add(LogEvent.CrashedOther);
 
@@ -387,7 +389,7 @@ public sealed class CrashTests : IDisposable
 
     private static void Unexpected() => Assert.Fail("Nothing should have crashed.");
 
-    private CrashHandler Handler(Action? end = null) => new(Steps(end));
+    private CrashHandler Handler(Action? end = null, int patience = 10) => new(Steps(end), patience);
 
     private CrashSteps Steps(Action? end = null) => new()
     {

@@ -149,7 +149,7 @@ public sealed class StrokeLogTests : IDisposable
     {
         var time = new PassedTime();
         var written = new List<string>();
-        using (var log = new StrokeLog(written.Add, time))
+        using (var log = new StrokeLog(written.Add, time, quitLimit: Limit))
         {
             ushort stroke = 0;
             void LoseMany(int strokes)
@@ -191,7 +191,8 @@ public sealed class StrokeLogTests : IDisposable
                 mayGoOn.Wait();
                 written.Add(line);
             },
-            time))
+            time,
+            quitLimit: Limit))
         {
             var pen = new Thread(() =>
             {
@@ -226,7 +227,8 @@ public sealed class StrokeLogTests : IDisposable
                 mayGoOn.Wait();
                 written++;
             },
-            time))
+            time,
+            quitLimit: Limit))
         {
             Lose(log, 0);
             Assert.True(isWriting.Wait(Limit, TestContext.Current.CancellationToken));
@@ -285,7 +287,8 @@ public sealed class StrokeLogTests : IDisposable
                 tries++;
                 throw new IOException("The disk is full");
             },
-            TimeProvider.System))
+            TimeProvider.System,
+            quitLimit: Limit))
         {
             Lose(log, 1);
             Lose(log, 2);
