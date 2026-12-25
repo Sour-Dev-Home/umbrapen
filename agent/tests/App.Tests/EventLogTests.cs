@@ -218,7 +218,7 @@ public sealed class EventLogTests : IDisposable
     [Fact]
     public void After_7_days_an_event_goes_by_itself_also_when_nothing_happens()
     {
-        using var log = new EventLog(LogPath, _time);
+        using var log = new EventLog(LogPath, _time, Limit);
         log.Add(LogEvent.Connected);
         Assert.Single(log.Read()!);
 
@@ -236,7 +236,7 @@ public sealed class EventLogTests : IDisposable
     [Fact]
     public void Lost_strokes_without_end_leave_room_for_the_rest()
     {
-        using var log = new EventLog(LogPath, _time);
+        using var log = new EventLog(LogPath, _time, Limit);
         for (var i = 0; i < 1_000; i++)
         {
             log.AddLost(StrokeLoss.TooFast, LostPart.All);
@@ -295,7 +295,7 @@ public sealed class EventLogTests : IDisposable
     [Fact]
     public void Deleting_deletes_the_file_and_says_so_when_it_cannot()
     {
-        using var log = new EventLog(LogPath, _time);
+        using var log = new EventLog(LogPath, _time, Limit);
         Assert.True(log.TryDelete());
         log.Add(LogEvent.Connected);
         Assert.Single(log.Read()!);
@@ -314,7 +314,7 @@ public sealed class EventLogTests : IDisposable
     {
         // A folder stands in its place.
         Directory.CreateDirectory(LogPath);
-        using var log = new EventLog(LogPath, _time);
+        using var log = new EventLog(LogPath, _time, Limit);
 
         log.Add(LogEvent.Connected);
         _time.GoOff();

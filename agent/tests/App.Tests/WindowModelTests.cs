@@ -50,7 +50,7 @@ public sealed partial class WindowModelTests : IDisposable
         _connection = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
         var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add));
-        _log = new EventLog(LogPath, _logTime);
+        _log = new EventLog(LogPath, _logTime, fileLimit: TimeSpan.FromSeconds(10));
         _server.Happened = _log.Add;
         _server.Watch = new StrokeWatch(_log.AddLost, _ => { });
         _window = new WindowModel(_server, _store, _world, _connection, Pen(), figures, Report());

@@ -20,8 +20,8 @@ internal sealed class EventLog : IDisposable
     private static readonly TimeSpan TrimEvery = TimeSpan.FromHours(1);
 
     // The window waits for these two.
-    private static readonly TimeSpan ReadLimit = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan DeleteLimit = TimeSpan.FromSeconds(2);
+    private readonly TimeSpan _readLimit;
+    private readonly TimeSpan _deleteLimit;
 
     private readonly Lock _turn = new();
     private readonly RateLimit[] _limits;
@@ -33,16 +33,21 @@ internal sealed class EventLog : IDisposable
 
     /// <param name="path">The file. It is made with the first event.</param>
     /// <param name="time">The PC's time: without it nobody knows when 7 days are over.</param>
-    public EventLog(string path, TimeProvider time)
+    /// <param name="fileLimit">
+    /// How long to wait for the file. Only tests give one, because a busy PC may take longer than the usual limits:
+    /// 1 s, and 2 s to delete.
+    /// </param>
+    public EventLog(string path, TimeProvider time, TimeSpan? fileLimit = null)
     {
         (_file, _time) = (new EventFile(path), time);
+        (_readLimit, _deleteLimit) = (fileLimit ?? TimeSpan.FromSeconds(1), fileLimit ?? TimeSpan.FromSeconds(2));
         _limits = [.. Enum.GetValues<Source>().Select(_ => new RateLimit(MostInAStretch, Stretch, time))];
         _leftOut = new RateLimit(1, Stretch, time);
         _queue = new WriteQueue<(LogEvent What, StrokeLoss Loss)>(
             (at, one) => _file.Add(new EventLine(at.UtcDateTime, one.What, one.Loss), UtcNow), time);
         // At the start too: the program may not have run for days.
         _trim = time.CreateTimer(
-            _ => _queue.TryUseFile(() => _file.Trim(UtcNow), ReadLimit), null, TimeSpan.Zero, TrimEvery);
+            _ => _queue.TryUseFile(() => _file.Trim(UtcNow), _readLimit), null, TimeSpan.Zero, TrimEvery);
     }
 
     /// <summary>What has a limit of its own.</summary>
@@ -74,11 +79,11 @@ internal sealed class EventLog : IDisposable
     public IReadOnlyList<EventLine>? Read()
     {
         IReadOnlyList<EventLine>? lines = null;
-        return _queue.TryUseFile(() => lines = _file.Read(UtcNow), ReadLimit) ? lines : null;
+        return _queue.TryUseFile(() => lines = _file.Read(UtcNow), _readLimit) ? lines : null;
     }
 
     /// <summary>Forgets everything, also what isn't written yet. False when the file couldn't be deleted.</summary>
-    public bool TryDelete() => _queue.TryUseFile(_file.Delete, DeleteLimit);
+    public bool TryDelete() => _queue.TryUseFile(_file.Delete, _deleteLimit);
 
     /// <summary>Waits a bounded time for the events that are left.</summary>
     public void Dispose()
