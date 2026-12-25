@@ -75,6 +75,24 @@ public sealed class KeyExchangeLimitTests : IDisposable
     }
 
     [Fact]
+    public void Of_more_than_32_devices_the_one_unused_for_longest_is_forgotten()
+    {
+        for (var device = 1; device <= 33; device++)
+            Pair(device);
+        Assert.Equal(PerKeyBurst, CountAnswered(1, PerKeyBurst));
+        for (var device = 2; device <= 33; device++)
+        {
+            _world.NowMicros++;
+            Assert.Equal(1, CountAnswered(device, 1));
+        }
+
+        // Enough for all devices together, and too soon for one that is remembered as having used up its own.
+        _world.NowMicros += 100 * Ms;
+
+        Assert.Equal(1, CountAnswered(1, 1));
+    }
+
+    [Fact]
     public void Junk_costs_nothing_and_a_repeat_is_free()
     {
         Pair(1);

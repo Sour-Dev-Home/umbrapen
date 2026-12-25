@@ -114,10 +114,12 @@ public sealed class PenViewTests
     public void A_turned_iPad_keeps_the_place_and_the_scale(
         int left, int top, int width, int height, int newLeft, int newTop, int newWidth, int newHeight)
     {
-        var turned = PenView.Turned(
-            new PenRegion(left, top, width, height), new PenRegion(0, 0, 1920, 1080), (4, 3), (3, 4));
+        var (shown, monitor) = (new PenRegion(left, top, width, height), new PenRegion(0, 0, 1920, 1080));
+        var expected = new PenRegion(newLeft, newTop, newWidth, newHeight);
 
-        Assert.Equal(new PenRegion(newLeft, newTop, newWidth, newHeight), turned);
+        Assert.Equal(expected, PenView.Turned(shown, monitor, (4, 3), (3, 4)));
+        // The same on a monitor that isn't the first one.
+        Assert.Equal(Moved(expected), PenView.Turned(Moved(shown), Moved(monitor), (4, 3), (3, 4)));
     }
 
     [Fact]

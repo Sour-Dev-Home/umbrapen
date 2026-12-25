@@ -90,6 +90,21 @@ public sealed class SessionServerTests : IDisposable
     }
 
     [Fact]
+    public void After_the_end_of_the_program_nobody_gets_an_answer_or_a_code()
+    {
+        _a.Shake(_server);
+
+        _server.Dispose();
+        _a.Send(_server, Frame);
+        _server.Receive(_b.Init, _b);
+
+        Assert.Null(_server.Status.ConnectedKeyId);
+        Assert.Empty(_a.Received);
+        Assert.Empty(_b.Received);
+        Assert.Throws<ObjectDisposedException>(_server.ShowPairingCode);
+    }
+
+    [Fact]
     public void An_unknown_device_or_a_wrong_key_gets_no_answer()
     {
         using var stranger = new TestClient([.. Enumerable.Repeat((byte)0xC, 16)], KeyA);

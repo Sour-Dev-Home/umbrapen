@@ -234,6 +234,79 @@ public sealed class MirrorLimitsTests : IDisposable
         Assert.Equal(2, _iPad.Contacts);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_earlier_drop_does_not_cost_the_stroke_that_began_while_the_picture_showed(bool isPencil)
+    {
+        _iPad.Drop();
+        _iPad.Return();
+        _iPad.TakeOffer();
+        _iPad.Show();
+        _iPad.Finger();
+        _iPad.Pass(10 * Minute);
+        Assert.Equal(MirrorState.Paused, Server.MirrorState);
+        Assert.True(_iPad.Sends(Paused, answers: false));
+        _iPad.World.NowMicros += 20 * Ms;
+        _iPad.Answer();
+        _iPad.Sink.States.Clear();
+
+        // The page may tell of the touch before the stroke itself.
+        if (!isPencil)
+            _iPad.Finger(ageMs: 5);
+        _iPad.Pencil(PenPhase.Down, ageMs: 5);
+        _iPad.Pencil(PenPhase.Move);
+
+        Assert.Equal(2, _iPad.Contacts);
+    }
+
+    [Fact]
+    public void A_picture_from_before_the_touch_does_not_give_the_pen_back()
+    {
+        _iPad.Finger();
+        _iPad.Pass((10 * Minute) - 10_000);
+        _iPad.Drop();
+        _iPad.Return();
+        _iPad.TakeOffer();
+        _iPad.Pass(10_000 - 3_001 - 50);
+        Assert.True(_iPad.Sends(Picture, answers: false));
+        _iPad.Pass(50);
+        Assert.Equal(MirrorState.Paused, Server.MirrorState);
+        _iPad.Sink.States.Clear();
+
+        _iPad.Finger();
+        _iPad.Answer();
+        _iPad.Stroke();
+        Assert.Empty(_iPad.Sink.States);
+
+        _iPad.Show();
+        _iPad.Stroke();
+        Assert.Equal(2, _iPad.Contacts);
+    }
+
+    [Fact]
+    public void An_iPad_that_was_away_when_the_pause_began_gets_the_pen_back_only_with_a_picture()
+    {
+        _iPad.Finger();
+        _iPad.Pass((10 * Minute) - 10_000);
+        _iPad.Drop();
+        _iPad.Pass(10_000);
+        _iPad.Return();
+        _iPad.TakeOffer();
+        Assert.True(_iPad.Sends(Paused, answers: false));
+        _iPad.Sink.States.Clear();
+
+        // The touch overtakes the answer to "paused", which says only that the iPad is dark.
+        _iPad.Finger();
+        _iPad.Answer();
+        _iPad.Stroke();
+        Assert.Empty(_iPad.Sink.States);
+
+        _iPad.Show();
+        _iPad.Stroke();
+        Assert.Equal(2, _iPad.Contacts);
+    }
+
     public static TheoryData<string, int> EndsInEachState()
     {
         var data = new TheoryData<string, int>();

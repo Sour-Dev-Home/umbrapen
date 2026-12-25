@@ -267,6 +267,23 @@ public sealed class MirroringTests : IDisposable
     }
 
     [Fact]
+    public void An_answer_to_the_first_of_two_leaves_the_second_its_own_three_seconds()
+    {
+        Bind();
+        Send();
+        Later(1_000);
+        Send();
+        Later(1_000);
+        Assert.True(_mirroring.TryReceive(Shown(1), _connection));
+
+        Later(2_000);
+        Assert.False(_mirroring.IsOver(_world.NowMicros));
+        Later(1);
+
+        Assert.True(_mirroring.IsOver(_world.NowMicros));
+    }
+
+    [Fact]
     public void A_still_screen_stays_on_with_a_keep_alive_every_second()
     {
         Bind();

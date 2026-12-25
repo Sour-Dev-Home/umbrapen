@@ -37,6 +37,7 @@ public class PenTiltTests
     [Theory]
     [InlineData(float.NaN, 1)]
     [InlineData(1, float.NaN)]
+    [InlineData(0, float.NaN)]
     public void Unknown_angles_mean_upright(float altitude, float azimuth) =>
         Assert.Equal((0, 0), PenTilt.FromAngles(altitude, azimuth));
 }

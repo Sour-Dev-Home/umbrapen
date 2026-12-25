@@ -312,6 +312,81 @@ public sealed class PairingTests : IDisposable
         Assert.Empty(_world.Devices);
     }
 
+    // It proved that it had seen the code, which must never count as being paired.
+    [Theory]
+    [InlineData("hidden")]
+    [InlineData("forgotten")]
+    [InlineData("a new code")]
+    [InlineData("expired")]
+    [InlineData("locked")]
+    public void A_handshake_from_before_the_code_went_opens_no_pen_session(string how)
+    {
+        var qr = _server.ShowPairingCode();
+        for (var second = 0; second < 119; second++)
+            PassSecond();
+        var waiting = Client(qr);
+        waiting.Shake(_server);
+
+        switch (how)
+        {
+            case "hidden":
+                _server.HidePairingCode();
+                break;
+            case "forgotten":
+                _server.ForgetPairingCode();
+                break;
+            case "a new code":
+                _server.ShowPairingCode();
+                break;
+            case "expired":
+                PassSecond();
+                _world.NowMicros++;
+                _server.Tick();
+                break;
+            case "locked":
+                _server.SessionChanged();
+                break;
+        }
+
+        waiting.Send(_server, seq => new Message.Ping(seq, 1));
+
+        Assert.Null(_server.Status.ConnectedKeyId);
+        Assert.Empty(waiting.Received);
+
+        // With a code that still worked this would ask the user, so the code really went.
+        waiting.Send(_server, Name("iPad"));
+
+        Assert.Null(_world.Question);
+
+        void PassSecond()
+        {
+            _world.NowMicros += 1_000 * Ms;
+            _server.Tick();
+        }
+    }
+
+    [Fact]
+    public void A_device_that_was_saved_is_told_that_it_finished()
+    {
+        var client = AskedClient();
+        _server.AnswerPairing(_world.Question!, allow: true);
+        var key = client.Messages().OfType<Message.PairingKey>().Single();
+
+        client.Send(_server, seq => new Message.PairingKeyAck(seq, key.KeyId));
+
+        Assert.Equal((byte)ByeReason.Finished, Assert.IsType<Message.Bye>(Assert.Single(client.Messages())).Reason);
+    }
+
+    [Fact]
+    public void A_device_that_waits_for_the_answer_gets_its_pings_answered()
+    {
+        var client = AskedClient();
+
+        client.Send(_server, seq => new Message.Ping(seq, 7));
+
+        Assert.Equal(7ul, Assert.IsType<Message.Pong>(Assert.Single(client.Messages())).PingUs);
+    }
+
     [Fact]
     public void An_answer_to_an_earlier_question_does_not_allow_a_later_device()
     {
