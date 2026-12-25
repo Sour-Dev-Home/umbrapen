@@ -36,6 +36,8 @@
   <sys:Double x:Key="TitleSize">20</sys:Double>
   <sys:Double x:Key="CodeSize">248</sys:Double>
   <Duration x:Key="PageFade">0:0:0.2</Duration>
+  <!-- Three lines for the person's own words about a problem. -->
+  <sys:Double x:Key="WordsHeight">72</sys:Double>
   <!-- The delay table of development builds. -->
   <sys:Double x:Key="DelayFontSize">12</sys:Double>
   <GridLength x:Key="DelayTimeColumn">40</GridLength>

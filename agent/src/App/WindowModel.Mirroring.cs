@@ -1,4 +1,5 @@
 #if DEBUG
+using Umbrapen.Core;
 using Umbrapen.Core.Pen;
 using Umbrapen.Session.Sessions;
 
@@ -168,7 +169,7 @@ internal sealed partial class WindowModel
         _signFaultUs ??= nowUs;
         if (fault is SignFault.NotOnTop or SignFault.Cloaked && nowUs - _signFaultUs < SignPassesWithinUs)
             return;
-        StopMirroring();
+        EndPictures(LogEvent.ScreenSignGone);
         Report($"Mirroring stopped, because its sign {InWords(fault)}. The pen still works.");
     }
 
@@ -191,9 +192,11 @@ internal sealed partial class WindowModel
     }
 
     /// <summary>Ends the pictures at once. Anyone may, the pen too, and the pen goes on.</summary>
-    public void StopMirroring()
+    public void StopMirroring() => EndPictures(LogEvent.ScreenStopped);
+
+    private void EndPictures(LogEvent why)
     {
-        _server.StopPictures();
+        _server.StopPictures(why);
         if (_yesUs is not null)
             GoHome();
         FollowMirroring();

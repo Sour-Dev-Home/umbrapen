@@ -1,4 +1,5 @@
 #if DEBUG
+using Umbrapen.Core;
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.Session.Sessions;
@@ -12,7 +13,9 @@ namespace Umbrapen.Session.Sessions;
 /// <param name="agreed">The monitor that the user agreed to show. It never changes.</param>
 /// <param name="stops">How often mirroring had been stopped when the question was opened.</param>
 /// <param name="nowUs">Now.</param>
-internal sealed class MirrorAgreement(byte[] keyId, MirrorScope agreed, int stops, long nowUs)
+/// <param name="ended">Told once why it ended, for the event log, or null. It must neither wait nor throw.</param>
+internal sealed class MirrorAgreement(
+    byte[] keyId, MirrorScope agreed, int stops, long nowUs, Action<LogEvent>? ended = null)
 {
     // The limits, all decided by the maintainer (ADR 0016, "Chosen").
     public const long PauseAfterUs = 10 * 60_000_000L;
@@ -46,6 +49,7 @@ internal sealed class MirrorAgreement(byte[] keyId, MirrorScope agreed, int stop
     private volatile bool _isBlind;
     private volatile bool _hasShown;
     private volatile bool _ended;
+    private int _isEndSaid;
 
     public byte[] KeyId { get; } = keyId;
 
@@ -157,7 +161,18 @@ internal sealed class MirrorAgreement(byte[] keyId, MirrorScope agreed, int stop
         Interlocked.CompareExchange(ref _darkUs, nowUs, Never);
     }
 
-    /// <summary>For good.</summary>
-    public void End() => _ended = true;
+    /// <summary>Which limit has passed (<see cref="IsOver"/>).</summary>
+    public LogEvent WhyOver(long nowUs) =>
+        nowUs - Interlocked.Read(ref _touchUs) >= PauseAfterUs + EndAfterPausedUs ? LogEvent.ScreenUnused
+        : nowUs - Interlocked.Read(ref _signUs) > MaxWithoutSignUs ? LogEvent.ScreenSignGone
+        : LogEvent.ScreenNotBack;
+
+    /// <summary>For good. The first reason counts.</summary>
+    public void End(LogEvent why)
+    {
+        _ended = true;
+        if (Interlocked.Exchange(ref _isEndSaid, 1) == 0)
+            ended?.Invoke(why);
+    }
 }
 #endif

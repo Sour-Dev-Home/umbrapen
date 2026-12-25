@@ -1,8 +1,24 @@
+using Umbrapen.Core;
+
 namespace Umbrapen.App;
 
 /// <summary>What the window says when no iPad can connect: the reason, then what the user can do.</summary>
 internal static class ProblemTexts
 {
+    /// <summary>The same for the event log.</summary>
+    public static LogEvent EventOf(ConnectionProblem problem) => problem switch
+    {
+        ConnectionProblem.NoNetwork => LogEvent.NoNetwork,
+        ConnectionProblem.NotPrivate => LogEvent.NetworkNotPrivate,
+        ConnectionProblem.SeveralNetworks => LogEvent.SeveralNetworks,
+        ConnectionProblem.FirewallMissing => LogEvent.FirewallMissing,
+        ConnectionProblem.FirewallOther => LogEvent.FirewallOther,
+        ConnectionProblem.PortTaken => LogEvent.PortTaken,
+        ConnectionProblem.NoPage => LogEvent.NoPage,
+        ConnectionProblem.NetworkChanged or ConnectionProblem.NetworkChangedWhileWaiting => LogEvent.NetworkChanged,
+        _ => throw new ArgumentOutOfRangeException(nameof(problem)),
+    };
+
     public static string Of(ConnectionProblem problem) => problem switch
     {
         ConnectionProblem.NoNetwork =>

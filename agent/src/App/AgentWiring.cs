@@ -35,6 +35,17 @@ internal static class AgentWiring
         post(toggle);
     };
 
+    /// <summary>
+    /// Where lost strokes go for the event log: nowhere while one that ends only when the PC wakes would tell when that
+    /// was.
+    /// </summary>
+    public static Action<StrokeLoss, LostPart> LostStrokes(SessionServer server, Action<StrokeLoss, LostPart> add) =>
+        (loss, part) =>
+        {
+            if (!server.IsQuiet)
+                add(loss, part);
+        };
+
 #if DEBUG
     public const string NoMirroring =
         "Mirroring is off, because Windows wouldn't keep pictures out of its crash reports. The pen works.";

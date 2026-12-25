@@ -1,5 +1,6 @@
 #if DEBUG
 using System.Security.Cryptography;
+using Umbrapen.Core;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
@@ -164,7 +165,10 @@ internal sealed partial class SessionServer
             EndIfOver(nowUs);
             if (nowUs >= question.UntilUs || !MayMirror(nowUs) || _active!.Link.SessionId != question.SessionId)
                 return false;
-            var agreement = new MirrorAgreement(_active.KeyId, question.Agreed, question.Stops, nowUs);
+            var agreement = new MirrorAgreement(
+                _active.KeyId, question.Agreed, question.Stops, nowUs, SayScreenEnd);
+            // Before anything can end it.
+            Happened?.Invoke(LogEvent.ScreenStarted);
             _agreement = agreement;
             return OfferMirroring(_active, agreement, nowUs);
         }
@@ -186,7 +190,7 @@ internal sealed partial class SessionServer
         finally
         {
             if (!isOpen)
-                EndPicturesNow();
+                EndPicturesNow(LogEvent.ScreenLocked);
         }
     }
 
@@ -195,6 +199,19 @@ internal sealed partial class SessionServer
     /// iPad is away. It never waits.
     /// </summary>
     public void SignSeen() => _agreement?.SignSeen(clock.NowMicros);
+
+    // A yes outlives a lost connection by up to a minute. What the PC does then, such as being locked, isn't said: the
+    // lost connection already tells why the pictures went. Nor is an end that is found only when the PC wakes. From any
+    // thread, perhaps without the lock.
+    private void SayScreenEnd(LogEvent why)
+    {
+        var isAboutThePC = why is LogEvent.ScreenLocked or LogEvent.ScreenSleep or LogEvent.ScreenMonitorChanged
+            or LogEvent.ScreenSignGone;
+        var active = Volatile.Read(ref _active);
+        var isSaid = active is null ? !isAboutThePC && !_isAsleep : !IsOver(active);
+        if (isSaid)
+            Happened?.Invoke(why);
+    }
 
     // To the open pen session only, after its Hello, and only while the pen may draw. A used code is no code any more:
     // it can't pair, and its secret is erased.
@@ -224,12 +241,12 @@ internal sealed partial class SessionServer
             // A stop has nothing more to do, while the others still come here to lift the pen first.
             if (Volatile.Read(ref _stops) != agreement.Stops)
             {
-                mirroring.Stop();
+                mirroring.Stop(LogEvent.ScreenStopped);
             }
             else if (agreement.IsEnded || Volatile.Read(ref _stopsWaiting) > 0
                 || active.KeyId.AsSpan().SequenceEqual(Volatile.Read(ref _removed)))
             {
-                agreement.End();
+                agreement.End(LogEvent.ScreenStopped);
                 mirroring.Mark();
             }
 
@@ -268,7 +285,7 @@ internal sealed partial class SessionServer
         {
             case Message.MirrorSignal { Kind: MirrorSignalKind.Stop }:
                 // However old: a stop is never wrong.
-                EndPicturesNow();
+                EndPicturesNow(LogEvent.ScreenStoppedOnIPad);
                 return;
             case Message.MirrorSignal signal when active.Link.IsFresh(signal.TimeUs, nowUs, out var ageUs):
                 agreement.Touched(nowUs - Math.Max(0, ageUs), nowUs);
@@ -301,25 +318,25 @@ internal sealed partial class SessionServer
         return false;
     }
 
-    partial void EndPicturesNow()
+    partial void EndPicturesNow(LogEvent why)
     {
         // A full fence, for an offer that is being made meanwhile, as in StopPicturesNow.
         Interlocked.Increment(ref _stops);
-        _agreement?.End();
+        _agreement?.End(why);
         _mirroring?.End();
     }
 
-    partial void MarkMirroringEnded(bool isDrop)
+    partial void MarkMirroringEnded(bool isDrop, LogEvent why)
     {
         if (!isDrop)
-            _agreement?.End();
+            _agreement?.End(why);
         _mirroring?.Mark();
     }
 
-    partial void StopPicturesNow()
+    partial void StopPicturesNow(LogEvent why)
     {
         Interlocked.Increment(ref _stopsWaiting);
-        _agreement?.End();
+        _agreement?.End(why);
         _mirroring?.Mark();
     }
 
@@ -331,7 +348,7 @@ internal sealed partial class SessionServer
         Interlocked.Exchange(ref _removed, keyId.ToArray());
         if (_agreement is not { } agreement || !keyId.SequenceEqual(agreement.KeyId))
             return;
-        agreement.End();
+        agreement.End(LogEvent.ScreenRemoved);
         _mirroring?.Mark();
     }
 
@@ -348,15 +365,15 @@ internal sealed partial class SessionServer
         finally
         {
             if (!isAgreed)
-                EndPicturesNow();
+                EndPicturesNow(LogEvent.ScreenMonitorChanged);
         }
     }
 
     // What ends mirroring also answers an open question with no (ADR 0015).
-    partial void EndMirroring()
+    partial void EndMirroring(LogEvent why)
     {
         _mirrorQuestion = null;
-        _agreement?.End();
+        _agreement?.End(why);
         _agreement = null;
         _mirroring?.End();
         _mirroring = null;
@@ -371,7 +388,7 @@ internal sealed partial class SessionServer
     {
         if (_agreement is not { IsEnded: false, HasShown: true } agreement)
         {
-            EndMirroring();
+            EndMirroring(LogEvent.ScreenNotShown);
             return;
         }
 
@@ -384,7 +401,7 @@ internal sealed partial class SessionServer
     partial void EndMirroringOfOthers(byte[] keyId)
     {
         if (_agreement is { } agreement && !keyId.AsSpan().SequenceEqual(agreement.KeyId))
-            EndMirroring();
+            EndMirroring(LogEvent.ScreenDisconnected);
     }
 
     /// <summary>
@@ -399,7 +416,7 @@ internal sealed partial class SessionServer
         // Nobody could tell which of three is the iPad, and no lost connection looks like that.
         if (_first is not null || first.Link.Send(seq => new Message.Ping(seq, (ulong)nowUs)) is not { } ping)
         {
-            EndMirroring();
+            EndMirroring(LogEvent.ScreenTwice);
             return;
         }
 
@@ -415,7 +432,7 @@ internal sealed partial class SessionServer
         isHeard = first.Link.TryReceive(datagram, nowUs, out _, out _);
         // Not just any packet: one can have been on its way since before the connection was lost.
         if (isHeard && first.Link.AnsweredPingUs == (ulong)_firstAskedUs)
-            EndMirroring();
+            EndMirroring(LogEvent.ScreenTwice);
     }
 
     private void DropFirst()
@@ -441,7 +458,7 @@ internal sealed partial class SessionServer
             return;
         if (agreement.IsOver(nowUs))
         {
-            EndMirroring();
+            EndMirroring(agreement.WhyOver(nowUs));
             return;
         }
 

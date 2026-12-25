@@ -248,8 +248,7 @@ public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
         }
     }
 
-    // For the record of lost strokes, which exists in development builds only (StrokeFollower.Watching.cs). In a release
-    // these calls are gone.
+    // For the record of lost strokes (StrokeFollower.Watching.cs).
     partial void NoteOtherView(Message.PenFrame frame, long nowUs);
 
     partial void NoteTooFast(Message.PenFrame frame, long nowUs);

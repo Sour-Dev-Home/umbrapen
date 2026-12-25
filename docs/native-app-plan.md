@@ -219,12 +219,16 @@ check others. So made-up setups come first, and real ones only from testers.
 
 ### 16. Problems that explain themselves
 
-- **Builds:** a short event log on each side, kept on the device, with a size limit: connected, connection lost, a stroke ended early,
-  mirroring ended and why, monitors and scaling as numbers. **Never** a stroke, a position, anything on the screen, a name, an
-  address or a key. "Report a problem" shows the whole text first, and only the person sends it. No automatic reports. This is what
-  the threat model (row 13) and ADR 0009 call "Export diagnostics"; row 13 changes with it.
-- **Proven by:** a test that fails for a field that isn't on the list of allowed ones; a log from a made-up fault, replayed by
-  the core's test that walks through random sequences of events.
+- **Builds:** a short event log on each side, kept on the device, with a size limit: connected, connection lost, a stroke that lost
+  its start, mirroring ended and why; in the report also monitors and scaling as numbers. **Never** a stroke, a position, anything
+  on the screen, a name, an address or a key. "Report a problem" shows the whole text first, and only the person sends it. No
+  automatic reports. This is what ADR 0009 calls "Export diagnostics"; what it holds is in the threat model (row 13).
+- **Built on the PC** (approved by the maintainer on 2026-12-24): the log is always on, keeps 7 days and at most 256 KB, and
+  "Delete log" stands beside the report. "Copy" is all that the program does with a report.
+- **Not built:** the iPad's half. **Not decided:** how a report travels.
+- **Proven by:** a test that fails for a field that isn't on the list of allowed ones; a whole session with known keys, names and
+  addresses, searched for in the file and the report. Still to do: a log from a made-up fault, replayed by the core's test that
+  walks through random sequences of events.
 
 ### 17. Made-up setups and rough handling
 

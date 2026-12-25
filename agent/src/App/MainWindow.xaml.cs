@@ -132,6 +132,8 @@ internal sealed partial class MainWindow : Window
 
     private void OnPen(object sender, RoutedEventArgs e) => _model.OpenPen();
 
+    private void OnReport(object sender, RoutedEventArgs e) => _model.OpenReport();
+
     private void OnAllow(object sender, RoutedEventArgs e) => _model.Answer(allow: true);
 
     private void OnDeny(object sender, RoutedEventArgs e) => _model.Answer(allow: false);

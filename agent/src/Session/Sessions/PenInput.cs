@@ -143,7 +143,7 @@ internal sealed partial class PenInput : IPenInput
         }
     }
 
-    // For the record of lost strokes, in development builds only (PenInput.Watching.cs).
+    // For the record of lost strokes (PenInput.Watching.cs).
     partial void NoteFailure(Message.PenFrame frame, long nowUs);
 
     private void StartOver()

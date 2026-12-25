@@ -332,9 +332,12 @@ public sealed class MirrorWindowTests : IDisposable
         _window.SignLooked(SignFault.None);
         Assert.True(_window.IsMirroring);
         var mirroring = _server.CurrentMirroring!;
+        var told = new List<Core.LogEvent>();
+        _server.Happened = told.Add;
 
         _window.SignLooked((SignFault)fault);
 
+        Assert.Equal([Core.LogEvent.ScreenSignGone], told);
         Assert.True(mirroring.IsEnded);
         Assert.Equal($"Mirroring stopped, because its sign {why}. The pen still works.", _window.Notice);
         Assert.True(_window.IsConnected);

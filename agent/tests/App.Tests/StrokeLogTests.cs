@@ -106,16 +106,16 @@ public sealed class StrokeLogTests : IDisposable
     [Fact]
     public void A_reparse_point_is_told_from_an_ordinary_file()
     {
-        Assert.False(StrokeFile.IsLink(LogPath));
+        Assert.False(FileLinks.IsLink(LogPath));
         File.WriteAllText(LogPath, "");
-        Assert.False(StrokeFile.IsLink(LogPath));
+        Assert.False(FileLinks.IsLink(LogPath));
 
         // A short name: a socket's path has 108 characters at most.
         var path = Path.Combine(_folder, "s");
         using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         socket.Bind(new UnixDomainSocketEndPoint(path));
 
-        Assert.True(StrokeFile.IsLink(path));
+        Assert.True(FileLinks.IsLink(path));
         // Left alone. Opening it would throw.
         new StrokeFile(path).Add("a line");
     }

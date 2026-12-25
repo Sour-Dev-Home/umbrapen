@@ -27,6 +27,9 @@ internal enum WindowPage
     /// <summary>The pen's feel and the iPad's switches.</summary>
     Pen,
 
+    /// <summary>"Report a problem": the whole text, and what can be done with it.</summary>
+    Report,
+
 #if DEBUG
     /// <summary>"Show the main monitor on your iPad?"</summary>
     MirrorQuestion,

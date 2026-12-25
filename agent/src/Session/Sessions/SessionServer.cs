@@ -148,7 +148,7 @@ internal sealed partial class SessionServer(
             if (_paused)
                 throw new InvalidOperationException("Resume before pairing.");
             // Before the code exists: it must never be on a mirrored screen (ADR 0016).
-            EndMirroring();
+            EndMirroring(LogEvent.ScreenForCode);
             DropCode();
             _pairingFailed = false;
             _code = new PairingCode(clock.NowMicros);
@@ -207,10 +207,12 @@ internal sealed partial class SessionServer(
     /// </summary>
     public void Pause()
     {
-        StopPicturesNow();
+        StopPicturesNow(LogEvent.ScreenPaused);
         using (TakeTurn())
         {
             PicturesStopHasTheLock();
+            if (!_paused)
+                Happened?.Invoke(LogEvent.Paused);
             _paused = true;
             try
             {
@@ -226,7 +228,11 @@ internal sealed partial class SessionServer(
     public void Resume()
     {
         using (TakeTurn())
+        {
+            if (_paused)
+                Happened?.Invoke(LogEvent.Resumed);
             _paused = false;
+        }
     }
 
     /// <summary>
@@ -235,33 +241,35 @@ internal sealed partial class SessionServer(
     /// </summary>
     public void SessionChanged()
     {
-        StopPicturesNow();
+        StopPicturesNow(LogEvent.ScreenLocked);
         using (TakeTurn())
         {
             PicturesStopHasTheLock();
-            Withhold(Math.Max(_withheldTurns, SettleTurns));
+            Withhold(Math.Max(_withheldTurns, SettleTurns), LogEvent.PenOffLocked);
         }
     }
 
     /// <summary>The PC is about to sleep. The desktop still looks open until it does, so the wait is longer.</summary>
     public void Suspending()
     {
-        StopPicturesNow();
+        StopPicturesNow(LogEvent.ScreenSleep);
         using (TakeTurn())
         {
             PicturesStopHasTheLock();
-            Withhold(SuspendTurns);
+            FallAsleep();
+            Withhold(SuspendTurns, LogEvent.PenOffSleep);
         }
     }
 
     /// <summary>The PC woke up, whether or not somebody is there: the usual wait begins.</summary>
     public void Resumed()
     {
-        StopPicturesNow();
+        StopPicturesNow(LogEvent.ScreenSleep);
         using (TakeTurn())
         {
             PicturesStopHasTheLock();
-            Withhold(SettleTurns);
+            WakeUp();
+            Withhold(SettleTurns, LogEvent.PenOffSleep);
         }
     }
 
@@ -271,7 +279,7 @@ internal sealed partial class SessionServer(
     /// </summary>
     public void Disconnect(ByeReason reason)
     {
-        StopPicturesNow();
+        StopPicturesNow(ScreenEndOf(reason));
         using (TakeTurn())
         {
             PicturesStopHasTheLock();
@@ -280,7 +288,10 @@ internal sealed partial class SessionServer(
     }
 
     /// <summary>Ends what the iPad is shown, at once and from any thread. It never waits, and the pen goes on.</summary>
-    public void StopPictures() => EndPicturesNow();
+    public void StopPictures() => StopPictures(LogEvent.ScreenStopped);
+
+    /// <summary>The same, and says why for the event log.</summary>
+    public void StopPictures(LogEvent why) => EndPicturesNow(why);
 
     /// <summary>
     /// A device is about to be removed: ends what it is shown, at once. Call it before its key is deleted, which can
@@ -302,6 +313,7 @@ internal sealed partial class SessionServer(
         StopPicturesOf(keyId);
         using (TakeTurn())
         {
+            Happened?.Invoke(LogEvent.Removed);
             _halfOpen.Discard(keyId);
             if (_active is { } active && keyId.SequenceEqual(active.KeyId))
                 End(ByeReason.DeviceRemoved);
@@ -314,7 +326,7 @@ internal sealed partial class SessionServer(
     /// </summary>
     public void Dispose()
     {
-        StopPicturesNow();
+        StopPicturesNow(LogEvent.ScreenClosed);
         using (TakeTurn())
         {
             PicturesStopHasTheLock();
@@ -354,8 +366,10 @@ internal sealed partial class SessionServer(
         var nowUs = clock.NowMicros;
         var missed = HasMissedTicks(nowUs);
         _lastTickUs = nowUs;
-        if (missed)
-            Withhold(SettleTurns);
+        if (!missed)
+            return;
+        WakeUp();
+        Withhold(SettleTurns, LogEvent.PenOffGap);
     }
 
     /// <summary>
@@ -372,38 +386,42 @@ internal sealed partial class SessionServer(
         catch
         {
             // It may be locked: nothing is shown on a guess.
-            EndPicturesNow();
+            EndPicturesNow(LogEvent.ScreenLocked);
             throw;
         }
 
         if (!isOpen)
         {
             _closedTurns = Math.Min(_closedTurns + 1, SettleTurns);
-            Withhold(Math.Max(_withheldTurns, SettleTurns));
+            Withhold(Math.Max(_withheldTurns, SettleTurns), LogEvent.PenOffLocked);
             return;
         }
 
         _closedTurns = 0;
         if (_withheldTurns > 0)
             _withheldTurns--;
+        if (_withheldTurns == 0)
+            SayPenBack();
     }
 
     /// <summary>
     /// Takes the pen away, and the pairing and its code, which someone else could see or answer. The pen session stays.
     /// </summary>
-    private void Withhold(int turns)
+    private void Withhold(int turns, LogEvent why)
     {
+        var screenEnd = why == LogEvent.PenOffLocked ? LogEvent.ScreenLocked : LogEvent.ScreenSleep;
         // First, so that it holds even when the lift fails. The pen then tries again by itself.
         _withheldTurns = turns;
         _withholdings++;
-        MarkMirroringEnded(isDrop: false);
+        MarkMirroringEnded(isDrop: false, screenEnd);
+        SayPenOff(why);
         try
         {
             pen.Interrupt();
         }
         finally
         {
-            EndMirroring();
+            EndMirroring(screenEnd);
             DropCode();
         }
     }
@@ -473,6 +491,7 @@ internal sealed partial class SessionServer(
                 return false;
             from.Accepted();
             active.Peer = from;
+            HearAfterSleep();
             Handle(active, message, reply, nowUs);
             return true;
         }
@@ -576,7 +595,9 @@ internal sealed partial class SessionServer(
         }
         finally
         {
+            (_isAsleep, _hasWoken) = (false, false);
             _active = next;
+            SayConnected();
         }
 
         // At once, because no input is accepted before the client's clock is known.
@@ -588,6 +609,8 @@ internal sealed partial class SessionServer(
     {
         if (reply is not null)
             active.Peer.Send(reply);
+        if (message is Message.PenFrame heard)
+            active.Hear(heard);
         // A list of what is allowed, so that a new kind of input is dropped too. A Hello can only raise the pen.
         var isHeld = _withheldTurns > 0 || HasMissedTicks(nowUs) || _pairing is not null;
         HoldForMirrorQuestion(ref isHeld);
@@ -700,6 +723,7 @@ internal sealed partial class SessionServer(
             CryptographicOperations.ZeroMemory(own.Key);
         else
             prompt.Close(pairing.Request);
+        Happened?.Invoke(reason == ByeReason.Finished ? LogEvent.Paired : LogEvent.PairingEnded);
         Finish(pairing.Link, pairing.Peer, reason);
     }
 
@@ -715,20 +739,27 @@ internal sealed partial class SessionServer(
     {
         if (_active is not { } active)
             return;
-        _active = null;
+        // A packet can be handled before the first tick after a sleep.
+        if (HasMissedTicks(clock.NowMicros))
+            WakeUp();
+        // After that: IsQuietFor reads them the other way round, without the lock.
+        Volatile.Write(ref _active, null);
+        // Without an iPad the log doesn't say when somebody unlocked the PC.
+        _saidPenOff = false;
         taps?.EndSession();
         // Mark, lift, cut: in this order, and the last also when the lift throws (ADR 0016, "Ending").
-        MarkMirroringEnded(isDrop);
+        MarkMirroringEnded(isDrop, ScreenEndOf(reason));
         try
         {
             pen.End();
         }
         finally
         {
+            SayEnd(active, reason, isDrop);
             if (isDrop)
                 LoseMirroring();
             else
-                EndMirroring();
+                EndMirroring(ScreenEndOf(reason));
             var isKept = false;
             if (replacedUs is { } nowUs)
                 AskFirst(active, nowUs, ref isKept);
@@ -737,7 +768,7 @@ internal sealed partial class SessionServer(
         }
     }
 
-    // The record of lost strokes exists in development builds only (SessionServer.Watching.cs).
+    // For the record of lost strokes (SessionServer.Watching.cs).
     partial void NoteHeld(Message? message, bool penWaits, long nowUs);
 
     partial void NoteNotFresh(Active active, Message.PenFrame frame, long ageUs, long nowUs);
@@ -747,9 +778,10 @@ internal sealed partial class SessionServer(
 
     partial void TouchMirroring(Message.PenFrame frame, long nowUs);
 
-    partial void EndPicturesNow();
+    // Why it ends is for the event log only. The first reason counts.
+    partial void EndPicturesNow(LogEvent why);
 
-    partial void MarkMirroringEnded(bool isDrop);
+    partial void MarkMirroringEnded(bool isDrop, LogEvent why);
 
     partial void LoseMirroring();
 
@@ -764,7 +796,7 @@ internal sealed partial class SessionServer(
     partial void FollowMirroring(Active active, Message? message, long nowUs, ref bool isHeld);
 
     // Around the wait for the lock, which a hung injection may hold: the mark comes first (ADR 0016, "Ending").
-    partial void StopPicturesNow();
+    partial void StopPicturesNow(LogEvent why);
 
     partial void PicturesStopHasTheLock();
 
@@ -773,7 +805,7 @@ internal sealed partial class SessionServer(
     // Before the server's lock is taken: Windows may be slow to say how its monitors are.
     partial void LookAtScreen();
 
-    partial void EndMirroring();
+    partial void EndMirroring(LogEvent why);
 
     partial void LookAtMirroring(long nowUs);
 
@@ -805,5 +837,21 @@ internal sealed partial class SessionServer(
 
         /// <summary>The number of the newest <c>WantedView</c> that was looked at.</summary>
         public uint? LastWish { get; set; }
+
+        /// <summary>
+        /// Whether the newest pen frame ended with the Pencil on the glass, whatever became of the frame. For the event
+        /// log.
+        /// </summary>
+        public bool IsTouching { get; private set; }
+
+        private uint? _lastFrame;
+
+        public void Hear(Message.PenFrame frame)
+        {
+            if (frame.Real.IsEmpty || (_lastFrame is { } last && !SequenceNumber.IsNewer(frame.Seq, last)))
+                return;
+            _lastFrame = frame.Seq;
+            IsTouching = frame.Real.Span[^1].Phase is PenPhase.Down or PenPhase.Move;
+        }
     }
 }

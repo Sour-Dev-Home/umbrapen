@@ -36,12 +36,13 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
     /// <param name="connection">Opens the port that the QR code leads to.</param>
     /// <param name="pen">The pen page.</param>
     /// <param name="delay">The delay table. Null in a release, which measures nothing.</param>
+    /// <param name="problemReport">The report about a problem. Null only in tests, where its button does nothing then.</param>
     public WindowModel(
         SessionServer server, DeviceStore store, IClock clock, Connection connection, PenModel pen,
-        DelayModel? delay = null)
+        DelayModel? delay = null, ReportModel? problemReport = null)
     {
         (_server, _store, _clock, _connection, Pen) = (server, store, clock, connection, pen);
-        Delay = delay;
+        (Delay, ProblemReport) = (delay, problemReport);
         Captures = new CaptureRule(clock);
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
@@ -66,6 +67,79 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
 
     /// <summary>Shows the pen's feel and the iPad's switches.</summary>
     public void OpenPen() => Page = WindowPage.Pen;
+
+    /// <summary>The report about a problem, or null.</summary>
+    public ReportModel? ProblemReport { get; }
+
+    /// <summary>Shows the whole report. Nothing else happens to it before that.</summary>
+    public void OpenReport()
+    {
+        if (ProblemReport is null)
+            return;
+        var fromUs = _clock.NowMicros;
+        try
+        {
+            // Before the page, so that it never shows an older one.
+            ProblemReport.Read();
+        }
+        finally
+        {
+            Pen.Guard.WasBusy(fromUs);
+        }
+
+        Page = WindowPage.Report;
+    }
+
+    /// <summary>
+    /// Copies the report, or only a part of it. The pen may do that too: it changes nothing on the PC but the clipboard.
+    /// </summary>
+    /// <returns>Whether it worked.</returns>
+    public bool CopyReport(string? part = null)
+    {
+        var isCopied = false;
+        UseClipboard(() => isCopied = ProblemReport?.Copy(part) == true);
+        return isCopied;
+    }
+
+    /// <summary>The clipboard's text for the person's words in the report, or "".</summary>
+    public string PasteIntoReport()
+    {
+        var text = "";
+        UseClipboard(() => text = ProblemReport?.Paste() ?? "");
+        return text;
+    }
+
+    // While another program has the clipboard, Windows keeps this waiting, and a click made in that time is handled only
+    // afterwards.
+    private void UseClipboard(Action use)
+    {
+        var fromUs = _clock.NowMicros;
+        try
+        {
+            use();
+        }
+        finally
+        {
+            Pen.Guard.WasBusy(fromUs);
+        }
+    }
+
+    /// <summary>Deletes the event log, unless the click may be the pen's.</summary>
+    public void DeleteLog()
+    {
+        // Before the check, so that no input falls between the two.
+        var fromUs = _clock.NowMicros;
+        if (ProblemReport is null || !MayChangeAccess(PenGuard.PutItDown))
+            return;
+        try
+        {
+            ProblemReport.DeleteLog();
+        }
+        finally
+        {
+            Pen.Guard.WasBusy(fromUs);
+        }
+    }
 
     public WindowPage Page
     {
@@ -209,7 +283,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
         _question = null;
         CancelMirrorQuestion();
         // First: a code must never be on a mirrored screen, and what comes next waits for the server.
-        _server.StopPictures();
+        _server.StopPictures(LogEvent.ScreenForCode);
         // On another thread: while Windows answers this one, it could let the pause shortcut in halfway.
         var start = Task.Run(_connection.StartPairing).GetAwaiter().GetResult();
         Pen.Guard.WasBusy(fromUs);
@@ -232,6 +306,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
     /// <summary>No iPad can connect: ends the pairing and says what the user can do.</summary>
     public void Explain(ConnectionProblem problem)
     {
+        _server.Happened?.Invoke(ProblemTexts.EventOf(problem));
         GoHome();
         Report(ProblemTexts.Of(problem));
         OffersNetworkSettings = problem == ConnectionProblem.NotPrivate;
@@ -307,7 +382,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
     {
         if (MayChangeAccess(PauseFirst))
         {
-            _server.StopPictures();
+            _server.StopPictures(LogEvent.ScreenRemoved);
             return true;
         }
 
@@ -318,7 +393,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged
     private void StopPicturesOf(DeviceRow? device)
     {
         if (device is not null && device.KeyId.Span.SequenceEqual(_server.Status.ConnectedKeyId))
-            _server.StopPictures();
+            _server.StopPictures(LogEvent.ScreenRemoved);
     }
 
     /// <summary>

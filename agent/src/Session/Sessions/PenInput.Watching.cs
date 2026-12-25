@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
@@ -17,4 +16,3 @@ internal sealed partial class PenInput
     partial void NoteFailure(Message.PenFrame frame, long nowUs) =>
         Watch?.Miss(frame, StrokeLoss.WindowsRefused, nowUs);
 }
-#endif

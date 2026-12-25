@@ -267,9 +267,10 @@ internal sealed class Mirroring
     }
 
     /// <summary>Ends it together with the user's yes: nothing goes on after this without a new question.</summary>
-    public void Stop()
+    /// <param name="why">For the event log.</param>
+    public void Stop(LogEvent why = LogEvent.ScreenFailed)
     {
-        Agreement.End();
+        Agreement.End(why);
         End();
     }
 
