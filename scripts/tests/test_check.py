@@ -1,4 +1,4 @@
-"""Tests for scripts/check.sh and scripts/guards/check_sources.py.
+"""Tests for scripts/check.sh, scripts/fuzz.sh and scripts/guards/check_sources.py.
 Run from the repo root: python scripts/tests/test_check.py"""
 
 from __future__ import annotations
@@ -905,13 +905,137 @@ class SendBranch(unittest.TestCase):
         self.assertEqual(self.on_remote(), before)
 
 
+class Fuzzer(unittest.TestCase):
+    """scripts/fuzz.sh with a stub docker, and what its container runs with a stub fuzzer: when does a run pass?"""
+
+    FOR_THE_IMAGE = ("agent/.editorconfig", "agent/global.json", "agent/nuget.config", "agent/Directory.Build.props",
+                     "agent/src/Core/a.cs", "agent/src/Session/a.cs", "agent/tests/Fuzz/Dockerfile",
+                     "agent/tests/Session.Tests/Rough/RoughAgent.cs",
+                     "agent/tests/Session.Tests/Sessions/CountingKeyboard.cs",
+                     "agent/tests/Session.Tests/Sessions/TestClient.cs", "docs/protocol/vectors/a.json")
+    NOT_FOR_IT = ("LOCAL.md", ".build/debug", "agent/src/Core/bin/a.dll", "agent/src/Session/obj/a.json",
+                  "agent/src/App/a.cs", "agent/tests/Session.Tests/a.cs", "docs/LOCAL.md")
+
+    def setUp(self) -> None:
+        self.bash = find_bash()
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(remove_folder, self.tmp)
+        self.env = dict(os.environ)
+
+    def stub(self, name: str, lines: str) -> None:
+        path = self.tmp / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"#!/usr/bin/env bash\n{lines}\n", encoding="utf-8", newline="\n")
+        path.chmod(0o755)
+
+    def run_script(self, script: str, *args: str, folder: str = ".") -> tuple[int, str]:
+        done = subprocess.run([self.bash, (self.tmp / script).as_posix(), *args], cwd=self.tmp / folder, env=self.env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return done.returncode, done.stdout
+
+    def judge(self, before: int = 10, first: int = 29, last: int = 39, own: int = 9, code: int = 0,
+              app_code: int = 0) -> tuple[int, str]:
+        """One run of the target `message` in its own output folder, as in the container."""
+        remove_folder(self.tmp)
+        self.stub("run.sh", "")
+        shutil.copy(ROOT / "agent" / "tests" / "Fuzz" / "run.sh", self.tmp / "run.sh")
+        (self.tmp / "seeds" / "message").mkdir(parents=True)
+        (self.tmp / "seeds" / "message" / "one").write_bytes(b"1")
+        (self.tmp / "out").mkdir()
+        self.stub("app/Umbrapen.Fuzz", f"echo {before}; exit {app_code}")
+        self.stub("libfuzzer-dotnet",
+                  f"echo '#7\tINITED cov: 9 ft: {first} corp: 1/1b exec/s: 0 rss: 30Mb'\n"
+                  f"echo '#99\tNEW    cov: 9 ft: 999 corp: 2/2b lim: 4 exec/s: 0 rss: 30Mb L: 1/1 MS: 1 CopyPart-'\n"
+                  f"echo '#100\tDONE   cov: {own} ft: {last} corp: 2/2b lim: 4 exec/s: 0 rss: 30Mb'\n"
+                  f"echo 'stat::number_of_executed_units: 100'\nexit {code}")
+        return self.run_script("run.sh", "fuzz", "message", "5", folder="out")
+
+    def test_a_run_that_found_nothing_and_reached_more_passes_with_its_figures(self):
+        code, out = self.judge()
+        self.assertEqual(code, 0, out)
+        self.assertIn("message: 100 runs in 5 s, edges 10 to 10, features 20 to 30", out)
+
+    def test_a_run_that_proves_nothing_fails(self):
+        for reason, how in (("a finding", {"code": 77}), ("nothing was instrumented", {"before": 0}),
+                            ("the coverage didn't grow", {"last": 29}),
+                            # One more place of the driver itself, none of ours.
+                            ("the coverage didn't grow", {"last": 30, "own": 10}), ("a starting input fails", {"app_code": 134})):
+            with self.subTest(reason=reason):
+                code, out = self.judge(**how)
+                self.assertEqual(code, 1, out)
+                self.assertIn(reason, out)
+
+    def make_project(self, failing: str = "nothing") -> None:
+        """A stub docker writes the image's id, logs its calls and what the build gets, and fails when a call holds
+        `failing`."""
+        (self.tmp / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts" / "fuzz.sh", self.tmp / "scripts" / "fuzz.sh")
+        for path in (*self.FOR_THE_IMAGE, *self.NOT_FOR_IT):
+            (self.tmp / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.tmp / path).write_text("x", encoding="utf-8")
+        self.stub("bin/docker", 'line="$*"; echo "$line" >> "${0%/*}/docker.txt"\n'
+                                '[ "$1" != build ] || tar --list > "${0%/*}/files.txt"\n'
+                                'while [ "$1" = build ] && [ $# -gt 1 ]; do\n'
+                                '  [ "$2" != --iidfile ] || echo sha256:abc > "$3"; shift; set -- build "${@:2}"\n'
+                                'done\n'
+                                f'[[ " $line " != *" {failing} "* ]]')
+        self.env["PATH"] = str(self.tmp / "bin") + os.pathsep + self.env["PATH"]
+
+    def docker_calls(self) -> list[str]:
+        log = self.tmp / "bin" / "docker.txt"
+        return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
+
+    def test_docker_gets_the_listed_files_and_no_other(self):
+        self.make_project()
+        code, out = self.run_script("scripts/fuzz.sh", "message")
+        self.assertEqual(code, 0, out)
+        names = (self.tmp / "bin" / "files.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(sorted(name for name in names if not name.endswith("/")), sorted(self.FOR_THE_IMAGE))
+
+    def test_every_target_runs_in_a_closed_container(self):
+        self.make_project()
+        code, out = self.run_script("scripts/fuzz.sh", "--seconds", "7")
+        self.assertEqual(code, 0, out)
+        runs = [call for call in self.docker_calls() if call.startswith("run ")]
+        self.assertEqual([re.search(r"run\.sh fuzz (\w+) 7$", run)[1] for run in runs],
+                         ["message", "envelope", "picture", "handshake", "pairing", "session"])
+        for run in runs:
+            for part in ("--rm", "--pull never", "--network none", "--read-only", "--memory 2g", "--memory-swap 2g",
+                         "--cpus 2", "--cap-drop ALL", "--security-opt no-new-privileges", "sha256:abc"):
+                self.assertIn(f" {part} ", run)
+            self.assertRegex(run, r" --user [1-9]\d*:\d+ ")
+            mounts = re.findall(r" -v (\S+)", run)
+            self.assertEqual(len(mounts), 1)
+            self.assertRegex(mounts[0], r"/\.build/fuzz/[0-9-]+/\w+:/out$")
+
+    def test_one_failing_target_fails_the_run_and_the_others_still_run(self):
+        self.make_project(failing="fuzz envelope 60")
+        code, out = self.run_script("scripts/fuzz.sh")
+        self.assertEqual(code, 1, out)
+        self.assertIn("fuzz: FAILED", out)
+        self.assertEqual(sum(call.startswith("run ") for call in self.docker_calls()), 6)
+
+    def test_after_a_failed_build_nothing_runs(self):
+        self.make_project(failing="umbrapen-fuzz")
+        self.assertNotEqual(self.run_script("scripts/fuzz.sh")[0], 0)
+        self.assertFalse([call for call in self.docker_calls() if call.startswith("run ")])
+
+    def test_a_wrong_argument_builds_nothing(self):
+        self.make_project()
+        for args in (("everything",), ("--seconds", "0"), ("--seconds",), ("--replay", "message"),
+                     ("--reduce", "message", "missing"), ("--fast",)):
+            with self.subTest(args=args):
+                self.assertEqual(self.run_script("scripts/fuzz.sh", *args)[0], 2)
+        self.assertEqual(self.docker_calls(), [])
+
+
 def run_in_parallel() -> int:
     """Each test of a command waits on its own bash processes in its own folder, so four run at once. The others
     redirect stdout, which threads share, so they run one by one first."""
     # Every test in this file is collected, so a new class can't be left out by mistake.
     classes = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     tests = [test for one_class in classes for test in one_class]
-    commands = (CheckCommand, SendBranch)
+    commands = (CheckCommand, SendBranch, Fuzzer)
     alone = [test for test in tests if not isinstance(test, commands)]
     parallel = [test for test in tests if isinstance(test, commands)]
 

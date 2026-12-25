@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built in the container of scripts/fuzz.sh only. Not in Umbrapen.slnx, so no other build has it (README.md). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Umbrapen.Fuzz</RootNamespace>
+    <!-- For the map that SharpFuzz's counters write to. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz" />
+    <ProjectReference Include="../../src/Session/Umbrapen.Session.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- For the small Assert here, which stands in for xunit's in the files below. -->
+    <Using Include="Umbrapen.Fuzz" />
+    <Compile Include="../Session.Tests/Rough/RoughAgent.cs" Link="Shared/RoughAgent.cs" />
+    <Compile Include="../Session.Tests/Sessions/CountingKeyboard.cs" Link="Shared/CountingKeyboard.cs" />
+    <Compile Include="../Session.Tests/Sessions/TestClient.cs" Link="Shared/TestClient.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../../docs/protocol/vectors/*valid.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../docs/protocol/vectors/noise/session.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

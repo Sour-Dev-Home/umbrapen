@@ -37,7 +37,7 @@ repos:
         entry: python scripts/tests/test_check.py
         language: system
         pass_filenames: false
-        files: ^scripts/(guards/|tests/|dev/|check\.sh$)
+        files: ^(scripts/(guards/|tests/|dev/|(check|fuzz)\.sh$)|agent/tests/Fuzz/run\.sh$)
       - id: check-sources
         name: saved sources state their URL, date read and licence
         entry: python scripts/guards/check_sources.py
