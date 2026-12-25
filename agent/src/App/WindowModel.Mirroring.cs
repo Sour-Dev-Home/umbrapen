@@ -79,8 +79,8 @@ internal sealed partial class WindowModel
     /// <summary>Whether the question was on the screen long enough for a yes to be meant.</summary>
     public bool MayShowMonitor { get; private set => Set(ref field, value); }
 
-    /// <summary>The question itself, with the iPad's name, which the device chose.</summary>
-    public string MirrorTitle { get; private set => Set(ref field, value); } = "";
+    /// <summary>The name of the iPad that the question is about, which the device chose.</summary>
+    public string MirrorName { get; private set => Set(ref field, value); } = "";
 
     /// <summary>The monitor that a yes agrees to show, in words.</summary>
     public string MirrorArea { get; private set => Set(ref field, value); } = "";
@@ -115,7 +115,7 @@ internal sealed partial class WindowModel
             return;
         }
 
-        MirrorTitle = $"Show the main monitor on \"{Devices.FirstOrDefault(IsConnectedNow)?.Name}\"?";
+        MirrorName = Devices.FirstOrDefault(IsConnectedNow)?.Name ?? "";
         MirrorArea = InWords(_mirrorQuestion.Agreed);
         Reappeared();
         Page = WindowPage.MirrorQuestion;

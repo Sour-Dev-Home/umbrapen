@@ -260,6 +260,11 @@ keeps out of messages. The size and rhythm of the packets tell a listener on the
 > at once. **What was seen, done or installed by then stays.**
 > [Cancel] [Show the monitor]
 
+Since 2026-12-24 the title is "Show the main monitor?" and the iPad's name stands whole in a box of its own below it.
+Inside the title, a long name pushed the warnings out of a small window. For the same reason the bold sentence about the
+pen comes second, right after what the pictures show: "With the pen, whoever holds that iPad can click anywhere on this
+screen, control this PC and type on it."
+
 With the Safari page it also says: "This test page isn't protected against someone who tampers with your
 network. They could see everything and control this PC too."
 

@@ -20,6 +20,7 @@ internal sealed partial class MainWindow : Window
         _model = model;
         DataContext = model;
         model.PropertyChanged += OnModelChanged;
+        model.Noticed += () => ScrollTo(NoticeCard);
         model.Captures.Apply = KeepOut;
         IsVisibleChanged += (_, _) => AwaitFrames();
         StateChanged += (_, _) => AwaitFrames();
@@ -88,6 +89,8 @@ internal sealed partial class MainWindow : Window
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(WindowModel.SaveText) && _model.SaveText is not null)
+            ScrollTo(SaveLine);
         if (e.PropertyName != nameof(WindowModel.Page))
             return;
         AwaitFrames();
@@ -101,6 +104,13 @@ internal sealed partial class MainWindow : Window
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
             });
         }
+    }
+
+    // What is new to tell stands above the list, which may be scrolled far down.
+    private void ScrollTo(FrameworkElement part)
+    {
+        HomeScroll.UpdateLayout();
+        HomeScroll.ScrollToVerticalOffset(part.TransformToAncestor((Visual)HomeScroll.Content).Transform(default).Y);
     }
 
     // Enter must never let a stranger in, whatever had the focus before.
@@ -120,7 +130,11 @@ internal sealed partial class MainWindow : Window
 
     private void OnAdd(object sender, RoutedEventArgs e) => _model.AddDevice();
 
-    private void OnConnect(object sender, RoutedEventArgs e) => _model.ConnectDevice();
+    private void OnConnect(object sender, RoutedEventArgs e)
+    {
+        _model.ConnectDevice();
+        HomeScroll.ScrollToTop();
+    }
 
     private void OnStopWaiting(object sender, RoutedEventArgs e) => _model.StopWaiting();
 

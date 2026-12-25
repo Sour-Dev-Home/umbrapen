@@ -58,77 +58,6 @@
         </DockPanel>
       </Border>
 
-      <TextBlock DockPanel.Dock="Top" Text="{Binding PenOffText}" Margin="{StaticResource GapBelow}">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding PenOffText}" Value="{x:Null}">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
-
-      <TextBlock DockPanel.Dock="Top" Text="{Binding SaveText}" Margin="{StaticResource GapBelow}"
-                 AutomationProperties.LiveSetting="Polite">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding SaveText}" Value="{x:Null}">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
-
-      <Border DockPanel.Dock="Top" Margin="{StaticResource GapBelow}">
-        <Border.Style>
-          <Style TargetType="Border" BasedOn="{StaticResource Card}">
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}" />
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding Notice}" Value="{x:Null}">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </Border.Style>
-        <StackPanel>
-          <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
-          <Button Content="Open network settings" HorizontalAlignment="Left" Margin="{StaticResource GapAbove}"
-                  Click="OnNetworkSettings">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                <Setter Property="Visibility" Value="Collapsed" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding OffersNetworkSettings}" Value="True">
-                    <Setter Property="Visibility" Value="Visible" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </Button.Style>
-          </Button>
-        </StackPanel>
-      </Border>
-
-      <Border DockPanel.Dock="Top" Margin="{StaticResource GapBelow}">
-        <Border.Style>
-          <Style TargetType="Border" BasedOn="{StaticResource Card}">
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding WaitingText}" Value="{x:Null}">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </Border.Style>
-        <StackPanel>
-          <TextBlock Text="{Binding WaitingText}" TextWrapping="Wrap" />
-          <Button Content="Stop waiting" HorizontalAlignment="Left" Margin="{StaticResource GapAbove}"
-                  Click="OnStopWaiting" />
-        </StackPanel>
-      </Border>
-
       <Button DockPanel.Dock="Bottom" Content="Add iPad" HorizontalAlignment="Stretch" Click="OnAdd">
         <Button.Style>
           <Style TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
@@ -167,21 +96,93 @@
       <!-- Empty in a release: development builds add a button here. -->
       <StackPanel x:Name="HomeExtra" DockPanel.Dock="Bottom" />
 
-      <TextBlock DockPanel.Dock="Top" Text="Paired iPads" FontWeight="SemiBold" Margin="{StaticResource GapBelow}" />
-      <TextBlock DockPanel.Dock="Top" Text="None yet. Choose Add iPad to pair yours.">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding Devices.Count}" Value="0">
-                <Setter Property="Visibility" Value="Visible" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
-      <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="{StaticResource GapBelow}">
+      <!-- The notices scroll with the list: docked above it, they could push the buttons out of a small window. -->
+      <ScrollViewer x:Name="HomeScroll" VerticalScrollBarVisibility="Auto" Margin="{StaticResource GapBelow}">
         <StackPanel Margin="{StaticResource ScrollBarRoom}">
+          <TextBlock Text="{Binding PenOffText}" Margin="{StaticResource GapBelow}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding PenOffText}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+
+          <TextBlock x:Name="SaveLine" Text="{Binding SaveText}" Margin="{StaticResource GapBelow}"
+                     AutomationProperties.LiveSetting="Polite">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding SaveText}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+
+          <Border x:Name="NoticeCard" Margin="{StaticResource GapBelow}">
+            <Border.Style>
+              <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Notice}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <StackPanel>
+              <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+              <Button Content="Open network settings" HorizontalAlignment="Left" Margin="{StaticResource GapAbove}"
+                      Click="OnNetworkSettings">
+                <Button.Style>
+                  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding OffersNetworkSettings}" Value="True">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Button.Style>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <Border Margin="{StaticResource GapBelow}">
+            <Border.Style>
+              <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding WaitingText}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <StackPanel>
+              <TextBlock Text="{Binding WaitingText}" TextWrapping="Wrap" />
+              <Button Content="Stop waiting" HorizontalAlignment="Left" Margin="{StaticResource GapAbove}"
+                      Click="OnStopWaiting" />
+            </StackPanel>
+          </Border>
+
+          <TextBlock Text="Paired iPads" FontWeight="SemiBold" Margin="{StaticResource GapBelow}" />
+          <TextBlock Text="None yet. Choose Add iPad to pair yours.">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Devices.Count}" Value="0">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
           <ItemsControl ItemsSource="{Binding Devices}" Focusable="False">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
@@ -190,7 +191,8 @@
                     <Button DockPanel.Dock="Right" Content="Remove" VerticalAlignment="Center" Click="OnRemove"
                             AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" />
                     <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <!-- Whole: two long names may differ only in the number at their end. -->
+                      <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding Detail}" Style="{StaticResource Quiet}" />
                     </StackPanel>
                   </DockPanel>
@@ -259,9 +261,10 @@
       <app:ReportPage />
     </DockPanel>
 
-    <StackPanel>
-      <StackPanel.Style>
-        <Style TargetType="StackPanel">
+    <!-- A grid, so that in the smallest window the code gives up room and Cancel stays. -->
+    <Grid VerticalAlignment="Top">
+      <Grid.Style>
+        <Style TargetType="Grid">
           <Setter Property="Visibility" Value="Collapsed" />
           <Style.Triggers>
             <DataTrigger Binding="{Binding Page}" Value="Code">
@@ -269,9 +272,16 @@
             </DataTrigger>
           </Style.Triggers>
         </Style>
-      </StackPanel.Style>
+      </Grid.Style>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
       <TextBlock Text="Scan this with your iPad" Style="{StaticResource Title}" />
-      <TextBlock Text="Open the Camera app and point it at the code. Don't let anyone else scan it, and stop sharing your screen first."
+      <TextBlock Grid.Row="1" Text="Open the Camera app and point it at the code. Don't let anyone else scan it, and stop sharing your screen first."
                  Margin="{StaticResource GapBelow}">
         <TextBlock.Style>
           <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
@@ -285,7 +295,7 @@
         </TextBlock.Style>
       </TextBlock>
       <!-- In its place when Windows wouldn't keep the window out of captures. -->
-      <TextBlock Text="{Binding SeenByOthersText, StringFormat='Open the Camera app and point it at the code. {0}'}"
+      <TextBlock Grid.Row="1" Text="{Binding SeenByOthersText, StringFormat='Open the Camera app and point it at the code. {0}'}"
                  Margin="{StaticResource GapBelow}" AutomationProperties.LiveSetting="Polite">
         <TextBlock.Style>
           <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
@@ -297,13 +307,13 @@
           </Style>
         </TextBlock.Style>
       </TextBlock>
-      <Image Source="{Binding CodeText, Converter={StaticResource QrImage}}"
-             Width="{StaticResource CodeSize}" Height="{StaticResource CodeSize}"
+      <Image Grid.Row="2" Source="{Binding CodeText, Converter={StaticResource QrImage}}"
+             MaxWidth="{StaticResource CodeSize}" MaxHeight="{StaticResource CodeSize}"
              AutomationProperties.Name="QR code for pairing" Margin="{StaticResource GapBelow}" />
-      <TextBlock Text="{Binding SecondsLeft, StringFormat='Works for another {0} seconds'}"
-                 Style="{StaticResource Quiet}" HorizontalAlignment="Center" Margin="{StaticResource GapBelowLarge}" />
-      <Button Content="Cancel" IsCancel="True" HorizontalAlignment="Stretch" Click="OnHome" />
-    </StackPanel>
+      <TextBlock Grid.Row="3" Text="{Binding CountdownText}" Style="{StaticResource Quiet}"
+                 HorizontalAlignment="Center" Margin="{StaticResource GapBelowLarge}" />
+      <Button Grid.Row="4" Content="Cancel" IsCancel="True" HorizontalAlignment="Stretch" Click="OnHome" />
+    </Grid>
 
     <StackPanel VerticalAlignment="Center">
       <StackPanel.Style>

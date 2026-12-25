@@ -170,11 +170,14 @@ internal sealed class DelayModel : INotifyPropertyChanged
         ? network
         : network with
         {
-            P50Us = network.P50Us - wait.P50Us,
-            P95Us = network.P95Us - wait.P95Us,
-            P99Us = network.P99Us - wait.P99Us,
-            MaxUs = network.MaxUs - wait.MaxUs,
+            P50Us = Less(network.P50Us, wait.P50Us),
+            P95Us = Less(network.P95Us, wait.P95Us),
+            P99Us = Less(network.P99Us, wait.P99Us),
+            MaxUs = Less(network.MaxUs, wait.MaxUs),
         };
+
+    // Taken off figure by figure, the waiting can be more than the whole. It alone takes nothing below zero.
+    private static long Less(long networkUs, long waitUs) => Math.Max(networkUs - waitUs, Math.Min(networkUs, 0));
 
     // The last one is the total, which is no stage.
     private static int Slowest(ReadOnlySpan<DelayPart> parts)

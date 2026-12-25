@@ -181,7 +181,7 @@ stroke over it goes to it.
 
 **The question:**
 1. Right-click the tray icon and choose "Show the main monitor on the iPad". Umbrapen's window comes to the front and
-   asks 'Show the main monitor on "..."?'. The button for it is also in the window. The question says that the
+   asks "Show the main monitor?", with the iPad's name below. The button for it is also in the window. The question says that the
    iPad can see the whole screen and click anywhere on it, and names the monitor's size in pixels: check it.
 2. "Show the monitor" is grey for the first 2 s. "Cancel" has the focus, so Enter, Space and Esc all say no.
 3. While it asks, the pen does nothing on the PC. So neither can it press "Show the monitor".
