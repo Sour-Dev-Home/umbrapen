@@ -20,18 +20,21 @@ internal static class DelayNotes
         var page = delay.Page;
         if (page.WaitedFrames > 0)
         {
-            lines.Add(Invariant(
-                $"{page.WaitedFrames} frames waited to be sent, behind up to {page.MaxQueuedBytes} bytes, ")
-                + Invariant($"{page.UntimedWaits} of them not timed."));
+            lines.Add(
+                $"{Count(page.WaitedFrames, "frame")} waited to be sent, behind up to "
+                + $"{Count(page.MaxQueuedBytes, "byte")}, " + Invariant($"{page.UntimedWaits} of them not timed."));
         }
 
-        lines.Add(Invariant($".NET paused this program {delay.Gc.Count} times, {Ms(delay.Gc.PauseUs)} ms in all."));
-        lines.Add(Invariant($"The page's timer was late {page.LateTimers} times, up to {Ms(page.MaxLateUs)} ms."));
+        lines.Add($".NET paused this program {Count(delay.Gc.Count, "time")}, {Ms(delay.Gc.PauseUs)} ms in all.");
+        lines.Add($"The page's timer was late {Count(page.LateTimers, "time")}, up to {Ms(page.MaxLateUs)} ms.");
         if (page.BelowZero > 0)
-            lines.Add(Invariant($"{page.BelowZero} events came before their own time: the iPad's clocks differ."));
+        {
+            var own = page.BelowZero == 1 ? "its" : "their";
+            lines.Add($"{Count(page.BelowZero, "event")} came before {own} own time: the iPad's clocks differ.");
+        }
 
-        var counts = Invariant($"{delay.Injected} samples, {delay.Repeats} repeats, {delay.TooOld} too old, ")
-            + Invariant($"{delay.NotInjected} dropped");
+        var counts = $"{Count(delay.Injected, "sample")}, {Count(delay.Repeats, "repeat")}, "
+            + Invariant($"{delay.TooOld} too old, {delay.NotInjected} dropped");
         if (delay.RateHz is { } hz)
             counts += Invariant($", {hz:F0} Hz");
         if (delay.JitterUs is { } jitterUs)
@@ -40,9 +43,11 @@ internal static class DelayNotes
         if (delay.NoEstimate > 0)
             lines.Add(Invariant($"{delay.NoEstimate} without clock estimate."));
         if (delay.BelowZero > 0)
-            lines.Add(Invariant($"{delay.BelowZero} samples below zero."));
+            lines.Add($"{Count(delay.BelowZero, "sample")} below zero.");
         return string.Join('\n', lines);
     }
+
+    private static string Count(long number, string one) => Invariant($"{number} {one}{(number == 1 ? "" : "s")}");
 
     private static string Ms(long us) => Invariant($"{us / 1000.0:F1}");
 

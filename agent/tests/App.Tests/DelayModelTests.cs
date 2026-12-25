@@ -66,6 +66,19 @@ public sealed class DelayModelTests
         Assert.Equal("12.0", _model.Rows[8].P50);
     }
 
+    // Waiting is taken off percentile by percentile, so it can take off more than there is.
+    [Fact]
+    public void The_network_less_waiting_is_never_below_zero()
+    {
+        _stats.Record(0, 4 * Ms, 0, Ms, 7 * Ms, new PcTimes(40, 0, 130));
+        _stats.Add(Report(wait: Stage(20 * (uint)Ms, (15, 1))));
+
+        _model.Refresh();
+
+        var network = _model.Rows[4];
+        Assert.Equal(("0.0", "0.0"), (network.P50, network.Max));
+    }
+
     [Fact]
     public void The_stage_with_the_largest_p95_is_marked_and_the_total_never()
     {
@@ -92,7 +105,7 @@ public sealed class DelayModelTests
 
         Assert.Equal(("5.0", "Network, less waiting"), (_model.Rows[4].P95, _model.Rows[4].Name));
         Assert.Contains("less waiting, row by row: approximate", _model.Notes, StringComparison.Ordinal);
-        Assert.Contains("1 frames waited to be sent, behind up to 900 bytes", _model.Notes, StringComparison.Ordinal);
+        Assert.Contains("1 frame waited to be sent, behind up to 900 bytes", _model.Notes, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -111,7 +124,7 @@ public sealed class DelayModelTests
         {
             "may be off by up to ±3.0 ms", "buffers of iPadOS and Windows", "1 of them not timed",
             ".NET paused this program 2 times, 1.5 ms in all", "The page's timer was late 3 times, up to 40.0 ms",
-            "5 events came before their own time", "1 samples, 1 repeats, 5 too old, 2 dropped",
+            "5 events came before their own time", "1 sample, 1 repeat, 5 too old, 2 dropped",
         })
         {
             Assert.Contains(part, _model.Notes, StringComparison.Ordinal);

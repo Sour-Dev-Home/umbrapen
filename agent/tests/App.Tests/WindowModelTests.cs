@@ -991,6 +991,8 @@ public sealed partial class WindowModelTests : IDisposable
     {
         var app = new App();
         app.InitializeComponent();
+        // Before the pages below: their animations would leave the thread never idle for these.
+        ShowsExtremes();
         void Shows(string page, params string[] texts)
         {
             foreach (var isDark in new[] { false, true })
@@ -1150,10 +1152,11 @@ public sealed partial class WindowModelTests : IDisposable
         AsksOnlyInAWindowThatNoPictureHolds();
         shows("mirror-question",
         [
-            "Show the main monitor on \"iPad\"?",
+            "Show the main monitor?",
+            "iPad",
             "Whoever holds that iPad can see the whole screen, whatever part of it the iPad shows now: messages, notifications, passwords you make visible.",
             "That is all of the main monitor, 1920 × 1080 pixels. No other monitor is shown.",
-            "With the pen they can click anywhere on this screen, control this PC and type on it.",
+            "With the pen, whoever holds that iPad can click anywhere on this screen, control this PC and type on it.",
             "It has no time limit while the iPad is touched. It pauses after 10 minutes without a touch on the iPad. A touch within the next hour goes on without asking you, and so does the same iPad after up to a minute without a connection. Ctrl+Alt+P ends it at once.",
             "What was seen, done or installed by then stays.",
             "This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too.",
@@ -1380,25 +1383,15 @@ public sealed partial class WindowModelTests : IDisposable
         var page = new PageRenderer(_window, width: 344, height: 480);
         _ = page.Render("mirror-question-smallest");
         var texts = page.All<TextBlock>().Where(text => text.Text.Length > 0).ToList();
-        var title = texts.FindIndex(text => text.Text == _window.MirrorTitle);
-        var shown = texts[title + 1];
+        var title = texts.FindIndex(text => text.Text == "Show the main monitor?");
+        var shown = texts[title + 2];
         Assert.Equal(ScreenPictures.WhatItShows, shown.Text);
         Assert.Equal(FontWeights.SemiBold, shown.FontWeight);
         // Not in the muted colour.
         Assert.Equal(((SolidColorBrush)texts[title].Foreground).Color, ((SolidColorBrush)shown.Foreground).Color);
-        AssertInView();
-
-        // The longest name that an iPad may give itself (spec-v0: 64 bytes).
-        texts[title].Text = $"Show the main monitor on \"{new string('W', 64)}\"?";
-        _ = page.Render("mirror-question-smallest-long-name");
-        AssertInView();
-
-        void AssertInView()
-        {
-            var scroller = page.All<ScrollViewer>().Single(viewer => shown.IsDescendantOf(viewer));
-            Assert.Equal(0, scroller.VerticalOffset);
-            Assert.InRange(page.BottomOf(shown), 1, page.BottomOf(scroller));
-        }
+        var scroller = page.All<ScrollViewer>().Single(viewer => shown.IsDescendantOf(viewer));
+        Assert.Equal(0, scroller.VerticalOffset);
+        Assert.InRange(page.BottomOf(shown), 1, page.BottomOf(scroller));
     }
 
     /// <summary>A source that shows something else, as the real screen will.</summary>

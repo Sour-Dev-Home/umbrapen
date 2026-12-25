@@ -34,7 +34,8 @@
   <Duration x:Key="CurvePointFade">0:0:0.2</Duration>
   <CornerRadius x:Key="CardRadius">8</CornerRadius>
   <sys:Double x:Key="TitleSize">20</sys:Double>
-  <sys:Double x:Key="CodeSize">248</sys:Double>
+  <!-- A device's own name where the text below it must stay in view. -->
+  <sys:Double x:Key="NameLineHeight">20</sys:Double>  <sys:Double x:Key="CodeSize">248</sys:Double>
   <Duration x:Key="PageFade">0:0:0.2</Duration>
   <!-- Three lines for the person's own words about a problem. -->
   <sys:Double x:Key="WordsHeight">72</sys:Double>

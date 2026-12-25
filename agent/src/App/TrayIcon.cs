@@ -86,10 +86,14 @@ internal sealed class TrayIcon : IDisposable
     private void Update()
     {
         _icon.Icon = _model.IsPaused ? _paused : _model.IsConnected ? _connected : _waiting;
-        var tip = $"Umbrapen: {_model.Status}";
-        _icon.Text = tip.Length <= MaxTipLength ? tip : tip[..MaxTipLength];
+        _icon.Text = TipOf($"Umbrapen: {_model.Status}");
         _pause.Text = _model.IsPaused ? "Resume" : "Pause";
     }
+
+    /// <summary>As much of it as the icon takes, without half of a two-part character at the end.</summary>
+    internal static string TipOf(string tip) =>
+        tip.Length <= MaxTipLength ? tip
+        : tip[..(char.IsHighSurrogate(tip[MaxTipLength - 1]) ? MaxTipLength - 1 : MaxTipLength)];
 
     /// <summary>A pen's nib on a round background. The three are made once, so their handles live as long as the app.</summary>
     private static Icon Draw(Color background)

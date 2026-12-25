@@ -65,7 +65,7 @@ public sealed class MirrorWindowTests : IDisposable
 
         Assert.Equal(["front on Home"], _events);
         Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
-        Assert.Equal("Show the main monitor on \"Studio\"?", _window.MirrorTitle);
+        Assert.Equal("Studio", _window.MirrorName);
         Assert.Empty(_client.Received);
         Later(2_000);
         Assert.True(_window.MayShowMonitor);

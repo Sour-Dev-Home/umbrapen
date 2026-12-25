@@ -25,15 +25,20 @@
     <!-- Scrolls in a small window, so that the buttons are always there. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="{StaticResource GapBelow}">
       <StackPanel Margin="{StaticResource ScrollBarRoom}">
-        <TextBlock Text="{Binding MirrorTitle}" Style="{StaticResource Title}" />
+        <TextBlock Text="Show the main monitor?" Style="{StaticResource Title}" />
+        <!-- Whole, with the number that tells two alike apart. The two bold texts below fit with the longest name too. -->
+        <Border Style="{StaticResource Card}" Margin="{StaticResource GapBelow}">
+          <TextBlock Text="{Binding MirrorName}" FontWeight="SemiBold" TextWrapping="Wrap"
+                     LineStackingStrategy="BlockLineHeight" LineHeight="{StaticResource NameLineHeight}" />
+        </Border>
         <!-- From the source of the pictures, which knows. First, so that nobody has to scroll to it. -->
         <TextBlock Text="{Binding WhatPicturesShow}" FontWeight="SemiBold"
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
+        <TextBlock Text="With the pen, whoever holds that iPad can click anywhere on this screen, control this PC and type on it."
+                   FontWeight="SemiBold" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="Whoever holds that iPad can see the whole screen, whatever part of it the iPad shows now: messages, notifications, passwords you make visible."
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="{Binding MirrorArea}" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="With the pen they can click anywhere on this screen, control this PC and type on it." FontWeight="SemiBold"
-                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="It has no time limit while the iPad is touched. It pauses after 10 minutes without a touch on the iPad. A touch within the next hour goes on without asking you, and so does the same iPad after up to a minute without a connection. Ctrl+Alt+P ends it at once."
                    TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
         <TextBlock Text="What was seen, done or installed by then stays." FontWeight="SemiBold"

@@ -163,6 +163,9 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
 
     public int SecondsLeft { get; private set => Set(ref field, value); }
 
+    /// <summary><see cref="SecondsLeft"/> in words.</summary>
+    public string? CountdownText { get; private set => Set(ref field, value); }
+
     /// <summary>The name of the device that is being paired. Anyone can choose any name.</summary>
     public string DeviceName { get; private set => Set(ref field, value); } = "";
 
@@ -197,8 +200,15 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
             Set(ref field, value);
             if (value is null)
                 OffersNetworkSettings = false;
+            else
+                Noticed?.Invoke();
         }
     }
+
+    /// <summary>
+    /// There is something to tell, also when it says the same as before. Not when a notice only goes away.
+    /// </summary>
+    public event Action? Noticed;
 
     /// <summary>Whether Windows' network settings can solve what the notice says.</summary>
     public bool OffersNetworkSettings { get; private set => Set(ref field, value); }
@@ -429,8 +439,10 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
             Report($"Another program uses {Shortcut}, so that shortcut doesn't pause the pen.");
     }
 
-    /// <summary>Shows something the user must know, after what is already shown.</summary>
-    public void Report(string notice) => Notice = Notice is null ? notice : $"{Notice}\n\n{notice}";
+    /// <summary>
+    /// Shows something the user must know, above what is already shown: a small window shows only the start.
+    /// </summary>
+    public void Report(string notice) => Notice = Notice is null ? notice : $"{notice}\n\n{Notice}";
 
     /// <summary>A device asks to be paired.</summary>
     public void Ask(PairingRequest request)
@@ -467,14 +479,24 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         var names = new List<string>();
         foreach (var device in devices)
         {
-            var name = device.Name;
+            // Cleaned again: the file may hold a name from before today's rules. The file itself stays.
+            var own = DeviceNameText.Clean(device.Name);
+            var name = own;
+            // After a name written from right to left, "(2)" would be drawn in pieces around it. This mark, which is
+            // not seen, holds it behind the name. Cleaning takes such marks out of names, so none can fake it.
+            var mark = own.Any(IsRightToLeft) ? "\u200E" : "";
             for (var number = 2; names.Contains(name); number++)
-                name = $"{device.Name} ({number})";
+                name = $"{own}{mark} ({number})";
             names.Add(name);
         }
 
         return names;
     }
+
+    // Hebrew, Arabic and their neighbours in Unicode, and the first halves (high surrogates) of the old scripts written that way.
+    private static bool IsRightToLeft(char c) =>
+        c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFC'
+            or '\uD802' or '\uD803' or '\uD83A' or '\uD83B';
 
     // One reason at a time. A pause is the user's own and is shown as the status, and no promise of the pen's return
     // holds during it. Then a locked PC says the most, and a stall outlasts whatever the last tick left.
@@ -488,9 +510,18 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         _ => null,
     };
 
-    private static string Detail(PairedDevice device, bool isConnected) => isConnected
-        ? "Connected"
-        : $"Paired {device.PairedAt.ToLocalTime().ToString("d", CultureInfo.CurrentCulture)}";
+    private static string Detail(PairedDevice device, bool isConnected)
+    {
+        if (isConnected)
+            return "Connected";
+        var paired = device.PairedAt.ToLocalTime().DateTime;
+        // Some calendars cover few years (Saudi Arabia's: 1900 to 2077) and throw outside them.
+        var calendar = CultureInfo.CurrentCulture.DateTimeFormat.Calendar;
+        var culture = paired >= calendar.MinSupportedDateTime && paired <= calendar.MaxSupportedDateTime
+            ? CultureInfo.CurrentCulture
+            : CultureInfo.InvariantCulture;
+        return $"Paired {paired.ToString("d", culture)}";
+    }
 
     private void FollowPairing(ServerStatus status, IReadOnlyList<PairedDevice> devices)
     {
@@ -499,6 +530,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         {
             var leftUs = _codeMadeUs + PairingCode.LifetimeUs - _clock.NowMicros;
             SecondsLeft = (int)Math.Max(0, (leftUs + SecondUs - 1) / SecondUs);
+            CountdownText = $"Works for another {SecondsLeft} {(SecondsLeft == 1 ? "second" : "seconds")}";
             if (step == PairingStep.None)
             {
                 CodeText = null;

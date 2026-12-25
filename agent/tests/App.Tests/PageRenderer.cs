@@ -70,6 +70,10 @@ internal sealed class PageRenderer
     public double BottomOf(FrameworkElement part) =>
         part.TransformToAncestor(_page).Transform(new Point(0, part.ActualHeight)).Y;
 
+    /// <summary>Where this part is on the page, after a picture was taken.</summary>
+    public Rect RectOf(FrameworkElement part) =>
+        part.TransformToAncestor(_page).TransformBounds(new Rect(part.RenderSize));
+
     /// <summary>The visible parts of this kind, after a picture was taken.</summary>
     public IEnumerable<T> All<T>() => AllIn<T>(_page);
 
