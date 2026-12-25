@@ -1,14 +1,23 @@
 # Does the pen work from a Windows package?
 
 The Microsoft Store delivers Umbrapen as an MSIX package ([ADR 0004](adr/0004-release-through-the-stores-open-core-licence.md)).
-Nobody has tried yet whether the pen works from one. **Not done yet.**
+**Part 1 passed on 2026-12-25: the pen works from a package.** Part 2 isn't done yet.
+
+**The result of part 1** (Windows 11 build 26300, one monitor, an ordinary account, a package from a folder, not from the Store):
+
+- `self`: "Runs from the Windows package UmbrapenPenTestPackage_1.0.0.0_x64__...", "sent 384 samples", "received 387 samples, 363 touching;
+  pressure 1 to 1024 (61 levels), tilt -56 to 56 degrees", "PASSED". Outside a package it was the same, but with 384
+  received ([target-apps.md](reference/target-apps.md)). The 3 more didn't touch; where they came from wasn't looked into.
+- `draw krita`: the maintainer saw the expected lines.
+- After "remove" and with developer mode off again, the package, its data and its command were gone, and the number of inbound
+  firewall rules was the same as before.
 
 - **[Part 1](#part-1-the-pen-alone), first:** a small tool draws with a made-up pen. About 15 minutes. No iPad, no
   firewall rule for Umbrapen, and your own Umbrapen and its files stay as they are.
 - **[Part 2](#part-2-the-whole-program), later,** and only when part 1 passed: all of Umbrapen, with the iPad.
 
-**What we expect: it works.** A packaged program can run with the same rights as an ordinary one, and Microsoft's pages for the
-functions that Umbrapen uses name no exception for packages. None of them promises it either. That is why we test.
+**What we expected: it works.** A packaged program can run with the same rights as an ordinary one, and Microsoft's pages for the
+functions that Umbrapen uses name no exception for packages. None of them promises it either. That is why we tested.
 The reasons and sources are under [What Microsoft's pages say](#what-microsofts-pages-say).
 
 ## Part 1: the pen alone
