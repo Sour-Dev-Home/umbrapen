@@ -38,6 +38,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^(scripts/(guards/|tests/|dev/|(check|fuzz)\.sh$)|agent/tests/Fuzz/run\.sh$)
+      - id: store-package-tests
+        name: package test (manifest and script)
+        entry: python scripts/tests/test_store_package.py
+        language: system
+        pass_filenames: false
+        files: ^(agent/packaging/store-test/|scripts/tests/test_store_package\.py$|docs/store-package-test\.md$)
       - id: check-sources
         name: saved sources state their URL, date read and licence
         entry: python scripts/guards/check_sources.py

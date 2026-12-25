@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only for part 1 of docs/store-package-test.md, never for a release. It holds the pen test tool alone, under a name of
+     its own and a made-up publisher. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 desktop4 rescap">
+  <Identity Name="UmbrapenPenTestPackage" Publisher="CN=UmbrapenPackageTest" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Umbrapen pen test package</DisplayName>
+    <PublisherDisplayName>Made up for a test</PublisherDisplayName>
+    <!-- package-test.ps1 draws the pictures: the repository has none yet. -->
+    <Logo>logos\store.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="PenTest" Executable="PenTest.exe" EntryPoint="Windows.FullTrustApplication">
+      <!-- Not in the Start menu: without words after its name it only explains itself, and its window closes at once. -->
+      <uap:VisualElements DisplayName="Umbrapen pen test package" Description="An experiment. Not a release."
+                          BackgroundColor="transparent" Square150x150Logo="logos\tile.png" Square44x44Logo="logos\small.png"
+                          AppListEntry="none" />
+      <Extensions>
+        <!-- A command for the terminal, which shows its text there (docs/raw-sources/ms-msix-alias-and-identity.md). -->
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="PenTest.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+            <uap5:ExecutionAlias Alias="umbrapen-pen-test.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <!-- Every full-trust program needs it. Nothing else: the experiment asks whether the pen works without more. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

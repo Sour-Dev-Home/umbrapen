@@ -197,8 +197,8 @@ class CheckCommand(unittest.TestCase):
 
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
-        for name in ("tests/test_guards", "tests/test_check", "guards/check_sources", "guards/check_private",
-                     "guards/check_files", "guards/check_release", "guards/check_capture",
+        for name in ("tests/test_guards", "tests/test_check", "tests/test_store_package", "guards/check_sources",
+                     "guards/check_private", "guards/check_files", "guards/check_release", "guards/check_capture",
                      "guards/check_crypto_import"):
             self.write(f"scripts/{name}.py", "")
         for name in ("scripts/guards/swift_pins.py", "Package.resolved"):

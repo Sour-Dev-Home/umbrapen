@@ -31,3 +31,26 @@
   back yet when the user paused again may still come back after the second pause.
 - Windows' category says nothing about which ports the firewall leaves open, so both are checked.
 - Tests listen on the loopback address only.
+
+## Open: the firewall rule of a Store install (2026-12-25, not decided)
+
+**The problem.** A package's manifest can ask for a firewall rule, but such a rule has no field for who may connect
+([`ms-msix-firewall-and-startup.md`](../raw-sources/ms-msix-firewall-and-startup.md)). So a Store install would lack the limit
+to the local subnet that this ADR and ADR 0011 ask of the rule, unless Windows itself fills in LocalSubnet, which no page
+says `[NEEDS VERIFICATION]`. Not known either: whether Windows makes the rule when a user without administrator rights
+installs the package `[NEEDS VERIFICATION]`.
+
+**What the program does itself, in a development build.** A release has no listener yet: the code that starts it is inside
+`#if DEBUG` (`agent/src/App/ConnectionParts.cs:35-46`). The listener closes every connection whose sender isn't on the local subnet
+(`agent/src/Network/PageListener.cs:230`, with `agent/src/Network/LocalSubnet.cs:42`), before it handles anything it sent. The
+subnet is that of the one adapter it listens on (`agent/src/App/ConnectionParts.cs:41`). But Umbrapen also refuses to listen behind a
+rule that is wider than the local subnet (`agent/src/Platform/Firewall.cs:47-50`), so **as it is, it would not open its port with the
+manifest's rule.**
+
+| Option | What it costs |
+|---|---|
+| **Accept the wider rule,** in the private profile and for the one port, because the program checks the sender too. **Condition:** the release's own listener, which doesn't exist yet, makes the same check, with a test | One of two layers. An IPv4 sender that is routed to the PC, from another subnet or through a VPN, gets as far as Windows' network code and Kestrel's accept before the program closes the connection. ADR 0011's condition and `Firewall.IsNarrow` change |
+| **Ask for administrator rights,** to make the narrow rule | An administrator prompt, and a small program with those rights to secure. Not only once: the Store's folder has the version in its name, so a rule for the program's path stops fitting at each update. The Store doesn't take "apps that require elevation for any part of their functionality" ([`ms-msix-app-data-and-processes.md`](../raw-sources/ms-msix-app-data-and-processes.md)) |
+| **Another way to install:** our own installer, which makes the narrow rule | What ADR 0004 rejected: a paid certificate, warnings at first, and updates of our own to secure |
+
+The first option looks like the one to examine first, because the second may not pass the Store's review.

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only for part 2 of docs/store-package-test.md, never for a release. Its name is its own, so that it can't be mixed up
+     with one, and its publisher is made up. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 rescap">
+  <Identity Name="UmbrapenPackageTest" Publisher="CN=UmbrapenPackageTest" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Umbrapen package test</DisplayName>
+    <PublisherDisplayName>Made up for a test</PublisherDisplayName>
+    <!-- package-test.ps1 draws the pictures: the repository has none yet. -->
+    <Logo>logos\store.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <!-- The same as EntryPoint="Windows.FullTrustApplication". The start option only offers mirroring, which still asks. -->
+    <Application Id="App" Executable="Umbrapen.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL"
+                 uap10:Parameters="--mirror-screen">
+      <uap:VisualElements DisplayName="Umbrapen package test" Description="An experiment. Not a release."
+                          BackgroundColor="transparent" Square150x150Logo="logos\tile.png" Square44x44Logo="logos\small.png" />
+    </Application>
+  </Applications>
+  <Capabilities>
+    <!-- Every full-trust program needs it. Nothing else: the experiment asks whether the pen works without more. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
