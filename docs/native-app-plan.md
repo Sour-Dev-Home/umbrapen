@@ -239,10 +239,25 @@ check others. So made-up setups come first, and real ones only from testers.
 
 - **Not allowed yet:** ADR 0019 says "Internal only: the maintainer", until the first version works. It changes first, and Apple may
   review a build for testers outside.
-- 5 to 10 people whose setups differ, then about 50, then everyone. The first group is chosen for what we lack: an iPad with hover,
-  two monitors, Windows 10, left-handed use, a different router. Each step waits for the maintainer's OK, and nobody is
-  invited or written to before that.
+- **Nobody is picked by hand** (decided by the maintainer on 2026-12-24; it replaces a first group chosen by setup). Proposed, not
+  decided: a public TestFlight link ([source](raw-sources/apple-testflight.md)) with a cap of 10 people, then about 50, then open.
+  Each step waits for the maintainer's OK, and nobody is invited or written to before that.
+- Because nobody knows who joins, the text for testers asks for the iPad, the Pencil and the PC's setup. Most wanted is what we lack:
+  an iPad with hover, two monitors, Windows 10, left-handed use, a different router.
+- **A public support address of its own** (decided on the same day). The maintainer creates it before the first testers outside.
+- Feedback, as proposed: three questions after the first week, one private list, and a short answer to everyone. In this order: safety
+  and a stuck pen, then lost strokes, then connecting, then wishes. No tracking, and nothing pops up in the app.
 - Each report becomes a test before its fix.
+
+### Before the first public release
+
+- **The first try after build 1:** whether a program installed from a Store package may inject pen input `[NEEDS VERIFICATION]`. The
+  Microsoft Store is the chosen way to PCs (ADR 0004), so everything about installing depends on it.
+- A website with a product page, a privacy page and a support page. It begins as a page of the maintainer's portfolio.
+- Store texts, pictures of the app and an icon. Drafts exist outside this repository.
+- Limits for mirroring in a release: ADR 0019 leaves it out of one today, so that needs a decision first.
+- **By February 1, 2027:** find out whether the yearly report to the US about encryption is due
+  ([source](raw-sources/apple-export-compliance.md)).
 
 ## Early decisions that were never carried out
 
