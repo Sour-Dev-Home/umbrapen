@@ -22,7 +22,9 @@
     <Resource Language="en-us" />
   </Resources>
   <Applications>
-    <Application Id="PenTest" Executable="PenTest.exe" EntryPoint="Windows.FullTrustApplication">
+    <!-- Windows takes a command for the terminal only from a program that may run several times at once. -->
+    <Application Id="PenTest" Executable="PenTest.exe" EntryPoint="Windows.FullTrustApplication"
+                 desktop4:SupportsMultipleInstances="true">
       <!-- Not in the Start menu: without words after its name it only explains itself, and its window closes at once. -->
       <uap:VisualElements DisplayName="Umbrapen pen test package" Description="An experiment. Not a release."
                           BackgroundColor="transparent" Square150x150Logo="logos\tile.png" Square44x44Logo="logos\small.png"

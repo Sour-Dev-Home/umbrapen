@@ -80,6 +80,8 @@ class ManifestCase(unittest.TestCase):
             self.assertEqual(entry.get("EntryPoint"), "Windows.FullTrustApplication")
         alias = extension.find(f"{UAP5}AppExecutionAlias")
         self.assertEqual(alias.get(f"{DESKTOP4}Subsystem"), "console")
+        # Without it Windows refuses to register the package (0x80080204).
+        self.assertEqual(program.get(f"{DESKTOP4}SupportsMultipleInstances"), "true")
         self.assertEqual([entry.get("Alias") for entry in alias], ["umbrapen-pen-test.exe"])
         self.assertEqual(program.find(f"{UAP}VisualElements").get("AppListEntry"), "none")
 
