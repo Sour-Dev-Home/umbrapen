@@ -50,6 +50,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^(agent/(packaging/store-test|tools/PenTest)/|scripts/tests/test_firewall_package\.py$|docs/own-network-check\.md$)
+      - id: site-tests
+        name: website (build and refusals)
+        entry: python scripts/tests/test_site.py
+        language: system
+        pass_filenames: false
+        files: ^(site/|(PRIVACY|SUPPORT|SECURITY)\.md$|docs/troubleshooting\.md$|agent/src/App/Fonts/|scripts/tests/test_site\.py$)
       - id: check-sources
         name: saved sources state their URL, date read and licence
         entry: python scripts/guards/check_sources.py

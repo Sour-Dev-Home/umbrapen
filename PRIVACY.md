@@ -13,14 +13,14 @@ While it is open, the app keeps trying to reach your PC, also on other Wi-Fi net
 random number for the pairing isn't encrypted, so on any network someone watching can recognise the iPad by it.
 
 **Your PC's screen on the iPad:** after you allow it on the PC, pictures of your main monitor go
-to the iPad, encrypted. Umbrapen doesn't save them.
+to the iPad, encrypted. Umbrapen doesn't save them. Only development builds have this so far.
 
 ## On the PC
 
 The files are in `%LOCALAPPDATA%\Umbrapen`. To delete what Umbrapen saved, close it and delete that folder (you then pair
 again). The firewall rule, copied text and Windows' own crash reports are separate. A crash report can hold pieces of
-Umbrapen's memory. A Microsoft Store version may keep the files elsewhere and remove them when you uninstall it.
-[NEEDS VERIFICATION]
+Umbrapen's memory. A version from the Microsoft Store may keep these files in another place. We don't know that place yet,
+nor whether uninstalling removes them.
 
 | File | What is in it | Never in it | How to delete it |
 |---|---|---|---|
@@ -59,6 +59,16 @@ text follows your clipboard settings; so do the figures from "Copy measurements"
 The App Store and the Microsoft Store collect data of their own, which we don't control. If you use TestFlight, Apple
 automatically collects crash logs and usage data and gives them to us, with any feedback you send. You can't turn that off
 while testing.
+
+## This website
+
+umbrapen.com sets no cookies and has no code in it that counts visitors. It runs no scripts from others and loads nothing
+from other addresses. Its one script stays in your browser: it draws the demo and puts the half for your device first.
+
+Cloudflare delivers the pages. For that it handles data about your visit, such as your IP address, and it can show us
+totals, such as how many requests and visitors there were, and, for requests that it blocked or found suspicious, the IP
+address. We don't know how long Cloudflare keeps data about your visit.
+Its own words are in [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
 
 ## If you write to us
 

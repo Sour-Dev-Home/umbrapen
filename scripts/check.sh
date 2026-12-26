@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The one check command, for people, agents and CI (harness plan, item 1).
-#   public  needs no secrets: script tests, source headers and protocol vectors. CI's `tests` job runs this.
+#   public  needs no secrets: script tests, the website, source headers and protocol vectors. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
 #   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
 #           CI's `web` job runs this.
@@ -370,6 +370,7 @@ if [ "$stage" = public ] || [ "$local_stage" -eq 1 ]; then
   step "check tests" "$py" scripts/tests/test_check.py
   step "package test: manifest and script" "$py" scripts/tests/test_store_package.py
   step "firewall test: manifest and script" "$py" scripts/tests/test_firewall_package.py
+  step "site" "$py" scripts/tests/test_site.py
   step "source headers" guard check_sources.py docs/raw-sources
   # The agent's own steps ask it again, because they alone run the tests.
   if [ "$stage" = public ]; then

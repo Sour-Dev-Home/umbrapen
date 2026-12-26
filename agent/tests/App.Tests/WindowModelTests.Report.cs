@@ -191,25 +191,8 @@ public sealed partial class WindowModelTests
     }
 
     // On a busy PC the log's first trim, on its own thread, may still have the file.
-    private static FileStream AloneWith(string path)
-    {
-        FileStream? file = null;
-        Assert.True(SpinWait.SpinUntil(TryOpen, TimeSpan.FromSeconds(10)));
-        return file!;
-
-        bool TryOpen()
-        {
-            try
-            {
-                file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-                return true;
-            }
-            catch (IOException)
-            {
-                return false;
-            }
-        }
-    }
+    private static FileStream AloneWith(string path) =>
+        BusyFile.WhenFree(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None));
 
     /// <summary>On the one thread that has a WPF application (RenderPages).</summary>
     private void ShowsTheReport(Action<string, string[]> shows)

@@ -1,0 +1,17 @@
+# Cloudflare Pages reads this file and doesn't serve it (docs/raw-sources/cloudflare-pages-headers.md).
+# The script is in the page and allowed by its hash alone, so a script that somebody adds on the way doesn't run.
+# no-transform: Cloudflare then adds no script for counting or for hiding email addresses, and doesn't compress.
+/*
+  Content-Security-Policy: default-src 'none'; script-src '{{script hash}}'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), screen-wake-lock=(), usb=(), xr-spatial-tracking=()
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+# Search engines should show umbrapen.com, not the address that Cloudflare gives the project.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex

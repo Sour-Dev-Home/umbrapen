@@ -22,7 +22,8 @@ anisette*/
 .claude/settings.local.json
 .claude/worktrees/
 
-# Build output.
+# Build output. site/upload/ is the finished website (site/build.py).
+/site/upload/
 .build/
 bin/
 obj/

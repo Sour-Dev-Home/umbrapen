@@ -1,0 +1,85 @@
+<div class="hero">
+<h1>Your iPad as a pen tablet for Windows</h1>
+<div class="lead"><p>Draw on the iPad with Apple Pencil. Your PC gets a real pen, with pressure and tilt.</p>
+<div class="go"><a class="button" href="#get">Get Umbrapen</a><!--released--><!--else--><span>Not out yet. It’s being tested.</span><!--end--></div></div>
+<div class="try">
+<div class="desk" id="desk">
+<div class="stand"></div>
+<div class="pc"><canvas id="pc" role="img" aria-label="A picture of a PC. It shows what is drawn on the iPad."></canvas></div>
+<div class="pad"><canvas id="pad" role="img" aria-label="A picture of an iPad. Draw on it with a finger, a mouse or a pen, or press Draw for me."></canvas></div>
+<svg class="pen js" id="pencil" aria-hidden="true"><g><path class="s" d="M0 0L14.6-12.5L98-46.3V-31.1L19.1-1.7Z"/><path class="b" stroke="#1c1b1a" d="M-9.6-104H9.6V-20L0 0L-9.6-20Z"/><path class="t" d="M-4.2-8.7H4.2L0 0Z"/></g></svg>
+</div>
+<div class="under js"><button type="button" id="auto">Draw for me</button><button type="button" id="clear">Clear</button>
+<p><b>Try it: draw on the iPad.</b> It’s a small demo in this page. A mouse or finger can’t press harder, so the line gets thicker when you go slower.</p>
+<span id="said" role="status"></span></div>
+</div></div>
+<!--main-->
+<section id="get">
+<div class="two head"><h2>Get Umbrapen</h2>
+<div><p>It has two halves, and you need both.</p><p class="both">Umbrapen works only with an iPad and a Windows 11 PC together. There’s no program for the Mac, sorry.</p></div></div>
+<div class="plum gets"><ol class="two" id="halves">
+<li class="step" data-for="pc"><h3>On your PC</h3><p>The Windows program, for Windows 11.</p>
+<div class="place"><!--released--><a class="store" href="{{microsoft store}}">Get it in the Microsoft Store</a><!--else--><span class="wait">Microsoft Store: not out yet</span><!--end--></div>
+<p class="there">Open this page on your PC: <b>umbrapen.com</b></p></li>
+<li class="step" data-for="ipad"><h3>On your iPad</h3><p>The app that reads your Apple Pencil.</p>
+<div class="place"><!--released--><a class="store" href="{{app store}}">{{app store words}}</a><!--else--><span class="wait">App Store: not out yet</span><!--end--></div>
+<p class="there">Point your iPad’s camera at this code to open this page there. The code that connects your iPad is another one: the program on your PC shows it.</p>
+<img class="code there" src="/code.svg" width="148" height="148" alt="A code that opens umbrapen.com on your iPad"></li>
+</ol></div>
+<div class="pale then"><svg class="pen" aria-hidden="true"><path class="s" d="M0 0L61-52L3000-1244V-1096L80-7Z"/><path class="b" d="M-40-4000H40V-83L0 0L-40-83Z"/><path class="t" d="M-17.500-36H17.500L0 0Z"/></svg>
+<ol class="two" start="3">
+<li class="step"><h3>Scan the code</h3><p>Press “Add iPad” on your PC and scan its code in the app. When your iPad says it’s waiting, choose “Allow” on the PC.</p></li>
+<li class="step"><h3>Draw</h3><p>Open Krita, or another program that works with Windows Ink. The iPad’s screen can stay dark while you look at your monitor. <!--released-->Or it shows your PC’s screen under the pen, once you allow that on the PC.<!--else-->Showing your PC’s screen under the pen isn’t ready yet.<!--end--></p></li>
+</ol></div>
+</section>
+
+<section id="comfort"><div class="two head"><h2>Your hand sets the rules</h2>
+<p>Pressing hard, holding still or hitting small buttons isn’t easy for everyone. So these are part of the app. Only one person has tried them so far, on one iPad.</p></div>
+<div class="two features">
+<div class="feature"><img src="/light-touch.webp" width="820" height="580" alt="The app’s page for light touch. The same stroke is a thin grey line under Before and a thicker plum line under Now.">
+<h3>Light touch</h3><p>Draw a light, a normal and a firm stroke. The app learns what firm means for you, so you get nearly the full line without pressing harder.</p></div>
+<div class="feature"><img src="/steady-hand.webp" width="820" height="580" alt="Three lines in the app, drawn with a shaking pen. With Off the line is wavy, with Some it is calmer, with More it is much calmer.">
+<h3>Steady hand</h3><p>Smooths a line that shakes: off, some or more. The line then follows the pen a little later.</p></div>
+<div class="feature"><img src="/bigger-buttons.webp" width="820" height="580" alt="The tool bar at its largest size, with big Eraser, Undo, Redo and Recenter buttons beside the drawing.">
+<h3>Bigger buttons</h3><p>Make the tool bar larger and choose which tools are on it.</p>
+<p class="made">The pictures are from the app’s own tests, with made-up lines.</p></div>
+<div class="plum ask"><h2>Something doesn’t suit your hand?</h2><a class="button" href="/support">Tell us</a></div>
+</div></section>
+
+<section class="deep"><div class="two head">
+<h2 class="big"><span>No account.</span> <span>No ads.</span> <span>No tracking.</span></h2>
+<div class="end"><p>Your iPad and your PC talk to each other over your home network. What you draw is encrypted on the way. The app connects only to the PC whose code you scanned.</p><p>Umbrapen itself sends nothing to us. We never see what you draw.</p><!--testflight--><p>In the test version, Apple sends us crash logs and usage data.</p><!--else--><!--end--><p><a href="/privacy">What is stored and sent</a></p></div>
+</div></section>
+
+<section>
+<div class="two fact"><h2>What you need</h2><ul class="lines"><li>An iPad with iPadOS 26 or later</li><li>An Apple Pencil that works with it</li><li>A PC with Windows 11</li><li>Both on the same home network, not a guest network or a phone’s hotspot</li><li>That network set to “private” in Windows. A VPN can block the connection</li></ul></div>
+<div class="two fact"><h2>What we tested</h2><div><p>One iPad so far: an iPad Air (3rd generation) with the first Apple Pencil. On the PC, Krita on Windows 11.</p><p>That Pencil can’t show where it is before it touches. So <b>hovering is untested</b>, also on iPads that have it.</p></div></div>
+<div class="two fact"><h2>Not a drawing app.</h2><p>You draw in a program on your PC, and your drawing stays there.<!--released--><!--else--> Umbrapen is only the pen.<!--end--></p></div>
+<div class="two fact"><h2>Not a remote desktop.</h2><p>It works at home, on one network. It brings your pen and a few buttons to the PC in front of you.<!--released--> If you allow it on the PC, the iPad also shows your main monitor. Whoever holds the iPad can then see it and use the PC.<!--else--><!--end--></p></div>
+</section>
+
+<section class="plum free">
+<svg class="pen" aria-hidden="true"><path class="s" d="M0 0L61-52L3000-1244V-1096L80-7Z"/><path class="b" d="M-40-4000H40V-83L0 0L-40-83Z"/><path class="t" d="M-17.500-36H17.500L0 0Z"/></svg>
+<div class="two head"><h2 class="big"><span>Free while</span> <span>we’re testing.</span></h2><p class="end">What comes after that is still open.</p></div></section>
+
+<section id="questions"><div class="two head"><h2>Questions</h2>
+<div class="qa">
+<details><summary>Will it work with my iPad and Pencil?</summary><p>It should, if the iPad has iPadOS 26 and your Pencil works with it. But we have tried only the one iPad and Pencil named above.</p></details>
+<details><summary>Which programs can I draw in?</summary><p>Programs that read Windows Ink see a pen. We tested with Krita. For drawing on web pages, use Chrome or Edge.</p></details>
+<details><summary>My line doesn’t get thicker. Why?</summary><p>In Krita, choose a brush that changes size or opacity with pressure. Then open your program’s tablet settings and choose “Windows Ink” instead of “Wintab”. In Krita it’s called “Windows 8+ Pointer Input”.</p></details>
+<details><summary>Why is the iPad’s screen dark?</summary><p>That can be normal: you draw on the iPad and look at the PC, as with a drawing tablet.</p></details>
+<details><summary>I have two monitors. Where does the pen draw?</summary><p>On the main one. Put your drawing program there.</p></details>
+<details><summary>My iPad can’t find my PC.</summary><p>Check that Umbrapen is open on the PC and that both are on the same home network. If the app asks for the local network, allow it. Then choose “Connect iPad” on the PC.</p><p>The <a href="{{repository}}/blob/main/docs/troubleshooting.md">list of messages</a> says what to do about each one.</p></details>
+<details><summary>Can I see how it’s made?</summary><p>The Windows program and the shared core of the iPad app are <a href="{{repository}}">on GitHub</a>. Much of the code is written with the help of AI, and a person makes the design decisions.</p></details>
+</div></div></section>
+
+<section class="on">
+<div class="two fact"><h2>Privacy</h2><div>
+<p>What you draw stays on your iPad and your PC. A problem report leaves them only if you send it yourself.</p>
+<!--testflight--><p>In the test version, Apple sends us crash logs and usage data.</p><!--else--><!--end-->
+<p>This website sets no cookies and has no ads.</p>
+<p><a href="/privacy">Everything that is stored and sent</a></p></div></div>
+<div class="two fact"><h2>Support</h2><div>
+<p>{{mail}}</p>
+<p>One person reads and answers, so it can take some days. <a href="/support">What helps us help you</a></p></div></div>
+</section>

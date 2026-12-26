@@ -1,0 +1,4 @@
+/* Without JavaScript: the controls of the drawing go, and a drawn line stands in both pictures. */
+.js{display:none!important}
+.pad canvas{background:#161514 url("/line-on-ipad.svg") center/100% 100%}
+.pc canvas{background:#fff url("/line-on-pc.svg") center/100% 100%}

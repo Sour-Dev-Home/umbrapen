@@ -267,7 +267,7 @@ check others. So made-up setups come first, and real ones only from testers.
 - **ADR 0004 changes first:** it asks for an organisation before any paid release. The maintainer decided on 2026-12-24 that releasing as
   an individual is fine. What the EU shows about a trader is still open, and nothing paid is released there before it's decided.
 - A website of Umbrapen's own, with a product page, a privacy page and a support page, kept apart from the maintainer's portfolio
-  (decided on 2026-12-26). Until it exists, [Privacy](../PRIVACY.md) and [Support](../SUPPORT.md) here are those pages.
+  (decided on 2026-12-26). It is built from `site/`; [`website.md`](website.md) says how to upload it. Until it's online, [Privacy](../PRIVACY.md) and [Support](../SUPPORT.md) here are those pages.
 - Store texts, pictures of the app and an icon.
 - Limits for mirroring in a release: it is in the first one (decided on 2026-12-25). It ends 10 minutes after the pause, for everybody (decided the same day;
   [`release-listener-plan.md`](release-listener-plan.md), step 15).
