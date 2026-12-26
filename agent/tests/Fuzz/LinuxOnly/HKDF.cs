@@ -3,7 +3,8 @@ using System.Security.Cryptography;
 namespace Umbrapen.Session.Noise;
 
 /// <summary>
-/// Compiled into the Session project in the fuzzer's container alone (Dockerfile), where this name hides .NET's own.
+/// Compiled into copies of the Session project alone, for the fuzzer (Dockerfile) and the attack test
+/// (scripts/dev/attack-test.sh), which run on Linux. There this name hides .NET's own.
 /// Noise's last step derives keys from no input. On Linux .NET 10.0.16 hands that to OpenSSL as a null pointer, which
 /// OpenSSL 3.0.13 refuses, so no handshake would ever finish. On Windows, where the agent runs, it works. An empty piece
 /// of real memory gives the same keys and is accepted. Nothing else differs from the code that ships.

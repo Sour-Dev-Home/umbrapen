@@ -12,6 +12,9 @@
     <!-- The simulated client and pen of the session tests. -->
     <Compile Include="../Session.Tests/Sessions/TestClient.cs;../Session.Tests/Sessions/World.cs" LinkBase="Session" />
     <Compile Include="../Shared/LongRun.cs" Link="LongRun.cs" />
+    <!-- The parts of the attack test that decide something (tests/Attack), and the sources that it breaks in a copy. -->
+    <Compile Include="../Attack/Break.cs;../Attack/Judge.cs;../Attack/Note.cs;../Attack/TestNetwork.cs" LinkBase="Attack" />
+    <None Include="../../src/Network/*.cs" LinkBase="src/Network" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Network/Umbrapen.Network.csproj" />

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The attack test, part A (docs/own-network-check.md), run by scripts/dev/attack-test.sh in containers only. In the
+       solution so that it always builds. The tests of its judge are in Network.Tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Umbrapen.Attack</RootNamespace>
+    <!-- LibraryImport generates its marshalling code with pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The simulated client of the session tests, with the fuzzer's small Assert in place of xunit's. -->
+    <Using Include="Umbrapen.Fuzz" />
+    <Compile Include="../Session.Tests/Sessions/TestClient.cs" Link="Shared/TestClient.cs" />
+    <Compile Include="../Fuzz/Assert.cs;../Fuzz/BrokenRuleException.cs" LinkBase="Shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Network/Umbrapen.Network.csproj" />
+  </ItemGroup>
+</Project>

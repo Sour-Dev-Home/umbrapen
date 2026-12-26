@@ -202,7 +202,7 @@ Tests first in every step; each new test is seen to fail once.
 | 2. The accept | New `agent/src/Network/OwnNetworkTransport.cs`; `PageListener.cs`, `RemoteBudgets.cs`; a new guard | S1, S2, S7 to S9; one test each for S3a, b and c, with a listener that fails on order. On loopback, with S6's parameter: subnet 127.0.0.0/16, the PC as 127.0.0.1, the iPad as 127.0.0.2, an outside sender as 127.1.0.1. Existing tests change to 127.0.0.2. Dropped, by S5: `The_ipv6_loopback_address_works_too` (`PageRequestTests.cs:218`); the `::1` case at line 242 there changes to "refused". For N5's order: a listener that fails or hangs when it closes, and the pen is lifted all the same. `PageCloseTests` must still pass: closing has a workaround for .NET (`PageListener.cs:173`) |
 | 3. The network. **Built, with its two texts and their events** | `agent/src/Platform/HomeNetwork.cs`, `NetworkAdapter.cs`, `NetworkReader.cs`, `NetworkListManager.cs`, a new reader of routes | N3 to N6 with made-up adapters and routes (`HomeNetworkTests`, `ConnectionTests`), the VPN's three routes among them |
 | 4. The other texts and the count. **Built, except the text for a Store install** | `agent/src/App/ProblemTexts.cs`, `ConnectionProblem.cs`, `WindowModel.KeptOut.cs`, `ReportText.cs`, `LogEvent`; `SenderCheck.IsOutside`, which only counts | Each text without an address; at most one notice for each opening; 10 million refused connections change the window once and write no line (`WindowModelTests.KeptOut.cs`) |
-| 5. The attack test, part A | New `agent/tests/Attack/`, run by hand | Below |
+| 5. The attack test, part A. **Built, except `/mirror`** | New `agent/tests/Attack/`, run by hand | Below. The judge's tests are in `AttackJudgeTests` |
 | 6. The firewall rule | `agent/src/Platform/Firewall.cs`, `FirewallRule.cs`, a guard for the package that is uploaded | F2 to F6: every case of `TooWide` stays refused, in every kind of package. **Only the test package accepts F2 now** |
 | 7. A security review, then part A again and part B, on the test package | - | Below. A run before the review doesn't count |
 | 8. The release's own listener, when it exists: a security review, then **parts A and B again on it,** in a test package | Not part of this plan | S8. The first round, on the development listener, doesn't count for it |
@@ -218,9 +218,9 @@ and stays, and one that connects and resets at once; after both the port is stil
 a second on average, or a queue so full that Windows refuses new ones. Below that the result is "not tested".**
 
 **Part A, on one PC, no second device.** Throwaway Linux containers on two Docker networks [without a way out][vpn] (`--internal`): the
-PC and an iPad on one, an outside device on the other, and a router on both. The router and the routes need `--cap-add NET_ADMIN`
-`[NEEDS VERIFICATION: that this is enough, and that Docker's own rules let the router pass packets on]`. The Network library
-targets plain .NET, so its listener should run there. There is no Windows Firewall in it, which is the worst case.
+PC and an iPad on one, an outside device on the other, and a router on both. The Network library targets plain .NET, so its
+listener runs there. There is no Windows Firewall in it, which is the worst case. **Built:** `scripts/dev/attack-test.sh` with
+`agent/tests/Attack`; the [results](#part-a-the-results) are below.
 
 | From | Sent | Must happen |
 |---|---|---|
@@ -228,13 +228,105 @@ targets plain .NET, so its listener should run there. There is no Windows Firewa
 | Outside, **with the outside device's subnet given to the listener** as the own one (control 2; there is no switch that turns the check off) | A page request | It gets the page. Otherwise the outside device never reached the PC, and no refusal below proves anything |
 | Outside | A connection that says nothing; one page request; 1 MiB at once | Reset, no answer, no byte read by us, and the count of refused senders goes up |
 | Outside | 200 connections at once, then both floods | No place taken; the limits above; the port stays open |
-| **A stranger on the iPad's own network,** with an address of its own | Two floods of 60 s that pass the check and reach Kestrel: a request for a page that isn't there, again and again; and `/pen` opened and closed at once | The limits above, for a new iPad and for one that is drawing; the port stays open. Each flood reaches the 1,000 a second above, or all places it may have are taken the whole time. A miss here says nothing about the wider rule, but **no release goes to others until a limit on new connections per address is built** and this passes |
+| **A stranger on the iPad's own network,** with an address of its own | Two floods of 60 s that pass the check and reach Kestrel: a request for a page that isn't there, again and again; and `/pen` opened and closed at once | The limits above, for a new iPad and for one that is drawing; the port stays open. Each flood gets at least 1,000 a second of the answers that belong to it (404 and 101), on average and in every second in which a new iPad comes. A miss here says nothing about the wider rule, but **no release goes to others until a limit on new connections per address is built** and this passes |
 | Outside, the router putting its own address | A page request, then packets without a key | It passes the check, as written above, and no pen input results |
 | A second adapter of the PC, with an address outside the subnet | The same requests | Refused by S1 |
 | The PC itself | A page request to its own address | Reset (S4) |
+| **The stranger on the iPad's own network** | 200 connections at once that say nothing and stay | At most 12 are kept, and a new iPad gets in within 5 s |
+| The iPad, while the PC has no files left for new connections | Page requests, so that the accept itself fails, 10 times in a row or more (S3b) | Afterwards the port is open, and a new iPad gets in within 5 s |
 | **On the whole release only: `/mirror`,** with made-up pictures | [Its own table](release-listener-plan.md#5-the-order-with-the-other-parts): a stranger, a paired iPad without an offer, a flood on both paths, an iPad removed while pictures run | As written there |
 
 This shows our code, not Windows. The choice and the change of network (N1 to N7) can't run there, because that code is for Windows only.
+
+### Part A: the results
+
+**On 2026-12-26 a whole round, on the product's code of commit `fa02e478`, passed in every row. `/mirror` isn't tested.** The test itself comes
+with the change that adds this text. The round took 403 s, beside another build on the same PC, which makes the limits harder to keep, not
+easier. It doesn't replace step 7, which runs part A again, and part B, on the test package.
+
+| Row | Result | Seen |
+|---|---|---|
+| Control 1: the iPad | Passed | The page, and a pairing |
+| Control 2: outside, its subnet given as the own one | Passed | The page came, so the outside device reaches the PC |
+| Outside: says nothing; a page request; 1 MiB | Passed | 50 times each: always reset, never an answer |
+| Second adapter: the same three | Passed | The same |
+| The PC itself, from both of its addresses | Passed | 50 times each: always reset |
+| The count of refused senders | Passed | 400 of 400 |
+| Outside: 200 at once | Passed | All reset and counted, while the iPad held its 12 places |
+| A stranger on the own network: 200 at once that stay | Passed | It kept 12 places. Each of 6 new iPads was in within 173 ms, while all 12 were held |
+| Behind the router's own address, 22 packets without a key | Passed | All 22 dropped, nothing reached the pen |
+| The accept itself fails, because no files are left | Passed | It failed 11 times in a row; afterwards a new iPad was in after 160 ms |
+| Two floods from outside, two from the stranger | Passed | Below |
+| `/mirror` | **Not tested** | Comes with the whole release |
+
+The floods last 80 s, one after another. The iPad draws for 63 s of each; then new iPads come for 8 s:
+
+| Flood | Connections a second | Of these, with the answer that belongs to it | Lowest second while new iPads came | Frames too late | 99 of 100 frames within | Slowest of 16 new iPads |
+|---|---|---|---|---|---|---|
+| None | - | - | - | - | Median 0.7 ms | - |
+| Outside, connects and stays | 8,132 | - | 7,811 | 0 of 3,790 | 3.8 ms | 188 ms |
+| Outside, resets at once | 8,593 | - | 8,199 | 0 of 3,792 | 6.3 ms | 180 ms |
+| Stranger, a page that isn't there | 4,060 | 3,388 (404) | 2,071 | 0 of 3,793 | 5.0 ms | 179 ms |
+| Stranger, `/pen` opened and closed | 3,224 | 1,230 (101) | 1,131 | 0 of 3,789 | 6.3 ms | 228 ms |
+
+**What a strong enough flood is.** For the stranger only the answers in the third column count, because the rest never got so far: it was reset
+at the accept, above the 12 connections for one address, or got a 503, because an address may have 4 WebSockets. At least 1,000 have to come a
+second: on average, in 60 of the seconds, and in every second in which a new iPad comes, because a flood that ended early could hide in an average.
+The same goes for the connections of a flood from outside, if the queue wasn't full. The `/pen` flood is the closest to that line: 75 of its 80
+seconds reached it, and the weakest had 921. The stranger has 12 connections on the go; with 600, in earlier tries, almost all were reset at the
+accept and too few answers came. That its places are always taken is no condition, and the test doesn't measure it.
+
+- **The port stayed open** after each flood. The queue of waiting connections was full in 1 of the 320 seconds, during the flood that resets.
+- **Memory of the PC's process:** 47 MB before and 151 MB after 1,923,945 accepted connections (1,340,703 of them turned away), of it .NET's
+  objects 0.2 and 0.7 MB. This shows that the memory isn't used up by floods of this size, and that hardly any of our objects stay behind. It
+  doesn't show where the other 100 MB come from, nor that the memory stops growing: it is two readings, minutes apart, on Linux.
+- **Errors that a stranger's reset gives the accept: none, on Linux.** Linux hands over a connection that was already reset. Windows does not
+  (S3b), so what Windows' accept gives over a network is still `[NEEDS VERIFICATION]`: part B.
+
+**It finds something.** `--breaks` takes one protection at a time out of a copy. On 2026-12-26, on the same product code and with the judge as it is
+now, all five were caught, in short rounds:
+
+| Taken out | Rows that missed their limit |
+|---|---|
+| Outside senders are let in | Outside, second adapter, the count, outside 200 at once |
+| Refused without a reset | Outside, second adapter, the PC itself, outside 200 at once |
+| No limit of connections per address | The stranger's 200 at once: all 32 places taken, a new iPad waited 7 s |
+| Each refusal takes 20 ms | Both floods from outside: the queue was full and a new iPad waited 16 s. The stranger's 200 at once: 148 not yet refused after 1 s |
+| The port closes after an error | The accept itself fails: a new iPad didn't get in within 16 s |
+
+**What it doesn't show:**
+
+- **The stranger's two floods don't notice a missing limit per address:** they give each place back at once. Seen in a short round with
+  64 on the go. That is why part A also has the row with 200 that stay.
+- "No byte read by us" isn't seen directly `[NEEDS VERIFICATION]`. It follows from the reset, the count, and that no refused sender was ever given to Kestrel.
+- **Linux instead of Windows,** all on one PC, without a real network's delay. The PC's container had 1.5 processors, a sender 0.75.
+- The router's own address is made by a program that passes the bytes on, because the image has none for address translation. For the PC
+  that is the same.
+- **`/mirror`** and everything else that only the whole release has.
+- **It is a development build,** with the compiler's optimizations on, because a release has no listener yet. One file is added for Linux:
+  [`HKDF.cs`](../agent/tests/Fuzz/LinuxOnly/HKDF.cs), without which no handshake works there. The breaks change one place more, in their copies.
+
+**To run it:** `bash scripts/dev/attack-test.sh`, 7 minutes. `--short` takes 3, `--breaks` 7 and `--no-floods` 1; none of these is a result. It
+needs Docker and the SDK image of `scripts/fuzz.sh`, and downloads nothing. It says which commit it tested, and whether `agent/` had changes.
+
+**What it leaves:** at the end and after Ctrl+C the script removes its own six containers and three networks, looks again, and says
+"LEFT IN DOCKER: nothing", or what is left, or "UNKNOWN" when Docker doesn't answer. The same lines are in `clean-up.txt` with the results.
+Tried on 2026-12-26 with the real Docker, once to the end and once interrupted while nobody read the output any more: both left Docker as it was. After
+a hard kill (`kill -9`, the task manager, a power cut) nothing is cleaned: the containers end by themselves after 20 minutes at most, but the
+networks stay, and the next run names them and doesn't start. With `--keep` the networks stay for the next `--keep`. **"The network ... has addresses of this test"**
+means that some are still there. If no other attack test is running, remove those that it names, for example after `--keep`:
+
+```bash
+docker network rm umbrapen-attack-kept-home umbrapen-attack-kept-outside umbrapen-attack-kept-second
+```
+
+**Why the networks are of Docker's kind `macvlan`.** For an `--internal` network of the usual kind, "firewall rules are set up to drop all
+traffic to or from other networks" ([source][vpn]), and what our router passes on comes from another network. That this really stops
+the router wasn't tried `[NEEDS VERIFICATION]`. That a `macvlan` network without a parent adapter leads nowhere, and that Docker's own machine has no
+address in it, isn't taken from a source either `[NEEDS VERIFICATION]`. So the program itself looks before each flood, and stops when its
+container has a default route, an address or a route outside the test, or a way to one of seven addresses elsewhere (`TestNetwork.Check`).
+Docker loaded Linux' modules `macvlan` and `dummy` in its machine for this: they weren't in `/proc/modules` before the first use, and were after it.
+They should go when that machine restarts `[NEEDS VERIFICATION]`.
 
 **Part B, on Windows, by the maintainer,** from written steps and only on their own network and devices.
 

@@ -8,6 +8,9 @@
   `scripts/dev/watch-usage.ps1` writes its use of the PC to a file once a minute.
 - **Fuzzer:** after a change to `src/Core/Protocol` or `src/Session`, run `bash scripts/fuzz.sh`
   ([`tests/Fuzz/README.md`](tests/Fuzz/README.md)). No check runs it.
+- **Attack test:** `bash scripts/dev/attack-test.sh`, by hand: strangers and floods against the listener, between
+  containers ([part A](../docs/own-network-check.md#the-attack-test)). `--short` is for trying things out, never a
+  result. The check only builds `tests/Attack` and tests its judge.
 - **`src/Core` is pure:** no I/O, no Windows calls, no system clock. Everything else arrives as its own project when
   it is built (ADR 0006).
 - **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §4 to §6; the code rules are in
