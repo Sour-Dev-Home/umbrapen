@@ -23,7 +23,7 @@ ADR 0011 asked for a new decision before the iPad may cause anything but pen inp
 
 ## As built
 
-**The switch is on until the user turns it off**, in "Pen settings", on the PC only. The first builds had it off. The
+**The switch is on until the user turns it off**, in "Pen settings" (since 2026-12-25 "Pen feel", "Undo and buttons"), on the PC only. The first builds had it off. The
 maintainer turned it on on 2026-12-22, after using it with real keys in Krita and resting a palm on the iPad without
 seeing a false undo; the false taps were not counted. A choice that was saved stays, also the "off" that earlier builds
 saved by themselves. When the settings file can't be read, or is from before the switch, taps are off. "Reset pen

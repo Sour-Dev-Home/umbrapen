@@ -310,7 +310,8 @@ public sealed class PenModelTests : IDisposable
     }
 
     [Fact]
-    public void The_normal_feel_is_drawn_as_one_straight_line() => Assert.Equal(2, CurveDrawing.Normal.Count);
+    public void The_normal_feel_is_drawn_as_one_straight_line() =>
+        Assert.Equal(2, CurveDrawing.Points(PressureCurve.Normal, 288, 144).Count);
 
     [Fact]
     public void A_save_that_failed_is_tried_again_even_for_the_same_choice()

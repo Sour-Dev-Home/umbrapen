@@ -1,0 +1,66 @@
+<!-- How a pairing goes on after the code or the question. -->
+<UserControl x:Class="Umbrapen.App.PairingEndPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Umbrapen.App"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <Grid>
+    <app:Sheet Pose="Alone"
+               Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Expired}">
+      <StackPanel>
+        <app:Headline Text="The code has expired" />
+        <TextBlock Text="A code works for 2 minutes, so that nobody can use it later." Style="{StaticResource Words}" />
+      </StackPanel>
+      <app:Sheet.Foot>
+        <StackPanel>
+          <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
+          <WrapPanel>
+            <Button Content="Show a new code" Style="{StaticResource FieldButton}" app:Round.IsMain="True"
+                    Click="OnAdd" />
+            <Button Content="Back" Style="{StaticResource FieldButton}" Click="OnHome" />
+          </WrapPanel>
+        </StackPanel>
+      </app:Sheet.Foot>
+    </app:Sheet>
+
+    <app:Sheet Pose="AboveShadow"
+               Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Saving}">
+      <StackPanel Margin="{StaticResource GapBelow}">
+        <app:Headline Text="Pairing…" />
+        <TextBlock Text="Keep the page open on your iPad." Style="{StaticResource Words}" />
+      </StackPanel>
+    </app:Sheet>
+
+    <app:Sheet Pose="AboveShadow"
+               Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Paired}">
+      <StackPanel>
+        <app:Headline Text="Your iPad is paired" />
+        <TextBlock Text="{Binding DeviceName, StringFormat='{}{0} can now control the pen.'}"
+                   Style="{StaticResource Words}" />
+      </StackPanel>
+      <app:Sheet.Foot>
+        <Button Content="Done" Style="{StaticResource FieldButton}" app:Round.IsMain="True" Click="OnHome" />
+      </app:Sheet.Foot>
+    </app:Sheet>
+
+    <app:Sheet Pose="Alone"
+               Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Failed}">
+      <StackPanel>
+        <app:Headline Text="That didn't work" />
+        <TextBlock Text="The iPad stopped waiting, it couldn't be saved, or the pen had a problem. Please try again."
+                   Style="{StaticResource Words}" />
+      </StackPanel>
+      <app:Sheet.Foot>
+        <StackPanel>
+          <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
+          <WrapPanel>
+            <Button Content="Show a new code" Style="{StaticResource FieldButton}" app:Round.IsMain="True"
+                    Click="OnAdd" />
+            <Button Content="Back" Style="{StaticResource FieldButton}" Click="OnHome" />
+          </WrapPanel>
+        </StackPanel>
+      </app:Sheet.Foot>
+    </app:Sheet>
+  </Grid>
+</UserControl>

@@ -32,7 +32,8 @@ internal sealed class DelayRow : INotifyPropertyChanged
             var slowest = IsSlowest ? ", the slowest stage" : "";
             return Count == "0"
                 ? $"{Name}: nothing measured"
-                : $"{Name}{slowest}: p50 {P50}, p95 {P95}, p99 {P99}, maximum {Max} milliseconds, {Count} measured";
+                : $"{Name}{slowest}: typical {P50}, slow {P95}, slowest 1 percent {P99}, longest {Max} milliseconds, "
+                    + $"{Count} measured";
         }
     }
 

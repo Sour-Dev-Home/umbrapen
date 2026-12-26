@@ -1,0 +1,64 @@
+<UserControl x:Class="Umbrapen.App.DevicesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Umbrapen.App"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <app:Sheet>
+    <StackPanel>
+      <!-- A removal that failed is said here. -->
+      <app:NoticePart />
+      <app:Headline Text="iPads" />
+      <TextBlock Text="None yet. Choose Add iPad to pair yours.">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock" BasedOn="{StaticResource Words}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding HasDevices}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+      <ItemsControl ItemsSource="{Binding Devices}" Focusable="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource RowLine}"
+                    Padding="{StaticResource RowPadding}">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource PaperButton}"
+                        VerticalAlignment="Center" Margin="{StaticResource GapLeft}" Click="OnRemove"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}" />
+                <StackPanel VerticalAlignment="Center">
+                  <!-- Whole: two long names may differ only in the number at their end. -->
+                  <TextBlock Text="{Binding Name}" Style="{StaticResource Words}" />
+                  <TextBlock Text="{Binding Detail}" Style="{StaticResource Quiet}" />
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+    <app:Sheet.Foot>
+      <StackPanel>
+        <WrapPanel>
+          <Button Content="Add iPad" app:Round.IsMain="True" Click="OnAdd">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource PaperButton}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                    <Setter Property="IsEnabled" Value="False" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <Button Content="Back" Style="{StaticResource PaperButton}" IsCancel="True" Click="OnBack" />
+        </WrapPanel>
+        <!-- Below the buttons here: it is long, and with large text it would take them out of view. -->
+        <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
+      </StackPanel>
+    </app:Sheet.Foot>
+  </app:Sheet>
+</UserControl>

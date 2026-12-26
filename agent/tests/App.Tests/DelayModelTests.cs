@@ -85,7 +85,7 @@ public sealed class DelayModelTests
         _stats.Record(0, 4 * Ms, 0, Ms, 7 * Ms, new PcTimes(40, 0, 130));
         _model.Refresh();
         Assert.Equal(["Network"], _model.Rows.Where(r => r.IsSlowest).Select(r => r.Name));
-        Assert.StartsWith("Network, the slowest stage: p50 7.0", _model.Rows[4].Spoken, StringComparison.Ordinal);
+        Assert.StartsWith("Network, the slowest stage: typical 7.0", _model.Rows[4].Spoken, StringComparison.Ordinal);
 
         _stats.Add(Report(event_: Stage(20 * (uint)Ms, (15, 1))));
         _model.Refresh();

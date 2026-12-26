@@ -1,0 +1,48 @@
+<UserControl x:Class="Umbrapen.App.CodePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Umbrapen.App"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <UserControl.Resources>
+    <app:QrImage x:Key="QrImage" />
+  </UserControl.Resources>
+  <!-- In a small window the code gives up room first, then the words scroll, and Cancel stays. -->
+  <app:FitPanel>
+    <Grid app:FitPanel.Fills="True" app:FitPanel.Turn="1" app:FitPanel.Least="{StaticResource CodeLeast}"
+          Margin="{StaticResource WordsEdge}">
+      <!-- Always black on white, in every theme. The picture brings the free edge that cameras need. -->
+      <Border Background="White" CornerRadius="{StaticResource CodeRadius}" Padding="{StaticResource CodePadding}"
+              HorizontalAlignment="Left" VerticalAlignment="Top">
+        <Image Source="{Binding CodeText, Converter={StaticResource QrImage}}" MaxWidth="{StaticResource CodeSize}"
+               MaxHeight="{StaticResource CodeSize}" AutomationProperties.Name="QR code for pairing" />
+      </Border>
+    </Grid>
+    <ScrollViewer x:Name="WordsScroll" VerticalScrollBarVisibility="Auto" Focusable="False" app:FitPanel.Turn="2"
+                  app:FitPanel.Least="{StaticResource CodeWordsLeast}" ScrollChanged="OnScrolled">
+      <StackPanel Margin="{StaticResource WordsEdge}">
+        <app:Headline Text="Scan this with your iPad" />
+        <TextBlock Text="Point its Camera app at the code. Don't let anyone else scan it, and stop sharing your screen first.">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Words}">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding SeenByOthersText}" Value="{x:Null}">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <!-- In its place when Windows wouldn't keep the window out of captures. -->
+        <TextBlock Text="{Binding SeenByOthersText, StringFormat='Point its Camera app at the code. {0}'}"
+                   Style="{StaticResource Words}" AutomationProperties.LiveSetting="Polite"
+                   Visibility="{Binding SeenByOthersText, Converter={StaticResource ShownIn}}" />
+        <TextBlock Text="{Binding CountdownText}" Style="{StaticResource Words}"
+                   Margin="{StaticResource GapAboveSmall}" />
+      </StackPanel>
+    </ScrollViewer>
+    <Button Content="Cancel" Style="{StaticResource FieldButton}" IsCancel="True" Margin="{StaticResource PageEdge}"
+            Click="OnCancel" />
+  </app:FitPanel>
+</UserControl>

@@ -1,34 +1,38 @@
 using System.Windows;
-using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace Umbrapen.App;
 
-/// <summary>The pen's feel, pressure curve and the iPad's switches. Its data is a <see cref="PenModel"/>.</summary>
+/// <summary>The pen's feel and its pressure curve. Its data is the <see cref="WindowModel"/>.</summary>
 internal sealed partial class PenPage : UserControl
 {
     // The thumb that last began a drag, to let go of the mouse when the drag is given up.
     private Thumb? _dragged;
 
-    // Reads the live pressure, only while the page is shown: about every second picture of a 60 Hz screen.
-    private readonly DispatcherTimer _pressing = new() { Interval = TimeSpan.FromMilliseconds(33) };
-
     public PenPage()
     {
         InitializeComponent();
-        _pressing.Tick += (_, _) => Model.RefreshPressing();
+        LivePressing.Follow(this);
     }
 
-    private PenModel Model => (PenModel)DataContext;
+    private PenModel Model => Pages.Pen;
+
+    private WindowModel Pages => (WindowModel)DataContext;
+
+    private void OnBack(object sender, RoutedEventArgs e) => Pages.GoHome();
+
+    private void OnPress(object sender, RoutedEventArgs e) => Pages.OpenPenPress();
+
+    private void OnButtons(object sender, RoutedEventArgs e) => Pages.OpenPenButtons();
+
+    private void OnView(object sender, RoutedEventArgs e) => Pages.OpenPenView();
 
     private void OnReset(object sender, RoutedEventArgs e) => Model.Reset();
 
-    // Before the window's Back button, which Escape would press otherwise.
+    // Before the Back button, which Escape would press otherwise.
     private void OnEscape(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || !Model.IsDraggingCurve)
@@ -36,21 +40,6 @@ internal sealed partial class PenPage : UserControl
         e.Handled = true;
         Model.EndCurveDrag(keep: false);
         _dragged?.CancelDrag();
-    }
-
-    private void OnShownOrHidden(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        _pressing.IsEnabled = IsVisible;
-        // At once, because a dot from before the page was hidden is old.
-        if (IsVisible)
-            Model.RefreshPressing();
-    }
-
-    // The thumb inside a slider.
-    private void OnCurveDragStarted(object sender, DragStartedEventArgs e)
-    {
-        _dragged = (Thumb)e.OriginalSource;
-        Model.BeginCurveDrag(Enum.Parse<CurvePart>((string)((FrameworkElement)sender).Tag));
     }
 
     private void OnCurveDragged(object sender, DragCompletedEventArgs e) => Model.EndCurveDrag(keep: !e.Canceled);
@@ -130,15 +119,4 @@ internal sealed partial class PenPage : UserControl
     private void OnKeyUp(object sender, KeyEventArgs e) => Model.Commit();
 
     private void OnLostFocus(object sender, KeyboardFocusChangedEventArgs e) => Model.Commit();
-
-    private void OnSaid(object sender, DataTransferEventArgs e)
-    {
-        var said = (TextBlock)sender;
-        // The messages stand at the top of the page, which can be scrolled away.
-        if (said.Text.Length > 0)
-            BringIntoView(new Rect(0, 0, 1, 1));
-        // A live region speaks only when it says that it changed.
-        UIElementAutomationPeer.CreatePeerForElement(said)
-            ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-    }
 }

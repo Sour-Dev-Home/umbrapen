@@ -28,6 +28,11 @@
     <ProjectReference Include="../Platform/Umbrapen.Platform.csproj" />
     <ProjectReference Include="../Session/Umbrapen.Session.csproj" />
   </ItemGroup>
+  <!-- The headlines' font is inside the program, and its licence (OFL-1.1) is beside it. -->
+  <ItemGroup>
+    <Resource Include="Fonts/Gabarito-Bold.ttf" />
+    <None Include="Fonts/Gabarito-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <!-- The Safari page, when it was built. For development only, never in a release: it travels over plain HTTP, so
        someone on the network could change it on its way. -->
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">

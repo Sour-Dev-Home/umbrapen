@@ -10,10 +10,7 @@ internal sealed partial class DelayTable : UserControl
 
     private void OnStartAgain(object sender, RoutedEventArgs e) => ((DelayModel)DataContext).StartAgain();
 
-    // Both through the window's model, which keeps the pen from pressing them.
-    private void OnSave(object sender, RoutedEventArgs e) => Model?.SaveDelay();
-
-    private void OnOpenFolder(object sender, RoutedEventArgs e) => Model?.OpenDelayFolder();
-
-    private WindowModel? Model => Window.GetWindow(this)?.DataContext as WindowModel;
+    // Through the window's model, which keeps the pen from pressing it.
+    private void OnOpenFolder(object sender, RoutedEventArgs e) =>
+        (Window.GetWindow(this)?.DataContext as WindowModel)?.OpenDelayFolder();
 }

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -11,8 +12,9 @@ namespace Umbrapen.App.Tests;
 /// <summary>Draws the window's content into a picture, without opening a window. Use it on an STA thread.</summary>
 internal sealed class PageRenderer
 {
-    private const int PageWidth = 400;
-    private const int PageHeight = 560;
+    // The window of 400 x 600, less Windows' own frame and title bar.
+    private const int PageWidth = 384;
+    private const int PageHeight = 561;
     private const double Dpi = 144;
 
     private readonly Border _page;
@@ -27,7 +29,8 @@ internal sealed class PageRenderer
     }
 
     /// <summary>Draws something else that belongs to a window.</summary>
-    public PageRenderer(UIElement content) => _page = Page(content, PageWidth, PageHeight);
+    public PageRenderer(UIElement content, int width = PageWidth, int height = PageHeight) =>
+        _page = Page(content, width, height);
 
     private static Border Page(UIElement content, int width, int height)
     {
@@ -36,11 +39,36 @@ internal sealed class PageRenderer
         return page;
     }
 
-    /// <summary>Whether the last picture's corner was dark.</summary>
+    /// <summary>
+    /// Puts the page into a window that Windows never shows (HWND_MESSAGE), so that WPF counts its open page as visible.
+    /// </summary>
+    public HwndSource InHiddenWindow() => new(new HwndSourceParameters("test") { WindowStyle = 0, ParentWindow = -3 })
+    {
+        RootVisual = _page,
+    };
+
+    /// <summary>Whether paper was dark in the last picture.</summary>
     public bool IsDark { get; private set; }
 
     /// <summary>Saves the page as a PNG beside the tests, and gives the texts on it.</summary>
     public IReadOnlyList<string> Render(string name)
+    {
+        var size = new Size(_page.Width, _page.Height);
+        Arrange();
+
+        var picture = new RenderTargetBitmap(
+            (int)(size.Width * Dpi / 96), (int)(size.Height * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32);
+        picture.Render(_page);
+        IsDark = Contrast.Luminance(((SolidColorBrush)_page.FindResource("PaperBrush")).Color) < 0.5;
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(picture));
+        var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "pages"));
+        using var file = File.Create(Path.Combine(folder.FullName, $"{name}.png"));
+        encoder.Save(file);
+        return [.. All<TextBlock>().Select(t => t.Text).Where(t => t.Length > 0)];
+    }
+
+    private void Arrange()
     {
         var size = new Size(_page.Width, _page.Height);
         _page.Measure(size);
@@ -48,27 +76,80 @@ internal sealed class PageRenderer
         // Bindings and templates finish their work here.
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         _page.UpdateLayout();
-
-        var picture = new RenderTargetBitmap(
-            (int)(size.Width * Dpi / 96), (int)(size.Height * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32);
-        picture.Render(_page);
-        var corner = new byte[4];
-        picture.CopyPixels(new Int32Rect(0, 0, 1, 1), corner, corner.Length, 0);
-        IsDark = corner[0] < 128;
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(picture));
-        var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "pages"));
-        using var file = File.Create(Path.Combine(folder.FullName, $"{name}.png"));
-        encoder.Save(file);
-        return [.. TextsIn(_page)];
     }
 
-    /// <summary>The texts, outside buttons, that are as dark or as light as the page behind them.</summary>
-    public IReadOnlyList<string> Unreadable() => [.. UnreadableIn(_page)];
+    /// <summary>
+    /// The texts with less contrast to what is behind them than WCAG 2 asks for: 4.5, and 3 for large ones. Without
+    /// those of a button that can't be pressed now, which it leaves out too.
+    /// </summary>
+    public IReadOnlyList<string> Unreadable() =>
+    [
+        .. from text in All<TextBlock>()
+           where text is { Text.Length: > 0, IsEnabled: true } && text.Foreground is SolidColorBrush
+               // The arrows of a scroll bar, which only show under the mouse.
+               && !IsArrow(text)
+           let ratio = Contrast.Ratio(((SolidColorBrush)text.Foreground).Color, Behind(text))
+           let isLarge = text.FontSize >= 24 || (text.FontSize >= 18.66 && text.FontWeight >= FontWeights.Bold)
+           where ratio < (isLarge ? 3 : 4.5)
+           select FormattableString.Invariant($"{text.Text}: {ratio:F2}"),
+    ];
+
+    /// <summary>
+    /// What is wrong with the places on this page: a text that goes over an edge, and a button that isn't whole on the
+    /// page although it doesn't scroll with the words.
+    /// </summary>
+    /// <param name="mainOnly">Only the filled button must be whole: the others may need scrolling to.</param>
+    public IReadOnlyList<string> Misplaced(bool mainOnly = false)
+    {
+        var page = new Rect(-0.5, -0.5, _page.Width + 1, _page.Height + 1);
+        return
+        [
+            .. All<TextBlock>().Where(t => t.Text.Length > 0 && RectOf(t) is var at && (at.Left < 0 || at.Right > page.Right))
+                .Select(t => $"text {t.Text} at {RectOf(t)}"),
+            .. All<ButtonBase>().Where(b => IsFixed(b) && (!mainOnly || Round.GetIsMain(b)) && !page.Contains(RectOf(b)))
+                .Select(b => $"button {(b as ContentControl)?.Content} at {RectOf(b)}"),
+        ];
+    }
+
+    // A character of an icon font, in the private use area.
+    private static bool IsArrow(TextBlock text) => text.Text is [>= '\uE000' and <= '\uF8FF'];
+
+    /// <summary>Whether nothing scrolls this part, or only the part with the page's buttons does.</summary>
+    private static bool IsFixed(DependencyObject part)
+    {
+        for (var at = VisualTreeHelper.GetParent(part); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is ScrollBar or ScrollViewer { Name: not "PART_Foot" })
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>The colour that is drawn behind this part, through what is only partly see-through.</summary>
+    private static Color Behind(DependencyObject part)
+    {
+        var layers = new Stack<Color>();
+        for (var at = VisualTreeHelper.GetParent(part); at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            var brush = at switch
+            {
+                Border border => border.Background,
+                Panel panel => panel.Background,
+                _ => null,
+            };
+            if (brush is not SolidColorBrush { Color: var colour } || colour.A == 0)
+                continue;
+            layers.Push(colour);
+            if (colour.A == 255)
+                break;
+        }
+
+        return layers.Aggregate(Contrast.Over);
+    }
 
     /// <summary>Where this part ends on the page, after a picture was taken.</summary>
-    public double BottomOf(FrameworkElement part) =>
-        part.TransformToAncestor(_page).Transform(new Point(0, part.ActualHeight)).Y;
+    public double BottomOf(FrameworkElement part) => RectOf(part).Bottom;
 
     /// <summary>Where this part is on the page, after a picture was taken.</summary>
     public Rect RectOf(FrameworkElement part) =>
@@ -76,6 +157,9 @@ internal sealed class PageRenderer
 
     /// <summary>The visible parts of this kind, after a picture was taken.</summary>
     public IEnumerable<T> All<T>() => AllIn<T>(_page);
+
+    /// <summary>The visible button with this text.</summary>
+    public ButtonBase Named(string text) => Assert.Single(All<ButtonBase>(), b => b.Content is string own && own == text);
 
     private static IEnumerable<T> AllIn<T>(DependencyObject parent)
     {
@@ -87,35 +171,6 @@ internal sealed class PageRenderer
             if (child is T found)
                 yield return found;
             foreach (var inner in AllIn<T>(child))
-                yield return inner;
-        }
-    }
-
-    private IEnumerable<string> UnreadableIn(DependencyObject parent)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            // Buttons, chosen ones too, pick a text colour for their own background.
-            if (child is ButtonBase or UIElement { Visibility: not Visibility.Visible })
-                continue;
-            if (child is TextBlock { Foreground: SolidColorBrush { Color: var color } } text && color.G < 128 == IsDark)
-                yield return text.Text;
-            foreach (var inner in UnreadableIn(child))
-                yield return inner;
-        }
-    }
-
-    private static IEnumerable<string> TextsIn(DependencyObject parent)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is UIElement { Visibility: not Visibility.Visible })
-                continue;
-            if (child is TextBlock { Text.Length: > 0 } text)
-                yield return text.Text;
-            foreach (var inner in TextsIn(child))
                 yield return inner;
         }
     }

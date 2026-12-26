@@ -1,0 +1,39 @@
+<!-- Development builds only: a release has no figures, and no row on the first page that leads here. -->
+<UserControl x:Class="Umbrapen.App.MeasurementsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Umbrapen.App"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <app:Sheet>
+    <StackPanel>
+      <app:Headline Text="Measurements" />
+      <ContentControl Content="{Binding Delay}" Focusable="False">
+        <ContentControl.Style>
+          <Style TargetType="ContentControl">
+            <Style.Triggers>
+              <!-- Without this the template is built for nothing too. -->
+              <DataTrigger Binding="{Binding Delay}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </ContentControl.Style>
+        <ContentControl.ContentTemplate>
+          <DataTemplate>
+            <app:DelayTable />
+          </DataTemplate>
+        </ContentControl.ContentTemplate>
+      </ContentControl>
+    </StackPanel>
+    <app:Sheet.Foot>
+      <StackPanel>
+        <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
+        <WrapPanel>
+          <Button Content="Save to a file" Style="{StaticResource PaperButton}" app:Round.IsMain="True" Click="OnSave" />
+          <Button Content="Back" Style="{StaticResource PaperButton}" IsCancel="True" Click="OnBack" />
+        </WrapPanel>
+      </StackPanel>
+    </app:Sheet.Foot>
+  </app:Sheet>
+</UserControl>

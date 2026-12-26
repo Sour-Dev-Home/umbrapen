@@ -15,8 +15,12 @@ internal sealed class CrashWindow : Window
         Width = PageWidth;
         ResizeMode = ResizeMode.CanMinimize;
         SizeToContent = SizeToContent.Height;
+        // With large text the words scroll, instead of the buttons leaving the screen.
+        MaxHeight = SystemParameters.WorkArea.Height;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Content = new CrashPage { DataContext = model };
+        var page = new CrashPage { DataContext = model };
+        Content = page;
+        page.ColourCaptionOf(this);
         model.PropertyChanged += (_, e) => Fit(e, model.IsReporting);
         model.Started += Close;
     }

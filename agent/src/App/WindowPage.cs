@@ -3,8 +3,11 @@ namespace Umbrapen.App;
 /// <summary>What the window shows.</summary>
 internal enum WindowPage
 {
-    /// <summary>The pause switch and the paired iPads.</summary>
+    /// <summary>Whether the pen draws, and what to do when it doesn't.</summary>
     Home,
+
+    /// <summary>The paired iPads.</summary>
+    Devices,
 
     /// <summary>The QR code.</summary>
     Code,
@@ -24,14 +27,26 @@ internal enum WindowPage
     /// <summary>The device went away, or couldn't be saved.</summary>
     Failed,
 
-    /// <summary>The pen's feel and the iPad's switches.</summary>
+    /// <summary>The pen's feel: the pressure curve.</summary>
     Pen,
+
+    /// <summary>The lightest press that draws, and the press that gives full pressure.</summary>
+    PenPress,
+
+    /// <summary>Finger taps and the iPad's buttons.</summary>
+    PenButtons,
+
+    /// <summary>How fingers move the part of the screen that the iPad covers.</summary>
+    PenView,
+
+    /// <summary>The delay table of a development build.</summary>
+    Measurements,
 
     /// <summary>"Report a problem": the whole text, and what can be done with it.</summary>
     Report,
 
 #if DEBUG
-    /// <summary>"Show the main monitor on your iPad?"</summary>
+    /// <summary>"Show your screen on this iPad?"</summary>
     MirrorQuestion,
 #endif
 }

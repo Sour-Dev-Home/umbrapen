@@ -15,7 +15,9 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     private const long TooSoonUs = 500_000;
 
     // Adding and allowing don't work while paused. Removing does, and a pause stops a pen someone else holds.
-    private const string PauseFirst = "The pen was just used. Press Pause, wait two seconds, then try again.";
+    private const string PauseHere = "Press Pause, wait two seconds, then try again.";
+    // On the list of iPads, which has no such button.
+    private const string PauseBack = "Go back and press Pause, wait two seconds, then come here again.";
     private const string Shortcut = "Ctrl+Alt+P";
     private const string OthersMaySee =
         "Others may see this code: stop sharing or recording your screen, and don't let anyone else scan it.";
@@ -65,9 +67,6 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     /// <summary>That others may see the code, because Windows wouldn't keep the window out, or nothing.</summary>
     public string? SeenByOthersText { get; private set => Set(ref field, value); }
 
-    /// <summary>Shows the pen's feel and the iPad's switches.</summary>
-    public void OpenPen() => Page = WindowPage.Pen;
-
     /// <summary>The report about a problem, or null.</summary>
     public ReportModel? ProblemReport { get; }
 
@@ -89,6 +88,8 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
 
         Page = WindowPage.Report;
     }
+
+    public void CloseReport() => GoHome();
 
     /// <summary>
     /// Copies the report, or only a part of it. The pen may do that too: it changes nothing on the PC but the clipboard.
@@ -153,6 +154,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
                 Captures.Shows(value);
             }
 
+            IsPaperPage = IsOnPaper(value);
             Set(ref field, value);
             SeenByOthersText = Captures.IsRefused ? OthersMaySee : null;
         }
@@ -258,14 +260,16 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         PenOffText = WhyOff(status);
         var names = Distinct(devices);
         DeviceRow[] rows = [.. devices.Select((d, i) => new DeviceRow(d.KeyId, names[i], Detail(d, d == connected)))];
+        var connectedName = connected is null ? null : names[devices.TakeWhile(d => d != connected).Count()];
         Status = status.IsPaused ? "Paused"
             // The device chose its name, so our own word comes first.
-            : connected is not null ? $"Connected: {names[devices.TakeWhile(d => d != connected).Count()]}"
+            : connectedName is not null ? $"Connected: {connectedName}"
             : _connection.IsOpen ? "Waiting for your iPad"
             : "Not connected";
         if (!rows.SequenceEqual(Devices))
             Devices = rows;
         FollowWaiting();
+        FollowHome(connectedName);
         if (PenHint is not null && !Pen.Guard.IsPenInUse())
             PenHint = null;
         Pen.Refresh();
@@ -333,6 +337,9 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         // After the code: it must not stay usable while the pen is told the last choice.
         Pen.Leave();
         Page = WindowPage.Home;
+        // A notice from the list of iPads goes with the user, to where the button is.
+        if (Notice?.Contains(PauseBack, StringComparison.Ordinal) == true)
+            Notice = Notice.Replace(PauseBack, PauseHere, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -359,6 +366,17 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     {
         _askedUs = _clock.NowMicros;
         FollowMirroring();
+    }
+
+    /// <summary>
+    /// The first page's "Pause" or "Go on". A click on "Go on" right after it took the place of "Pause" was meant for that
+    /// one. A pause always counts, because a lost one could do harm.
+    /// </summary>
+    public void PressPause()
+    {
+        if (IsPaused && IsButtonNew)
+            return;
+        SetPaused(!IsPaused);
     }
 
     public void SetPaused(bool paused)
@@ -390,7 +408,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     /// </summary>
     public bool MayRemove(DeviceRow? device = null)
     {
-        if (MayChangeAccess(PauseFirst))
+        if (MayChangeAccess($"The pen was just used. {HowToPause}"))
         {
             _server.StopPictures(LogEvent.ScreenRemoved);
             return true;
@@ -399,6 +417,8 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         StopPicturesOf(device);
         return false;
     }
+
+    private string HowToPause => Page == WindowPage.Devices ? PauseBack : PauseHere;
 
     private void StopPicturesOf(DeviceRow? device)
     {
@@ -416,7 +436,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         {
             StopPicturesOf(device);
             PenHint = null;
-            Notice = $"{device.Name} was NOT removed, because the pen was just used. Press Pause, wait two seconds, then try again.";
+            Notice = $"{device.Name} was NOT removed, because the pen was just used. {HowToPause}";
             return;
         }
 

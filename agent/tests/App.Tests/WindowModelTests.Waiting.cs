@@ -8,6 +8,9 @@ namespace Umbrapen.App.Tests;
 /// <summary>"Connect iPad" (ADR 0018).</summary>
 public sealed partial class WindowModelTests
 {
+    // How long a button in the place of another one ignores clicks.
+    private const long TooSoonMs = 500;
+
     [Fact]
     public void Connect_iPad_is_off_without_a_paired_iPad()
     {
@@ -28,10 +31,11 @@ public sealed partial class WindowModelTests
         _window.ConnectDevice();
 
         Assert.Equal((WindowPage.Home, "Waiting for your iPad", false), (_window.Page, _window.Status, _window.CanConnect));
-        Assert.StartsWith("Waiting for a paired iPad for another 10:00.", _window.WaitingText, StringComparison.Ordinal);
+        Assert.Equal(
+            "On a paired iPad, go back to Umbrapen without reloading its page. 10:00 left", _window.WaitingText);
         _world.NowMicros += 594_500 * World.Ms;
         Refresh();
-        Assert.StartsWith("Waiting for a paired iPad for another 0:06.", _window.WaitingText, StringComparison.Ordinal);
+        Assert.EndsWith(" 0:06 left", _window.WaitingText, StringComparison.Ordinal);
 
         _window.StopWaiting();
 
@@ -82,9 +86,69 @@ public sealed partial class WindowModelTests
         _world.NowMicros += 2_000 * World.Ms;
         _window.ConnectDevice();
         Assert.NotNull(_window.WaitingText);
+        _world.NowMicros += TooSoonMs * World.Ms;
         _world.LastInputUs = _world.NowMicros;
         _window.StopWaiting();
         Assert.Null(_window.WaitingText);
+    }
+
+    [Fact]
+    public void A_double_click_on_Connect_iPad_does_not_stop_the_wait()
+    {
+        PairWithoutConnecting();
+        // The second click waits as long as the port takes to open.
+        _network.OnListen = () => _world.NowMicros += 3_000 * World.Ms;
+        _window.ConnectDevice();
+
+        _world.NowMicros += (TooSoonMs - 1) * World.Ms;
+        // A look in between doesn't begin the time again.
+        Refresh();
+        _window.StopWaiting();
+        Assert.Equal((HomeState.Waiting, 1), (_window.Home, _network.OpenPorts));
+
+        _world.NowMicros += World.Ms;
+        _window.StopWaiting();
+        Assert.Equal((HomeState.Idle, 0), (_window.Home, _network.OpenPorts));
+    }
+
+    [Fact]
+    public void Pause_works_at_once_but_Go_on_not_right_after_it()
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        ConnectPaired();
+        Refresh();
+        Assert.Equal(HomeState.Connected, _window.Home);
+
+        // It has just taken another button's place. A pause by mistake does no harm, a lost one could.
+        _window.PressPause();
+        Assert.True(_window.IsPaused);
+
+        // "Go on" is now in its place.
+        _window.PressPause();
+        Assert.True(_window.IsPaused);
+        _world.NowMicros += TooSoonMs * World.Ms;
+        _window.PressPause();
+        Assert.False(_window.IsPaused);
+    }
+
+    [Fact]
+    public void Pausing_in_another_way_is_never_too_soon()
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        // The button beside the one that changed.
+        _window.PressPause();
+        Assert.True(_window.IsPaused);
+
+        _window.SetPaused(false);
+        ConnectPaired();
+        Refresh();
+        Assert.Equal(HomeState.Connected, _window.Home);
+        // The shortcut and the tray, in the moment in which the button changed.
+        _window.SetPaused(true);
+        Assert.True(_window.IsPaused);
+        Assert.Null(_server.Status.ConnectedKeyId);
     }
 
     [Theory]
@@ -100,6 +164,7 @@ public sealed partial class WindowModelTests
                 _world.LastInputUs = _world.NowMicros;
             _world.NowMicros += 3_000 * World.Ms;
         };
+        _world.NowMicros += TooSoonMs * World.Ms;
         _window.StopWaiting();
 
         Assert.Equal(!penUsed, _window.MayRemove());
@@ -143,16 +208,17 @@ public sealed partial class WindowModelTests
     {
         Assert.DoesNotContain("Connect iPad", new PageRenderer(_window).Render("home-none-paired"));
         PairWithoutConnecting();
-        shows("home-paired", ["Connect iPad"]);
+        shows("home-paired", ["No iPad is connected", "Connect iPad", "Add iPad", "Pause"]);
         var renderer = new PageRenderer(_window);
         Assert.DoesNotContain("Stop waiting", renderer.Render("home-not-waiting"));
 
         Click(Named("Connect iPad"));
         Assert.NotNull(_window.WaitingText);
-        shows("home-waiting", [_window.WaitingText, "Stop waiting"]);
-        _ = renderer.Render("home-waiting-buttons");
-        Assert.False(Named("Connect iPad").IsEnabled);
+        shows("home-waiting", ["Waiting for your iPad", _window.WaitingText, "Stop waiting", "Add iPad", "Pause"]);
+        // In its place, so that it can't be pressed twice.
+        Assert.DoesNotContain("Connect iPad", renderer.Render("home-waiting-buttons"));
 
+        _world.NowMicros += TooSoonMs * World.Ms;
         Click(Named("Stop waiting"));
         Assert.Null(_window.WaitingText);
         Assert.True(_store.Remove([.. Enumerable.Repeat((byte)7, 16)]));

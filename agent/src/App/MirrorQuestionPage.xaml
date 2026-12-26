@@ -1,53 +1,61 @@
-<!-- Development builds only (Umbrapen.App.csproj): the question before an iPad sees the monitor (ADR 0016). -->
+<!-- Development builds only (Umbrapen.App.csproj): the question before an iPad sees the monitor (ADR 0016). A safety
+     text: every fact of it is here, and the rarer ones open in their place with "More about this". -->
 <UserControl x:Class="Umbrapen.App.MirrorQuestionPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Umbrapen.App"
              x:ClassModifier="internal"
-             Focusable="False">
-  <UserControl.Style>
-    <Style TargetType="UserControl">
-      <Setter Property="Visibility" Value="Collapsed" />
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding Page}" Value="MirrorQuestion">
-          <Setter Property="Visibility" Value="Visible" />
-        </DataTrigger>
-      </Style.Triggers>
+             Focusable="False"
+             Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=MirrorQuestion}">
+  <UserControl.Resources>
+    <Style x:Key="Fact" TargetType="TextBlock" BasedOn="{StaticResource Words}">
+      <Setter Property="Margin" Value="{StaticResource GapBelow}" />
     </Style>
-  </UserControl.Style>
-  <DockPanel>
-    <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource PenHint}" Margin="{StaticResource GapAbove}" />
-    <UniformGrid DockPanel.Dock="Bottom" Rows="1">
-      <Button x:Name="Show" Content="Show the monitor" HorizontalAlignment="Stretch" Click="OnShow"
-              IsEnabled="{Binding MayShowMonitor}" Margin="{StaticResource GapRightHalf}" />
-      <Button x:Name="Cancel" Content="Cancel" IsCancel="True" HorizontalAlignment="Stretch" Click="OnCancel"
-              Style="{StaticResource AccentButtonStyle}" Margin="{StaticResource GapLeftHalf}" />
-    </UniformGrid>
-    <!-- Scrolls in a small window, so that the buttons are always there. -->
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="{StaticResource GapBelow}">
-      <StackPanel Margin="{StaticResource ScrollBarRoom}">
-        <TextBlock Text="Show the main monitor?" Style="{StaticResource Title}" />
-        <!-- Whole, with the number that tells two alike apart. The two bold texts below fit with the longest name too. -->
-        <Border Style="{StaticResource Card}" Margin="{StaticResource GapBelow}">
-          <TextBlock Text="{Binding MirrorName}" FontWeight="SemiBold" TextWrapping="Wrap"
-                     LineStackingStrategy="BlockLineHeight" LineHeight="{StaticResource NameLineHeight}" />
-        </Border>
-        <!-- From the source of the pictures, which knows. First, so that nobody has to scroll to it. -->
-        <TextBlock Text="{Binding WhatPicturesShow}" FontWeight="SemiBold"
-                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="With the pen, whoever holds that iPad can click anywhere on this screen, control this PC and type on it."
-                   FontWeight="SemiBold" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="Whoever holds that iPad can see the whole screen, whatever part of it the iPad shows now: messages, notifications, passwords you make visible."
-                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="In a call or a recording, people don't see the sign that an iPad is watching. Tell them."
-                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="{Binding MirrorArea}" TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="It has no time limit while the iPad is touched. It pauses after 10 minutes without a touch on the iPad. A touch within the next hour goes on without asking you, and so does the same iPad after up to a minute without a connection. Ctrl+Alt+P ends it at once."
-                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="What was seen, done or installed by then stays." FontWeight="SemiBold"
-                   TextWrapping="Wrap" Margin="{StaticResource GapBelow}" />
-        <TextBlock Text="This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too."
-                   TextWrapping="Wrap" />
+  </UserControl.Resources>
+  <app:Sheet x:Name="Frame">
+    <StackPanel>
+      <app:Headline Text="Show your screen on this iPad?"
+                    AutomationProperties.Name="{Binding MirrorName,
+                      StringFormat='Show your screen on this iPad? Its name: {0}'}" />
+      <TextBlock Text="It calls itself:" Style="{StaticResource Words}" />
+      <TextBlock Text="{Binding MirrorName}" Style="{StaticResource DeviceName}" />
+      <!-- The window opens tall enough for it (MainWindow.Mirroring.cs). -->
+      <TextBlock x:Name="Danger" Text="Whoever holds it can control this PC, click and type."
+                 Style="{StaticResource Fact}" FontWeight="SemiBold" />
+      <!-- From the source of the pictures, which knows. -->
+      <TextBlock Text="{Binding WhatPicturesShow}" Style="{StaticResource Fact}" FontWeight="SemiBold" />
+      <TextBlock Text="Whoever holds it can also see everything on your main monitor, passwords and messages too."
+                 Style="{StaticResource Fact}" />
+      <TextBlock Text="Ctrl+Alt+P stops it at once. It pauses after 10 minutes without a touch, but for an hour a touch on the iPad starts it again without asking you."
+                 Style="{StaticResource Fact}" />
+      <TextBlock Text="In a call or a recording, people don't see the sign that an iPad is watching. Tell them."
+                 Style="{StaticResource Fact}" />
+      <TextBlock Text="This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too."
+                 Style="{StaticResource Fact}" />
+      <Expander x:Name="More" Header="More about this" Template="{StaticResource MoreTemplate}">
+        <StackPanel>
+          <TextBlock Text="{Binding MirrorArea}" Style="{StaticResource Fact}" />
+          <TextBlock Text="The iPad can see the whole of it, whatever part it shows now: messages, notifications, passwords you make visible."
+                     Style="{StaticResource Fact}" />
+          <TextBlock Text="It has no time limit while the iPad is touched. The same iPad also goes on without asking you after up to a minute without a connection."
+                     Style="{StaticResource Fact}" />
+          <TextBlock Text="What was seen, done or installed by then stays." Style="{StaticResource Fact}"
+                     FontWeight="SemiBold" />
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+    <app:Sheet.Foot>
+      <StackPanel>
+        <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
+        <WrapPanel>
+          <Button x:Name="Cancel" Content="Cancel" Style="{StaticResource PaperButton}" app:Round.IsMain="True"
+                  AutomationProperties.Name="{Binding MirrorName, StringFormat='Cancel, and don\'t show {0} my screen'}"
+                  IsCancel="True" Click="OnCancel" />
+          <Button x:Name="Show" Content="Show my screen" Style="{StaticResource PaperButton}"
+                  AutomationProperties.Name="{Binding MirrorName, StringFormat='Show my screen on {0}'}"
+                  IsEnabled="{Binding MayShowMonitor}" Click="OnShow" />
+        </WrapPanel>
       </StackPanel>
-    </ScrollViewer>
-  </DockPanel>
+    </app:Sheet.Foot>
+  </app:Sheet>
 </UserControl>

@@ -8,7 +8,7 @@ internal sealed partial class WindowModel
     /// <summary>Whether "Connect iPad" would do anything now.</summary>
     public bool CanConnect { get; private set => Set(ref field, value); }
 
-    /// <summary>That the PC waits for a paired iPad, for how long and what to do on it, or nothing.</summary>
+    /// <summary>What to do on a paired iPad while the PC waits for it, and for how long, or nothing.</summary>
     public string? WaitingText { get; private set => Set(ref field, value); }
 
     /// <summary>Opens the port for the iPads that are already paired, or says why that isn't possible.</summary>
@@ -28,9 +28,14 @@ internal sealed partial class WindowModel
         Refresh();
     }
 
-    /// <summary>Ends the wait. It only takes access away, so it works right after pen input too.</summary>
+    /// <summary>
+    /// Ends the wait. It only takes access away, so it works right after pen input too. But not right after its button
+    /// took the place of "Connect iPad".
+    /// </summary>
     public void StopWaiting()
     {
+        if (IsButtonNew)
+            return;
         // Closing the port can take 2 s, and a click made in that time is handled only afterwards.
         var fromUs = _clock.NowMicros;
         Task.Run(_connection.StopWaiting).GetAwaiter().GetResult();
@@ -45,9 +50,8 @@ internal sealed partial class WindowModel
         var left = TimeSpan.FromSeconds(Math.Max(0, ((leftUs ?? 0) + SecondUs - 1) / SecondUs));
         WaitingText = leftUs is null
             ? null
-            : $"Waiting for a paired iPad for another {left.ToString(@"m\:ss", CultureInfo.InvariantCulture)}. "
-                + "On the iPad, go back to Umbrapen's page without reloading it. If that page asks for a new code, "
-                + "choose Add iPad.";
+            : "On a paired iPad, go back to Umbrapen without reloading its page. "
+                + left.ToString(@"m\:ss", CultureInfo.InvariantCulture) + " left";
         CanConnect = !IsPaused && !IsConnected && leftUs is null && Devices.Count > 0;
     }
 }

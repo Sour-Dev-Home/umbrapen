@@ -8,6 +8,9 @@ namespace Umbrapen.App;
 /// <summary>The icon near the clock. It shows at a glance whether someone controls the pen (threat 12).</summary>
 internal sealed class TrayIcon : IDisposable
 {
+#if DEBUG
+    internal const string ShowMyScreen = "Show my screen on the iPad";
+#endif
     private const int Size = 32;
     private const int MaxTipLength = 63; // What NotifyIcon.Text takes in every version of Windows.
 
@@ -26,14 +29,14 @@ internal sealed class TrayIcon : IDisposable
     public TrayIcon(WindowModel model, Action open, Action quit)
     {
         _model = model;
-        _pause = new ToolStripMenuItem("Pause", null, (_, _) => model.SetPaused(!model.IsPaused));
+        _pause = new ToolStripMenuItem(PauseText(isPaused: false), null, (_, _) => model.SetPaused(!model.IsPaused));
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Umbrapen", null, (_, _) => open());
         menu.Items.Add(_pause);
 #if DEBUG
         if (model.OffersMirroring)
         {
-            var show = new ToolStripMenuItem("Show the main monitor on the iPad", null, (_, _) => model.AskToMirror());
+            var show = new ToolStripMenuItem(ShowMyScreen, null, (_, _) => model.AskToMirror());
             menu.Items.Add(show);
             menu.Opening += (_, _) => show.Enabled = model.CanAskToMirror;
         }
@@ -87,8 +90,11 @@ internal sealed class TrayIcon : IDisposable
     {
         _icon.Icon = _model.IsPaused ? _paused : _model.IsConnected ? _connected : _waiting;
         _icon.Text = TipOf($"Umbrapen: {_model.Status}");
-        _pause.Text = _model.IsPaused ? "Resume" : "Pause";
+        _pause.Text = PauseText(_model.IsPaused);
     }
+
+    /// <summary>In the words of the window's button.</summary>
+    internal static string PauseText(bool isPaused) => isPaused ? "Go on" : "Pause";
 
     /// <summary>As much of it as the icon takes, without half of a two-part character at the end.</summary>
     internal static string TipOf(string tip) =>

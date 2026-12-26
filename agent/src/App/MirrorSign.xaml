@@ -8,9 +8,8 @@
         WindowStyle="None" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         Topmost="True" ShowActivated="False" ShowInTaskbar="False" Focusable="False">
   <Border x:Name="Card" Padding="{StaticResource CardPadding}" BorderThickness="{StaticResource SignEdge}"
-          Background="{DynamicResource ApplicationBackgroundBrush}"
-          BorderBrush="{DynamicResource SystemFillColorCautionBrush}"
-          TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+          Background="{DynamicResource PaperBrush}" BorderBrush="{DynamicResource AccentBrush}"
+          TextElement.Foreground="{DynamicResource InkBrush}">
     <StackPanel Orientation="Horizontal">
       <TextBlock Text="{Binding MirrorSignText}" FontWeight="SemiBold" VerticalAlignment="Center"
                  Margin="{StaticResource GapRight}" AutomationProperties.LiveSetting="Assertive" />

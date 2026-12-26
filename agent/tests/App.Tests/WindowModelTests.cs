@@ -871,6 +871,27 @@ public sealed partial class WindowModelTests : IDisposable
     }
 
     [Fact]
+    public void The_list_of_iPads_says_where_Pause_is()
+    {
+        const string there = "Go back and press Pause, wait two seconds, then come here again.";
+        Connect();
+        Refresh();
+        _window.OpenDevices();
+        _world.LastInputUs = _world.NowMicros;
+
+        Assert.False(_window.MayRemove());
+        Assert.Equal($"The pen was just used. {there}", _window.PenHint);
+        _window.Remove(_window.Devices[0]);
+        Assert.Equal($"iPad was NOT removed, because the pen was just used. {there}", _window.Notice);
+
+        // The notice stays on the first page, which has the button.
+        _window.GoHome();
+        Assert.Equal(
+            "iPad was NOT removed, because the pen was just used. Press Pause, wait two seconds, then try again.",
+            _window.Notice);
+    }
+
+    [Fact]
     public void The_hint_goes_by_itself_once_the_pen_was_still_for_2_s()
     {
         _world.LastInputUs = _world.NowMicros;
@@ -992,56 +1013,24 @@ public sealed partial class WindowModelTests : IDisposable
         var app = new App();
         app.InitializeComponent();
         // Before the pages below: their animations would leave the thread never idle for these.
+        TheLook();
+        ThePartsOfThePages();
         ShowsExtremes();
         void Shows(string page, params string[] texts)
         {
-            foreach (var isDark in new[] { false, true })
-            {
-#pragma warning disable WPF0001 // Setting the theme in code is experimental; the app itself only follows Windows.
-                app.ThemeMode = isDark ? System.Windows.ThemeMode.Dark : System.Windows.ThemeMode.Light;
-#pragma warning restore WPF0001
-                // A new one each time: a change of theme only reaches content that is in an open window.
-                var renderer = new PageRenderer(_window);
-                var shown = renderer.Render($"{page}-{(isDark ? "dark" : "light")}");
-                Assert.Equal(isDark, renderer.IsDark);
-                Assert.Empty(renderer.Unreadable());
-                Assert.All(texts, text => Assert.Contains(text, shown));
-                Assert.All(shown, PlainWordsTests.AssertPlain);
-                Assert.Equal(page.StartsWith("home", StringComparison.Ordinal), shown.Contains("Add iPad"));
-            }
+            // A new one each time: a change of theme only reaches content that is in an open window.
+            var shown = DrawEverywhere(page, (width, height) => new PageRenderer(_window, width, height));
+            Assert.All(texts, text => Assert.Contains(text, shown));
+            Assert.All(shown, PlainWordsTests.AssertPlain);
         }
 
-        TheMessagesAfterACrash(app);
-        Shows("home-empty", "Not connected", "None yet. Choose Add iPad to pair yours.", "Pause", "Report a problem");
+        TheMessagesAfterACrash();
+        Shows(
+            "home-empty", "Add your iPad", "Draw in any Windows program with your Pencil.", "Show the code",
+            "Report a problem");
         ShowsTheReport(Shows);
         WaitsOnTheHomePage(Shows);
-        using (var release = new Connection(
-            _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => { })))
-        {
-            // As a release builds it: without figures.
-            var window = new WindowModel(_server, _store, _world, release, Pen());
-            var texts = new PageRenderer(window).Render("home-no-delay");
-            Assert.DoesNotContain("Network", texts);
-            Assert.DoesNotContain("Start again", texts);
-        }
-
-        _delay.Record(0, 4_000, 0, 1_000, 7_000);
-        _window.Refresh();
-        Shows(
-            "home-delay", "Delay", "Stage", "p95", "Network (slowest)", "Total", "Start again", "Save to a file",
-            "Open folder");
-        _window.SaveDelay();
-        Shows("home-delay-saved", "Saved delay-20261222-153012.txt in Umbrapen's folder.");
-        // Keyboard and screen reader: each row can be reached and says what it shows.
-        var table = new PageRenderer(_window);
-        _ = table.Render("home-delay-rows");
-        var rows = table.All<ListBoxItem>().ToList();
-        Assert.Equal(9, rows.Count);
-        Assert.All(rows, row => Assert.True(row.Focusable));
-        Assert.StartsWith(
-            "Network, the slowest stage", AutomationProperties.GetName(rows[4]), StringComparison.Ordinal);
-        _delay.Reset();
-        _window.Refresh();
+        ShowsTheMeasurements(Shows);
         foreach (var problem in new[]
         {
             ConnectionProblem.FirewallMissing, ConnectionProblem.FirewallOther, ConnectionProblem.NoPage,
@@ -1063,18 +1052,21 @@ public sealed partial class WindowModelTests : IDisposable
         Refresh();
         Shows("expired", "The code has expired", "Show a new code");
         // What a click with the pen shows, on each page that has such a button.
-        void ShowsHint(string page, Action click, string how = "Put it down")
+        void ShowsHint(string page, Action click, string how = "Put it down, wait two seconds, then try again.")
         {
             _world.LastInputUs = _world.NowMicros;
             click();
-            Shows(page, $"The pen was just used. {how}, wait two seconds, then try again.");
+            Shows(page, $"The pen was just used. {how}");
             _world.LastInputUs = null;
         }
 
         ShowsHint("expired-pen", _window.AddDevice);
 
         var client = Asked();
-        Shows("question", "Allow this iPad to control the pen?", "My iPad", "Allow", "Deny");
+        Shows(
+            "question", "Allow this iPad to use the pen?", "My iPad",
+            "Only choose Allow if your own iPad says it is waiting for approval. Any device can use any name.",
+            "Allow", "Deny");
         ShowsHint("question-pen", () => _window.Answer(allow: true));
         _window.Answer(allow: true);
         Shows("saving", "Pairing…");
@@ -1085,13 +1077,21 @@ public sealed partial class WindowModelTests : IDisposable
 
         _window.GoHome();
         Connect();
+        // The clock jumped above, which the server takes for a stall until it has run for a while.
+        for (var i = 0; i < 20; i++)
+            _server.Tick();
         Refresh();
-        Shows("home", "Connected: iPad", "Connected", "My iPad", "Remove");
+        Shows("home", "Ready to draw", "iPad is connected.", "Pause", "Pen feel", "Normal", "iPads", "2");
         ShowsHint("home-pen", _window.AddDevice);
-        ShowsHint("home-pen-remove", () => _window.MayRemove(), "Press Pause");
+        _window.OpenDevices();
+        Shows("ipads", "iPads", "iPad", "Connected", "My iPad", "Remove", "Add iPad", "Back");
+        ShowsHint(
+            "ipads-pen", () => _window.MayRemove(),
+            "Go back and press Pause, wait two seconds, then come here again.");
+        _window.GoHome();
         _window.SetPaused(true);
         _window.Report("Another program uses Ctrl+Alt+P, so that shortcut doesn't pause the pen.");
-        Shows("home-paused", "Paused", "Resume");
+        Shows("home-paused", "Paused", "The pen does nothing on this PC.", "Go on");
         _window.SetPaused(false);
         client = Asked();
         client.Send(_server, seq => new Message.Bye(seq, 1));
@@ -1102,12 +1102,24 @@ public sealed partial class WindowModelTests : IDisposable
         _window.GoHome();
         _window.OpenPen();
         Shows(
-            "pen", "Pen", "Feel", "Soft", "Normal", "Firm", "Custom", PenModel.NormalHelp, "Every touch draws.",
-            "Full pressure at the hardest press.", "Finger taps", "Undo and redo by finger taps",
+            "pen", "Pen feel", "Soft", "Normal", "Firm", "Custom", PenModel.NormalHelp, "Lightest and hardest press",
+            "Undo and buttons", "Part of the screen", "Reset pen settings",
+            "Changes to the pen start with your next stroke.", "Back");
+        _window.OpenPenPress();
+        Shows(
+            "pen-press", "Lightest and hardest press", "Every touch draws.", "Full pressure at the hardest press.",
+            _window.Pen.CurveText, "Back");
+        _window.OpenPenButtons();
+        Shows(
+            "pen-buttons", "Undo and buttons", "Finger taps", "Undo and redo by finger taps",
             "Tap the iPad with two fingers to undo, with three to redo. The keys go to the program in front.",
-            "The part of the screen on the iPad", "Move with one finger", "Zoom and move with two fingers",
+            "Tools from the iPad", "Back");
+        _window.OpenPenView();
+        Shows(
+            "pen-view", "Part of the screen", "Move with one finger", "Zoom and move with two fingers",
             "The iPad starts with the largest part in the middle that fills it, and can move to any other part. The PC shows its edge for a moment. The button Recenter on the iPad's bar goes back.",
-            "Reset pen settings", "Changes to the pen start with your next stroke.", "Back");
+            "Back");
+        _window.OpenPen();
         HasNoDrawingArea();
         SwitchesOneFingerOff();
         _window.Pen.ChooseFeel(PenFeel.Firm);
@@ -1134,7 +1146,7 @@ public sealed partial class WindowModelTests : IDisposable
     /// <summary>The button, the question and the sign of mirroring, which only the start option brings.</summary>
     private void AsksToMirror(Action<string, string[]> shows, Action<string, Action, string> showsHint)
     {
-        const string button = "Show the main monitor on the iPad";
+        const string button = "Show my screen on it";
         _window.GoHome();
         Assert.DoesNotContain(button, new PageRenderer(_window).Render("home-no-mirroring"));
         Enable<MadeUpPictures>();
@@ -1152,18 +1164,17 @@ public sealed partial class WindowModelTests : IDisposable
         AsksOnlyInAWindowThatNoPictureHolds();
         shows("mirror-question",
         [
-            "Show the main monitor?",
+            "Show your screen on this iPad?",
             "iPad",
-            "Whoever holds that iPad can see the whole screen, whatever part of it the iPad shows now: messages, notifications, passwords you make visible.",
-            "In a call or a recording, people don't see the sign that an iPad is watching. Tell them.",
-            "That is all of the main monitor, 1920 × 1080 pixels. No other monitor is shown.",
-            "With the pen, whoever holds that iPad can click anywhere on this screen, control this PC and type on it.",
-            "It has no time limit while the iPad is touched. It pauses after 10 minutes without a touch on the iPad. A touch within the next hour goes on without asking you, and so does the same iPad after up to a minute without a connection. Ctrl+Alt+P ends it at once.",
-            "What was seen, done or installed by then stays.",
-            "This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too.",
+            "Whoever holds it can control this PC, click and type.",
             "This test version sends only made-up pictures, not your screen.",
-            "Show the monitor", "Cancel",
+            "Whoever holds it can also see everything on your main monitor, passwords and messages too.",
+            "Ctrl+Alt+P stops it at once. It pauses after 10 minutes without a touch, but for an hour a touch on the iPad starts it again without asking you.",
+            "In a call or a recording, people don't see the sign that an iPad is watching. Tell them.",
+            "This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too.",
+            "More about this", "Show my screen", "Cancel",
         ]);
+        OpensTheRestOfTheQuestion();
         // The question says what the source says about itself, and nothing else.
         Enable<OtherPictures>();
         var other = new PageRenderer(_window).Render("mirror-question-other");
@@ -1175,17 +1186,20 @@ public sealed partial class WindowModelTests : IDisposable
         var page = new PageRenderer(_window);
         _ = page.Render("mirror-question-early");
         var buttons = page.All<Button>().ToList();
-        Assert.Equal(["Show the monitor", "Cancel"], buttons.Select(b => b.Content));
+        Assert.Equal(["Cancel", "Show my screen"], buttons.Select(b => b.Content));
         // Greyed out for two seconds. Neither is Enter's button; the focused one is Cancel, which is also Escape's.
-        Assert.Equal([false, true], buttons.Select(b => b.IsEnabled));
+        Assert.Equal([true, false], buttons.Select(b => b.IsEnabled));
         Assert.Equal([false, false], buttons.Select(b => b.IsDefault));
-        Assert.Equal([false, true], buttons.Select(b => b.IsCancel));
+        Assert.Equal([true, false], buttons.Select(b => b.IsCancel));
+        Assert.Equal([true, false], buttons.Select(Round.GetIsMain));
 
         TwoSecondsPass();
         _ = page.Render("mirror-question-late");
         Assert.All(buttons, b => Assert.True(b.IsEnabled));
-        showsHint("mirror-question-pen", () => _window.AnswerMirroring(show: true), "Put it down");
-        Click(buttons[0]);
+        showsHint(
+            "mirror-question-pen", () => _window.AnswerMirroring(show: true),
+            "Put it down, wait two seconds, then try again.");
+        Click(buttons[1]);
         Assert.True(_window.IsMirroring);
         Assert.False(_server.IsMirroring);
 
@@ -1386,8 +1400,9 @@ public sealed partial class WindowModelTests : IDisposable
         var page = new PageRenderer(_window, width: 344, height: 480);
         _ = page.Render("mirror-question-smallest");
         var texts = page.All<TextBlock>().Where(text => text.Text.Length > 0).ToList();
-        var title = texts.FindIndex(text => text.Text == "Show the main monitor?");
-        var shown = texts[title + 2];
+        var title = texts.FindIndex(text => text.Text == "Show your screen on this iPad?");
+        // After the name and what the pen can do.
+        var shown = texts[title + 4];
         Assert.Equal(ScreenPictures.WhatItShows, shown.Text);
         Assert.Equal(FontWeights.SemiBold, shown.FontWeight);
         // Not in the muted colour.
@@ -1452,7 +1467,8 @@ public sealed partial class WindowModelTests : IDisposable
     /// <summary>The real box, which is ticked until the user presses it.</summary>
     private void SwitchesOneFingerOff()
     {
-        var renderer = new PageRenderer(_window, height: 1300);
+        _window.OpenPenView();
+        var renderer = new PageRenderer(_window);
         _ = renderer.Render("pen-one-finger");
         var box = Assert.Single(renderer.All<CheckBox>(), b => b.Content is "Move with one finger");
         Assert.True(box.IsChecked);
@@ -1462,6 +1478,7 @@ public sealed partial class WindowModelTests : IDisposable
         Assert.Equal((false, true), (_applied[^1].ViewByOneFinger, _applied[^1].ViewFromIPad));
         _window.Pen.Reset();
         Assert.True(box.IsChecked);
+        _window.OpenPen();
     }
 
     /// <summary>The pressure curve's controls, as the mouse, the keyboard and a screen reader use them.</summary>
@@ -1518,6 +1535,20 @@ public sealed partial class WindowModelTests : IDisposable
         line.RaiseEvent(new DragCompletedEventArgs(0, 10, canceled: true));
         Assert.Equal((false, kept, kept), (pen.IsDraggingCurve, pen.Curve, _applied[^1].Curve));
         UsesTheCurvePoints(renderer, line);
+        Assert.Contains(PenModel.CustomHelp, renderer.Render("pen-curve-custom"));
+        ChangesTheEndsOfTheCurve();
+        pen.Reset();
+        _window.OpenPen();
+    }
+
+    /// <summary>The two sliders, on the page of their own, with the same picture of the curve above them.</summary>
+    private void ChangesTheEndsOfTheCurve()
+    {
+        var pen = _window.Pen;
+        _window.OpenPenPress();
+        var renderer = new PageRenderer(_window);
+        _ = renderer.Render("pen-press-sliders");
+        var view = Assert.Single(renderer.All<CurveView>());
 
         var ends = renderer.All<Slider>().ToList();
         Assert.Equal(2, ends.Count);
@@ -1534,6 +1565,13 @@ public sealed partial class WindowModelTests : IDisposable
         grip.RaiseEvent(new DragCompletedEventArgs(0, 0, canceled: false));
         Assert.Equal(0.2f, _applied[^1].Curve.Start);
 
+        // Escape gives a drag up here too, before the Back button.
+        grip.RaiseEvent(new DragStartedEventArgs(0, 0));
+        ends[0].Value = 30;
+        var escape = KeyDown(Key.Escape, Keyboard.PreviewKeyDownEvent);
+        grip.RaiseEvent(escape);
+        Assert.Equal((true, false, 0.2f), (escape.Handled, pen.IsDraggingCurve, pen.Curve.Start));
+
         // The iPad's pen moves no slider, but its pressure shows, on the line.
         Assert.Null(view.DotPlace);
         _world.LastInputUs = _world.NowMicros;
@@ -1544,14 +1582,12 @@ public sealed partial class WindowModelTests : IDisposable
         var shown = renderer.Render("pen-curve-dot");
         Assert.Contains(pen.StartText, shown);
         Assert.Contains(pen.EndText, shown);
-        Assert.Contains(PenModel.CustomHelp, shown);
         Assert.Equal((0.9 * 288, 0), (Math.Round(view.DotPlace!.Value.X, 1), view.DotPlace.Value.Y));
         _pressing = null;
         pen.RefreshPressing();
         Assert.Null(view.DotPlace);
         _world.LastInputUs = null;
         _window.Refresh();
-        pen.Reset();
     }
 
     /// <summary>One point is on the line. Each of them is a control of its own.</summary>
@@ -1647,10 +1683,10 @@ public sealed partial class WindowModelTests : IDisposable
     private void RefusesThePenOnThePenPage()
     {
         _window.Pen.ChooseFeel(PenFeel.Normal);
-        var renderer = new PageRenderer(_window);
+        var renderer = new PageRenderer(_window, SmallWidth, SmallHeight);
         _ = renderer.Render("pen-refused");
         var feels = renderer.All<RadioButton>().ToList();
-        var scroll = Assert.Single(renderer.All<ScrollViewer>(), s => s.Content is PenPage);
+        var scroll = Assert.Single(renderer.All<ScrollViewer>(), s => s.Name == "PART_Words");
         scroll.ScrollToEnd();
         scroll.UpdateLayout();
         Assert.NotEqual(0, scroll.VerticalOffset);
@@ -1658,14 +1694,14 @@ public sealed partial class WindowModelTests : IDisposable
 
         // What a click, the Space key and a screen reader all come to.
         ((ISelectionItemProvider)new RadioButtonAutomationPeer(feels[2])).Select();
-        var shown = renderer.Render("pen-refused").ToList();
+        _ = renderer.Render("pen-refused");
 
         Assert.Equal(PenFeel.Normal, _window.Pen.Feel);
         Assert.Equal([false, true, false, false], feels.Select(f => f.IsChecked == true));
-        // At the top of the page, which scrolls there, and read out.
-        Assert.Equal(0, scroll.VerticalOffset);
-        Assert.InRange(shown.IndexOf(PenGuard.PutItDown), 0, shown.IndexOf("Feel") - 1);
+        // Beside the buttons, which nothing scrolls away, wherever the page is scrolled to. And read out.
         var hint = Assert.Single(renderer.All<TextBlock>(), t => t.Text == PenGuard.PutItDown);
+        Assert.False(hint.IsDescendantOf(scroll));
+        Assert.InRange(renderer.RectOf(hint).Top, renderer.BottomOf(scroll), SmallHeight - 60);
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(hint));
         _world.LastInputUs = null;
         _window.Refresh();

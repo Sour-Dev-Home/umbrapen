@@ -15,4 +15,7 @@ internal interface IReportHost
     string PasteIntoReport();
 
     void DeleteLog();
+
+    /// <summary>Goes back to the page before.</summary>
+    void CloseReport();
 }

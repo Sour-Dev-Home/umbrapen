@@ -281,6 +281,26 @@ screen, control this PC and type on it."
 With the Safari page it also says: "This test page isn't protected against someone who tampers with your
 network. They could see everything and control this PC too."
 
+**Since 2026-12-25 it is shorter,** with the look of [ADR 0014](0014-tools-on-the-ipad.md), and every fact is still in it:
+
+> **Show your screen on this iPad?**
+> It calls itself: **iPad**
+> **Whoever holds it can control this PC, click and type.** *(What the pictures show, from their source: "This is
+> your real screen, live.")* Whoever holds it can also see everything on your main monitor, passwords and messages too.
+> Ctrl+Alt+P stops it at once. It pauses after 10 minutes without a touch, but for an hour a touch on the iPad starts it
+> again without asking you. In a call or a recording, people don't see the sign that an iPad is watching. Tell them. *(The sentence about the
+> test page.)*
+> **More about this:** That is all of the main monitor, 1920 × 1080 pixels. No other monitor is shown. The iPad can see the
+> whole of it, whatever part it shows now: messages, notifications, passwords you make visible. It has no time limit while
+> the iPad is touched. The same iPad also goes on without asking you after up to a minute without a connection. **What was
+> seen, done or installed by then stays.**
+> [Cancel] [Show my screen]
+
+"More about this" opens in its place, and is closed again for each question. The name has a bold line of its own, under
+"It calls itself:", so that it doesn't read as Umbrapen's words. What the pen can do comes right after it. With large text the window opens taller for
+this question, as far as the screen goes, until that sentence is in view. A test holds it there, also in the smallest window
+at 225 %. The source's own sentence and the one about the test page never need a click.
+
 | Risk | Rule |
 |---|---|
 | **The pairing code or "Allow" on the mirrored screen:** someone who sees the code could pair | "Add iPad" ends mirroring first, and the code is made only after the connection is cut. **While remote control is on, "Add iPad" is off** (ADR 0015), with or without mirroring: the user stops remote control first. Umbrapen's windows with a code or a question are also kept out of captures (`WDA_EXCLUDEFROMCAPTURE`; "no guarantee", so never the only protection). Mirroring can't start while a code still works or a pairing is under way |

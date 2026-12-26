@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using Umbrapen.Core;
 using Umbrapen.Core.Protocol;
@@ -16,7 +17,7 @@ public sealed partial class WindowModelTests
     // MinWidth and MinHeight of the window, less Windows' own frame and title bar.
     private const int SmallWidth = 344;
     private const int SmallHeight = 480;
-    private const int PagePadding = 24; // Tokens.xaml: what is outside it is cut off.
+    private const int PagePadding = 20; // PageEdge in Tokens.xaml.
 
     // As pairing lets them through: at most 64 bytes of UTF-8, already cleaned.
     private static readonly string[] HostileNames =
@@ -54,11 +55,8 @@ public sealed partial class WindowModelTests
     }
 
 #if DEBUG
-    private void TheMirrorQuestionKeepsWhatItSaysInView(string name, string picture)
+    private void AsksAbout(string name)
     {
-#pragma warning disable WPF0001 // Setting the theme in code is experimental; the app itself only follows Windows.
-        Application.Current.ThemeMode = System.Windows.ThemeMode.Light;
-#pragma warning restore WPF0001
         _server.EnableMirroring<ScreenPictures>(
             _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
         // An older one with the same name, so that only "(2)" tells which of them asks.
@@ -73,15 +71,24 @@ public sealed partial class WindowModelTests
         _window.KeepsOutOfCaptures = () => true;
         _window.AskToMirror();
         Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
+    }
+
+    private void TheMirrorQuestionKeepsWhatItSaysInView(string name, string picture)
+    {
+        AsksAbout(name);
 
         var page = Small(picture);
 
-        AssertOnThePage(page, "Show the monitor", "Cancel");
+        AssertOnThePage(page, "Show my screen", "Cancel");
+        HasTheNameApart(page, "Show your screen on this iPad?", $"{name} (2)");
+        Assert.Equal(
+            [$"Cancel, and don't show {name} (2) my screen", $"Show my screen on {name} (2)"],
+            page.All<Button>().Select(b => new ButtonAutomationPeer(b).GetName()));
         var texts = page.All<TextBlock>().Where(t => t.Text.Length > 0).ToList();
-        var title = texts.FindIndex(t => t.Text == "Show the main monitor?");
-        var (shownName, shows, controls) = (texts[title + 1], texts[title + 2], texts[title + 3]);
-        Assert.Equal((name + " (2)", ScreenPictures.WhatItShows), (shownName.Text, shows.Text));
-        Assert.StartsWith("With the pen, whoever holds that iPad can click", controls.Text, StringComparison.Ordinal);
+        var title = texts.FindIndex(t => t.Text == $"{name} (2)");
+        var (shownName, controls, shows) = (texts[title], texts[title + 1], texts[title + 2]);
+        Assert.Equal(ScreenPictures.WhatItShows, shows.Text);
+        Assert.Equal("Whoever holds it can control this PC, click and type.", controls.Text);
         // Whole, or the number would be cut off.
         Assert.Equal(
             (TextWrapping.Wrap, TextTrimming.None, double.PositiveInfinity),
@@ -107,8 +114,10 @@ public sealed partial class WindowModelTests
         // The mark keeps "(2)" after a name that is written from right to left, which would otherwise take it apart.
         Assert.Equal(HostileNames[4] + "\u200E (2)", _window.Devices[5].Name);
         Assert.Equal(HostileNames[1] + " (2)", _window.Devices[2].Name);
-        var page = Small("extreme-home-names");
-        AssertOnThePage(page, "Add iPad", "Connect iPad", "Pen settings", "Report a problem", "Pause");
+        AssertOnThePage(Small("extreme-home-names"), "Add iPad", "Connect iPad", "Pause");
+        _window.OpenDevices();
+        var page = Small("extreme-ipads-names");
+        AssertOnThePage(page, "Add iPad", "Back");
         var names = page.All<TextBlock>().Where(t => _window.Devices.Any(d => d.Name == t.Text)).ToList();
         Assert.Equal(30, names.Count);
         // Whole, so that the number that tells two alike apart is never cut off.
@@ -121,6 +130,7 @@ public sealed partial class WindowModelTests
         _ = new PageRenderer(_window, SmallWidth, 1300).Render("extreme-names-all");
 
         // All that the first page can have to say at once.
+        _window.GoHome();
         _window.ConnectDevice();
         _window.Report("The pen settings couldn't be read, so Umbrapen is using the standard ones, "
             + "with finger taps and the iPad's buttons off.");
@@ -134,17 +144,19 @@ public sealed partial class WindowModelTests
         Assert.NotNull(_window.WaitingText);
         Assert.NotNull(_window.PenOffText);
         page = Small("extreme-home-everything");
-        AssertOnThePage(page, "Add iPad", "Connect iPad", "Pen settings", "Report a problem", "Pause");
+        AssertOnThePage(page, "Stop waiting", "Add iPad", "Pause");
         var list = page.All<ScrollViewer>().First();
-        Assert.True(list.ViewportHeight >= 60, $"The list has {list.ViewportHeight}");
+        Assert.True(list.ViewportHeight >= 60, $"The words have {list.ViewportHeight}");
 
-        // Whoever is far down the list still sees what a click there came to, the newest first.
+        // Whoever is far down the words still sees what is new, the newest first.
         ScrollDown();
         _window.Report("Something new.");
         AssertNewsInView("Something new.");
 
-        // Also when it says the same as the last time.
-        _window.GoHome();
+        // Also in the list, and when it says the same as the last time.
+        _window.OpenDevices();
+        page = Small("extreme-ipads-everything");
+        list = page.All<ScrollViewer>().First();
         var device = _window.Devices[0];
         _world.LastInputUs = _world.NowMicros;
         _window.Remove(device);
@@ -162,9 +174,11 @@ public sealed partial class WindowModelTests
 
         void ScrollDown()
         {
-            list.ScrollToVerticalOffset(1000);
+            var down = Math.Min(1000, list.ScrollableHeight);
+            list.ScrollToVerticalOffset(down);
             list.UpdateLayout();
-            Assert.Equal(1000, list.VerticalOffset);
+            Assert.Equal(down, list.VerticalOffset);
+            Assert.True(down >= 40, $"Only {down} to scroll.");
         }
 
         void AssertNewsInView(string start)
@@ -213,7 +227,10 @@ public sealed partial class WindowModelTests
         Refresh();
         _world.NowMicros += 500 * World.Ms;
         // A guard: this page fitted before too.
-        AssertOnThePage(Small("extreme-question"), "Allow", "Deny");
+        var question = Small("extreme-question");
+        AssertOnThePage(question, "Allow", "Deny");
+        // The name and the whole warning: the pencil gives its room up before any word has to scroll.
+        Assert.Equal(0, question.All<ScrollViewer>().First().ScrollableHeight);
         _window.Answer(allow: true);
         Refresh();
         var key = client.Messages().OfType<Message.PairingKey>().Single();

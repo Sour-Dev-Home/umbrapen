@@ -303,8 +303,8 @@ internal sealed partial class PenModel : INotifyPropertyChanged
     {
         Changed(
             nameof(Feel), nameof(FeelText), nameof(IsSoft), nameof(IsNormal), nameof(IsFirm), nameof(IsCustom),
-            nameof(Curve), nameof(CurveText), nameof(CustomPoints), nameof(StartPercent), nameof(StartText),
-            nameof(EndPercent), nameof(EndText));
+            nameof(Curve), nameof(CurveText), nameof(StartPercent), nameof(StartText), nameof(EndPercent),
+            nameof(EndText));
         ShowHandles();
     }
 

@@ -1,0 +1,51 @@
+<UserControl x:Class="Umbrapen.App.PenPressPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Umbrapen.App"
+             x:ClassModifier="internal"
+             Focusable="False"
+             PreviewKeyDown="OnEscape">
+  <UserControl.Resources>
+    <!-- One end of the pressure curve. A drag counts when it is let go, a key or a click on the track at once. -->
+    <Style x:Key="CurveEnd" TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+      <Setter Property="SmallChange" Value="1" />
+      <Setter Property="LargeChange" Value="5" />
+      <Setter Property="TickFrequency" Value="1" />
+      <Setter Property="IsSnapToTickEnabled" Value="True" />
+      <Setter Property="Margin" Value="{StaticResource GapBelow}" />
+      <EventSetter Event="Thumb.DragStarted" Handler="OnDragStarted" />
+      <EventSetter Event="Thumb.DragCompleted" Handler="OnDragged" />
+    </Style>
+  </UserControl.Resources>
+  <app:Sheet>
+    <StackPanel DataContext="{Binding Pen}">
+      <!-- Only shown here: the line is pulled on the page before. -->
+      <Border Background="{DynamicResource CurveCardBrush}" CornerRadius="{StaticResource CardRadius}"
+              Padding="{StaticResource CurveCard}" Margin="{StaticResource GapBelow}">
+        <app:CurveView HorizontalAlignment="Center" Width="{StaticResource CurveWidth}"
+                       Height="{StaticResource CurveHeight}" Margin="{StaticResource CurveEdge}"
+                       IsHeld="{Binding IsCurveHeld}" Curve="{Binding Curve}" Pressing="{Binding Pressing}"
+                       DotSize="{StaticResource CurveDotSize}" LineWidth="{StaticResource CurveLine}"
+                       LineBrush="{DynamicResource AccentBrush}" DotBrush="{DynamicResource InkBrush}" />
+      </Border>
+      <app:Headline Text="Lightest and hardest press" />
+      <TextBlock Text="{Binding CurveText}" Style="{StaticResource Words}" Margin="{StaticResource GapBelowLarge}" />
+      <TextBlock Text="{Binding StartText}" Style="{StaticResource Words}" />
+      <Slider Maximum="{x:Static app:PenModel.MaxStartPercent}" Value="{Binding StartPercent}" Tag="Start"
+              Style="{StaticResource CurveEnd}"
+              AutomationProperties.Name="Lightest press that draws, in percent of the hardest press"
+              AutomationProperties.HelpText="{Binding StartText}" />
+      <TextBlock Text="{Binding EndText}" Style="{StaticResource Words}" />
+      <Slider Maximum="100" Minimum="{x:Static app:PenModel.MinEndPercent}" Value="{Binding EndPercent}" Tag="End"
+              Style="{StaticResource CurveEnd}"
+              AutomationProperties.Name="Press that gives full pressure, in percent of the hardest press"
+              AutomationProperties.HelpText="{Binding EndText}" />
+    </StackPanel>
+    <app:Sheet.Foot>
+      <StackPanel>
+        <app:PenMessages DataContext="{Binding Pen}" />
+        <Button Content="Back" Style="{StaticResource PaperButton}" IsCancel="True" Click="OnBack" />
+      </StackPanel>
+    </app:Sheet.Foot>
+  </app:Sheet>
+</UserControl>

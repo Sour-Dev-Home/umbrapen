@@ -4,70 +4,44 @@
              xmlns:app="clr-namespace:Umbrapen.App"
              x:ClassModifier="internal"
              Focusable="False">
-  <Grid Margin="{StaticResource PagePadding}"
-        TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-    <StackPanel>
-      <StackPanel.Style>
-        <Style TargetType="StackPanel">
-          <Style.Triggers>
-            <DataTrigger Binding="{Binding IsReporting}" Value="True">
-              <Setter Property="Visibility" Value="Collapsed" />
-            </DataTrigger>
-          </Style.Triggers>
-        </Style>
-      </StackPanel.Style>
-      <TextBlock Text="{x:Static app:CrashMessage.Title}" Style="{StaticResource Title}" />
-      <TextBlock Text="{x:Static app:CrashMessage.OnlyUmbrapen}" TextWrapping="Wrap"
-                 Margin="{StaticResource GapBelow}" />
-      <Border Margin="{StaticResource GapBelow}">
-        <Border.Style>
-          <Style TargetType="Border" BasedOn="{StaticResource Card}">
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}" />
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding PenText}" Value="{x:Null}">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </Border.Style>
-        <TextBlock Text="{Binding PenText}" TextWrapping="Wrap" />
-      </Border>
-      <UniformGrid Rows="1" Margin="{StaticResource GapAbove}">
-        <Button Content="Start again" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}"
-                Margin="{StaticResource GapRightHalf}" IsEnabled="{Binding CanStart}" Click="OnStartAgain" />
-        <Button Content="Report a problem" HorizontalAlignment="Stretch" Margin="{StaticResource GapLeftHalf}"
-                Click="OnReport" />
-      </UniformGrid>
-      <TextBlock Text="{Binding StartProblem}" AutomationProperties.LiveSetting="Assertive"
-                 Margin="{StaticResource GapAbove}">
-        <TextBlock.Style>
-          <Style TargetType="TextBlock" BasedOn="{StaticResource Quiet}">
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding StartProblem}" Value="{x:Null}">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </TextBlock.Style>
-      </TextBlock>
-    </StackPanel>
-
-    <DockPanel>
-      <DockPanel.Style>
-        <Style TargetType="DockPanel">
-          <Setter Property="Visibility" Value="Collapsed" />
-          <Style.Triggers>
-            <DataTrigger Binding="{Binding IsReporting}" Value="True">
-              <Setter Property="Visibility" Value="Visible" />
-            </DataTrigger>
-          </Style.Triggers>
-        </Style>
-      </DockPanel.Style>
-      <DockPanel DockPanel.Dock="Top" Margin="{StaticResource GapBelow}">
-        <Button DockPanel.Dock="Right" Content="Back" IsCancel="True" Click="OnBack" />
-        <TextBlock Text="Report a problem" Style="{StaticResource Title}" Margin="0" VerticalAlignment="Center" />
-      </DockPanel>
-      <app:ReportPage />
-    </DockPanel>
-  </Grid>
+  <Border x:Name="Ground" TextElement.FontSize="{DynamicResource TextSize}">
+    <Border.Style>
+      <Style TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource FieldPausedBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource OnFieldBrush}" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsReporting}" Value="True">
+            <Setter Property="Background" Value="{DynamicResource PaperBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource InkBrush}" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Border.Style>
+    <Grid>
+      <app:Sheet Visibility="{Binding IsReporting, Converter={StaticResource ShownIn}, ConverterParameter=False}">
+        <StackPanel>
+          <app:Headline Text="{x:Static app:CrashMessage.Title}" />
+          <TextBlock Text="{x:Static app:CrashMessage.OnlyUmbrapen}" Style="{StaticResource Words}"
+                     Margin="{StaticResource GapBelow}" />
+          <Border Style="{StaticResource Card}" Visibility="{Binding PenText, Converter={StaticResource ShownIn}}">
+            <TextBlock Text="{Binding PenText}" Style="{StaticResource Words}" />
+          </Border>
+        </StackPanel>
+        <app:Sheet.Foot>
+          <StackPanel>
+            <TextBlock Text="{Binding StartProblem}" Style="{StaticResource Words}" FontWeight="SemiBold"
+                       AutomationProperties.LiveSetting="Assertive" Margin="{StaticResource GapBelow}"
+                       Visibility="{Binding StartProblem, Converter={StaticResource ShownIn}}" />
+            <WrapPanel>
+              <Button Content="Start again" Style="{StaticResource FieldButton}" app:Round.IsMain="True"
+                      IsEnabled="{Binding CanStart}" Click="OnStartAgain" />
+              <Button Content="Report a problem" Style="{StaticResource FieldButton}" Click="OnReport" />
+            </WrapPanel>
+          </StackPanel>
+        </app:Sheet.Foot>
+      </app:Sheet>
+      <app:ReportPage
+        Visibility="{Binding IsReporting, Converter={StaticResource ShownIn}, ConverterParameter=True}" />
+    </Grid>
+  </Border>
 </UserControl>

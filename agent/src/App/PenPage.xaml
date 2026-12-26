@@ -4,40 +4,13 @@
              xmlns:app="clr-namespace:Umbrapen.App"
              x:ClassModifier="internal"
              Focusable="False"
-             IsVisibleChanged="OnShownOrHidden"
              PreviewKeyDown="OnEscape">
   <UserControl.Resources>
-    <Style x:Key="Feel" TargetType="RadioButton" BasedOn="{StaticResource {x:Type ToggleButton}}">
-      <Setter Property="GroupName" Value="Feel" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="Margin" Value="{StaticResource GapBetween}" />
-      <Style.Triggers>
-        <!-- What is inside takes its colour from the button, not from the theme's template. -->
-        <Trigger Property="IsChecked" Value="True">
-          <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-    <Style x:Key="FeelCurve" TargetType="Polyline">
-      <Setter Property="Stroke"
-              Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
-      <Setter Property="StrokeThickness" Value="2" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="{StaticResource GapBelowSmall}" />
-    </Style>
-    <!-- One end of the pressure curve. A drag counts when it is let go, a key or a click on the track at once. -->
-    <Style x:Key="CurveEnd" TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
-      <Setter Property="SmallChange" Value="1" />
-      <Setter Property="LargeChange" Value="5" />
-      <Setter Property="TickFrequency" Value="1" />
-      <Setter Property="IsSnapToTickEnabled" Value="True" />
-      <Setter Property="Margin" Value="{StaticResource GapBelowSmall}" />
-      <EventSetter Event="Thumb.DragStarted" Handler="OnCurveDragStarted" />
-      <EventSetter Event="Thumb.DragCompleted" Handler="OnCurveDragged" />
-    </Style>
     <!-- A point on the pressure curve: a halo under the mouse, an outline when the keys act on it, and a ring when it
-         has the keyboard. The halo only fades, so it stays with reduced motion. -->
+         has the keyboard. Without Windows' animations the halo is there at once. -->
     <Style x:Key="CurvePoint" TargetType="Thumb">
+      <Setter Property="app:Round.Moves"
+              Value="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}" />
       <Setter Property="Width" Value="{StaticResource CurvePointRoom}" />
       <Setter Property="Height" Value="{StaticResource CurvePointRoom}" />
       <Setter Property="Cursor" Value="SizeAll" />
@@ -48,22 +21,32 @@
         <Setter.Value>
           <ControlTemplate TargetType="Thumb">
             <Grid Background="Transparent">
-              <Ellipse x:Name="Halo" Fill="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0" />
-              <Ellipse x:Name="Ring" Stroke="{DynamicResource TextFillColorPrimaryBrush}"
+              <Ellipse x:Name="Halo" Fill="{DynamicResource AccentBrush}" Opacity="0" />
+              <Ellipse x:Name="Ring" Stroke="{DynamicResource InkBrush}"
                        StrokeThickness="{StaticResource CurvePointEdge}" Visibility="Hidden" />
               <Ellipse x:Name="Dot" Width="{StaticResource HandleSize}" Height="{StaticResource HandleSize}"
-                       Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                       StrokeThickness="{StaticResource CurvePointEdge}" />
+                       Fill="{DynamicResource AccentBrush}" StrokeThickness="{StaticResource CurvePointEdge}" />
             </Grid>
             <ControlTemplate.Triggers>
               <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource InkBrush}" />
               </DataTrigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
               </Trigger>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Trigger.EnterActions>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsMouseOver" Value="True" />
+                  <Condition Property="app:Round.Moves" Value="False" />
+                </MultiTrigger.Conditions>
+                <Setter TargetName="Halo" Property="Opacity" Value="{StaticResource HaloOpacity}" />
+              </MultiTrigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsMouseOver" Value="True" />
+                  <Condition Property="app:Round.Moves" Value="True" />
+                </MultiTrigger.Conditions>
+                <MultiTrigger.EnterActions>
                   <BeginStoryboard>
                     <Storyboard>
                       <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity"
@@ -74,10 +57,11 @@
                       </DoubleAnimation>
                     </Storyboard>
                   </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
+                </MultiTrigger.EnterActions>
+                <MultiTrigger.ExitActions>
                   <BeginStoryboard>
-                    <Storyboard>
+                    <!-- As in Buttons.xaml, it lets go at its end. -->
+                    <Storyboard FillBehavior="Stop">
                       <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity"
                                        To="0" Duration="{StaticResource CurvePointFade}">
                         <DoubleAnimation.EasingFunction>
@@ -86,8 +70,8 @@
                       </DoubleAnimation>
                     </Storyboard>
                   </BeginStoryboard>
-                </Trigger.ExitActions>
-              </Trigger>
+                </MultiTrigger.ExitActions>
+              </MultiTrigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
@@ -103,148 +87,93 @@
     </Style>
   </UserControl.Resources>
 
-  <StackPanel>
-    <!-- First, because the end of the page can be out of sight. -->
-    <TextBlock Style="{StaticResource PenHint}" Text="{Binding PenHint, NotifyOnTargetUpdated=True}"
-               TargetUpdated="OnSaid" AutomationProperties.LiveSetting="Polite" Margin="{StaticResource GapBelow}" />
-    <TextBlock Text="{Binding Problem, NotifyOnTargetUpdated=True}" TargetUpdated="OnSaid" TextWrapping="Wrap"
-               AutomationProperties.LiveSetting="Polite" Margin="{StaticResource GapBelow}">
-      <TextBlock.Style>
-        <Style TargetType="TextBlock">
-          <Style.Triggers>
-            <DataTrigger Binding="{Binding Problem}" Value="{x:Null}">
-              <Setter Property="Visibility" Value="Collapsed" />
-            </DataTrigger>
-          </Style.Triggers>
-        </Style>
-      </TextBlock.Style>
-    </TextBlock>
-    <TextBlock Text="Feel" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
-    <UniformGrid Rows="1" Margin="{StaticResource GapBelowSmall}">
-      <RadioButton Style="{StaticResource Feel}" IsChecked="{Binding IsSoft}"
-                   AutomationProperties.Name="Soft feel"
-                   AutomationProperties.HelpText="{x:Static app:PenModel.SoftHelp}">
-        <StackPanel>
-          <Polyline Style="{StaticResource FeelCurve}" Points="{x:Static app:CurveDrawing.Soft}" />
-          <TextBlock Text="Soft" HorizontalAlignment="Center" />
-        </StackPanel>
-      </RadioButton>
-      <RadioButton Style="{StaticResource Feel}" IsChecked="{Binding IsNormal}"
-                   AutomationProperties.Name="Normal feel"
-                   AutomationProperties.HelpText="{x:Static app:PenModel.NormalHelp}">
-        <StackPanel>
-          <Polyline Style="{StaticResource FeelCurve}" Points="{x:Static app:CurveDrawing.Normal}" />
-          <TextBlock Text="Normal" HorizontalAlignment="Center" />
-        </StackPanel>
-      </RadioButton>
-      <RadioButton Style="{StaticResource Feel}" IsChecked="{Binding IsFirm}"
-                   AutomationProperties.Name="Firm feel"
-                   AutomationProperties.HelpText="{x:Static app:PenModel.FirmHelp}">
-        <StackPanel>
-          <Polyline Style="{StaticResource FeelCurve}" Points="{x:Static app:CurveDrawing.Firm}" />
-          <TextBlock Text="Firm" HorizontalAlignment="Center" />
-        </StackPanel>
-      </RadioButton>
-      <RadioButton Style="{StaticResource Feel}" IsChecked="{Binding IsCustom}"
-                   AutomationProperties.Name="Custom feel"
-                   AutomationProperties.HelpText="{x:Static app:PenModel.CustomHelp}">
-        <StackPanel>
-          <Polyline Style="{StaticResource FeelCurve}" Points="{Binding CustomPoints}" />
-          <TextBlock Text="Custom" HorizontalAlignment="Center" />
-        </StackPanel>
-      </RadioButton>
-    </UniformGrid>
-    <TextBlock Text="{Binding FeelText}" Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
+  <app:Sheet>
+    <StackPanel DataContext="{Binding Pen}">
+      <Border Background="{DynamicResource CurveCardBrush}" CornerRadius="{StaticResource CardRadius}"
+              Padding="{StaticResource CurveCard}" Margin="{StaticResource GapBelow}">
+        <Grid HorizontalAlignment="Center">
+          <app:CurveView x:Name="CurvePicture" Width="{StaticResource CurveWidth}"
+                         Height="{StaticResource CurveHeight}" Margin="{StaticResource CurveEdge}"
+                         IsHeld="{Binding IsCurveHeld}" Curve="{Binding Curve}" Pressing="{Binding Pressing}"
+                         DotSize="{StaticResource CurveDotSize}" LineWidth="{StaticResource CurveLine}"
+                         LineBrush="{DynamicResource AccentBrush}" DotBrush="{DynamicResource InkBrush}" />
+          <!-- The whole picture takes the mouse, and the page looks how near the line it is. -->
+          <Thumb x:Name="CurveThumb" Focusable="True" IsTabStop="True"
+                 AutomationProperties.Name="{Binding CurveText}"
+                 AutomationProperties.HelpText="Pressure curve. Enter adds a point, and Tab goes to the points."
+                 DragStarted="OnLineDragStarted" DragDelta="OnLineDrag" DragCompleted="OnLineDragged"
+                 MouseMove="OnLineMouseMove"
+                 KeyDown="OnCurveKeyDown" KeyUp="OnKeyUp" LostKeyboardFocus="OnLostFocus">
+            <Thumb.Template>
+              <ControlTemplate TargetType="Thumb">
+                <Border x:Name="Edge" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" />
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter TargetName="Edge" Property="BorderBrush" Value="{DynamicResource InkBrush}" />
+                  </Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </Thumb.Template>
+          </Thumb>
+          <!-- Between the points the mouse reaches the line below. They appear while the line glides to another curve. -->
+          <ItemsControl x:Name="CurvePoints" ItemsSource="{Binding Handles}" Margin="{StaticResource CurveEdge}"
+                        Focusable="False" IsTabStop="False"
+                        Opacity="{Binding Progress, ElementName=CurvePicture, Mode=OneWay}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <app:CurvePanel />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemContainerStyle>
+              <Style TargetType="ContentPresenter">
+                <Setter Property="app:CurvePanel.Right" Value="{Binding Right}" />
+                <Setter Property="app:CurvePanel.Up" Value="{Binding Up}" />
+              </Style>
+            </ItemsControl.ItemContainerStyle>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Thumb Style="{StaticResource CurvePoint}" AutomationProperties.Name="{Binding Text}"
+                       AutomationProperties.HelpText="Arrow keys move it, Delete removes it, Enter adds another." />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Grid>
+      </Border>
 
-    <Border HorizontalAlignment="Center" BorderThickness="1" Margin="{StaticResource GapBelowSmall}"
-            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{DynamicResource TextFillColorSecondaryBrush}">
-      <Grid>
-        <app:CurveView x:Name="CurvePicture" Width="{StaticResource CurveWidth}" Height="{StaticResource CurveHeight}"
-                       Margin="{StaticResource CurveEdge}" IsHeld="{Binding IsCurveHeld}" Curve="{Binding Curve}"
-                       Pressing="{Binding Pressing}" DotSize="{StaticResource CurveDotSize}"
-                       LineWidth="{StaticResource CurveLine}"
-                       LineBrush="{DynamicResource AccentFillColorDefaultBrush}"
-                       DotBrush="{DynamicResource TextFillColorPrimaryBrush}" />
-        <!-- The whole picture takes the mouse, and the page looks how near the line it is. -->
-        <Thumb x:Name="CurveThumb" Focusable="True" IsTabStop="True"
-               AutomationProperties.Name="{Binding CurveText}"
-               AutomationProperties.HelpText="Pressure curve. Enter adds a point, and Tab goes to the points."
-               DragStarted="OnLineDragStarted" DragDelta="OnLineDrag" DragCompleted="OnLineDragged"
-               MouseMove="OnLineMouseMove"
-               KeyDown="OnCurveKeyDown" KeyUp="OnKeyUp" LostKeyboardFocus="OnLostFocus">
-          <Thumb.Template>
-            <ControlTemplate TargetType="Thumb">
-              <Border x:Name="Edge" Background="Transparent" BorderThickness="2" BorderBrush="Transparent" />
-              <ControlTemplate.Triggers>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                  <Setter TargetName="Edge" Property="BorderBrush"
-                          Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                </Trigger>
-              </ControlTemplate.Triggers>
-            </ControlTemplate>
-          </Thumb.Template>
-        </Thumb>
-        <!-- Between the points the mouse reaches the line below. They appear while the line glides to another curve. -->
-        <ItemsControl x:Name="CurvePoints" ItemsSource="{Binding Handles}" Margin="{StaticResource CurveEdge}"
-                      Focusable="False" IsTabStop="False"
-                      Opacity="{Binding Progress, ElementName=CurvePicture, Mode=OneWay}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <app:CurvePanel />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemContainerStyle>
-            <Style TargetType="ContentPresenter">
-              <Setter Property="app:CurvePanel.Right" Value="{Binding Right}" />
-              <Setter Property="app:CurvePanel.Up" Value="{Binding Up}" />
-            </Style>
-          </ItemsControl.ItemContainerStyle>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate>
-              <Thumb Style="{StaticResource CurvePoint}" AutomationProperties.Name="{Binding Text}"
-                     AutomationProperties.HelpText="Arrow keys move it, Delete removes it, Enter adds another." />
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </Grid>
-    </Border>
-    <TextBlock Text="{Binding PointHint}" TextWrapping="Wrap" Margin="{StaticResource GapBelowSmall}" />
-    <TextBlock Text="On the keyboard, Enter adds a point, Tab goes to it and the arrow keys move it. A harder press is further right, more pressure is higher. While you draw, a dot shows how hard you press."
-               Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
-    <TextBlock Text="{Binding CurveText}" Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowSmall}" />
-    <TextBlock Text="{Binding StartText}" TextWrapping="Wrap" />
-    <Slider Maximum="{x:Static app:PenModel.MaxStartPercent}" Value="{Binding StartPercent}" Tag="Start"
-            Style="{StaticResource CurveEnd}"
-            AutomationProperties.Name="Lightest press that draws, in percent of the hardest press"
-            AutomationProperties.HelpText="{Binding StartText}" />
-    <TextBlock Text="{Binding EndText}" TextWrapping="Wrap" />
-    <Slider Maximum="100" Minimum="{x:Static app:PenModel.MinEndPercent}" Value="{Binding EndPercent}" Tag="End"
-            Style="{StaticResource CurveEnd}"
-            AutomationProperties.Name="Press that gives full pressure, in percent of the hardest press"
-            AutomationProperties.HelpText="{Binding EndText}" />
+      <app:Headline Text="Pen feel" />
+      <TextBlock Text="{Binding PointHint}" Style="{StaticResource Words}" />
+      <WrapPanel Margin="{StaticResource ButtonsAbove}">
+        <RadioButton Content="Soft" Style="{StaticResource PaperChoice}" GroupName="Feel" IsChecked="{Binding IsSoft}"
+                     AutomationProperties.Name="Soft feel"
+                     AutomationProperties.HelpText="{x:Static app:PenModel.SoftHelp}" />
+        <RadioButton Content="Normal" Style="{StaticResource PaperChoice}" GroupName="Feel"
+                     IsChecked="{Binding IsNormal}" AutomationProperties.Name="Normal feel"
+                     AutomationProperties.HelpText="{x:Static app:PenModel.NormalHelp}" />
+        <RadioButton Content="Firm" Style="{StaticResource PaperChoice}" GroupName="Feel" IsChecked="{Binding IsFirm}"
+                     AutomationProperties.Name="Firm feel"
+                     AutomationProperties.HelpText="{x:Static app:PenModel.FirmHelp}" />
+        <RadioButton Content="Custom" Style="{StaticResource PaperChoice}" GroupName="Feel"
+                     IsChecked="{Binding IsCustom}" AutomationProperties.Name="Custom feel"
+                     AutomationProperties.HelpText="{x:Static app:PenModel.CustomHelp}" />
+      </WrapPanel>
+      <TextBlock Text="{Binding FeelText}" Style="{StaticResource Quiet}" Margin="{StaticResource GapAbove}" />
 
-    <TextBlock Text="Finger taps" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
-    <CheckBox Content="Undo and redo by finger taps" IsChecked="{Binding IsTapsOn}"
-              Margin="{StaticResource GapBelowSmall}" />
-    <TextBlock Text="Tap the iPad with two fingers to undo, with three to redo. The keys go to the program in front."
-               Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
-    <TextBlock Text="Buttons on the iPad" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
-    <CheckBox Content="Tools from the iPad" IsChecked="{Binding IsToolsOn}"
-              Margin="{StaticResource GapBelowSmall}" />
-    <TextBlock Text="The Undo and Redo buttons on the iPad's bar. The keys go to the program in front."
-               Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
-    <TextBlock Text="The part of the screen on the iPad" FontWeight="SemiBold" Margin="{StaticResource GapBelowSmall}" />
-    <CheckBox Content="Move with one finger" IsChecked="{Binding IsOneFingerOn}"
-              Margin="{StaticResource GapBelowSmall}" />
-    <CheckBox Content="Zoom and move with two fingers" IsChecked="{Binding IsViewOn}"
-              Margin="{StaticResource GapBelowSmall}" />
-    <TextBlock Text="The iPad starts with the largest part in the middle that fills it, and can move to any other part. The PC shows its edge for a moment. The button Recenter on the iPad's bar goes back."
-               Style="{StaticResource Quiet}" Margin="{StaticResource GapBelow}" />
+      <Button Content="Lightest and hardest press" Style="{StaticResource Row}" Click="OnPress" />
+      <Button Content="Undo and buttons" Style="{StaticResource Row}" Click="OnButtons" />
+      <Button Content="Part of the screen" Style="{StaticResource Row}" Click="OnView" />
 
-    <Button Content="Reset pen settings" HorizontalAlignment="Stretch" Margin="{StaticResource GapBelow}"
-            Click="OnReset" />
-
-    <TextBlock Text="Changes to the pen start with your next stroke." Style="{StaticResource Quiet}" />
-  </StackPanel>
+      <TextBlock Text="On the keyboard, Enter adds a point, Tab goes to it and the arrow keys move it. A harder press is further right, more pressure is higher. While you draw, a dot shows how hard you press."
+                 Style="{StaticResource Quiet}" Margin="{StaticResource GapAbove}" />
+      <TextBlock Text="Changes to the pen start with your next stroke." Style="{StaticResource Quiet}"
+                 Margin="{StaticResource GapAbove}" />
+      <Button Content="Reset pen settings" Style="{StaticResource PaperButton}" Margin="{StaticResource GapAbove}"
+              Click="OnReset" />
+    </StackPanel>
+    <app:Sheet.Foot>
+      <StackPanel>
+        <app:PenMessages DataContext="{Binding Pen}" />
+        <Button Content="Back" Style="{StaticResource PaperButton}" IsCancel="True" Click="OnBack" />
+      </StackPanel>
+    </app:Sheet.Foot>
+  </app:Sheet>
 </UserControl>
