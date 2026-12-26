@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Umbrapen.Injection.Tests" />
+    <InternalsVisibleTo Include="Umbrapen.Leak.Tests" />
     <ProjectReference Include="../Core/Umbrapen.Core.csproj" />
   </ItemGroup>
 </Project>

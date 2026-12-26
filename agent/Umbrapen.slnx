@@ -15,6 +15,7 @@
     <Project Path="tests/Core.Tests/Umbrapen.Core.Tests.csproj" />
     <Project Path="tests/CrashChild/Umbrapen.CrashChild.csproj" />
     <Project Path="tests/Injection.Tests/Umbrapen.Injection.Tests.csproj" />
+    <Project Path="tests/Leak.Tests/Umbrapen.Leak.Tests.csproj" />
     <Project Path="tests/Network.Tests/Umbrapen.Network.Tests.csproj" />
     <Project Path="tests/Platform.Tests/Umbrapen.Platform.Tests.csproj" />
     <Project Path="tests/Session.Tests/Umbrapen.Session.Tests.csproj" />

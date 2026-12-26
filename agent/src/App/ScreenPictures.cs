@@ -44,6 +44,8 @@ internal sealed class ScreenPictures : INamedPictureSource
         + "messages, and passwords wherever they can be read. Windows is asked to keep Umbrapen's own window out, but "
         + "promises nothing.";
 
+    public static void EndThread() => WpfThread.End();
+
     /// <param name="agreed">What the user agreed to show.</param>
     /// <param name="open">Opens the monitor, on the thread that makes the pictures.</param>
     /// <param name="view">What the iPad covers now, or null when nobody knows. It must not wait.</param>

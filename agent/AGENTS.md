@@ -2,6 +2,10 @@
 
 - **Check:** `bash scripts/check.sh agent` from the repository root: locked restore, format, build, tests.
 - **Random input:** those tests run a few fixed seeds. `UMBRAPEN_LONG_TESTS=30` runs 30 times as many, by hand only.
+- **Leaks:** `tests/Leak.Tests` repeats what the program does for days and fails when memory, handles, windows, timers or
+  listeners grow with the count. The check runs its short version. The long one, about 6 minutes, by hand:
+  `UMBRAPEN_LONG_TESTS=16 dotnet run --project tests/Leak.Tests` in this folder. For the real program,
+  `scripts/dev/watch-usage.ps1` writes its use of the PC to a file once a minute.
 - **Fuzzer:** after a change to `src/Core/Protocol` or `src/Session`, run `bash scripts/fuzz.sh`
   ([`tests/Fuzz/README.md`](tests/Fuzz/README.md)). No check runs it.
 - **`src/Core` is pure:** no I/O, no Windows calls, no system clock. Everything else arrives as its own project when

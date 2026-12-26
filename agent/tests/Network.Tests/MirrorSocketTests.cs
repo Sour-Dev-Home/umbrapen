@@ -502,6 +502,62 @@ public sealed class MirrorSocketTests
         Assert.True(mirror.Mirroring.Agreement.IsEnded);
     }
 
+    /// <summary>What a source does as its thread's last call may fail. By then the mirroring is over.</summary>
+    [Theory]
+    [InlineData("a picture fails", false)]
+    [InlineData("a picture fails", true)]
+    [InlineData("the source stays", false)]
+    [InlineData("the source stays", true)]
+    [InlineData("the connection is cut", false)]
+    [InlineData("the connection is cut", true)]
+    public async Task The_threads_last_call_comes_after_every_end_and_hides_nothing(string end, bool throws)
+    {
+        var failed = new ConcurrentQueue<Exception>();
+        // One for the pen and one for the pictures.
+        using var mirror = await Mirror.StartAsync(new() { MaxWebSocketsPerAddress = 2 }, failed: failed.Enqueue);
+        var calls = new ConcurrentQueue<(bool IsEnded, bool IsDisposed)>();
+        mirror.Pictures.Fails = end == "a picture fails";
+        mirror.Pictures.StaysOpen = end == "the source stays";
+        mirror.Pictures.AtThreadsEnd = () =>
+        {
+            calls.Enqueue((mirror.Mirroring.IsEnded, mirror.Pictures.IsDisposed));
+            if (throws)
+                throw new NotSupportedException("The last call broke");
+        };
+
+        await mirror.OpenAsync();
+        if (!mirror.Pictures.Fails)
+            await mirror.ReceiveAsync();
+        if (mirror.Pictures.StaysOpen)
+        {
+            mirror.Pictures.Loses = PictureLoss.Unknown;
+            await mirror.AnswerAsync();
+            mirror.Later(100);
+        }
+        else if (!mirror.Pictures.Fails)
+        {
+            mirror.Socket.Abort();
+        }
+
+        await Listening.Eventually(() => !calls.IsEmpty);
+        Assert.Equal((true, true), Assert.Single(calls));
+        // The place is free again.
+        var head = "";
+        var patience = Listening.Patience();
+        while (!head.StartsWith("HTTP/1.1 101", StringComparison.Ordinal))
+        {
+            await Task.Delay(10, patience);
+            (var tcp, head) = await mirror.Listening.UpgradeAsync();
+            using (tcp)
+            {
+            }
+        }
+
+        Assert.DoesNotContain(failed, failure => failure is NotSupportedException);
+        if (mirror.Pictures.Fails)
+            Assert.Equal("No encoder.", Assert.Single(failed).Message);
+    }
+
     [Fact]
     public async Task A_slow_picture_does_not_put_off_the_next_one()
     {
@@ -1113,7 +1169,26 @@ public sealed class MirrorSocketTests
             return true;
         }
 
-        public void Dispose() => _isDisposed = true;
+        // Each mirroring has its own thread, and the tests run side by side.
+        [ThreadStatic]
+        private static FakePictures? _onThisThread;
+
+        /// <summary>The thread's last call.</summary>
+        public Action? AtThreadsEnd { get; set; }
+
+        /// <summary>It can't be disposed.</summary>
+        public bool StaysOpen { get; set; }
+
+        public void OpenHere() => _onThisThread = this;
+
+        public static void EndThread() => _onThisThread?.AtThreadsEnd?.Invoke();
+
+        public void Dispose()
+        {
+            _isDisposed = true;
+            if (StaysOpen)
+                throw new InvalidOperationException("It stays.");
+        }
     }
 
     /// <summary>A pen session that was offered a mirroring, and the iPad's end of the picture connection.</summary>
@@ -1157,6 +1232,7 @@ public sealed class MirrorSocketTests
             listening.Server.EnableMirroring(
                 scope =>
                 {
+                    pictures.OpenHere();
                     pictures.Agreed = scope;
                     pictures.Opened++;
                     return pictures;

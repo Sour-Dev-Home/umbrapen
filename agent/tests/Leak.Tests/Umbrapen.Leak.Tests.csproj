@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- In a process of its own, because it measures the whole process. It shows no window, reads no screen, moves no
+       pen, and listens on the loopback address only. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Umbrapen.Leak.Tests</RootNamespace>
+    <!-- LibraryImport generates its marshalling code with pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- A collection in the background would still run while the test measures. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- Code that is compiled again after some use takes new memory, which looks like a leak. -->
+    <TieredCompilation>false</TieredCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A leak that runs away ends this process at 1 GB instead of filling the PC. -->
+    <RuntimeHostConfigurationOption Include="System.GC.HeapHardLimit" Value="1000000000" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3.mtp-v2" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The simulated iPad, network, time and monitor of the other tests. -->
+    <Compile Include="../Session.Tests/Sessions/CountingKeyboard.cs;../Session.Tests/Sessions/TestClient.cs;../Session.Tests/Sessions/World.cs" LinkBase="Session" />
+    <Compile Include="../App.Tests/TestNetwork.cs;../App.Tests/TestTime.cs;../App.Tests/Capture/FakeDesktop.cs" LinkBase="App" />
+    <Compile Include="../Shared/LongRun.cs" Link="LongRun.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/App/Umbrapen.App.csproj" />
+  </ItemGroup>
+</Project>

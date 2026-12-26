@@ -84,6 +84,9 @@ internal sealed partial class SessionServer
     /// <summary>What the pictures show, in the source's own words, for the question.</summary>
     public string WhatPicturesShow { get; private set; } = "";
 
+    /// <summary>What the source of pictures needs as the last call on each of its threads.</summary>
+    public Action? EndPictureThread { get; private set; }
+
     /// <param name="pictures">Makes a source for the agreed monitor.</param>
     /// <param name="reach">What the pen can reach now, or null when that can't be shown. From any thread.</param>
     /// <param name="signSaysSeen">
@@ -104,7 +107,7 @@ internal sealed partial class SessionServer
         {
             (Pictures, _reach, MirrorTimings) = (pictures, reach, timings);
             (MirrorFailed, MirrorTurns, PicturesLost, SignSaysSeen) = (failed, turns, lost, signSaysSeen);
-            WhatPicturesShow = TSource.WhatItShows;
+            (WhatPicturesShow, EndPictureThread) = (TSource.WhatItShows, TSource.EndThread);
         }
     }
 

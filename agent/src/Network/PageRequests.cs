@@ -48,6 +48,7 @@ internal sealed class PageRequests(
                 {
                     Failed = failed,
                     Turns = turns,
+                    EndThread = server.EndPictureThread,
                     Lost = server.PicturesLost,
                     Look = server.LookBeforePicture,
                     SignSaysSeen = server.SignSaysSeen,

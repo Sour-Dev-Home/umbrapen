@@ -69,5 +69,13 @@ internal interface INamedPictureSource : IPictureSource
 {
     /// <summary>A sentence for the question on the PC.</summary>
     static abstract string WhatItShows { get; }
+
+    /// <summary>
+    /// The last call on a thread that made pictures, after every source there was disposed: lets go of what they left
+    /// with the thread. None is made there again.
+    /// </summary>
+    static virtual void EndThread()
+    {
+    }
 }
 #endif

@@ -54,6 +54,9 @@ internal sealed class MirrorSocket(
     /// <summary>Paces the waiting instead of <see cref="IdleWaitMs"/>, which Windows rounds up to its own tick.</summary>
     public Func<WaitHandle>? Turns { get; init; }
 
+    /// <summary>The last call on the thread of the pictures, after the mirroring has ended. It may throw.</summary>
+    public Action? EndThread { get; init; }
+
     /// <summary>Returns when the connection is over. It doesn't throw.</summary>
     public async Task RunAsync(WebSocket socket, CancellationToken requestAborted)
     {
@@ -134,8 +137,20 @@ internal sealed class MirrorSocket(
             }
             finally
             {
+                // First, so that the user's yes and the sign never wait for the thread's last call.
                 mirroring.End();
-                done.SetResult();
+                try
+                {
+                    EndThread?.Invoke();
+                }
+                catch (Exception)
+                {
+                    // It costs a few handles, and is no news beside what ended the pictures.
+                }
+                finally
+                {
+                    done.SetResult();
+                }
             }
         })
         {
