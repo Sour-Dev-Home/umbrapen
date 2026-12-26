@@ -73,6 +73,8 @@ internal sealed partial class ReportPage : UserControl
 
     private void OnDelete(object sender, RoutedEventArgs e) => Model.DeleteLog();
 
+    private void OnBack(object sender, RoutedEventArgs e) => Model.CloseReport();
+
     // A live region speaks only when it says that it changed.
     private void OnSaid(object sender, DataTransferEventArgs e) =>
         UIElementAutomationPeer.CreatePeerForElement((TextBlock)sender)

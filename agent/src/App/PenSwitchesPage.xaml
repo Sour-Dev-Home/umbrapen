@@ -1,0 +1,48 @@
+<!-- What the iPad may do besides drawing: two pages of switches. -->
+<UserControl x:Class="Umbrapen.App.PenSwitchesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Umbrapen.App"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <UserControl.Resources>
+    <Style x:Key="Switch" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+      <Setter Property="FontSize" Value="{DynamicResource TextSize}" />
+      <Setter Property="ContentTemplate" Value="{StaticResource WrappedText}" />
+      <Setter Property="Margin" Value="{StaticResource GapBelowSmall}" />
+    </Style>
+  </UserControl.Resources>
+  <app:Sheet x:Name="Frame">
+    <Grid>
+      <StackPanel Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=PenButtons}">
+        <app:Headline Text="Undo and buttons" />
+        <TextBlock Text="Finger taps" Style="{StaticResource Heading}" Margin="{StaticResource GapAbove}" />
+        <CheckBox Content="Undo and redo by finger taps" Style="{StaticResource Switch}"
+                  IsChecked="{Binding Pen.IsTapsOn}" />
+        <TextBlock Text="Tap the iPad with two fingers to undo, with three to redo. The keys go to the program in front."
+                   Style="{StaticResource Quiet}" Margin="{StaticResource GapBelowLarge}" />
+        <TextBlock Text="Buttons on the iPad" Style="{StaticResource Heading}" />
+        <CheckBox Content="Tools from the iPad" Style="{StaticResource Switch}" IsChecked="{Binding Pen.IsToolsOn}" />
+        <TextBlock Text="The Undo and Redo buttons on the iPad's bar. The keys go to the program in front."
+                   Style="{StaticResource Quiet}" />
+      </StackPanel>
+      <StackPanel Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=PenView}">
+        <app:Headline Text="Part of the screen" />
+        <TextBlock Text="How fingers on the iPad choose it." Style="{StaticResource Words}"
+                   Margin="{StaticResource GapBelow}" />
+        <CheckBox Content="Move with one finger" Style="{StaticResource Switch}"
+                  IsChecked="{Binding Pen.IsOneFingerOn}" />
+        <CheckBox Content="Zoom and move with two fingers" Style="{StaticResource Switch}"
+                  IsChecked="{Binding Pen.IsViewOn}" />
+        <TextBlock Text="The iPad starts with the largest part in the middle that fills it, and can move to any other part. The PC shows its edge for a moment. The button Recenter on the iPad's bar goes back."
+                   Style="{StaticResource Quiet}" />
+      </StackPanel>
+    </Grid>
+    <app:Sheet.Foot>
+      <StackPanel>
+        <app:PenMessages DataContext="{Binding Pen}" />
+        <Button Content="Back" Style="{StaticResource PaperButton}" IsCancel="True" Click="OnBack" />
+      </StackPanel>
+    </app:Sheet.Foot>
+  </app:Sheet>
+</UserControl>

@@ -9,8 +9,8 @@
         UseLayoutRounding="True">
   <!-- The window covers the monitor. Only this moves and changes size. -->
   <Border x:Name="Edge" Opacity="0" HorizontalAlignment="Left" VerticalAlignment="Top"
-          BorderThickness="{StaticResource OutlineEdge}" CornerRadius="{StaticResource CardRadius}"
-          BorderBrush="{DynamicResource AccentFillColorDefaultBrush}">
+          BorderThickness="{StaticResource OutlineEdge}" CornerRadius="{StaticResource OutlineRadius}"
+          BorderBrush="{DynamicResource AccentBrush}">
     <Border.RenderTransform>
       <TranslateTransform x:Name="Offset" />
     </Border.RenderTransform>

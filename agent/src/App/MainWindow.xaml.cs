@@ -1,7 +1,5 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -16,14 +14,18 @@ internal sealed partial class MainWindow : Window
 
     public MainWindow(WindowModel model)
     {
+        Look.Follow(this);
         InitializeComponent();
+        FitInto(SystemParameters.WorkArea.Size);
         _model = model;
         DataContext = model;
         model.PropertyChanged += OnModelChanged;
-        model.Noticed += () => ScrollTo(NoticeCard);
         model.Captures.Apply = KeepOut;
         IsVisibleChanged += (_, _) => AwaitFrames();
         StateChanged += (_, _) => AwaitFrames();
+        // The text size may have changed in Windows' settings meanwhile.
+        Activated += (_, _) => Look.Refresh();
+        CaptionColour.Follow(this, Ground);
         AddMirroring();
     }
 
@@ -75,6 +77,16 @@ internal sealed partial class MainWindow : Window
         Topmost = false;
     }
 
+    /// <summary>
+    /// Makes the window small enough for this much of the screen: at 225 % scaling, a monitor of 1920 x 1080 is lower
+    /// than the window's usual least height.
+    /// </summary>
+    internal void FitInto(Size room)
+    {
+        (MinWidth, MinHeight) = (Math.Min(MinWidth, room.Width), Math.Min(MinHeight, room.Height));
+        (Width, Height) = (Math.Min(Width, room.Width), Math.Min(Height, room.Height));
+    }
+
     protected override void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
@@ -89,11 +101,10 @@ internal sealed partial class MainWindow : Window
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(WindowModel.SaveText) && _model.SaveText is not null)
-            ScrollTo(SaveLine);
         if (e.PropertyName != nameof(WindowModel.Page))
             return;
         AwaitFrames();
+        FitQuestion();
         if (!IsVisible)
             return;
         FocusDeny();
@@ -106,18 +117,10 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    // What is new to tell stands above the list, which may be scrolled far down.
-    private void ScrollTo(FrameworkElement part)
-    {
-        HomeScroll.UpdateLayout();
-        HomeScroll.ScrollToVerticalOffset(part.TransformToAncestor((Visual)HomeScroll.Content).Transform(default).Y);
-    }
-
-    // Enter must never let a stranger in, whatever had the focus before.
     private void FocusDeny()
     {
         if (_model.Page == WindowPage.Question)
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => Keyboard.Focus(Deny));
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, QuestionPart.FocusDeny);
         FocusCancel();
     }
 
@@ -126,45 +129,5 @@ internal sealed partial class MainWindow : Window
 
     partial void FocusCancel();
 
-    private void OnPause(object sender, RoutedEventArgs e) => _model.SetPaused(!_model.IsPaused);
-
-    private void OnAdd(object sender, RoutedEventArgs e) => _model.AddDevice();
-
-    private void OnConnect(object sender, RoutedEventArgs e)
-    {
-        _model.ConnectDevice();
-        HomeScroll.ScrollToTop();
-    }
-
-    private void OnStopWaiting(object sender, RoutedEventArgs e) => _model.StopWaiting();
-
-    // A fixed address of Windows' own settings app.
-    private void OnNetworkSettings(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true })?.Dispose();
-
-    private void OnHome(object sender, RoutedEventArgs e) => _model.GoHome();
-
-    private void OnPen(object sender, RoutedEventArgs e) => _model.OpenPen();
-
-    private void OnReport(object sender, RoutedEventArgs e) => _model.OpenReport();
-
-    private void OnAllow(object sender, RoutedEventArgs e) => _model.Answer(allow: true);
-
-    private void OnDeny(object sender, RoutedEventArgs e) => _model.Answer(allow: false);
-
-    private void OnRemove(object sender, RoutedEventArgs e)
-    {
-        var device = (DeviceRow)((FrameworkElement)sender).DataContext;
-        if (!_model.MayRemove(device))
-            return;
-        var answer = MessageBox.Show(
-            this,
-            $"Remove {device.Name}? It can't control the pen until you pair it again.",
-            "Umbrapen",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.No);
-        if (answer == MessageBoxResult.Yes)
-            _model.Remove(device);
-    }
+    partial void FitQuestion();
 }

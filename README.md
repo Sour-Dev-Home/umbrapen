@@ -35,7 +35,8 @@ See [`docs/harness-plan.md`](docs/harness-plan.md).
 ## Licence
 - [Apache-2.0](LICENSE), except three development-tooling files (two under `.claude/`, plus
   `docs/agents/brief.md`), which are GPL-3.0 (see
-  [`CREDITS.md`](CREDITS.md) and [`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)).
+  [`CREDITS.md`](CREDITS.md) and [`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt)), and the font Gabarito, which is
+  [OFL-1.1](agent/src/App/Fonts/Gabarito-OFL.txt).
 - The iPad app's user-interface shell will live in a separate repository (ADR 0005).
 
 ## Security

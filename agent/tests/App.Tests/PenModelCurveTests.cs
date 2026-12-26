@@ -49,7 +49,6 @@ public sealed class PenModelCurveTests : IDisposable
         Assert.Equal(PenModel.CustomHelp, pen.FeelText);
         Assert.Contains(nameof(PenModel.Curve), changed);
         Assert.Contains(nameof(PenModel.CurveText), changed);
-        Assert.Contains(nameof(PenModel.CustomPoints), changed);
         Assert.Contains(nameof(PenModel.IsCustom), changed);
         Assert.Empty(_applied);
 

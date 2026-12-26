@@ -124,19 +124,16 @@ public sealed partial class WindowModelTests
     private void SaysThatOthersMaySeeTheCode()
     {
         _window.GoHome();
-        var renderer = new PageRenderer(_window);
+        var renderer = new PageRenderer(_window, SmallWidth, SmallHeight);
         _window.Captures.Apply = _ => false;
         _window.AddDevice();
         var texts = renderer.Render("code-seen-by-others");
-        Assert.Contains($"Open the Camera app and point it at the code. {OthersMaySee}", texts);
+        Assert.Contains($"Point its Camera app at the code. {OthersMaySee}", texts);
         // The window at its smallest still has the way out.
         var cancel = Assert.Single(renderer.All<System.Windows.Controls.Button>(), b => (string)b.Content == "Cancel");
-        Assert.InRange(renderer.BottomOf(cancel), 0, SmallestContentHeight);
+        Assert.InRange(renderer.BottomOf(cancel), 1, SmallHeight - PagePadding);
         _window.GoHome();
     }
-
-    // MinHeight 520 of the window, less the title bar and frame (about 32) and a margin below (16).
-    private const double SmallestContentHeight = 520 - 32 - 16;
 
     private static uint AffinityOf(nint window)
     {

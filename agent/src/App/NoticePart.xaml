@@ -1,0 +1,31 @@
+<!-- What the user must know, first on the first page and on the list of iPads. -->
+<UserControl x:Class="Umbrapen.App.NoticePart"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Umbrapen.App"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <StackPanel>
+    <Border Style="{StaticResource Card}" Visibility="{Binding Notice, Converter={StaticResource ShownIn}}">
+      <StackPanel>
+        <TextBlock Text="{Binding Notice}" Style="{StaticResource Words}" />
+        <Button Content="Open network settings" Margin="{StaticResource GapAbove}" Click="OnNetworkSettings">
+          <Button.Style>
+            <Style TargetType="Button" BasedOn="{StaticResource PaperButton}">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding OffersNetworkSettings}" Value="True">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Button.Style>
+        </Button>
+      </StackPanel>
+    </Border>
+    <TextBlock x:Name="SaveLine" Text="{Binding SaveText, NotifyOnTargetUpdated=True}" TargetUpdated="OnSaved"
+               Style="{StaticResource Words}" Margin="{StaticResource GapBelow}"
+               AutomationProperties.LiveSetting="Polite"
+               Visibility="{Binding SaveText, Converter={StaticResource ShownIn}}" />
+  </StackPanel>
+</UserControl>

@@ -128,7 +128,7 @@ rule on owed releases included, with these differences:
 
 **Built: undo and redo** (`spec-v0.md` §3 and §4). `TapKeys.cs` holds the rules for taps and buttons, so the limits
 and the order are one. The button sends when it is lifted, and a key held on it doesn't click again. "Tools from the
-iPad" is in "Pen settings". A press while it is off counts towards the 40, as a tap does, but not in the
+iPad" is in "Pen settings" (since 2026-12-25 "Pen feel", "Undo and buttons"). A press while it is off counts towards the 40, as a tap does, but not in the
 development build's count of taps. The program id isn't on the wire yet: `spec-v0.md` §3 says how it will be added.
 
 **The switch is on until the user turns it off** (decided by the maintainer, 2026-12-22). The first build had it off, and
@@ -225,6 +225,23 @@ does in each program. A straight line without a key, drawn by the agent at the l
 | Quick double taps | **The app sends both,** because people undo several times quickly. Only while the bar's tools are being changed is a second tap within 0.4 s ignored. The PC's limits (`spec-v0.md` §6) stay | Ignoring the second of two quick taps, for shaking hands | — | — |
 
 The new bar (turning while it is dragged, and the corner) isn't merged yet, because it hasn't been built on a Mac; the rest is, but none of it has been tried on a real iPad.
+
+## The PC window's look (2026-12-25)
+
+The maintainer approved mock-ups on 2026-12-25, so that the PC's window and the iPad app look alike: plum, paper and ink,
+one bold headline in Gabarito (`CREDITS.md`) at the lower left, one filled button, and a pencil whose shadow touches its
+tip when an iPad is connected.
+
+- **One thing at a time.** The first page says whether the pen draws. "iPads", "Pen feel" (with "Lightest and hardest
+  press", "Undo and buttons" and "Part of the screen") and, in development builds, "Measurements" are pages of their own. Before the
+  first iPad is paired there is only "Show the code" and "Report a problem".
+- **Contrast themes keep Windows' own colours,** in their documented pairs, and have no pencil. Every text has a contrast of
+  at least 4.5:1, large text 3:1, and the tests measure it on every page.
+- **Text follows Windows' text size** up to 225 %; headlines grow by a fifth at most, because they are large already. In a
+  small window the pencil goes first, then the words scroll, and the main buttons stay.
+- **Windows' own title bar stays,** in the page's colour from Windows 11 on
+  ([source](../raw-sources/windows-caption-colour-and-contrast.md)). One of our own could break snapping, contrast
+  themes and access by keyboard.
 
 ## Consequences
 

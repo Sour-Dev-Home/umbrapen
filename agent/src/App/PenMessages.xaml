@@ -1,0 +1,15 @@
+<!-- Above the Back button of the pen's pages, where nothing scrolls them away. The data is the PenModel. -->
+<UserControl x:Class="Umbrapen.App.PenMessages"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <StackPanel>
+    <TextBlock Style="{StaticResource PenHint}" Text="{Binding PenHint, NotifyOnTargetUpdated=True}"
+               TargetUpdated="OnSaid" AutomationProperties.LiveSetting="Polite" Margin="{StaticResource GapBelow}" />
+    <TextBlock Text="{Binding Problem, NotifyOnTargetUpdated=True}" TargetUpdated="OnSaid"
+               Style="{StaticResource Words}" AutomationProperties.LiveSetting="Polite"
+               Margin="{StaticResource GapBelow}"
+               Visibility="{Binding Problem, Converter={StaticResource ShownIn}}" />
+  </StackPanel>
+</UserControl>

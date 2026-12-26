@@ -9,7 +9,7 @@ namespace Umbrapen.App;
 /// </summary>
 internal sealed partial class PenModel
 {
-    public const string CustomHelp = "The curve you made below.";
+    public const string CustomHelp = "The curve you made above.";
 
     public const double MaxStartPercent = 100 * PressureCurve.MaxStart;
     public const double MinEndPercent = 35;
@@ -26,9 +26,6 @@ internal sealed partial class PenModel
 
     /// <summary>The curve in the picture, which a drag may not have applied yet.</summary>
     public PressureCurve Curve => Shown.Curve;
-
-    /// <summary>The picture on the Custom button: what choosing it gives.</summary>
-    public PointCollection CustomPoints => CurveDrawing.Points(_custom ?? Curve);
 
     public string CurveText =>
         $"A press half as hard as the hardest gives {Percent(Curve.Apply(0.5f))}% of the pressure.";

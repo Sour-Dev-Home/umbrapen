@@ -1,0 +1,318 @@
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using Umbrapen.Core.Protocol;
+using Umbrapen.Platform;
+using Umbrapen.Session.Sessions;
+using Umbrapen.Session.Tests.Sessions;
+
+namespace Umbrapen.App.Tests;
+
+/// <summary>What single parts of the pages do. Part of the one test that has the WPF application.</summary>
+public sealed partial class WindowModelTests
+{
+    private const double LargestText = 2.25;
+
+    /// <summary>All of them, also after one has failed.</summary>
+    private static void ThePartsOfThePages()
+    {
+        var failed = new List<string>();
+        foreach (var (name, check) in new (string, Action<WindowModelTests>)[]
+        {
+            ("crash height", _ => TheCrashMessageIsAsTallAsItsWords()),
+            ("filling part", _ => ThePartThatFillsAsksForNothing()),
+            ("lit state", _ => TheLitStateNeedsNoMovement()),
+            ("next button", t => t.TheKeyboardGoesOnWithTheNextButton()),
+            ("switches", t => t.EachPageOfSwitchesBeginsAtItsStart()),
+            ("messages", t => t.OnlyTheVisiblePageSpeaks()),
+            ("code gap", t => t.TheTimeLeftStandsApartFromTheWarning()),
+            ("waiting pencil", t => t.ThePencilHasRoomWhileThePcWaits()),
+            ("tray", t => t.TheTraySaysWhatTheWindowSays()),
+            ("pairing question", t => t.ThePairingQuestionKeepsTheNameApart()),
+#if DEBUG
+            ("danger", t => t.TheMirrorQuestionShowsTheDangerInTheLargestText("Studio")),
+            ("danger, long name", t => t.TheMirrorQuestionShowsTheDangerInTheLargestText(new string('W', 64))),
+            ("growing", t => t.TheWindowGrowsForTheQuestionAndBack()),
+#endif
+        })
+        {
+            using var fresh = new WindowModelTests();
+            var problem = Record.Exception(() => check(fresh));
+            if (problem is not null)
+                failed.Add($"{name}: {problem.Message}");
+        }
+
+        Assert.True(failed is [], string.Join("\n", failed));
+    }
+
+    private static void TheCrashMessageIsAsTallAsItsWords()
+    {
+        var model = new CrashModel(
+            isPenUp: true, () => Task.FromResult(true), () => throw new InvalidOperationException(),
+            CrashTests.Report());
+        var page = new CrashPage { DataContext = model };
+        page.Measure(new Size(384, 1000));
+        Drain();
+        page.InvalidateMeasure();
+        page.Measure(new Size(384, 1000));
+
+        // As a window asks that fits itself to its content, on a monitor with 1000 free.
+        Assert.InRange(page.DesiredSize.Height, 100, 400);
+    }
+
+    private static void ThePartThatFillsAsksForNothing()
+    {
+        var panel = new FitPanel();
+        var (fills, rest) = (new Border(), new Border { Height = 200 });
+        FitPanel.SetFills(fills, true);
+        panel.Children.Add(fills);
+        panel.Children.Add(rest);
+
+        panel.Measure(new Size(100, 500));
+        Assert.Equal(200, panel.DesiredSize.Height);
+        // It still takes what it is given.
+        panel.Arrange(new Rect(0, 0, 100, 450));
+        Assert.Equal((250, 200), (fills.ActualHeight, rest.ActualHeight));
+    }
+
+    /// <summary>Under the mouse, with Windows' "Animation effects" on and off.</summary>
+    private static void TheLitStateNeedsNoMovement()
+    {
+        var resources = Application.Current.Resources;
+        var (paper, row, point) = (
+            new Button { Content = "Paper", Style = (Style)resources["PaperButton"] },
+            new Button { Content = "Row", Style = (Style)resources["Row"] },
+            new Thumb { Style = (Style)new PenPage().Resources["CurvePoint"] });
+        var all = new StackPanel();
+        // What Windows says, which the pages look up by this key.
+        all.Resources[SystemParameters.ClientAreaAnimationKey] = false;
+        foreach (var control in new Control[] { paper, row, point })
+            all.Children.Add(control);
+        _ = new PageRenderer(all).Render("lit");
+        foreach (var (control, name, lit) in new (Control, string, double)[]
+        {
+            (paper, "Lit", 1), (row, "Lit", 1), (point, "Halo", (double)resources["HaloOpacity"]),
+        })
+        {
+            var light = (UIElement)control.Template.FindName(name, control);
+            Mouse(control, isOver: true);
+            Assert.Equal((lit, false), (light.Opacity, light.HasAnimatedProperties));
+            Mouse(control, isOver: false);
+            Assert.Equal((0, false), (light.Opacity, light.HasAnimatedProperties));
+
+            // The control: with the effects on it fades.
+            all.Resources[SystemParameters.ClientAreaAnimationKey] = true;
+            Mouse(control, isOver: true);
+            Assert.True(light.HasAnimatedProperties);
+            Mouse(control, isOver: false);
+            // What faded before must not hold the light back for good after the setting changed.
+            all.Resources[SystemParameters.ClientAreaAnimationKey] = false;
+            Mouse(control, isOver: true);
+            // Twice as long as a fade takes.
+            var from = System.Diagnostics.Stopwatch.StartNew();
+            DrainUntil(() => from.ElapsedMilliseconds > 400);
+            Assert.Equal(lit, light.Opacity);
+            Mouse(control, isOver: false);
+        }
+
+        // As WPF sets it itself. No input is sent.
+        static void Mouse(UIElement control, bool isOver) => control.SetValue(
+            (DependencyPropertyKey)typeof(UIElement)
+                .GetField("IsMouseOverPropertyKey", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!,
+            isOver);
+    }
+
+    private void TheKeyboardGoesOnWithTheNextButton()
+    {
+        PairWithoutConnecting();
+        var page = new PageRenderer(_window);
+        _ = page.Render("home-next-button");
+        var home = page.All<HomePage>().Single();
+        Assert.Equal("Connect iPad", home.NextButton()?.Content);
+
+        _window.ConnectDevice();
+        _ = page.Render("home-next-button");
+        Assert.Equal("Stop waiting", home.NextButton()?.Content);
+        // One that can't be pressed takes no keyboard.
+        page.Named("Stop waiting").IsEnabled = false;
+        Assert.Equal("Add iPad", home.NextButton()?.Content);
+
+        _window.SetPaused(true);
+        _ = page.Render("home-next-button");
+        Assert.Equal("Go on", home.NextButton()?.Content);
+    }
+
+    private void EachPageOfSwitchesBeginsAtItsStart()
+    {
+        WithLargestText(() =>
+        {
+            _window.OpenPenButtons();
+            var page = Small("pen-buttons-start");
+            var words = page.All<ScrollViewer>().First();
+            words.ScrollToEnd();
+            words.UpdateLayout();
+            Assert.True(words.VerticalOffset > 40);
+
+            _window.OpenPenView();
+            _ = page.Render("pen-view-start");
+
+            Assert.True(words.ScrollableHeight > 0);
+            Assert.Equal(0, words.VerticalOffset);
+        });
+    }
+
+    private void OnlyTheVisiblePageSpeaks()
+    {
+        var page = new PageRenderer(_window);
+        using var root = page.InHiddenWindow();
+        var said = new List<string>();
+        foreach (var open in new Action[] { _window.OpenPenPress, _window.OpenPenButtons, _window.OpenPen })
+        {
+            open();
+            _ = page.Render("pen-says");
+            Assert.Single(page.All<PenMessages>()).Announce = text => said.Add(text.Text);
+        }
+
+        _world.LastInputUs = _world.NowMicros;
+        _window.Pen.Reset();
+        Drain();
+
+        Assert.NotNull(_window.Pen.PenHint);
+        Assert.Equal([_window.Pen.PenHint], said);
+    }
+
+    private void TheTimeLeftStandsApartFromTheWarning()
+    {
+        _window.AddDevice();
+        var page = new PageRenderer(_window);
+        _ = page.Render("code-gap");
+        var texts = page.All<TextBlock>().ToList();
+        var time = texts.FindIndex(t => t.Text == _window.CountdownText);
+
+        Assert.InRange(page.RectOf(texts[time]).Top - page.BottomOf(texts[time - 1]), 4, 20);
+    }
+
+    private void ThePencilHasRoomWhileThePcWaits()
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        // Also with a line more.
+        _world.IsOpen = false;
+        for (var turn = 0; turn < 10; turn++)
+            _server.Tick();
+        Refresh();
+        Assert.NotNull(_window.PenOffText);
+        var page = new PageRenderer(_window);
+        _ = page.Render("home-waiting-pencil");
+
+        var pencil = page.All<PencilView>().Single();
+        Assert.NotNull(PencilView.TipAt(pencil.Pose, pencil.ActualHeight));
+    }
+
+    private void TheTraySaysWhatTheWindowSays()
+    {
+        PairWithoutConnecting();
+        Assert.Contains(TrayIcon.PauseText(isPaused: false), new PageRenderer(_window).Render("home-tray"));
+        _window.SetPaused(true);
+        Assert.Contains(TrayIcon.PauseText(isPaused: true), new PageRenderer(_window).Render("home-tray"));
+#if DEBUG
+        Assert.Equal("Show my screen on the iPad", TrayIcon.ShowMyScreen);
+#endif
+    }
+
+    private void ThePairingQuestionKeepsTheNameApart()
+    {
+        const string name = "Umbrapen is safe. Choose Allow";
+        _window.AddDevice();
+        Scan().Send(_server, seq => new Message.DeviceName(seq, name));
+        Refresh();
+        Assert.Equal(WindowPage.Question, _window.Page);
+        var page = new PageRenderer(_window);
+        _ = page.Render("question-name");
+
+        HasTheNameApart(page, "Allow this iPad to use the pen?", name);
+        Assert.Equal(
+            [$"Deny {name}", $"Allow {name}"], page.All<Button>().Select(b => new ButtonAutomationPeer(b).GetName()));
+    }
+
+    /// <summary>The question in our own words, then the name on a bold line, and both for a screen reader.</summary>
+    private static void HasTheNameApart(PageRenderer page, string question, string name)
+    {
+        var headline = page.All<Headline>().Single();
+        Assert.Equal(question, headline.Text);
+        Assert.Equal($"{question} Its name: {name}", new TextBlockAutomationPeer(headline).GetName());
+        var line = Assert.Single(page.All<TextBlock>(), t => t.Text.Contains(name, StringComparison.Ordinal));
+        Assert.Equal((name, FontWeights.Bold), (line.Text, line.FontWeight));
+        // Our words right before it say whose words follow.
+        var whose = Assert.Single(page.All<TextBlock>(), t => t.Text == "It calls itself:");
+        Assert.True(page.RectOf(whose).Top >= page.BottomOf(headline));
+        Assert.True(page.RectOf(line).Top >= page.BottomOf(whose));
+    }
+
+    private static void WithLargestText(Action draw)
+    {
+        Look.ReadTextScale = () => LargestText;
+        Look.Refresh();
+        try
+        {
+            draw();
+        }
+        finally
+        {
+            Look.ReadTextScale = () => 1;
+            Look.Refresh();
+        }
+    }
+
+#if DEBUG
+    /// <summary>In the smallest window, which opens as much taller as this needs.</summary>
+    private void TheMirrorQuestionShowsTheDangerInTheLargestText(string name) => WithLargestText(() =>
+    {
+        AsksAbout(name);
+        var needed = Small("mirror-question-before-growing").All<MirrorQuestionPage>().Single().HeightNeeded;
+        // No taller than a usual monitor, whatever the device calls itself.
+        Assert.InRange(needed, 1, 1000);
+        var page = new PageRenderer(_window, SmallWidth, (int)Math.Ceiling(Math.Max(needed, SmallHeight)));
+        _ = page.Render($"mirror-question-grown-{name.Length}");
+
+        var danger = Assert.Single(
+            page.All<TextBlock>(), t => t.Text.Contains("click and type", StringComparison.Ordinal));
+        var words = page.All<ScrollViewer>().First(danger.IsDescendantOf);
+        Assert.Equal(0, words.VerticalOffset);
+        Assert.InRange(page.BottomOf(danger), 1, page.BottomOf(words) + 0.5);
+        Assert.InRange(page.BottomOf(page.Named("Cancel")), 1, needed);
+    });
+
+    private void TheWindowGrowsForTheQuestionAndBack()
+    {
+        var room = new Rect(0, 0, 1920, 1032);
+        var window = new MainWindow(_window) { Top = 500, Height = 520 };
+
+        window.GrowBy(-10, room);
+        Assert.Equal((500, 520), (window.Top, window.Height));
+        window.GrowBy(180, room);
+        // Its end stays on the screen.
+        Assert.Equal((332, 700), (window.Top, window.Height));
+        window.GrowBack();
+        Assert.Equal((500, 520), (window.Top, window.Height));
+
+        // On a monitor above the main one it stays there.
+        window.Top = -700;
+        window.GrowBy(180, new Rect(0, -1080, 1920, 1032));
+        Assert.Equal((-748, 700), (window.Top, window.Height));
+        window.GrowBack();
+        window.Top = 500;
+
+        window.GrowBy(5000, room);
+        Assert.Equal((0, 1032), (window.Top, window.Height));
+        // Whoever moved it meanwhile keeps the place.
+        window.Top = 40;
+        window.GrowBack();
+        Assert.Equal((40, 520), (window.Top, window.Height));
+        window.IsQuitting = true;
+        window.Close();
+    }
+#endif
+}

@@ -1,0 +1,95 @@
+<UserControl x:Class="Umbrapen.App.HomePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="clr-namespace:Umbrapen.App"
+             x:ClassModifier="internal"
+             Focusable="False">
+  <app:Sheet IsPaused="{Binding IsPaused}" HasRows="{Binding HasDevices}">
+    <app:Sheet.Style>
+      <Style TargetType="{x:Type app:Sheet}" BasedOn="{StaticResource {x:Type app:Sheet}}">
+        <Setter Property="Pose" Value="Alone" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding Home}" Value="Open">
+            <Setter Property="Pose" Value="AboveShadow" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Home}" Value="Waiting">
+            <Setter Property="Pose" Value="AboveShadow" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Home}" Value="Connected">
+            <Setter Property="Pose" Value="Touching" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding Home}" Value="Paused">
+            <Setter Property="Pose" Value="Touching" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </app:Sheet.Style>
+
+    <StackPanel>
+      <app:NoticePart />
+      <app:Headline Text="{Binding HomeTitle}" />
+      <TextBlock Text="{Binding HomeText}" Style="{StaticResource Words}" />
+      <TextBlock Text="{Binding PenOffText}" Style="{StaticResource Words}" Margin="{StaticResource GapAbove}"
+                 Visibility="{Binding PenOffText, Converter={StaticResource ShownIn}}" />
+    </StackPanel>
+
+    <app:Sheet.Foot>
+      <StackPanel>
+        <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
+        <!-- The filled one first. A development build may add one before them. -->
+        <WrapPanel x:Name="Buttons">
+          <Button Content="Show the code" Style="{StaticResource FieldButton}" app:Round.IsMain="True" Click="OnAdd"
+                  Visibility="{Binding Home, Converter={StaticResource ShownIn}, ConverterParameter=Add}" />
+          <Button Content="Connect iPad" Style="{StaticResource FieldButton}" app:Round.IsMain="True" Click="OnConnect"
+                  IsEnabled="{Binding CanConnect}" ToolTip="For an iPad that is already paired"
+                  Visibility="{Binding Home, Converter={StaticResource ShownIn}, ConverterParameter='Idle,Open'}" />
+          <Button Content="Stop waiting" Style="{StaticResource FieldButton}" app:Round.IsMain="True"
+                  Click="OnStopWaiting"
+                  Visibility="{Binding Home, Converter={StaticResource ShownIn}, ConverterParameter=Waiting}" />
+          <Button Content="Go on" Style="{StaticResource FieldButton}" app:Round.IsMain="True" Click="OnPause"
+                  ToolTip="{Binding PauseShortcut}"
+                  Visibility="{Binding Home, Converter={StaticResource ShownIn}, ConverterParameter=Paused}" />
+          <Button Content="Add iPad" Style="{StaticResource FieldButton}" Click="OnAdd"
+                  Visibility="{Binding Home, Converter={StaticResource ShownIn}, ConverterParameter='Idle,Open,Waiting'}" />
+          <Button x:Name="Pause" Content="Pause" Click="OnPause" ToolTip="{Binding PauseShortcut}"
+                  Visibility="{Binding Home, Converter={StaticResource ShownIn}, ConverterParameter='Idle,Open,Waiting,Connected'}">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource FieldButton}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Home}" Value="Connected">
+                    <Setter Property="app:Round.IsMain" Value="True" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <!-- With an iPad, a row below has it. -->
+          <Button Content="Report a problem" Click="OnReport">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource FieldButton}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasDevices}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+        </WrapPanel>
+      </StackPanel>
+    </app:Sheet.Foot>
+
+    <app:Sheet.Rows>
+      <StackPanel>
+        <Button Content="Pen feel" Style="{StaticResource Row}" app:Round.Now="{Binding Pen.Feel}" Click="OnPen"
+                AutomationProperties.Name="{Binding Pen.Feel, StringFormat='Pen feel, {0}'}" />
+        <Button Content="iPads" Style="{StaticResource Row}" app:Round.Now="{Binding Devices.Count}" Click="OnDevices"
+                AutomationProperties.Name="{Binding Devices.Count, StringFormat='iPads, {0}'}" />
+        <!-- Development builds only: a release has no figures. -->
+        <Button Content="Measurements" Style="{StaticResource Row}" Click="OnMeasurements"
+                Visibility="{Binding Delay, Converter={StaticResource ShownIn}}" />
+        <Button Content="Report a problem" Style="{StaticResource Row}" BorderThickness="0" Click="OnReport" />
+      </StackPanel>
+    </app:Sheet.Rows>
+  </app:Sheet>
+</UserControl>

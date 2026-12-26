@@ -1,0 +1,226 @@
+<!-- The round buttons, and the rows that open a page. Round.cs has their own properties. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:app="clr-namespace:Umbrapen.App">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/Umbrapen;component/Tokens.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <!-- For the text of a button or a check box, which would be cut off otherwise. -->
+  <DataTemplate x:Key="WrappedText">
+    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+  </DataTemplate>
+
+  <Style x:Key="FocusRing" TargetType="Control">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Control">
+          <Rectangle Margin="{StaticResource FocusGap}" RadiusX="{StaticResource FocusRadius}"
+                     RadiusY="{StaticResource FocusRadius}" Stroke="{DynamicResource InkBrush}"
+                     StrokeThickness="{StaticResource FocusLine}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="FieldFocusRing" TargetType="Control">
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Control">
+          <Rectangle Margin="{StaticResource FocusGap}" RadiusX="{StaticResource FocusRadius}"
+                     RadiusY="{StaticResource FocusRadius}" Stroke="{DynamicResource OnFieldBrush}"
+                     StrokeThickness="{StaticResource FocusLine}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Under the mouse. Without Windows' animations it is there at once (Round.Moves). -->
+  <Storyboard x:Key="LightUp">
+    <DoubleAnimation Storyboard.TargetName="Lit" Storyboard.TargetProperty="Opacity" To="1"
+                     Duration="{StaticResource ButtonFade}">
+      <DoubleAnimation.EasingFunction>
+        <CubicEase EasingMode="EaseInOut" />
+      </DoubleAnimation.EasingFunction>
+    </DoubleAnimation>
+  </Storyboard>
+  <!-- It lets go at its end, or it would hold the light at 0 once the animations are off. -->
+  <Storyboard x:Key="LightDown" FillBehavior="Stop">
+    <DoubleAnimation Storyboard.TargetName="Lit" Storyboard.TargetProperty="Opacity" To="0"
+                     Duration="{StaticResource ButtonFade}">
+      <DoubleAnimation.EasingFunction>
+        <CubicEase EasingMode="EaseInOut" />
+      </DoubleAnimation.EasingFunction>
+    </DoubleAnimation>
+  </Storyboard>
+  <ControlTemplate x:Key="RoundTemplate" TargetType="ButtonBase">
+    <Border MinHeight="{TemplateBinding MinHeight}" Background="{TemplateBinding Background}"
+            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+            CornerRadius="{StaticResource ButtonRadius}">
+      <Grid>
+        <Border x:Name="Lit" Background="{TemplateBinding app:Round.Lit}" CornerRadius="{StaticResource ButtonInside}"
+                Opacity="0" />
+        <ContentPresenter x:Name="Text" Margin="{TemplateBinding Padding}" HorizontalAlignment="Center"
+                          VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <ControlTemplate.Triggers>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsMouseOver" Value="True" />
+          <Condition Property="app:Round.Moves" Value="True" />
+        </MultiTrigger.Conditions>
+        <MultiTrigger.EnterActions>
+          <BeginStoryboard Storyboard="{StaticResource LightUp}" />
+        </MultiTrigger.EnterActions>
+        <MultiTrigger.ExitActions>
+          <BeginStoryboard Storyboard="{StaticResource LightDown}" />
+        </MultiTrigger.ExitActions>
+      </MultiTrigger>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsMouseOver" Value="True" />
+          <Condition Property="app:Round.Moves" Value="False" />
+        </MultiTrigger.Conditions>
+        <Setter TargetName="Lit" Property="Opacity" Value="1" />
+      </MultiTrigger>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Text" Property="TextElement.Foreground"
+                Value="{Binding Path=(app:Round.OnLit), RelativeSource={RelativeSource TemplatedParent}}" />
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="Text" Property="Opacity" Value="{StaticResource PressedOpacity}" />
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+  <!-- The outlined one, on paper. With Round.IsMain the filled one. -->
+  <Style x:Key="PaperButton" TargetType="ButtonBase">
+    <Setter Property="Template" Value="{StaticResource RoundTemplate}" />
+    <Setter Property="ContentTemplate" Value="{StaticResource WrappedText}" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+    <Setter Property="FontSize" Value="{DynamicResource ButtonTextSize}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="MinHeight" Value="{StaticResource ButtonHeight}" />
+    <Setter Property="Padding" Value="{StaticResource ButtonPadding}" />
+    <Setter Property="Margin" Value="{StaticResource ButtonGap}" />
+    <Setter Property="BorderThickness" Value="{StaticResource ButtonEdge}" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Background" Value="{DynamicResource PaperButtonBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnPaperButtonBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OnPaperButtonBrush}" />
+    <Setter Property="app:Round.Lit" Value="{DynamicResource PaperLitBrush}" />
+    <Setter Property="app:Round.OnLit" Value="{DynamicResource OnPaperLitBrush}" />
+    <Setter Property="app:Round.Moves" Value="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}" />
+    <Style.Triggers>
+      <Trigger Property="app:Round.IsMain" Value="True">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="app:Round.Lit" Value="{DynamicResource AccentLitBrush}" />
+        <Setter Property="app:Round.OnLit" Value="{DynamicResource OnAccentLitBrush}" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Background" Value="{DynamicResource PaperButtonBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OffPaperBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OffPaperBrush}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- The same on plum. -->
+  <Style x:Key="FieldButton" TargetType="ButtonBase" BasedOn="{StaticResource PaperButton}">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FieldFocusRing}" />
+    <Setter Property="Background" Value="{DynamicResource FieldButtonBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnFieldButtonBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OnFieldButtonBrush}" />
+    <Setter Property="app:Round.Lit" Value="{DynamicResource FieldButtonLitBrush}" />
+    <Setter Property="app:Round.OnLit" Value="{DynamicResource OnFieldButtonLitBrush}" />
+    <Style.Triggers>
+      <Trigger Property="app:Round.IsMain" Value="True">
+        <Setter Property="Background" Value="{DynamicResource FieldMainBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnFieldMainBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource FieldMainBrush}" />
+        <Setter Property="app:Round.Lit" Value="{DynamicResource FieldMainLitBrush}" />
+        <Setter Property="app:Round.OnLit" Value="{DynamicResource OnFieldMainLitBrush}" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Background" Value="{DynamicResource FieldButtonBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OffFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource OffFieldBrush}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- One of a few, of which the chosen one is filled. -->
+  <Style x:Key="PaperChoice" TargetType="RadioButton" BasedOn="{StaticResource PaperButton}">
+    <Setter Property="Padding" Value="{StaticResource ChoicePadding}" />
+    <Style.Triggers>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="app:Round.IsMain" Value="True" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+  <!-- A line of paper that opens a page, with what that page is set to now. -->
+  <Style x:Key="Row" TargetType="Button">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+    <Setter Property="FontSize" Value="{DynamicResource TextSize}" />
+    <Setter Property="MinHeight" Value="{StaticResource RowHeight}" />
+    <Setter Property="Padding" Value="{StaticResource RowPadding}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="{StaticResource RowLine}" />
+    <Setter Property="Background" Value="{DynamicResource PaperBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    <Setter Property="app:Round.Lit" Value="{DynamicResource PaperLitBrush}" />
+    <Setter Property="app:Round.OnLit" Value="{DynamicResource OnPaperLitBrush}" />
+    <Setter Property="app:Round.Moves" Value="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border MinHeight="{TemplateBinding MinHeight}" Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <Grid>
+              <Border x:Name="Lit" Margin="{StaticResource RowLit}" Background="{TemplateBinding app:Round.Lit}"
+                      Opacity="0" />
+              <DockPanel Margin="{TemplateBinding Padding}">
+                <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="›" Margin="{StaticResource GapLeft}"
+                           VerticalAlignment="Center" Foreground="{DynamicResource QuietBrush}" />
+                <TextBlock x:Name="Now" DockPanel.Dock="Right" Text="{TemplateBinding app:Round.Now}"
+                           Margin="{StaticResource GapLeft}" VerticalAlignment="Center"
+                           FontSize="{DynamicResource SmallTextSize}" Foreground="{DynamicResource QuietBrush}" />
+                <TextBlock x:Name="Text" Text="{TemplateBinding Content}" TextWrapping="Wrap"
+                           VerticalAlignment="Center" />
+              </DockPanel>
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="app:Round.Moves" Value="True" />
+              </MultiTrigger.Conditions>
+              <MultiTrigger.EnterActions>
+                <BeginStoryboard Storyboard="{StaticResource LightUp}" />
+              </MultiTrigger.EnterActions>
+              <MultiTrigger.ExitActions>
+                <BeginStoryboard Storyboard="{StaticResource LightDown}" />
+              </MultiTrigger.ExitActions>
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="app:Round.Moves" Value="False" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Lit" Property="Opacity" Value="1" />
+            </MultiTrigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Text" Property="Foreground" Value="{DynamicResource OnPaperLitBrush}" />
+              <Setter TargetName="Now" Property="Foreground" Value="{DynamicResource OnPaperLitBrush}" />
+              <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource OnPaperLitBrush}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Text" Property="Opacity" Value="{StaticResource PressedOpacity}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

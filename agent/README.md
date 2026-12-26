@@ -2,20 +2,32 @@
 
 Receives pen samples from the iPad and gives them to Windows as a real pen. So far it can read and write the
 protocol's messages, move a simulated pen, encrypt a session's packets, pair a device, store its
-key and decide which one has the pen. Its window and tray icon (`src/App`) work. "Add iPad"
+key and decide which one has the pen. Its window and tray icon (`src/App`) work. "Add iPad" (before the first one, "Show the code")
 opens TCP port 47810 on a private network, and so does resuming after a pause that sent an iPad away (ADR 0012). With a
 paired iPad, starting Umbrapen and "Connect iPad" open it too, for 10 minutes (ADR 0018). It needs a rule in [Windows Firewall](#windows-firewall) and a debug
-build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program.
+build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program:
+in light and dark, two contrast themes, the smallest window, a low one, and with Windows' text size at 225 %.
+
+**The window's look** ([ADR 0014](../docs/adr/0014-tools-on-the-ipad.md), "The PC window's look"). Colours, sizes and
+durations are in `src/App/Tokens.xaml` only, once for each of light, dark and contrast. The shared parts are in
+`Parts.xaml` and `Buttons.xaml`. To check by hand, because no test opens a window (**not done yet**):
+1. Switch Windows between light and dark, and to a contrast theme and back, while the window is open: page and title bar
+   follow at once, and in a contrast theme every colour is Windows' own and the pencil is gone.
+2. Set Windows' text size (Settings, Accessibility) to 225 %, then click on the window: the text grows, the words
+   scroll, and the buttons stay.
+3. Snap the window to half the screen, maximise it, and make it as small as it goes.
+4. Go through every page with Tab, Enter and Escape, and once with Narrator: each page says its headline and its buttons.
 
 **After an error that nothing caught,** on any thread, Umbrapen lets go of the pen, writes one entry into the event log,
 starts a second copy that shows only the message (`--after-problem`), and ends. A crash of that copy shows a plain Windows box.
 Some errors can't be caught: after a stack overflow, a fail-fast or an access violation in native code, Windows ends
 Umbrapen at once, without a message, an entry or a lift of its own.
 
-**Pen settings** (in the window): the feel (Soft, Normal, Firm or your own pressure curve, "Custom"). A change counts
-from the next stroke, without
-reconnecting. Two switches, "Undo and redo by finger taps" and "Tools from the iPad" (the Undo and Redo buttons on its
-bar), count at once. Two more, "Move with one finger" and "Zoom and move with two fingers", count between strokes. All
+**Pen feel** (in the window, once an iPad is paired): the feel (Soft, Normal, Firm or your own pressure curve, "Custom").
+"Lightest and hardest press" has a page of its own. A change counts from the next stroke, without
+reconnecting. Under "Undo and buttons", two switches, "Undo and redo by finger taps" and "Tools from the iPad" (the Undo and
+Redo buttons on its bar), count at once. Under "Part of the screen", two more, "Move with one finger" and "Zoom and move
+with two fingers", count between strokes. All
 four are on until you turn them off. The choices are saved, but never the part of the screen that the fingers chose. They are
 saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
 guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
@@ -27,9 +39,9 @@ with the iPad's shape and can move to any part of the main monitor: "Checking th
 **Trying "Connect iPad"** (ADR 0018, by hand). Done so far (2026-12-22, iPad Air 3): the first part of step 3, a Quit and
 a new start; the iPad came back without a code within about 17 s, and the pen drew. Build the page (`pnpm build` in `web/`), start a development
 build and pair the iPad with "Add iPad" once. The page keeps its key only while it stays loaded, so never reload it here.
-1. **Away and back.** Press the iPad's side button and wait until the window says "Not connected" (a little over 2
+1. **Away and back.** Press the iPad's side button and wait until the window says "No iPad is connected" (a little over 2
    minutes). Press "Connect iPad": the window counts down from 10:00. Wake the iPad: it connects without a code.
-2. **A restart with the iPad asleep.** Let the iPad sleep until the window no longer says "Connected", then quit Umbrapen (tray icon, Quit) and start it again.
+2. **A restart with the iPad asleep.** Let the iPad sleep until the window no longer says "Ready to draw", then quit Umbrapen (tray icon, Quit) and start it again.
    Within about 2 seconds the window says that it waits. Wake the iPad: it connects without a code. If the page asks for
    one, write down how long the iPad slept: Safari may have dropped the page. Do it once more with a restart of the PC.
 3. **A restart with the iPad connected.** Scan a new code first if the page was loaded before this build, because an older
@@ -45,11 +57,12 @@ build and pair the iPad with "Add iPad" once. The page keeps its key only while 
 4. **Every end.** Start the wait again for each: "Stop waiting"; Ctrl+Alt+P, then again to resume; Win+L and unlock; an
    administrator prompt, answered with No; "Add iPad", then "Cancel". Within about a second the window no longer waits, and
    it doesn't start again by itself.
-5. **Ten minutes.** Leave it alone: it ends at 0:00, and the window says "Not connected".
-6. **Without an iPad.** Remove every iPad: "Connect iPad" is gone, and after a restart the window says "Not connected".
+5. **Ten minutes.** Leave it alone: it ends at 0:00, and the window says "No iPad is connected".
+6. **Without an iPad.** Remove every iPad (under "iPads"): the window says "Add your iPad", without "Connect iPad", also
+   after a restart.
 
 **Trying the pressure curve** (ADR 0017, by hand, with a paired iPad and a drawing program that shows pressure as line
-width). Press "Pen settings" and keep the window beside the drawing:
+width). Press "Pen feel" and keep the window beside the drawing:
 1. **The dot.** Draw with "Normal". A dot moves along the line, further right the harder you press, and goes when you
    lift the Pencil. Drawing feels the same with the page open as with it closed.
 2. **The points.** Put the Pencil down and wait two seconds. Drag the line up with the mouse: a point appears where you
@@ -59,7 +72,7 @@ width). Press "Pen settings" and keep the window beside the drawing:
    point to remove it. Start again from "Soft" and from "Firm": the line must not jump when you press it.
 3. **The keyboard.** Press Tab until the picture has a border. Enter adds a point, and a ring shows that it has the
    keyboard: the arrow keys move it, Delete removes it and Tab goes to the next. The sliders take the arrow keys too.
-4. **The lightest press.** Move the upper slider to about 10%. A lighter touch only moves the pointer; pressing harder
+4. **The lightest press.** Choose "Lightest and hardest press". Move the upper slider to about 10%. A lighter touch only moves the pointer; pressing harder
    draws. Look for lines that break up while you press lightly: that is the known weak spot.
 5. **Full pressure.** Move the lower slider left until a comfortable firm press gives the widest line. The points move
    along with both sliders.
@@ -148,7 +161,7 @@ and screen shares. No test takes a capture, so only these steps show that it wor
 1. On the first page, take a screenshot (Win+Shift+S): the window is in it.
 2. Press "Add iPad". While the code shows, take a screenshot, record the screen (Snipping Tool) and share your screen in
    the program you usually use: you see what is behind the window, never the code. On your own monitor it stays visible.
-3. Scan the code. While "Allow this iPad to control the pen?" shows, do the same.
+3. Scan the code. While "Allow … to use the pen?" shows, do the same.
 4. Allow the iPad, or choose "Deny". About half a second after the next page shows, the window is in screenshots again.
 5. Start the recording first, then press "Add iPad" and "Cancel" a few times, and close the window while a code shows.
    Step through the recording picture by picture: no frame shows a code or part of one, also not as the window comes back.
@@ -180,13 +193,15 @@ on the PC. **Before you draw, minimise Umbrapen's window or move it off the canv
 stroke over it goes to it.
 
 **The question:**
-1. Right-click the tray icon and choose "Show the main monitor on the iPad". Umbrapen's window comes to the front and
-   asks "Show the main monitor?", with the iPad's name below. The button for it is also in the window. The question says that the
-   iPad can see the whole screen and click anywhere on it, and names the monitor's size in pixels: check it.
-2. "Show the monitor" is grey for the first 2 s. "Cancel" has the focus, so Enter, Space and Esc all say no.
-3. While it asks, the pen does nothing on the PC. So neither can it press "Show the monitor".
+1. Right-click the tray icon and choose "Show my screen on the iPad". Umbrapen's window comes to the front and
+   asks "Show your screen on this iPad?", with the iPad's name below. The button for it in the window is "Show my screen on
+   it". The question says that whoever holds the iPad can control this PC and see everything on the main monitor. "More about
+   this" opens the rest, with the monitor's size in pixels: check it. With Windows' text size at 225 % and the window at its
+   smallest, it opens taller, so that you see "can control this PC" at once, and is small again after "Cancel".
+2. "Show my screen" is grey for the first 2 s. "Cancel" has the focus, so Enter, Space and Esc all say no.
+3. While it asks, the pen does nothing on the PC. So neither can it press "Show my screen".
 4. Switch to another window and back: the 2 s start again. Left alone, the question goes away after a minute.
-5. Try to choose "Show the main monitor on the iPad" with the pen: the window comes, says to put the pen down, and
+5. Try to choose "Show my screen on the iPad" with the pen: the window comes, says to put the pen down, and
    doesn't ask.
 
 **The sign.** Say yes with the mouse. At the top edge of the main monitor stands "iPad sees this screen." with
@@ -223,7 +238,7 @@ code can't be captured".
    picture. Lines from before the pictures keep their colour.
 3. **On the iPad,** top right, only while the pictures run: "Open ms" (decrypting one picture), "Decode ms", "Draw ms",
    all medians. The text has a solid ground; it is easy to read in light and in dark mode.
-4. **On the PC,** under the delay table: make, compress, seal, send and answered (handed over to the iPad's answer).
+4. **On the PC,** under "Measurements", below the table: make, compress, seal, send and answered (handed over to the iPad's answer).
 
 **Every end.** Start it again for each, with the question each time. The picture and the sign go away at once, and
 nothing comes back by itself:
@@ -269,15 +284,15 @@ minutes: when its screen goes off, the page is hidden, and after a minute of tha
 changed rectangle come first):
 - **Opening a picture takes over 4 ms (median):** "Open ms" on the iPad. Safari's clock may be coarse, so a figure near
   the limit is uncertain.
-- **The pen's transport p95 rises by over 5 ms.** Compare the **p95** column of the row **"Network"** (named
-  "Network, less waiting" once a frame has waited) in the delay table of the Umbrapen window. It takes two runs, both
+- **The pen's transport p95 rises by over 5 ms.** Compare the **"slow"** column (p95 in the saved file) of the row **"Network"** (named
+  "Network, less waiting" once a frame has waited) under "Measurements" in the Umbrapen window. It takes two runs, both
   from this folder with the page already built:
   1. **Without mirroring.** Quit Umbrapen (tray icon, Quit). Run `dotnet run --project src/App`. Press "Add iPad", scan
-     the code with the iPad and allow it. In the delay table press "Start again", draw for one minute, and write down
+     the code with the iPad and allow it. Under "Measurements" press "Start again", draw for one minute, and write down
      the Network p95.
   2. **With mirroring.** Quit Umbrapen (tray icon, Quit). Run `dotnet run --project src/App -- --mirror-test`. Press
-     "Add iPad", scan the new code and allow the iPad. Choose "Show the main monitor on the iPad" and say yes. When
-     the square moves, open the window, press "Start again", draw the same way for one minute, and write down the Network
+     "Add iPad", scan the new code and allow the iPad. Choose "Show my screen on the iPad" and say yes. When
+     the square moves, open the window, under "Measurements" press "Start again", draw the same way for one minute, and write down the Network
      p95.
 
   The limit is crossed if the second figure is more than 5 ms above the first. "Pictures a second" under the table says
@@ -303,9 +318,9 @@ dotnet run --project src/App -- --mirror-screen
 6. Press "Add iPad", scan the code and allow the iPad. Only Krita and Umbrapen are to be seen on the PC now.
 
 **The first picture.** In Krita, fill the document with one colour. **The iPad can reach all of the main monitor,** so
-everything on it counts as shown. Then "Show the main monitor on the iPad".
+everything on it counts as shown. Then "Show my screen on the iPad".
 1. **Read the question.** It must say "This is your real screen, live." If it says "made-up", stop: it is the wrong option. Check
-   the monitor's size in pixels. Say yes with the mouse. Then minimise Umbrapen's window and click Krita once.
+   the monitor's size in pixels ("More about this"). Say yes with the mouse. Then minimise Umbrapen's window and click Krita once.
 2. The sign appears first, then a picture. If none comes, move something on the screen once: a still screen may send nothing.
    **If it ends by itself,** write down the words and stop for today, also when they say that you can try again.
 3. **Zoom in on the iPad, wait a second, and drag with one finger,** slowly and fast, to every edge of the monitor. What
@@ -328,7 +343,7 @@ Umbrapen's window, a code, the lock screen or an administrator prompt; or if a p
 3. Another resolution, then back. After that a full-screen program, such as a video.
 4. "Add iPad": the pictures are gone before the code shows.
 
-**The figures,** zoomed out to the whole monitor, after a minute of drawing: under the delay table make, compress, seal, send,
+**The figures,** zoomed out to the whole monitor, after a minute of drawing: under "Measurements" make, compress, seal, send,
 answered and pictures a second; "Open ms" on the iPad; and the pen's Network p95 with and without, as above. Then film the
 monitor and the iPad together in slow motion: **over 100 ms from the PC's light to the iPad's is a reason to stop** (ADR 0016).
 
@@ -370,11 +385,11 @@ tests only write them down. Do it only when you are ready for that. Stop at the 
 note what happened.
 
 **Setup.** Save your work in every other program. Build the current page (`pnpm build` in `web/`), then start a
-development build in this folder (`dotnet run --project src/App`) and connect the iPad. Keep the delay table open: it is
-on the window's first page, under the paired devices. Open an empty Notepad.
+development build in this folder (`dotnet run --project src/App`) and connect the iPad. The count of taps is under
+"Measurements", below the table. Open an empty Notepad.
 
-1. **Switched off.** Type `one two` in Notepad and leave it in front. In "Pen settings", switch "Undo and redo by finger
-   taps" off. Tap the iPad with two fingers: the text stays. The count under the delay table goes up by one.
+1. **Switched off.** Type `one two` in Notepad and leave it in front. Under "Pen feel", "Undo and buttons", switch "Undo and redo by finger
+   taps" off. Tap the iPad with two fingers: the text stays. The count under "Measurements" goes up by one.
 2. **Switch it on** (with the mouse). Click into Notepad. Tap with two fingers: the last typing is undone. Tap with three:
    it comes back. Notepad decides how much one undo takes.
 3. **No key stays down.** Type `z`: a small `z` appears and nothing else happens. A capital would mean that Shift
@@ -384,7 +399,7 @@ on the window's first page, under the paired devices. Open an empty Notepad.
 5. **While drawing.** Maximise Notepad and delete its text, so that an undo would show. Hold the Pencil where it falls
    inside Notepad's empty text area, and nowhere else, and tap with two fingers: nothing happens. The iPad also holds
    taps back then, so this step doesn't test the agent's own rule.
-6. **Off means off.** Pause, tap: nothing. Then choose Resume, and wait until the iPad is connected again.
+6. **Off means off.** Pause, tap: nothing. Then choose "Go on" (in the window or the tray menu), and wait until the iPad is connected again.
    *Optional, if you can lock the PC:* lock it, tap, unlock: nothing happens, also not late.
 7. **German and French keyboards.** Add the layout in Windows' settings, choose it, and repeat step 2.
 8. **An administrator window in front.** Open Notepad with "Run as administrator" and type `one two` in it first. Tap: it
@@ -458,7 +473,7 @@ finger, the start and "Recenter" is new.
     draw across it with the Pencil: the program below gets everything and keeps the focus, and the taskbar stays.
     A notification that arrives while the outline shows appears as always. With mirroring, the iPad doesn't show the
     outline.
-11. **The switches** (with the mouse, in "Pen settings"). Move the part, then switch "Move with one finger" off: the part
+11. **The switches** (with the mouse, under "Pen feel", "Part of the screen"). Move the part, then switch "Move with one finger" off: the part
     stays, one finger does nothing and two still move it. Switch "Zoom and move with two fingers" off too: the iPad covers
     the part of step 1 again and no finger moves it, but a tap still undoes. Switch only one finger on, then both.
 12. **Old settings.** The first start after the update keeps your feel, your curve and your switches, and says nothing

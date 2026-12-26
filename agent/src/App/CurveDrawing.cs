@@ -7,21 +7,12 @@ namespace Umbrapen.App;
 /// <summary>Draws pressure curves, with the numbers the pen uses. Force goes right and the pen's pressure goes up.</summary>
 internal static class CurveDrawing
 {
-    // The size of the picture on a feel button, and how many pieces make a line look round. The user's points can bend
-    // it anywhere, and more than once.
-    private const double Width = 48;
-    private const double Height = 32;
+    // How many pieces make a line look round. The user's points can bend it anywhere, and more than once.
     private const int Pieces = 24;
     private const int PiecesWithPoints = 72;
 
-    public static PointCollection Soft { get; } = Points(PressureCurve.Soft);
-
-    public static PointCollection Normal { get; } = Points(PressureCurve.Normal);
-
-    public static PointCollection Firm { get; } = Points(PressureCurve.Firm);
-
-    /// <summary>The line for a feel button, or for a picture of another size.</summary>
-    public static PointCollection Points(PressureCurve curve, double width = Width, double height = Height)
+    /// <summary>The line in a picture of this size.</summary>
+    public static PointCollection Points(PressureCurve curve, double width, double height)
     {
         // A straight line has no joints, which would show as bumps.
         var pieces = curve.Points is not null ? PiecesWithPoints : curve.Power == 1 ? 1 : Pieces;

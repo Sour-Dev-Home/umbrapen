@@ -13,6 +13,7 @@ A pull request that adds or removes one changes this file too. Packages they pul
 | `QRCoder` (MIT) | Shane32/QRCoder | 1.10.0, `agent/Directory.Packages.props` | Turns the pairing link into a QR code; the app draws it itself | The pairing secret, inside the agent's process |
 | ASP.NET Core shared framework (`Microsoft.AspNetCore.App`, MIT) | Microsoft (.NET) | The installed .NET 10 runtime; `agent/global.json` pins the SDK. A `FrameworkReference`, not a package | Kestrel and WebSockets for the listener (`agent/src/Network`). The app doesn't use it yet; once it does, the PC needs this runtime too | Every packet from the network, inside the agent's process |
 | `System.Security.Cryptography.ProtectedData` (MIT) | Microsoft (.NET) | 10.0.16, `agent/Directory.Packages.props` | Windows' per-user protection (DPAPI) for the keys of paired devices (ADR 0011) | Those keys, inside the agent's process |
+| Gabarito Bold, a font (OFL-1.1) | The Gabarito Project Authors (naipefoundry) | The file itself, `agent/src/App/Fonts/Gabarito-Bold.ttf`; its hash is in [`CREDITS.md`](CREDITS.md) | The headlines in the Windows program's window | Windows' font code reads it, inside the agent's process |
 | CryptoKit (part of iPadOS) | Apple | The system's own, from iPadOS 26 (`Package.swift`) | X25519, ChaCha20-Poly1305, HMAC and HKDF for the app's encrypted session (ADR 0011). The app doesn't exist yet | Every key and message, inside the app |
 
 ## Build and test
