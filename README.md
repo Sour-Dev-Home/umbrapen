@@ -23,6 +23,10 @@ core in [`swift/`](swift/), and the page that stands in for the app during devel
 Windows Firewall keeps your iPad out until an administrator of the PC lets it in, once. If Umbrapen says that this is
 missing, or that another rule is in the way, follow [the steps for Windows Firewall](agent/README.md#windows-firewall).
 
+## Help and privacy
+- Something doesn't work: [troubleshooting](docs/troubleshooting.md).
+- What is stored and sent: [privacy](PRIVACY.md).
+
 ## How this project is built
 Much of the code and documentation is written with AI assistance (Claude), under the maintainer's direction. Each
 design decision is recorded by a person in an ADR, and every change is checked by commit guards and CI:
