@@ -43,6 +43,8 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
     event, an interruption or a new session ends that. On the page only its switches over a picture have the 10 s.
   - The app may draw an outline around a part that the PC hasn't confirmed (`isPartUnanswered`). The page draws none, and the
     outline in ADR 0014 is the PC's.
+  - "Zoom in", "Zoom out" and "Move" are the app's alone (ADR 0014), so their cases are in `ZoomAndMoveTests` and not in the
+    shared vectors. For them, a Pencil that lands on the bar takes back no wish that the PC hasn't answered.
 - **`DrawingInput` hears of the view through `ClientSession.inputHearsView`,** before the app's `onView`, and asks the session for
   the surface's size at every touch and tick. So the app can't forget to pass either on.
 - **Subtract two times only with `microseconds(from:to:)`:** they are unsigned, and events come late and out of order.

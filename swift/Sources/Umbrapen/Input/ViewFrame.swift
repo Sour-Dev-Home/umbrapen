@@ -29,6 +29,8 @@ struct ViewFrame {
     private static let roundingPx = 1.001
     /// Closer fingers count as this far apart: the space between two finger tips is no zoom any more.
     private static let minApart = 40.0
+    /// Of the zoom buttons (ADR 0014, "Zoom and Move by buttons").
+    private static let zoomStep = 1.5
 
     var area: MonitorPart
     var surface: SurfaceSize
@@ -51,9 +53,14 @@ struct ViewFrame {
     }
 
     func isAtStart(_ view: MonitorPart) -> Bool {
-        let start = edges(start)
+        isRounded(start, view)
+    }
+
+    /// Whether the PC's view is this part, but for its whole pixels.
+    func isRounded(_ part: ViewPart, _ view: MonitorPart) -> Bool {
+        let exact = edges(part)
         return [
-            view.left - start.left, view.top - start.top, view.width - start.width, view.height - start.height,
+            view.left - exact.left, view.top - exact.top, view.width - exact.width, view.height - exact.height,
         ].allSatisfy { abs($0) <= Self.roundingPx }
     }
 
@@ -79,6 +86,28 @@ struct ViewFrame {
         let size = (part.size / zoom).limited(to: Self.minSize...1)
         let (before, after) = (into(part.size, from), into(size, to))
         return inside(ViewPart(left: part.left + before.x - after.x, top: part.top + before.y - after.y, size: size))
+    }
+
+    /// The part one step of the zoom buttons closer or further away, as after a pinch around `line`, a pixel of the monitor.
+    /// Around the middle when there is none, or when `part` doesn't show it.
+    func zoomed(_ part: ViewPart, closer isCloser: Bool, around line: (x: Double, y: Double)?) -> ViewPart {
+        let shown = edges(part)
+        // A line that ends right at the edge counts, whatever the numbers here and the PC's rounding make of it.
+        let place = line.flatMap {
+            shown.holds($0, within: Self.roundingPx) ? shown.place(ofPixelX: $0.x, y: $0.y, on: surface) : nil
+        }
+        let (x, y) = place ?? (0.5, 0.5)
+        func fingers(_ apart: Double) -> Fingers {
+            Fingers(x: x * Double(surface.widthPt), y: y * Double(surface.heightPt), apart: apart)
+        }
+        let (near, far) = (fingers(Self.minApart), fingers(Self.minApart * Self.zoomStep))
+        return isCloser ? moved(part, from: near, to: far) : moved(part, from: far, to: near)
+    }
+
+    /// Whether the part is as small or as large as one can be, but for the PC's whole pixels.
+    func isAtLimit(_ part: MonitorPart, closer isCloser: Bool) -> Bool {
+        let limit = edges(ViewPart(left: 0, top: 0, size: isCloser ? Self.minSize : 1))
+        return abs(part.width - limit.width) <= Self.roundingPx && abs(part.height - limit.height) <= Self.roundingPx
     }
 
     /// The nearest part that lies inside the area and isn't too small.
