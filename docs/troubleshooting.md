@@ -23,6 +23,9 @@ awake and unlocked.
 | "This PC isn't on a network that your iPad can reach. Connect it to your home network and try again." | Do that |
 | "Windows treats this network as public, so Umbrapen doesn't connect here. If it is your own network, set it to private and try again." | Only on your own network: press "Open network settings" and set it to private |
 | "This PC is on several private networks. Disconnect the others, such as a VPN, and try again." | Disconnect the VPN. If the PC uses a cable and Wi-Fi together, disconnect one |
+| "Another connection on this PC, such as a VPN, a virtual machine or Wi-Fi beside a cable, gets in the way of your home network. Switch it off and try again." | Switch off the VPN or close the virtual machine. If the PC uses a cable and Wi-Fi together, disconnect one |
+| "Umbrapen only works on a home network, and this one's addresses look different. If this is your home network, Umbrapen can't use it yet." | Somewhere else than at home: use your home network. At home there is no way around it yet: please tell us |
+| "Windows didn't say clearly which network this PC is on. Try again, or restart Windows." | Try again. The same again? Restart Windows |
 | "Windows Firewall doesn't let your iPad in yet. An administrator has to allow it once: see "Windows Firewall" in Umbrapen's instructions. Then try again." | [to come with the installer] Keep the firewall on |
 | "Another rule in Windows Firewall is in the way. An administrator has to remove it: see "Windows Firewall" in Umbrapen's instructions. Then try again." | [to come with the installer] Keep the firewall on |
 | "Another program uses the port that Umbrapen needs (47810). Close it, or restart Windows, and try again." | Restart Windows |

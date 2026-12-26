@@ -33,6 +33,25 @@ public sealed partial class PlainWordsTests
         Assert.All(sentences, AssertPlain);
     }
 
+    [Fact]
+    public void Every_problem_has_words_of_its_own_and_names_no_address()
+    {
+        var texts = Enum.GetValues<ConnectionProblem>().ToDictionary(problem => problem, ProblemTexts.Of);
+
+        Assert.Equal(texts.Count, texts.Values.Distinct().Count());
+        // No digit but the port's.
+        Assert.All(texts.Values, text => Assert.DoesNotMatch("[0-9]", text.Replace($"{ConnectionParts.Port}", "")));
+        Assert.Equal(
+            "Another connection on this PC, such as a VPN, a virtual machine or Wi-Fi beside a cable, gets in the way of your home network. Switch it off and try again.",
+            texts[ConnectionProblem.OtherNetworkInTheWay]);
+        Assert.Equal(
+            "Umbrapen only works on a home network, and this one's addresses look different. If this is your home network, Umbrapen can't use it yet.",
+            texts[ConnectionProblem.NotHomeNetwork]);
+        Assert.Equal(
+            "Windows didn't say clearly which network this PC is on. Try again, or restart Windows.",
+            texts[ConnectionProblem.NetworkUnclear]);
+    }
+
     /// <summary>What an error says of itself can hold a path or a type. The program never even asks for it.</summary>
     [Fact]
     public void The_program_never_reads_the_text_the_stack_or_the_type_of_an_error()

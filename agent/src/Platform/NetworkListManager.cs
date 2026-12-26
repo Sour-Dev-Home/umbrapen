@@ -47,7 +47,7 @@ internal static class NetworkListManager
         void SlotSetName();
         void SlotGetDescription();
         void SlotSetDescription();
-        void SlotGetNetworkId();
+        Guid GetNetworkId();
         void SlotGetDomainType();
         void SlotGetNetworkConnections();
         void SlotGetTimeCreatedAndConnected();

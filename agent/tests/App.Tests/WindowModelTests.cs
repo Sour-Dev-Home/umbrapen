@@ -1060,6 +1060,7 @@ public sealed partial class WindowModelTests : IDisposable
         foreach (var problem in new[]
         {
             ConnectionProblem.FirewallMissing, ConnectionProblem.FirewallOther, ConnectionProblem.NoPage,
+            ConnectionProblem.OtherNetworkInTheWay, ConnectionProblem.NotHomeNetwork, ConnectionProblem.NetworkUnclear,
         })
         {
             // Takes the notice before it away.

@@ -4,7 +4,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Umbrapen.Platform;
 
 /// <summary>
-/// Declarations from <c>synchapi.h</c>, <c>wtsapi32.h</c> and <c>winuser.h</c>, Windows SDK 10.0.26100.0.
+/// Declarations from <c>synchapi.h</c>, <c>wtsapi32.h</c>, <c>winuser.h</c> and <c>netioapi.h</c>, Windows SDK
+/// 10.0.26100.0.
 /// </summary>
 internal static partial class NativeMethods
 {
@@ -65,6 +66,61 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetDesktopInfo(nint desktop, int kind, out int value, int bytes, out int needed);
+
+    /// <param name="family">Which routes.</param>
+    /// <param name="table">
+    /// The list, for <see cref="FreeRoutes"/>, when the answer is 0. It starts with a 32-bit count.
+    /// </param>
+    [LibraryImport("iphlpapi.dll", EntryPoint = "GetIpForwardTable2")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static partial uint GetRoutes(ushort family, out nint table);
+
+    [LibraryImport("iphlpapi.dll", EntryPoint = "FreeMibTable")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static partial void FreeRoutes(nint table);
+
+    /// <param name="level">How much to ask.</param>
+    /// <param name="row">With the adapter's index; Windows fills in the rest when the answer is 0.</param>
+    [LibraryImport("iphlpapi.dll", EntryPoint = "GetIfEntry2Ex")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static partial uint GetAdapter(int level, ref AdapterRow row);
+
+    /// <summary><c>MIB_IF_ROW2</c>, with the fields that are used. Windows writes all of its 1,352 bytes.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 1352)]
+    public struct AdapterRow
+    {
+        /// <summary>Stays 0, so that Windows goes by the index.</summary>
+        [FieldOffset(0)]
+        public ulong Luid;
+
+        [FieldOffset(8)]
+        public int Index;
+
+        /// <summary><c>IF_OPER_STATUS</c>, with the same numbers as .NET's.</summary>
+        [FieldOffset(1156)]
+        public int Status;
+    }
+
+    /// <summary>The first row's place in the list: rows hold a 64-bit number, so they start 8 bytes in.</summary>
+    public const int FirstRouteAt = 8;
+
+    /// <summary><c>MIB_IPFORWARD_ROW2</c>, with the fields that are read.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 104)]
+    public struct RouteRow
+    {
+        [FieldOffset(8)]
+        public int AdapterIndex;
+
+        [FieldOffset(12)]
+        public ushort Family;
+
+        /// <summary>As on the network: the first byte first.</summary>
+        [FieldOffset(16)]
+        public uint Destination;
+
+        [FieldOffset(40)]
+        public byte PrefixLength;
+    }
 
     /// <summary>
     /// The start of <c>WTSINFOEXW</c>. Its data holds 64-bit times, so it begins 8 bytes in, after the level.

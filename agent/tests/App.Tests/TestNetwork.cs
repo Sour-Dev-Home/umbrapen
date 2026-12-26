@@ -8,8 +8,13 @@ namespace Umbrapen.App.Tests;
 /// <summary>A network, a firewall and a listener that only pretend: nothing listens.</summary>
 internal sealed class TestNetwork
 {
-    public static readonly NetworkAdapter Home =
-        new(IsLan: true, HasRouter: true, NetworkCategory.Private, IPAddress.Parse("192.168.1.20"), 24);
+    public static readonly NetworkAdapter Home = new(
+        "home", Index: 7, IsLan: true, HasRouter: true, NetworkCategory.Private,
+        new Guid("11111111-1111-1111-1111-111111111111"), IPAddress.Parse("192.168.1.20"), 24);
+
+    /// <summary>What a look at a PC with these adapters gives, each with a route of its own.</summary>
+    public static NetworkFacts Facts(params NetworkAdapter[] adapters) => new(
+        adapters, new HashSet<int>(), [.. adapters.Select(one => new NetworkRoute(one.Index, 0, 0))]);
 
     public HomeNetwork Network { get; set; } = new HomeNetwork.Found(Home);
 

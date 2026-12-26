@@ -26,8 +26,9 @@
 - **The agent binds to one address,** that of the adapter on the private network, and never to all of them. A VPN can
   hold the PC's default route, so the default route alone doesn't tell which adapter the iPad can reach.
 - **After a pause** the port opens only on the address and subnet it had, after the same network and firewall checks,
-  and only for an iPad that is still paired. However long the pause was, another private network that gives the PC the
-  same address isn't noticed. Another paired device can connect in that time too. An iPad that wasn't
+  and only for an iPad that is still paired. Another private network that gives the PC the same address and mask is
+  noticed when Windows gives it another id `[NEEDS VERIFICATION: when Windows does, and how soon]` (N5 in
+  [`own-network-check.md`](../own-network-check.md)); otherwise it isn't. Another paired device can connect in that time too. An iPad that wasn't
   back yet when the user paused again may still come back after the second pause.
 - Windows' category says nothing about which ports the firewall leaves open, so both are checked.
 - Tests listen on the loopback address only.

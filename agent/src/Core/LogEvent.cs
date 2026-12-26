@@ -70,6 +70,8 @@ public enum LogEvent
     PortTaken = 65,
     NoPage = 66,
     NetworkChanged = 67,
+    OtherNetworkInTheWay = 68,
+    NotHomeNetwork = 69,
 
     // The program ended because of an error, and in which part. Never more about it than that.
     CrashedWindow = 70,
@@ -77,6 +79,9 @@ public enum LogEvent
     CrashedNetwork = 72,
     CrashedPicture = 73,
     CrashedOther = 74,
+
+    /// <summary>One more of the reasons from 60 to 69, which were all taken.</summary>
+    NetworkUnclear = 75,
 
     /// <summary>More happened than the log takes in one go.</summary>
     LeftOut = 90,

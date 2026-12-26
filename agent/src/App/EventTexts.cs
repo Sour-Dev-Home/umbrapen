@@ -11,7 +11,8 @@ internal static class EventTexts
         LogEvent.StrokeNotDrawn => $"A stroke wasn't drawn ({Why(line.Loss)})",
         LogEvent.StrokeLostStart => $"A stroke lost its start ({Why(line.Loss)})",
         >= LogEvent.ScreenPaused and <= LogEvent.ScreenClosed => $"PC screen ended: {WhyScreenEnded(line.What)}",
-        >= LogEvent.NoNetwork and <= LogEvent.NetworkChanged => $"No connection possible: {WhyNoConnection(line.What)}",
+        (>= LogEvent.NoNetwork and <= LogEvent.NotHomeNetwork) or LogEvent.NetworkUnclear =>
+            $"No connection possible: {WhyNoConnection(line.What)}",
         LogEvent.Started => "Umbrapen started",
         LogEvent.Closed => "Umbrapen closed",
         LogEvent.Connected => "Connected",
@@ -88,6 +89,9 @@ internal static class EventTexts
         LogEvent.PortTaken => "another program is in the way",
         LogEvent.NoPage => "no page for the iPad",
         LogEvent.NetworkChanged => "the network changed",
+        LogEvent.OtherNetworkInTheWay => "another connection of the PC is in the way",
+        LogEvent.NotHomeNetwork => "not a home network",
+        LogEvent.NetworkUnclear => "Windows didn't say clearly which network",
         _ => throw new ArgumentOutOfRangeException(nameof(what)),
     };
 }
