@@ -25,6 +25,7 @@ internal sealed partial class MainWindow : Window
         // The text size may have changed in Windows' settings meanwhile.
         Activated += (_, _) => Look.Refresh();
         CaptionColour.Follow(this, Ground);
+        AddMeasurements();
         AddMirroring();
     }
 
@@ -115,7 +116,10 @@ internal sealed partial class MainWindow : Window
         FocusCancel();
     }
 
-    // Mirroring exists in development builds only (MainWindow.Mirroring.cs). In a release these calls are gone.
+    // The delay table (MainWindow.Measurements.cs) and mirroring (MainWindow.Mirroring.cs) exist in development builds
+    // only. In a release these calls are gone.
+    partial void AddMeasurements();
+
     partial void AddMirroring();
 
     partial void FocusCancel();

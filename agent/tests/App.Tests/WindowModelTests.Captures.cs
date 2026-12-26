@@ -10,6 +10,11 @@ public sealed partial class WindowModelTests
     private const string OthersMaySee =
         "Others may see this code: stop sharing or recording your screen, and don't let anyone else scan it.";
 
+    // Beside the code. The last one is said by a development build only.
+    private const string HowToScan = "Open the Umbrapen app on your iPad, and scan this code inside the app.";
+    private const string DoNotShare = "Don't let anyone else scan it, and stop sharing your screen first.";
+    private const string ForTheTestPage = "For the test page, use the Camera app.";
+
     [Fact]
     public void The_window_is_kept_out_before_the_code_is_in_it()
     {
@@ -128,12 +133,45 @@ public sealed partial class WindowModelTests
         _window.Captures.Apply = _ => false;
         _window.AddDevice();
         var texts = renderer.Render("code-seen-by-others");
-        Assert.Contains($"Point its Camera app at the code. {OthersMaySee}", texts);
+        Assert.Contains($"{HowToScan} {OthersMaySee} {ForTheTestPage}", texts);
         // The window at its smallest still has the way out.
         var cancel = Assert.Single(renderer.All<System.Windows.Controls.Button>(), b => (string)b.Content == "Cancel");
         Assert.InRange(renderer.BottomOf(cancel), 1, SmallHeight - PagePadding);
+        TheWordsBesideTheCodeFitInTheLargestText($"{HowToScan} {OthersMaySee} {ForTheTestPage}");
+        _window.GoHome();
+
+        _window.Captures.Apply = _ => true;
+        _window.AddDevice();
+        TheWordsBesideTheCodeFitInTheLargestText($"{HowToScan} {DoNotShare} {ForTheTestPage}");
         _window.GoHome();
     }
+
+    /// <summary>In the smallest window: as wide as it, the rest by scrolling, and Cancel stays.</summary>
+    private void TheWordsBesideTheCodeFitInTheLargestText(string expected) => WithLargestText(() =>
+    {
+        var page = new PageRenderer(_window, SmallWidth, SmallHeight);
+        _ = page.Render("code-largest-text");
+        var words = Assert.Single(
+            page.All<System.Windows.Controls.TextBlock>(),
+            t => t.Visibility == System.Windows.Visibility.Visible
+                && t.Text.StartsWith(HowToScan, StringComparison.Ordinal));
+        Assert.Equal(expected, words.Text);
+        var area = page.RectOf(words);
+        Assert.InRange(area.Left, 0, SmallWidth);
+        Assert.InRange(area.Right, 0, SmallWidth);
+        // Scrolled to the end, the last line of all is inside what can be seen.
+        var scroll = page.All<System.Windows.Controls.ScrollViewer>().First(words.IsDescendantOf);
+        scroll.ScrollToEnd();
+        _ = page.Render("code-largest-text-end");
+        var last = Assert.Single(
+            page.All<System.Windows.Controls.TextBlock>(),
+            t => t.Text.StartsWith("Works for another", StringComparison.Ordinal));
+        var seen = page.RectOf(scroll);
+        Assert.InRange(page.BottomOf(last), seen.Top + 1, seen.Bottom + 0.5);
+        Assert.InRange(seen.Bottom, 1, SmallHeight);
+        var cancel = Assert.IsType<System.Windows.Controls.Button>(page.Named("Cancel"));
+        Assert.InRange(page.BottomOf(cancel), 1, SmallHeight - PagePadding);
+    });
 
     private static uint AffinityOf(nint window)
     {

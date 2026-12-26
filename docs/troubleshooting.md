@@ -31,8 +31,7 @@ awake and unlocked.
 
 ## Pairing is refused or fails
 
-1. Scan the code inside the Umbrapen app, even though the PC says "Point its Camera app at the code." Choose "Allow" on
-   the PC only if your own iPad says "Say yes on your PC".
+1. Scan the code inside the Umbrapen app. Choose "Allow" on the PC only if your own iPad says "Say yes on your PC".
 2. "The code has expired" (a code works for 2 minutes) or "That didn't work": press "Show a new code" and keep Umbrapen
    open on the iPad.
 3. The iPad says "Your PC said no", "This code was already used" or "No answer from your PC": get a new code and scan it.

@@ -21,8 +21,6 @@
       <app:PenPressPage Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=PenPress}" />
       <app:PenSwitchesPage
         Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter='PenButtons,PenView'}" />
-      <app:MeasurementsPage
-        Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Measurements}" />
       <app:ReportPage Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Report}" />
     </Grid>
   </app:Ground>

@@ -1,9 +1,18 @@
 <UserControl x:Class="Umbrapen.App.DelayTable"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              x:ClassModifier="internal"
-             Focusable="False" FontSize="{StaticResource DelayFontSize}">
+             Focusable="False" FontSize="{DynamicResource DelayFontSize}">
   <UserControl.Resources>
+    <!-- The table's measures. Here and not in Tokens.xaml, which is in a release too. -->
+    <sys:Double x:Key="DelayFontSize">12</sys:Double>
+    <GridLength x:Key="DelayTimeColumn">47</GridLength>
+    <GridLength x:Key="DelayCountColumn">40</GridLength>
+    <sys:Double x:Key="DelayMarkWidth">3</sys:Double>
+    <Thickness x:Key="DelayRowPadding">8,2,0,2</Thickness>
+    <Thickness x:Key="DelayHeadPadding">8,0,0,0</Thickness>
+
     <!-- One line of the table, so that the head and the rows share their columns. -->
     <Style x:Key="Cell" TargetType="TextBlock">
       <Setter Property="TextAlignment" Value="Right" />

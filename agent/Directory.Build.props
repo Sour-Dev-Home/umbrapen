@@ -9,4 +9,12 @@
     <!-- Every package, direct or not, is pinned with its hash in packages.lock.json; check.sh restores in locked mode. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
+  <!-- A release holds no path of the PC that built it: the compiler would write where the .pdb lay, which can name the
+       account (scripts/guards/check_release.py). A development build keeps the real paths. An empty Configuration is
+       the default, a development build. -->
+  <PropertyGroup Condition="'$(Configuration)' != 'Debug' And '$(Configuration)' != ''">
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <!-- PathMap doesn't reach the list of source folders that SourceLink writes into the .pdb. -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
 </Project>

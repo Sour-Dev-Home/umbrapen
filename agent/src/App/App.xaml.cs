@@ -40,7 +40,9 @@ internal sealed partial class App : Application
     /// <summary>For a copy that was started as administrator.</summary>
     public void Refuse() => Stop("Umbrapen doesn't run as administrator. Please start it normally.");
 
-    public void StartAgent(CrashHandler crash)
+    /// <param name="crash">For what nobody catches.</param>
+    /// <param name="crashReports">What Windows said about leaving the memory out of crash reports.</param>
+    public void StartAgent(CrashHandler crash, CrashReports crashReports)
     {
         DeviceStore store;
         try
@@ -58,7 +60,8 @@ internal sealed partial class App : Application
 
         Events = new EventLog(Path.Combine(Folder, EventLog.FileName), TimeProvider.System);
         _agent = new Agent(
-            store, Events, Path.Combine(Folder, "settings.json"), action => Dispatcher.BeginInvoke(action), crash);
+            store, Events, Path.Combine(Folder, "settings.json"), action => Dispatcher.BeginInvoke(action), crash,
+            crashReports);
         Show(_agent, _agent.Window);
     }
 

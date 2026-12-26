@@ -47,7 +47,10 @@ internal sealed class Agent : IDisposable
     /// <param name="settingsPath">The file with what the user chose about the pen.</param>
     /// <param name="post">Runs an action on the window's thread later.</param>
     /// <param name="crash">For what nobody catches on the thread for messages.</param>
-    public Agent(DeviceStore store, EventLog events, string settingsPath, Action<Action> post, CrashHandler crash)
+    /// <param name="crashReports">Whether crash reports leave the memory out. Without that, no mirroring.</param>
+    public Agent(
+        DeviceStore store, EventLog events, string settingsPath, Action<Action> post, CrashHandler crash,
+        CrashReports crashReports)
     {
         (_store, _events, _post, _messages) = (store, events, post, new MessageThread(crash));
         var clock = new SystemClock();
@@ -66,8 +69,8 @@ internal sealed class Agent : IDisposable
         _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay, taps) { Happened = events.Add };
         var addLost = AgentWiring.LostStrokes(_server, events.AddLost);
         StrokeWatch? watch = null;
-        Func<string>? mirrorTimes = null;
 #if DEBUG
+        Func<string>? mirrorTimes = null;
         var arguments = Environment.GetCommandLineArgs();
         _strokeLog = StrokeLog.For(arguments, Path.GetTempPath(), addLost);
         watch = _strokeLog?.Watch;
@@ -78,7 +81,7 @@ internal sealed class Agent : IDisposable
             mirrorTimes = timings.Text;
             var tell = AgentWiring.Notices(post, () => Window!);
             AgentWiring.TurnOnMirroring(
-                CrashReports.LeaveOutHeap,
+                crashReports,
                 () =>
                 {
                     if (isScreen)
@@ -114,9 +117,9 @@ internal sealed class Agent : IDisposable
             new PenModel(
                 settingsPath, ChosenSettings.For(pen.Choose, taps),
                 new PenGuard(clock, () => _server.Status.LastPenInputUs), pressing: () => pen.Pressing01),
-            delay is null
-                ? null
-                : new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, mirrorTimes),
+#if DEBUG
+            new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, mirrorTimes),
+#endif
             new ReportModel(
                 events.Read, events.TryDelete, MonitorSize.ReadAll, System.Windows.Clipboard.SetText,
                 System.Windows.Clipboard.GetText, TimeProvider.System));
@@ -203,9 +206,11 @@ internal sealed class Agent : IDisposable
         }
     }
 
+#if DEBUG
     private static DelayFiles DelayFolderBeside(string settingsPath) => new(
         Path.Combine(Path.GetDirectoryName(settingsPath)!, "delay"), TimeProvider.System,
         folder => Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose());
+#endif
 
     // [NEEDS VERIFICATION] On a PC with a screen to the left of or above the main one: injection counts from the
     // corner of all screens together, window positions from the main screen's.

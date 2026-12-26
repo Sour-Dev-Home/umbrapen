@@ -219,8 +219,17 @@ class ReleaseCase(unittest.TestCase):
         self.debug, self.release = tmp / "Debug" / "net", tmp / "Release" / "net"
         for folder in (self.debug, self.release):
             folder.mkdir(parents=True)
-            (folder / "Umbrapen.dll").write_bytes(b"nothing of note")
-        (self.debug / "Umbrapen.Network.dll").write_bytes(b"".join(check_release.MARKS.values()))
+            for dll, mark in check_release.REQUIRED.values():
+                (folder / dll).write_bytes(b"nothing of note\0" + mark)
+        path = b"\0" + rb"C:\made\up\Umbrapen.pdb" + b"\0"
+        for folder in (self.debug, self.release):
+            for dll in ("Umbrapen.Core.dll", "Umbrapen.Network.dll"):
+                (folder / dll).write_bytes(b"nothing of note")
+        for dll in self.debug.glob("*.dll"):
+            dll.write_bytes(dll.read_bytes() + path)
+        (self.debug / "Umbrapen.pdb").write_bytes(path)
+        words = "".join(check_release.WORDS.values()).encode("utf-16-le")
+        (self.debug / "Umbrapen.Network.dll").write_bytes(b"".join(check_release.MARKS.values()) + words + path)
 
     def test_a_release_without_mirroring_passes(self):
         self.assertEqual(check_release.check(self.debug, self.release), [])
@@ -235,7 +244,7 @@ class ReleaseCase(unittest.TestCase):
     def test_each_mirroring_type_in_the_release_is_found(self):
         for name in (b"MayMakePicture", b"IPictureSource", b"MirrorTimings", b"MirrorStage", b"MirrorOption",
                      b"MirrorSocket", b"MadeUpPictures", b"MirrorQuestionPage", b"MirrorSign", b"AskToMirror",
-                     b"LeaveOutHeap", b"ScreenPictures", b"ScreenCapture", b"DuplicatedMonitor", b"DuplicateOutput",
+                     b"ScreenPictures", b"ScreenCapture", b"DuplicatedMonitor", b"DuplicateOutput",
                      b"AcquireNextFrame", b"GraphicsDevice"):
             with self.subTest(name):
                 (self.release / "Umbrapen.Network.dll").write_bytes(b"\0" + name + b"\0")
@@ -248,9 +257,86 @@ class ReleaseCase(unittest.TestCase):
                 (self.release / "Umbrapen.Core.dll").write_bytes(b"\0" + mark)
                 self.assertNotEqual(check_release.check(self.debug, self.release), [])
 
+    def test_a_path_of_the_building_pc_in_the_release_is_found(self):
+        paths = [
+            r"D:\made up\obj\Release\Umbrapen.pdb", "D:/made/up", r"C:\x.pdb", "C:/x.cs",
+            r"C:\\made\\up\\Umbrapen", '{"D:\\\\made\\\\*":1}', r"\\server\share\made\up.pdb",
+            r"\\\\server\\share\\made", "E:\\папка\\файл.cs", r"E:\made\up\Some.cs",
+        ]
+        for path in paths:
+            for coding in ("utf-8", "utf-16-le"):
+                with self.subTest(path, coding=coding):
+                    (self.release / "Umbrapen.Core.dll").write_bytes(b"\0\0" + path.encode(coding) + b"\0\0")
+                    self.assertEqual(check_release.check(self.debug, self.release),
+                                     ["the release holds a path of the building PC, in Umbrapen.Core.dll"])
+
+    def test_a_neutral_path_and_a_web_address_are_no_path_of_the_building_pc(self):
+        texts = ["/_/src/Core/obj/Umbrapen.Core.pdb", "http://schemas.microsoft.com/winfx/2006/xaml",
+                 "pack://application:,,,/Umbrapen;component/app.xaml", '{"https://made.example/a/b"}', r"\\?\a",
+                 "U:\\44\\"]
+        for text in texts:
+            for coding in ("utf-8", "utf-16-le"):
+                with self.subTest(text, coding=coding):
+                    (self.release / "Umbrapen.Core.dll").write_bytes(b"\0\0" + text.encode(coding) + b"\0\0")
+                    self.assertEqual(check_release.check(self.debug, self.release), [])
+
+    def test_a_path_in_a_release_pdb_is_found(self):
+        (self.release / "Umbrapen.pdb").write_bytes(b'{"documents":{"D:\\\\made\\\\*":"https://made.example/*"}}')
+        self.assertEqual(check_release.check(self.debug, self.release),
+                         ["the release holds a path of the building PC, in Umbrapen.pdb"])
+
+    def test_a_release_without_a_dll_of_the_debug_build_fails(self):
+        (self.release / "Umbrapen.Core.dll").unlink()
+        self.assertEqual(check_release.check(self.debug, self.release), ["the release has no Umbrapen.Core.dll"])
+
+    def test_a_release_file_that_the_debug_build_lacks_fails(self):
+        for name in ("Umbrapen.More.dll", "Umbrapen.More.pdb"):
+            with self.subTest(name):
+                (self.release / name).write_bytes(b"nothing of note")
+                self.assertEqual(check_release.check(self.debug, self.release), [f"the Debug build has no {name}"])
+                (self.release / name).unlink()
+
+    def test_each_debug_file_must_show_its_path(self):
+        for name in ("Umbrapen.Core.dll", "Umbrapen.pdb"):
+            with self.subTest(name):
+                kept = (self.debug / name).read_bytes()
+                (self.debug / name).write_bytes(b"nothing of note")
+                self.assertEqual(check_release.check(self.debug, self.release),
+                                 [f"the search misses a path of the building PC in {name} of the Debug build"])
+                (self.debug / name).write_bytes(kept)
+
+    def test_the_delay_table_in_the_release_is_found(self):
+        for name in (b"DelayModel", b"DelayFiles", b"DelayNotes", b"DelayRow", b"DelayCells", b"DelayTable",
+                     b"MeasurementsPage", b"DelayTimeColumn"):
+            with self.subTest(name):
+                (self.release / "Umbrapen.dll").write_bytes(b"\0LeaveOutHeap\0" + name + b"\0")
+                self.assertNotEqual(check_release.check(self.debug, self.release), [])
+
+    def test_the_camera_app_named_in_the_release_is_found(self):
+        # A page keeps its words as UTF-8, code as UTF-16.
+        for coding in ("utf-8", "utf-16-le"):
+            with self.subTest(coding):
+                (self.release / "Umbrapen.Core.dll").write_bytes(b"\0" + "its Camera app".encode(coding))
+                self.assertIn("the release holds the Camera app named",
+                              check_release.check(self.debug, self.release))
+
+    def test_a_release_without_the_crash_report_flag_fails(self):
+        for name, (dll, _) in check_release.REQUIRED.items():
+            with self.subTest(name):
+                kept = (self.release / dll).read_bytes()
+                (self.release / dll).write_bytes(b"nothing of note")
+                self.assertIn(f"the release misses {name}", check_release.check(self.debug, self.release))
+                (self.release / dll).write_bytes(kept)
+
     def test_a_search_that_misses_the_debug_build_fails(self):
-        (self.debug / "Umbrapen.Network.dll").unlink()
-        self.assertEqual(len(check_release.check(self.debug, self.release)), len(check_release.MARKS))
+        for dll in self.debug.glob("*.dll"):
+            dll.write_bytes(b"nothing of note")
+        (self.debug / "Umbrapen.pdb").unlink()
+        found = check_release.check(self.debug, self.release)
+        files = len(list(self.debug.glob("*.dll")))
+        self.assertEqual(len(found), len(check_release.MARKS) + len(check_release.WORDS)
+                         + len(check_release.REQUIRED) + files)
+        self.assertIn("the search misses a path of the building PC in Umbrapen.dll of the Debug build", found)
 
     def test_a_missing_build_fails(self):
         (self.release / "Umbrapen.dll").unlink()

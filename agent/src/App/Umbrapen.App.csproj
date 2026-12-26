@@ -43,6 +43,12 @@
   <ItemGroup Condition="'$(Configuration)' != 'Debug'">
     <Page Remove="MirrorQuestionPage.xaml;MirrorSign.xaml" />
   </ItemGroup>
+  <!-- So is the delay table: a release measures nothing. -->
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Page Remove="DelayTable.xaml;MeasurementsPage.xaml" />
+    <Compile Remove="DelayCells.cs;DelayFiles.cs;DelayModel.cs;DelayNotes.cs;DelayRow.cs" />
+    <Compile Remove="DelayTable.xaml.cs;MeasurementsPage.xaml.cs" />
+  </ItemGroup>
   <!-- Copying never deletes, so files of an older page would stay and be served. -->
   <Target Name="ClearPage" BeforeTargets="PrepareForBuild" Condition="$(OutDir.StartsWith('bin\'))">
     <RemoveDir Directories="$(OutDir)page" />

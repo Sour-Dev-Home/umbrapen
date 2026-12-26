@@ -1,4 +1,5 @@
 using Umbrapen.Core.Pen;
+using Umbrapen.Platform;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App;
@@ -94,9 +95,9 @@ internal static class AgentWiring
         () => monitor() is { } now ? MirrorScope.Of(now, penMonitor) : null;
 
     /// <summary>Turns mirroring on, but not when Windows might put pictures into a crash report.</summary>
-    public static void TurnOnMirroring(Func<bool> leaveOutHeap, Action enable, Action<string> tell)
+    public static void TurnOnMirroring(CrashReports answer, Action enable, Action<string> tell)
     {
-        if (leaveOutHeap())
+        if (answer.IsHeapLeftOut)
             enable();
         else
             tell(NoMirroring);

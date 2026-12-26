@@ -352,10 +352,10 @@ class CheckCommand(unittest.TestCase):
         self.assert_failed_step("full", "source headers")
         self.assertEqual(len(self.dotnet_calls()), 6)
 
-    def test_mirroring_in_a_release_fails_the_agent_stage(self):
+    def test_a_wrong_release_fails_the_agent_stage(self):
         self.make_passing_repo()
         self.write("scripts/guards/check_release.py", "raise SystemExit(1)\n")
-        self.assert_failed_step("agent", "agent: no mirroring in the release")
+        self.assert_failed_step("agent", "agent: what a release holds")
 
     def test_old_tests_do_not_run_after_a_failed_build(self):
         self.make_passing_repo()
