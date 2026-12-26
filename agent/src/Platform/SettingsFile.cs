@@ -79,7 +79,7 @@ public static class SettingsFile
     /// Writes a new file and then puts it in the old one's place, as <see cref="DeviceFile.TryWrite"/> does. False
     /// when it couldn't, and the old file is as before.
     /// </summary>
-    public static bool TryWrite(string path, PenSettings settings)
+    public static bool TryWrite(string path, PenSettings settings, Action<int>? wait = null)
     {
         var isCustom = settings.Feel == PenFeel.Custom;
         var content = new Content(
@@ -99,7 +99,7 @@ public static class SettingsFile
                 file.Flush(flushToDisk: true);
             }
 
-            File.Move(next, path, overwrite: true);
+            BusyFiles.Replace(next, path, wait);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

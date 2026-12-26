@@ -21,7 +21,7 @@ internal static class DeviceFile
     /// right after it returns may still bring the old one back. A failure can leave the new file behind, which nothing
     /// reads.
     /// </summary>
-    public static bool TryWrite(string path, IReadOnlyList<StoredDevice> devices)
+    public static bool TryWrite(string path, IReadOnlyList<StoredDevice> devices, Action<int>? wait = null)
     {
         var content = JsonSerializer.SerializeToUtf8Bytes(new Content(Schema, devices), Json);
         try
@@ -35,7 +35,7 @@ internal static class DeviceFile
                 file.Flush(flushToDisk: true);
             }
 
-            File.Move(next, path, overwrite: true);
+            BusyFiles.Replace(next, path, wait);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
