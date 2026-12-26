@@ -31,15 +31,17 @@ export function headersFor(headers: string, address: string): Record<string, str
 
 /** Answers this PC alone. */
 export function serve(folder: string, port: number): Promise<Server> {
-  const files = new Set(filesIn(folder));
+  // The path always comes from this list, never from the request.
+  const files = new Map(filesIn(folder).map((name) => [name, join(folder, name)]));
+  files.delete("_headers");
   const headers = readFileSync(join(folder, "_headers"), "utf8");
   const server = createServer((request, response) => {
     const address = request.url!.split("?")[0]!;
     const name = address === "/" ? "index.html" : address.slice(1);
-    const found = name !== "_headers" && [name, `${name}.html`].find((one) => files.has(one));
-    const file = found || "404.html";
+    const found = files.get(name) ?? files.get(`${name}.html`);
+    const file = found ?? join(folder, "404.html");
     response.writeHead(found ? 200 : 404, { "Content-Type": KINDS[extname(file)], ...headersFor(headers, address) });
-    response.end(readFileSync(join(folder, file)));
+    response.end(readFileSync(file));
   });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
