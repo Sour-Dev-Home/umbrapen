@@ -64,6 +64,7 @@ Little-endian. Every message starts with an 8-byte header:
 | 0x14 | `ToolEvent` | client → agent | `t_us u64, tool u8 (1 undo, 2 redo), phase u8`: a press of a button on the iPad |
 | 0x15 | `WantedView` | client → agent | `t_us u64, left f32, top f32, size f32` (20 bytes): the part of the monitor that the fingers ask for (§5, "The view") |
 | 0x16 | `ShownView` | agent → client | `number u8, answers u32, monitor_width u16, monitor_height u16`, then `left u16, top u16, right u16, bottom u16` of the area, the same four of the view, and `fingers u8` (bit 0: one finger may move the view; bit 1: two may zoom and move it) (26 bytes): the view that counts now (§5, "The view") |
+| 0x17 | `OwnAddress` | agent → client | `address 4 bytes`: the IPv4 address that the PC listens on, the first number first, without the port (§5, "The PC's address") |
 | 0x20 | `Ping` | either | `t_send_us u64` |
 | 0x21 | `Pong` | either | `t_ping_us u64, t_recv_us u64, t_send_us u64` (clock offset and RTT, NTP-style) |
 | 0x30 | `Bye` | either | `reason u8` |
@@ -114,6 +115,7 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
   view isn't empty and lies inside the area; anything else is `OutOfRange`. **The agent always sends the whole monitor as
   the area:** the user chose a part of it until 2026-12-23. `answers` is the `seq` of the newest `WantedView` of this
   session that the agent looked at, or 0 for none. The other bits of `fingers` are 0, and a reader ignores them.
+- **An `OwnAddress`** may hold any 4 bytes: which addresses are acceptable is for the client to say, not for the codec.
 - **A `MirrorOffer`'s two keys differ;** equal ones are `OutOfRange`, because both sides would use the same nonces.
 - **A `MirrorSignal`** of another `kind` is `OutOfRange`. `t_us` is when the finger or the Pencil went down, or when the
   stop was pressed. It has no `caps` bit, and an agent without mirroring ignores it.
@@ -432,6 +434,23 @@ no `longtask` observer [NEEDS VERIFICATION]).
 
 **Known limit:** `key_id` is sent in the clear and stays the same, so someone on the network can recognise a device
 between sessions.
+
+### The PC's address
+
+A device in between can pass every packet on to the real PC. It can't read or change one, so the PC says inside the session
+which address it listens on, and the app can see that it is using another one
+([`find-the-pc-again.md`](../find-the-pc-again.md)).
+
+- **The agent sends an `OwnAddress` right before every `HelloAck`** that answers a `Hello` with `client_kind` 2 (native),
+  repeated ones too, with nothing between the two. Never to the web page, and never in a pairing session. On a stalled
+  connection, a full queue can drop either one, so an answer can come without its statement.
+- **A missing statement proves nothing by itself:** a device in between can drop the packet, and an older agent sends none.
+  Protection begins when the app refuses an answer without it.
+- **It is the address that the listener is bound to,** also with a second adapter or a VPN, and never one that a request
+  named. When the agent doesn't know it, or listens on IPv6, it sends none, and everything else goes on as usual.
+- **It is in no log, event, problem report or error text.**
+- A client that doesn't know the message ignores it (§3, rule 3). **No client acts on it yet:** the app's rule is step 3 of the
+  plan.
 
 ### The view
 

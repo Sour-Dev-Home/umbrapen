@@ -6,6 +6,7 @@ export const HEADER_BYTES = 8;
 export const KEY_ID_BYTES = 16;
 export const KEY_BYTES = 32;
 export const MAX_NAME_BYTES = 64;
+export const IPV4_BYTES = 4;
 /** The most samples in one pen frame, so that a sealed frame fits in one datagram. */
 export const MAX_SAMPLES = 32;
 /** A sample's `flags`, bit 4 (spec-v0 §2). */
@@ -29,6 +30,7 @@ export const MessageType = {
   ToolEvent: 0x14,
   WantedView: 0x15,
   ShownView: 0x16,
+  OwnAddress: 0x17,
   Ping: 0x20,
   Pong: 0x21,
   Bye: 0x30,
@@ -121,6 +123,8 @@ export type Message = { seq: number } & (
   // In fractions of the monitor; what `size` means is in page/viewPlace.ts. The PC moves it inside.
   | { type: "WantedView"; timeUs: bigint; left: number; top: number; size: number }
   | ({ type: "ShownView" } & ShownView)
+  // The IPv4 address that the PC listens on. Only the app is told, so the page does nothing with it.
+  | { type: "OwnAddress"; address: Uint8Array }
   | ({ type: "Diagnostics" } & Diagnostics)
   | { type: "Ping"; sentUs: bigint }
   | { type: "Pong"; pingUs: bigint; receivedUs: bigint; sentUs: bigint }

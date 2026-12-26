@@ -23,6 +23,7 @@ public enum MessageBody: Sendable, Equatable {
     case toolEvent(ToolEvent)
     case wantedView(WantedView)
     case shownView(ShownView)
+    case ownAddress(OwnAddress)
     case ping(Ping)
     case pong(Pong)
     case bye(Bye)

@@ -190,6 +190,24 @@ public class CodecTests
     }
 
     [Theory]
+    [InlineData(4)]
+    [InlineData(5)] // Refused, with an exception that has a text of its own.
+    public void An_own_address_does_not_show_its_bytes_as_text(int bytes)
+    {
+        var message = new Message.OwnAddress(1, Enumerable.Repeat((byte)0xAB, bytes).ToArray());
+        var text = message.ToString() + Record.Exception(() => Encode(message))?.Message;
+
+        Assert.DoesNotContain("AB", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("171", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void Encoding_an_own_address_of_the_wrong_size_throws(int bytes) =>
+        Assert.Throws<ArgumentException>(() => Encode(new Message.OwnAddress(1, new byte[bytes])));
+
+    [Theory]
     [InlineData(31, 32)]
     [InlineData(32, 33)]
     public void Encoding_a_mirror_offer_with_a_key_of_the_wrong_size_throws(int agent, int client) =>

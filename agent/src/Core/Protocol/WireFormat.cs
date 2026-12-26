@@ -26,6 +26,8 @@ internal static class WireFormat
     public const byte ToolEvent = 0x14;
     public const byte WantedView = 0x15;
     public const byte ShownView = 0x16;
+    public const byte OwnAddress = 0x17;
+    public const int IPv4Bytes = 4;
     public const byte Ping = 0x20;
     public const byte Pong = 0x21;
     public const byte Bye = 0x30;

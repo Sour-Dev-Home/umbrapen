@@ -1,6 +1,7 @@
 // The decoding rules of spec-v0 §3, in their order. The input is untrusted.
 import {
   HEADER_BYTES,
+  IPV4_BYTES,
   KEY_BYTES,
   KEY_ID_BYTES,
   MAX_ALTITUDE_RAD,
@@ -102,6 +103,8 @@ function fixedBody(type: number, seq: number, r: Reader): Message | undefined {
         view: edges(r),
         fingers: r.u8(),
       };
+    case MessageType.OwnAddress:
+      return { type: "OwnAddress", seq, address: r.bytes(IPV4_BYTES) };
     case MessageType.Diagnostics:
       return { type: "Diagnostics", seq, ...readDiagnostics(r) };
     case MessageType.Ping:

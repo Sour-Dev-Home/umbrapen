@@ -109,6 +109,8 @@ function toVector(m: Message): unknown {
         view: edges(m.view),
         fingers: m.fingers,
       };
+    case "OwnAddress":
+      return { ...head, address: toHex(m.address) };
     case "Diagnostics": {
       const stage = (s: StageCounts) => ({ max_us: s.maxUs, counts: s.counts });
       return {
@@ -253,6 +255,10 @@ describe("encode", () => {
     const keyId = new Uint8Array(16);
     expect(() => encode({ type: "PairingKey", seq: 1, keyId, key: new Uint8Array(31) })).toThrow(RangeError);
     expect(() => encode({ type: "PairingKeyAck", seq: 1, keyId: new Uint8Array(17) })).toThrow(RangeError);
+  });
+
+  it.each([3, 5])("refuses an own address of %i bytes", (bytes) => {
+    expect(() => encode({ type: "OwnAddress", seq: 1, address: new Uint8Array(bytes) })).toThrow("An IPv4 address is 4 bytes.");
   });
 });
 

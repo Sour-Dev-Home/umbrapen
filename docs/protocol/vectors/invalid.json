@@ -728,5 +728,15 @@
   "name": "shown view with a view without height",
   "hex": "0016220001000000030900000080073804f00087009006b10358021c0274041c0203",
   "error": "OutOfRange"
+ },
+ {
+  "name": "own address one byte short",
+  "hex": "00170b0001000000c0a801",
+  "error": "Truncated"
+ },
+ {
+  "name": "own address without a body",
+  "hex": "0017080001000000",
+  "error": "Truncated"
  }
 ]

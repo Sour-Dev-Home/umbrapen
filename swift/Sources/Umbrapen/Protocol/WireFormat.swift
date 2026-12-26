@@ -5,6 +5,7 @@ enum WireFormat {
     static let keyIdBytes = 16
     static let keyBytes = 32
     static let maxNameBytes = 64
+    static let ipv4Bytes = 4
     static let sampleBytes = 34
     static let curveFixedBytes = 13
     static let curvePointBytes = 8
@@ -23,6 +24,7 @@ enum WireFormat {
         case toolEvent = 0x14
         case wantedView = 0x15
         case shownView = 0x16
+        case ownAddress = 0x17
         case ping = 0x20
         case pong = 0x21
         case bye = 0x30

@@ -62,6 +62,9 @@ internal static class MessageEncoder
                 return (WireFormat.WantedView, 20);
             case Message.ShownView:
                 return (WireFormat.ShownView, 26);
+            case Message.OwnAddress m:
+                Require(m.Address.Length == WireFormat.IPv4Bytes, "An IPv4 address is 4 bytes.");
+                return (WireFormat.OwnAddress, WireFormat.IPv4Bytes);
             case Message.Diagnostics m:
                 foreach (var stage in (ReadOnlySpan<StageCounts>)[m.Event, m.Build, m.Encrypt, m.Wait])
                     Require(stage.Counts.Length == StageCounts.BucketCount, "A stage has 24 counts.");
@@ -165,6 +168,9 @@ internal static class MessageEncoder
                 Edges(m.Area, ref writer);
                 Edges(m.View, ref writer);
                 writer.U8((byte)m.Fingers);
+                break;
+            case Message.OwnAddress m:
+                writer.Bytes(m.Address.Span);
                 break;
             case Message.Diagnostics m:
                 Diagnostics(m, ref writer);

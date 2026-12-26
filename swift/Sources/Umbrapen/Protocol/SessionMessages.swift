@@ -66,6 +66,24 @@ public struct HelloAck: Sendable, Equatable {
     }
 }
 
+/// The address that the PC listens on (spec-v0 §5, "The PC's address"). Any 4 bytes: nobody has looked yet whether a PC in
+/// a home network can have them. Printing or dumping it never shows them, so it is safe in a log by mistake.
+public struct OwnAddress: Sendable, Equatable {
+    /// 4 bytes, the first number first.
+    public var ipv4: [UInt8]
+
+    public init(ipv4: [UInt8]) {
+        self.ipv4 = ipv4
+    }
+}
+
+// All three, as in `SecretKey`.
+extension OwnAddress: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String { "OwnAddress(hidden)" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: []) }
+}
+
 /// The new device key.
 public struct PairingKey: Sendable, Equatable {
     /// 16 bytes.

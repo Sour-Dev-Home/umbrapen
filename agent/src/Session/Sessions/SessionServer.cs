@@ -664,10 +664,12 @@ internal sealed partial class SessionServer(
                 if (desktop.IsOpen)
                     taps?.Tool(tool, active.Link.IsFresh(tool.TimeUs, nowUs), pen, nowUs);
                 break;
-            case Message.Hello:
+            case Message.Hello hello:
                 pen.Handle(message, nowUs);
                 // Before the answer, after which the page sends pen frames: they need the view's number.
                 TellView(active);
+                // Nothing may come between this and the answer.
+                TellOwnAddress(active, hello);
                 var ack = active.Link.Send(seq =>
                     new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs, pen.CurveForClient));
                 if (ack is not null)

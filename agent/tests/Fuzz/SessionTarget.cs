@@ -1,3 +1,4 @@
+using System.Net;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Tests.Rough;
@@ -36,7 +37,7 @@ internal sealed class SessionTarget : IDisposable
 
     private readonly RoughAgent _agent = new(new PenRegion(0, 0, 1920, 1080));
     private readonly List<byte[]> _sent = [];
-    private TestClient _client = new(Id, Key);
+    private TestClient _client = new(Id, Key) { OwnAddress = IPAddress.Loopback };
     private bool _isSilent;
     private bool _isPaused;
     private bool _isClosed;
@@ -149,7 +150,7 @@ internal sealed class SessionTarget : IDisposable
 
     private void ConnectAgain()
     {
-        var next = new TestClient(Id, Key);
+        var next = new TestClient(Id, Key) { OwnAddress = IPAddress.Loopback };
         _agent.Server.Receive(next.Init, next);
         if (next.Received.Count == 0)
         {
@@ -248,7 +249,8 @@ internal sealed class SessionTarget : IDisposable
         foreach (var message in _client.Messages())
         {
             Assert.True(
-                message is Message.Ping or Message.Pong or Message.HelloAck or Message.ShownView or Message.Bye,
+                message is Message.Ping or Message.Pong or Message.HelloAck or Message.ShownView or Message.OwnAddress
+                    or Message.Bye,
                 $"Sent {message.GetType().Name}");
             if (message is Message.Ping ping && !_isSilent)
             {

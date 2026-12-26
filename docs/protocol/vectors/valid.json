@@ -2519,5 +2519,51 @@
    "fingers": 3
   },
   "reencodes": false
+ },
+ {
+  "name": "own address in a home network",
+  "hex": "00170c0001000000c0a80114",
+  "message": {
+   "seq": 1,
+   "type": "OwnAddress",
+   "address": "c0a80114"
+  }
+ },
+ {
+  "name": "own address on loopback",
+  "hex": "00170c00010000007f000001",
+  "message": {
+   "seq": 1,
+   "type": "OwnAddress",
+   "address": "7f000001"
+  }
+ },
+ {
+  "name": "own address of zeros",
+  "hex": "00170c000100000000000000",
+  "message": {
+   "seq": 1,
+   "type": "OwnAddress",
+   "address": "00000000"
+  }
+ },
+ {
+  "name": "own address of the largest numbers",
+  "hex": "00170c0001000000ffffffff",
+  "message": {
+   "seq": 1,
+   "type": "OwnAddress",
+   "address": "ffffffff"
+  }
+ },
+ {
+  "name": "own address with bytes appended by a newer minor version",
+  "hex": "00170d0001000000c0a8011401",
+  "message": {
+   "seq": 1,
+   "type": "OwnAddress",
+   "address": "c0a80114"
+  },
+  "reencodes": false
  }
 ]

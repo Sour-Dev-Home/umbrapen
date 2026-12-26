@@ -65,6 +65,12 @@ public abstract record Message(uint Seq)
         PixelEdges View, ViewFingers Fingers) : Message(Seq);
 
     /// <summary>
+    /// The IPv4 address that the PC listens on, 4 bytes, the first number first (spec-v0 §5, "The PC's address"). Any 4
+    /// bytes are valid here. <c>ToString</c> doesn't show them, so it is safe in a log by mistake.
+    /// </summary>
+    public sealed record OwnAddress(uint Seq, ReadOnlyMemory<byte> Address) : Message(Seq);
+
+    /// <summary>
     /// What the page measured about its own delay since its last report: counts and durations only (spec-v0 §3,
     /// "Diagnostics"). It never moves the pen.
     /// </summary>

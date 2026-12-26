@@ -74,6 +74,7 @@ internal static class Vectors
             ("monitor_h", m.MonitorHeight), ("area", Edges(m.Area)), ("view", Edges(m.View)),
             ("fingers", (byte)m.Fingers),
         ],
+        Message.OwnAddress m => [("address", Hex(m.Address))],
         Message.Diagnostics m =>
         [
             ("waited_frames", m.WaitedFrames), ("max_queued_bytes", m.MaxQueuedBytes),

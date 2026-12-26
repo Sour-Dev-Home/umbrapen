@@ -29,6 +29,7 @@ U64_MAX = 2**64 - 1
 SENT = 1_000_000
 KEY_ID = bytes(range(16))
 KEY = bytes(range(100, 132))
+HOME_ADDRESS = bytes((192, 168, 1, 20))
 # Made-up test keys for the mirroring offer: never used by any device.
 TEST_AGENT_KEY = bytes(range(0x80, 0xA0))
 TEST_CLIENT_KEY = bytes(range(0xC0, 0xE0))
@@ -298,6 +299,11 @@ def valid() -> list[dict]:
         add(f"shown view that {title} may move", message(0x16, shown(fingers=fingers)), shown_fields(fingers=fingers))
     add("shown view with bytes appended by a newer minor version", message(0x16, shown() + b"\x01"), shown_fields(),
         reencodes=False)
+    for title, address in (("in a home network", HOME_ADDRESS), ("on loopback", bytes((127, 0, 0, 1))),
+                           ("of zeros", bytes(4)), ("of the largest numbers", b"\xff" * 4)):
+        add(f"own address {title}", message(0x17, address), {"type": "OwnAddress", "address": address.hex()})
+    add("own address with bytes appended by a newer minor version", message(0x17, HOME_ADDRESS + b"\x01"),
+        {"type": "OwnAddress", "address": HOME_ADDRESS.hex()}, reencodes=False)
     return out
 
 
@@ -546,6 +552,8 @@ def invalid() -> list[dict]:
                           ("a view without width", {"view": (600, 540, 600, 844)}),
                           ("a view without height", {"view": (600, 540, 1140, 540)})):
         add(f"shown view with {title}", message(0x16, shown(**change)), "OutOfRange")
+    add("own address one byte short", message(0x17, HOME_ADDRESS[:-1]), "Truncated")
+    add("own address without a body", message(0x17, b""), "Truncated")
     return out
 
 
