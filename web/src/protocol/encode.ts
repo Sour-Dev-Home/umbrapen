@@ -2,6 +2,7 @@
 // so it throws. Field values aren't checked: the receiver rejects those.
 import {
   HEADER_BYTES,
+  IPV4_BYTES,
   KEY_BYTES,
   KEY_ID_BYTES,
   MAX_NAME_BYTES,
@@ -59,6 +60,9 @@ function bodyBytes(m: Message): number {
       return 20;
     case "ShownView":
       return 26;
+    case "OwnAddress":
+      demand(m.address.length === IPV4_BYTES, "An IPv4 address is 4 bytes.");
+      return IPV4_BYTES;
     case "Diagnostics":
       return DIAGNOSTICS_BYTES;
     case "Ping":
@@ -144,6 +148,9 @@ function writeBody(m: Message, w: Writer): void {
       w.u16(m.monitorHeight);
       for (const { left, top, right, bottom } of [m.area, m.view]) for (const at of [left, top, right, bottom]) w.u16(at);
       w.u8(m.fingers);
+      break;
+    case "OwnAddress":
+      w.bytes(m.address);
       break;
     case "Diagnostics":
       writeDiagnostics(m, w);

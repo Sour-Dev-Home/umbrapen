@@ -1,3 +1,4 @@
+using System.Net;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Noise;
@@ -24,6 +25,9 @@ internal sealed class TestClient : IPeer, IDisposable
 
     /// <summary>The first handshake packet; a resend is the same bytes.</summary>
     public byte[] Init => _init;
+
+    /// <summary>Where the listener would be. Null by default, as on a transport that doesn't know.</summary>
+    public IPAddress? OwnAddress { get; set; }
 
     /// <summary>Runs when the server hands over a packet.</summary>
     public Action? OnSend { get; set; }

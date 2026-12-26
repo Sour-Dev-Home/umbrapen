@@ -51,6 +51,9 @@ internal sealed class PageListener : IDisposable
 
     public int Port { get; private set; }
 
+    /// <summary>The one address that it is bound to. Null only until then, when no request is answered yet.</summary>
+    internal IPAddress? Address { get; private set; }
+
     /// <summary>The only <c>Host</c> header that is answered.</summary>
     public string Host { get; private set; } = "";
 
@@ -255,6 +258,7 @@ internal sealed class PageListener : IDisposable
     {
         var bound = _kestrel.Features.Get<IServerAddressesFeature>()!.Addresses.Single();
         Port = new Uri(bound).Port;
+        Address = address;
         Host = HostHeader(address, Port);
     }
 

@@ -40,6 +40,7 @@ enum MessageDecoder {
         case .toolEvent: .toolEvent(try toolEvent(&r))
         case .wantedView: .wantedView(try wantedView(&r))
         case .shownView: .shownView(try shownView(&r))
+        case .ownAddress: .ownAddress(try whole(&r) { OwnAddress(ipv4: Array($0.take(WireFormat.ipv4Bytes))) })
         case .ping: .ping(try whole(&r) { Ping(sentUs: $0.integer()) })
         case .pong:
             .pong(try whole(&r) { Pong(pingUs: $0.integer(), receivedUs: $0.integer(), sentUs: $0.integer()) })

@@ -66,6 +66,7 @@ internal static class MessageDecoder
             WireFormat.ShownView => new Message.ShownView(
                 seq, reader.U8(), reader.U32(), reader.U16(), reader.U16(), Edges(ref reader), Edges(ref reader),
                 (ViewFingers)reader.U8()),
+            WireFormat.OwnAddress => new Message.OwnAddress(seq, reader.Take(WireFormat.IPv4Bytes).ToArray()),
             WireFormat.Ping => new Message.Ping(seq, reader.U64()),
             WireFormat.Pong => new Message.Pong(seq, reader.U64(), reader.U64(), reader.U64()),
             WireFormat.Bye => new Message.Bye(seq, reader.U8()),

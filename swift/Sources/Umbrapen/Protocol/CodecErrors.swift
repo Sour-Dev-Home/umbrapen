@@ -16,6 +16,8 @@ public enum EncodeError: Error, Equatable {
     case wrongKeySize
     /// A device name isn't 1 to 64 bytes of UTF-8.
     case wrongNameSize
+    /// An IPv4 address isn't 4 bytes.
+    case wrongAddressSize
     /// A frame doesn't have 1 to 32 samples, or has no real one.
     case wrongSampleCount
     /// A sample's time is more than an i32 of microseconds from its frame's.

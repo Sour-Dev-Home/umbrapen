@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>Where a packet came from, and the way back there. The transport passes it along with each packet.</summary>
@@ -26,4 +28,10 @@ internal interface IPeer
     /// Whether the connection is over or was told to close. It never becomes false again, and asking never waits.
     /// </summary>
     bool IsClosed => false;
+
+    /// <summary>
+    /// The IPv4 address of this PC that the transport listens on, never one that the other side named. Null when it isn't
+    /// known or isn't IPv4. Asking never waits.
+    /// </summary>
+    IPAddress? OwnAddress => null;
 }

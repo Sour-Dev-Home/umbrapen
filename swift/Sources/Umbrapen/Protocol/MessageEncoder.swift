@@ -31,6 +31,7 @@ enum MessageEncoder {
         case .toolEvent: .toolEvent
         case .wantedView: .wantedView
         case .shownView: .shownView
+        case .ownAddress: .ownAddress
         case .ping: .ping
         case .pong: .pong
         case .bye: .bye
@@ -51,6 +52,8 @@ enum MessageEncoder {
         case .mirrorOffer(let m):
             try require(m.agentKey.bytes.count == WireFormat.keyBytes, or: .wrongKeySize)
             try require(m.clientKey.bytes.count == WireFormat.keyBytes, or: .wrongKeySize)
+        case .ownAddress(let m):
+            try require(m.ipv4.count == WireFormat.ipv4Bytes, or: .wrongAddressSize)
         case .deviceName(let m):
             let count = m.name.utf8.count
             try require(count > 0 && count <= WireFormat.maxNameBytes, or: .wrongNameSize)
@@ -147,6 +150,8 @@ enum MessageEncoder {
             appendEdges(m.area, to: &buffer)
             appendEdges(m.view, to: &buffer)
             buffer.append(m.fingers)
+        case .ownAddress(let m):
+            buffer.append(contentsOf: m.ipv4)
         case .ping(let m):
             buffer.append(m.sentUs)
         case .pong(let m):

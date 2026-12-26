@@ -412,6 +412,26 @@ describe("the pen session", () => {
     expect(t.views).toHaveLength(2);
   });
 
+  // 0x17 is the PC's address, which is for the app; 0x7e stands for whatever a later PC says that this page doesn't know.
+  it.each([
+    ["0x17", 0x17],
+    ["0x7e", 0x7e],
+  ])("connects and draws when the PC says %s before each acknowledgement", (_name, type) => {
+    const t = setup();
+    const session = t.paired();
+    const body = [192, 168, 1, 20];
+    const packet = () => session.channel.seal(new Uint8Array([0, type, 8 + body.length, 0, 0, 0, 0, 0, ...body]))!;
+    for (let i = 0; i < 2; i++) {
+      t.socket().events.message(packet());
+      session.ack();
+    }
+    expect(t.status()).toBe("connected");
+    expect(t.client.sendFrame(frame(), true)).toBe(true);
+    expect(session.of("PenFrame")).toHaveLength(1);
+    expect(t.sockets.filter((s) => !s.closed)).toEqual([t.socket()]);
+    expect(JSON.stringify(t.statuses)).not.toContain("192");
+  });
+
   it("answers pings in any order, once each, and ignores forged packets", () => {
     const t = setup();
     const session = t.connected();

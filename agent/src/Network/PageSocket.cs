@@ -55,6 +55,8 @@ internal sealed class PageSocket : IPeer
 
     public bool IsClosed => _isClosed;
 
+    public IPAddress? OwnAddress => _listener.Address;
+
     public void Close()
     {
         // SendAsync sends what is queued, then a close.
