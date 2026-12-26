@@ -731,7 +731,9 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
     the pen.
 - **Choice of the network** (built: `HomeNetwork`, `NetworkReader`): one adapter that says it is Ethernet or Wi-Fi, has
   a router, and whose network Windows marks as private. With several of those it doesn't listen, because one can be a
-  VPN; the window asks the user to disconnect the others.
+  VPN; the window asks the user to disconnect the others. Nor does it when the address is no home-type one, the subnet
+  is shorter than /16 or longer than /30, or another adapter overlaps it or has a route into it (`RouteTable`; N2 to N4
+  in [`own-network-check.md`](../own-network-check.md)).
 - **When the port is open** (built: `Connection`, checked once a second; ADR 0012): "Add iPad" opens TCP port 47810 when
   there is one private network and Windows Firewall has no other inbound rule for the program than one as narrow as the
   script's (`Firewall`). The network is read again after the port opened and at each check. The port closes when the
@@ -742,8 +744,10 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   and on "Connect iPad" the port opens after the same checks for 10 minutes, when a device is paired. The pairing code is
   deleted first, also a used one, so only a saved key gets an answer. It ends when a device connects (the 2 minutes above
   then apply), and for good with a pause, a lock, a sleep, a gap in the server's ticks, "Add iPad", "Stop waiting" or the
-  removal of the last device. While the PC is locked it doesn't start. Not noticed: a move to another private network that gives the PC the same address, and
-  firewall rules for all programs. The listener's own subnet check holds in both cases.
+  removal of the last device. While the PC is locked it doesn't start. A move to another private network that gives the PC the same address and mask
+  is noticed when Windows gives it another id `[NEEDS VERIFICATION: when Windows does, and how soon]`. Not noticed: such a
+  network that Windows takes for the same one, and firewall rules for all programs. The listener's own subnet check holds
+  in both cases.
 - **Pause** (built: `SessionServer.Pause`): lifts the pen, ends every session and the pairing code, and ignores all
   packets until the user resumes.
 - **Lock** (built: `SessionServer`, `Desktop`, `DesktopWatch`; `raw-sources/ms-session-lock-and-suspend.md`): when the PC

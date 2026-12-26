@@ -239,7 +239,7 @@ internal sealed partial class Connection(
         return Find() == network ? null : ConnectionProblem.NetworkChanged;
     }
 
-    /// <summary>The network. When Windows can't say, there is none: better closed than on the wrong one.</summary>
+    /// <summary>The network. When Windows can't say, the port stays closed: better than on the wrong one.</summary>
     private HomeNetwork Find()
     {
         try
@@ -248,7 +248,7 @@ internal sealed partial class Connection(
         }
         catch (Exception error) when (IsFromWindows(error))
         {
-            return new HomeNetwork.None();
+            return new HomeNetwork.Unclear();
         }
     }
 
@@ -277,6 +277,9 @@ internal sealed partial class Connection(
     {
         HomeNetwork.NotPrivate => ConnectionProblem.NotPrivate,
         HomeNetwork.Several => ConnectionProblem.SeveralNetworks,
+        HomeNetwork.InTheWay => ConnectionProblem.OtherNetworkInTheWay,
+        HomeNetwork.NotHome => ConnectionProblem.NotHomeNetwork,
+        HomeNetwork.Unclear => ConnectionProblem.NetworkUnclear,
         _ => ConnectionProblem.NoNetwork,
     };
 

@@ -12,6 +12,15 @@ internal enum ConnectionProblem
     /// <summary>The PC is on several private networks.</summary>
     SeveralNetworks,
 
+    /// <summary>Another adapter reaches the same addresses.</summary>
+    OtherNetworkInTheWay,
+
+    /// <summary>The network's addresses or its size are no home network's.</summary>
+    NotHomeNetwork,
+
+    /// <summary>Windows didn't say clearly which network the PC is on.</summary>
+    NetworkUnclear,
+
     /// <summary>The firewall has no rule for the agent, or couldn't be asked.</summary>
     FirewallMissing,
 

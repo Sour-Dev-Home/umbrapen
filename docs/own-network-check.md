@@ -1,7 +1,7 @@
 # Only the own network: the rules, the plan and the attack test
 
-The decision is in [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install). **Steps 1 and
-2 of [the plan](#the-plan) are built. The wider firewall rule is not in force** until the ADR's conditions are met. "Outside sender" means a device that isn't on the subnet of
+The decision is in [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install). **Steps 1 to
+3 of [the plan](#the-plan) are built. The wider firewall rule is not in force** until the ADR's conditions are met. "Outside sender" means a device that isn't on the subnet of
 the one adapter Umbrapen listens on.
 
 ## Where the check sits
@@ -49,11 +49,50 @@ Each is one test or more. "Built" means that the code does it today, in developm
 |---|---|---|
 | N1 | One adapter that says it is Ethernet or Wi-Fi, with a router, on a network that Windows marks private. Public, domain and unknown networks stay closed. With several, closed, except N7 | Built: `HomeNetwork.Choose` |
 | N2 | A subnet mask shorter than /16 or longer than /30 is refused: /0 and /8 are no home network, and /31 and /32 have no room for an iPad | Built: `LocalSubnet`. The subnet's first and last address are no senders either |
-| N3 | The port stays closed when another adapter that is up **has an address whose subnet overlaps** the chosen one, **or a route into it** (the same length as the chosen subnet, or longer). Its senders would look local. The routes by which [a VPN takes all traffic][vpn] (0.0.0.0/0, 0.0.0.0/1, 128.0.0.0/1) are shorter, so a VPN alone doesn't close the port | Two private networks with a router are refused today. The rest is new; Windows' list of routes is [`GetIpForwardTable2`][windows] |
-| N4 | The PC's address must be from 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16. So a PC directly on the internet stays closed, and so does Tailscale's [100.64.0.0/10][tailscale] | New |
-| N5 | A change of address, mask, adapter, category, or of Windows' [id for the network][host], closes the port. It is noticed within about 1 s. **First we stop accepting,** then the pen is lifted and connections end; a client that doesn't answer can stretch that by about 2 s, so about 3 s in all. An error or a delay while we stop accepting never stops or delays the lift of the pen | Built for address, mask and category, and the order (`PageListener.Dispose`). The adapter and the network's id are new |
-| N6 | When Windows doesn't answer one of these questions, routes included, the port stays closed | Built: `Connection.Find`; routes are new |
+| N3 | The port stays closed when another adapter that is up **has an address whose subnet overlaps** the chosen one, **or a route into it** (the same length as the chosen subnet, or longer). Its senders would look local. The routes by which [a VPN takes all traffic][vpn] (0.0.0.0/0, 0.0.0.0/1, 128.0.0.0/1) are shorter, so a VPN alone doesn't close the port. Routes of the chosen adapter itself never count, nor those of an adapter that [Windows says is down][routes]. Routes of an adapter that isn't in the list, or in an unclear state, do | Built: `HomeNetwork.Choose`, with Windows' list of routes from [`GetIpForwardTable2`][routes] (`RouteTable`) |
+| N4 | The PC's address must be from 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16. So a PC directly on the internet stays closed, and so does Tailscale's [100.64.0.0/10][tailscale] | Built: `HomeNetwork.Choose`, after N1 |
+| N5 | A change of address, mask, adapter, category, or of Windows' [id for the network][host], closes the port. What Windows says is noticed within about 1 s. Another private network with the same address and mask is noticed when Windows gives it another id `[NEEDS VERIFICATION: when Windows does, and how soon]`; one that Windows takes for the same keeps the port open, and the pairing keys still protect the pen. **First we stop accepting,** then the pen is lifted and connections end; a client that doesn't answer can stretch that by about 2 s, so about 3 s in all. An error or a delay while we stop accepting never stops or delays the lift of the pen | Built: `Connection.Tick` compares the whole `NetworkAdapter`; the order is in `PageListener.Dispose`. The adapter's [number in the list of routes][routes] counts too. It may change when the adapter is switched off and on, so after that a paused iPad needs a new code |
+| N6 | When Windows doesn't answer one of these questions, routes included, the port stays closed | Built: `Connection.Find`. No answer is also: a list of routes that doesn't know the chosen adapter, that has an impossible number of rows, or a row with an impossible prefix length, whoever's it is; two adapters with the same number, and a network without one id |
 | N7 | **Cable and Wi-Fi in the same home network** may be used together: chosen, as a later step of its own (below). The ADR's condition 2 leaves it out | Refused today, by N1 |
+
+**Who looks, and what it holds up.** `Connection.Tick` runs on the thread "connection" (`Agent.cs`), which does nothing else. It looks before it
+closes, holding the lock that "Add iPad" and "Connect iPad" also take. A look takes about 16 ms (below), so it adds little to the 1 s of N5. If
+Windows doesn't answer at all, that thread waits, and so would the end of the port. **The pen's own ways up don't wait for it:** a pause,
+quitting, a lost connection and the pen's watchdog lift it from other threads, without that lock. One exception: right after a click on
+"Add iPad" or "Connect iPad" the window waits for that lock and for its own looks, and a pause or quitting comes after that.
+
+**How that was measured** (2026-12-26, one PC, debug build): a temporary test, not kept, ran each line 300 times after 50 rounds of
+warm-up, all of them in turns in one process, with `Stopwatch` and `GC.GetAllocatedBytesForCurrentThread`. It was started with
+`dotnet run --project tests/Platform.Tests -- -showliveoutput`. "Before" is a copy of `NetworkReader.Read` as it was before N3 to N5.
+
+| What | Median | 99 of 100 below | Allocated |
+|---|---|---|---|
+| Before | 15.822 ms | 19.969 ms | 107,484 bytes |
+| One look now, with the choice | 16.102 ms | 19.678 ms | 112,892 bytes |
+| Of it: .NET's list of adapters | 12.736 ms | 17.100 ms | 102,051 bytes |
+| Of it: Windows' networks, without their ids | 3.086 ms | 3.449 ms | 459 bytes |
+| The same with their ids | 3.100 ms | 3.610 ms | 459 bytes |
+| Of it: the routes | 0.059 ms | 0.082 ms | 699 bytes |
+| Asking again about all adapters that are down | 0.054 ms | 0.079 ms | 27 bytes |
+
+**One look isn't one moment.** The adapters are read first, then the routes, then once more whether each adapter that was down and has a route
+still is. A change in between is seen at the next look, about 1 s later.
+
+**A normal PC beside these rules.** Each adapter has routes to its own subnet, its own address, the subnet's last address, multicast and
+broadcast. On the PC it runs on, `NetworkReaderTests` checks the first two, and that no other adapter has a route to that address.
+
+| What runs on the PC | With N3 |
+|---|---|
+| WSL or Hyper-V's own switch | Open: a range of its own, without a router. Closed when that range overlaps the home network (below) |
+| WSL in mirrored mode | It [mirrors Windows' adapters into Linux][routes]. What that changes in Windows is `[NEEDS VERIFICATION]` |
+| Docker Desktop | Runs in WSL or Hyper-V. Its own range is [192.168.65.0/24][routes] by default. A home network with those addresses may be closed `[NEEDS VERIFICATION: that Windows gets an adapter or a route for it]` |
+| A VPN for all traffic | Open. Closed when the VPN also sets routes for the home network, as a strict one may |
+| **Tailscale with a subnet router at home** | **Closed at home.** A Windows PC [takes over such routes by default][routes], and this one is as long as the home network's. Helps: `tailscale set --accept-routes=false` `[NEEDS VERIFICATION]`, or Tailscale off |
+| Cable at home, and Wi-Fi in the same network but marked public | Closed, with the text for another network. Before, the cable was used |
+
+**A longer way round isn't seen:** a route into the home network that is shorter than it, such as 10.0.0.0/8 beside a home network
+10.0.0.0/24, stays allowed, because the PC itself prefers the home adapter. What S1 says about a sender from there is below, under
+"What passes the check".
 
 **Hotspots.** One of the iPad or a phone passes N1 when Windows marks it private; its router is then the iPad itself, so the router's
 address isn't refused. The hotspot that the PC makes itself has no router and isn't served. The port on the home network stays open
@@ -117,12 +156,16 @@ PC, encryption, the limits per address, and a port that is open only when needed
 | When | Text |
 |---|---|
 | Several networks (N1, and N7 until it is built) | "This PC has more than one connection, such as cable and Wi-Fi, or a VPN. Keep only the one that your iPad uses, and try again." |
-| Another network uses the same addresses (N3) | "Another connection on this PC, such as a VPN or a virtual machine, gets in the way of your home network. Switch it off and try again." |
-| Not a home network (N2, N4) | "Umbrapen only works on a home network, and this one looks different. Connect the PC to your home Wi-Fi and try again." |
+| Another network uses the same addresses (N3) | "Another connection on this PC, such as a VPN, a virtual machine or Wi-Fi beside a cable, gets in the way of your home network. Switch it off and try again." |
+| Not a home network (N2, N4) | "Umbrapen only works on a home network, and this one's addresses look different. If this is your home network, Umbrapen can't use it yet." |
+| Windows didn't answer, or its answers don't fit together (N6) | "Windows didn't say clearly which network this PC is on. Try again, or restart Windows." |
 | Accepting keeps failing (S3b) | "Umbrapen can't take connections right now. Choose Add iPad to try again. If that doesn't help, restart Windows." |
 | Another firewall rule (F3) | Today's text |
 | No rule, in a Store install | "Windows Firewall doesn't let your iPad in yet. Install Umbrapen again from the Microsoft Store and try again." `[NEEDS VERIFICATION: that this makes the rule]` |
 | An outside sender was turned away, **while a code shows or Umbrapen waits,** once each time | "A device on another network tried to connect and was turned away. If it was your iPad, connect it to the same Wi-Fi as this PC and turn off its VPN." |
+
+The texts for N3, for N2 and N4, and for N6 are built; for several networks the window still shows an older one. When one of these cases begins
+**while the port is open,** the window first says that the network changed, and the next click on "Add iPad" or "Connect iPad" gives the reason.
 
 At any other time a refused sender shows nothing, so that a stranger can't make messages appear. S4's senders never do. The problem
 report gets the number of refused senders, up to a limit, and never an address.
@@ -136,8 +179,8 @@ Tests first in every step; each new test is seen to fail once.
 | 0. **What rule does Windows make?** Part B, 1 | The manifest of the test package, with the firewall rule | None: the maintainer reads the rule. If it hasn't F2's form, stop here and decide again |
 | 1. The sender's rules | `agent/src/Network/LocalSubnet.cs`; new `SenderCheck.cs` there | S4, S5, S6, N2: a table of senders, masks and answers |
 | 2. The accept | New `agent/src/Network/OwnNetworkTransport.cs`; `PageListener.cs`, `RemoteBudgets.cs`; a new guard | S1, S2, S7 to S9; one test each for S3a, b and c, with a listener that fails on order. On loopback, with S6's parameter: subnet 127.0.0.0/16, the PC as 127.0.0.1, the iPad as 127.0.0.2, an outside sender as 127.1.0.1. Existing tests change to 127.0.0.2. Dropped, by S5: `The_ipv6_loopback_address_works_too` (`PageRequestTests.cs:218`); the `::1` case at line 242 there changes to "refused". For N5's order: a listener that fails or hangs when it closes, and the pen is lifted all the same. `PageCloseTests` must still pass: closing has a workaround for .NET (`PageListener.cs:173`) |
-| 3. The network | `agent/src/Platform/HomeNetwork.cs`, `NetworkAdapter.cs`, `NetworkReader.cs`, `NetworkListManager.cs`, a new reader of routes | N3 to N6 with made-up adapters and routes (`HomeNetworkTests`, `ConnectionTests`), the VPN's three routes among them |
-| 4. The texts and the count | `agent/src/App/ProblemTexts.cs`, `ConnectionProblem.cs`, `LogEvent` | Each text without an address; at most one notice for each opening |
+| 3. The network. **Built, with its two texts and their events** | `agent/src/Platform/HomeNetwork.cs`, `NetworkAdapter.cs`, `NetworkReader.cs`, `NetworkListManager.cs`, a new reader of routes | N3 to N6 with made-up adapters and routes (`HomeNetworkTests`, `ConnectionTests`), the VPN's three routes among them |
+| 4. The other texts and the count | `agent/src/App/ProblemTexts.cs`, `ConnectionProblem.cs`, `LogEvent` | Each text without an address; at most one notice for each opening |
 | 5. The attack test, part A | New `agent/tests/Attack/`, run by hand | Below |
 | 6. The firewall rule | `agent/src/Platform/Firewall.cs`, `FirewallRule.cs`, a guard for the package that is uploaded | F2 to F6: every case of `TooWide` stays refused, in every kind of package. **Only the test package accepts F2 now** |
 | 7. A security review, then part A again and part B, on the test package | - | Below. A run before the review doesn't count |
@@ -412,5 +455,6 @@ A Store package for a private audience would answer more, without a certificate,
 [rule]: raw-sources/ms-firewall-rule-properties.md
 [host]: raw-sources/ms-strong-host-model-and-network-id.md
 [windows]: raw-sources/ms-routes-networks-and-package-signature.md
+[routes]: raw-sources/ms-route-table-and-adapter-state.md
 [vpn]: raw-sources/docker-networks-and-vpn-routes.md
 [tailscale]: raw-sources/tailscale-address-range.md

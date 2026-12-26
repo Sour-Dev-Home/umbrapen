@@ -11,6 +11,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Shared/LongRun.cs" Link="LongRun.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Platform/Umbrapen.Platform.csproj" />
   </ItemGroup>
 </Project>

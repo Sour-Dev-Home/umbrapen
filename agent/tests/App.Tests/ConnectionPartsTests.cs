@@ -17,7 +17,8 @@ public sealed class ConnectionPartsTests : IDisposable
     private static readonly IPAddress IPad = IPAddress.Parse("127.0.0.2");
 
     private static readonly NetworkAdapter Vpn = new(
-        IsLan: false, HasRouter: false, NetworkCategory.Public, IPAddress.Parse("10.8.0.2"), 24);
+        "vpn", Index: 9, IsLan: false, HasRouter: false, NetworkCategory.Public, Guid.NewGuid(),
+        IPAddress.Parse("10.8.0.2"), 24);
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
 
@@ -31,17 +32,32 @@ public sealed class ConnectionPartsTests : IDisposable
     public void The_addresses_of_every_adapter_count_as_the_PCs_own()
     {
         var pc = new PcAddresses();
-        IReadOnlyList<NetworkAdapter> adapters = [Vpn, TestNetwork.Home];
+        var facts = TestNetwork.Facts(Vpn, TestNetwork.Home);
 
-        Assert.Equal(new HomeNetwork.Found(TestNetwork.Home), ConnectionParts.Look(() => adapters, pc));
+        Assert.Equal(new HomeNetwork.Found(TestNetwork.Home), ConnectionParts.Look(() => facts, pc));
 
         Assert.True(pc.Contains(Vpn.Address));
         Assert.True(pc.Contains(TestNetwork.Home.Address));
 
         // Every look replaces the last one's.
-        adapters = [TestNetwork.Home];
-        ConnectionParts.Look(() => adapters, pc);
+        facts = TestNetwork.Facts(TestNetwork.Home);
+        ConnectionParts.Look(() => facts, pc);
         Assert.False(pc.Contains(Vpn.Address));
+    }
+
+    /// <summary>The two rules about the size of a subnet stand in two projects (N2).</summary>
+    [Fact]
+    public void The_listener_takes_every_network_that_is_chosen_and_no_other()
+    {
+        for (var bits = 0; bits <= 32; bits++)
+        {
+            var adapter = TestNetwork.Home with { PrefixLength = bits };
+            var isChosen = HomeNetwork.Choose(TestNetwork.Facts(adapter)) is HomeNetwork.Found;
+
+            var refusal = Record.Exception(() => new LocalSubnet(adapter.Address, bits));
+
+            Assert.True(isChosen == refusal is null, $"/{bits}");
+        }
     }
 
     [Fact]

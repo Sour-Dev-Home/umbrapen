@@ -1,7 +1,9 @@
 using System.IO;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using Umbrapen.Network;
 using Umbrapen.Platform;
 using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
@@ -67,12 +69,18 @@ public sealed class ConnectionTests : IDisposable
     [InlineData(nameof(HomeNetwork.None), nameof(ConnectionProblem.NoNetwork))]
     [InlineData(nameof(HomeNetwork.NotPrivate), nameof(ConnectionProblem.NotPrivate))]
     [InlineData(nameof(HomeNetwork.Several), nameof(ConnectionProblem.SeveralNetworks))]
+    [InlineData(nameof(HomeNetwork.InTheWay), nameof(ConnectionProblem.OtherNetworkInTheWay))]
+    [InlineData(nameof(HomeNetwork.NotHome), nameof(ConnectionProblem.NotHomeNetwork))]
+    [InlineData(nameof(HomeNetwork.Unclear), nameof(ConnectionProblem.NetworkUnclear))]
     public void Without_one_private_network_nothing_listens(string network, string problem)
     {
         _network.Network = network switch
         {
             nameof(HomeNetwork.None) => new HomeNetwork.None(),
             nameof(HomeNetwork.NotPrivate) => new HomeNetwork.NotPrivate(),
+            nameof(HomeNetwork.InTheWay) => new HomeNetwork.InTheWay(),
+            nameof(HomeNetwork.NotHome) => new HomeNetwork.NotHome(),
+            nameof(HomeNetwork.Unclear) => new HomeNetwork.Unclear(),
             _ => new HomeNetwork.Several(),
         };
 
@@ -112,7 +120,7 @@ public sealed class ConnectionTests : IDisposable
         using var noFirewall = new Connection(
             _server, _store, _world, parts with { AskFirewall = () => throw failure }, _lost.Add);
 
-        Assert.Equal(new PairingStart.Refused(ConnectionProblem.NoNetwork), noNetwork.StartPairing());
+        Assert.Equal(new PairingStart.Refused(ConnectionProblem.NetworkUnclear), noNetwork.StartPairing());
         Assert.Equal(new PairingStart.Refused(ConnectionProblem.FirewallMissing), noFirewall.StartPairing());
         Assert.Empty(_network.Opened);
     }
@@ -355,6 +363,7 @@ public sealed class ConnectionTests : IDisposable
     [Theory]
     [InlineData("public", nameof(ConnectionProblem.NotPrivate))]
     [InlineData("other address", nameof(ConnectionProblem.NetworkChanged))]
+    [InlineData("other network", nameof(ConnectionProblem.NetworkChanged))]
     [InlineData("firewall", nameof(ConnectionProblem.FirewallMissing))]
     public void After_a_pause_the_port_opens_only_as_it_was(string change, string problem)
     {
@@ -363,6 +372,8 @@ public sealed class ConnectionTests : IDisposable
             _network.Firewall = FirewallAccess.Missing;
         else if (change == "public")
             _network.Network = new HomeNetwork.NotPrivate();
+        else if (change == "other network")
+            _network.Network = new HomeNetwork.Found(TestNetwork.Home with { NetworkId = Guid.NewGuid() });
         else
             _network.Network = new HomeNetwork.Found(TestNetwork.Home with { Address = IPAddress.Parse("192.168.1.21") });
 
@@ -466,6 +477,47 @@ public sealed class ConnectionTests : IDisposable
         Assert.Equal([ConnectionProblem.NetworkChanged], _lost);
         _connection.Tick();
         Assert.Single(_lost);
+    }
+
+    /// <summary>N5 and N6: from one look at the real rules to the closed port, with only one thing changed.</summary>
+    [Theory]
+    [InlineData("nothing", true)]
+    [InlineData("adapter", false)]
+    [InlineData("network", false)]
+    [InlineData("subnet", false)]
+    [InlineData("address", false)] // With the same mask.
+    [InlineData("overlap", false)]
+    [InlineData("route", false)]
+    [InlineData("VPN for all traffic", true)]
+    [InlineData("no answer", false)]
+    public void One_look_that_differs_closes_the_port(string change, bool staysOpen)
+    {
+        var home = TestNetwork.Home;
+        var vpn = new NetworkAdapter("vpn", 9, false, false, null, null, IPAddress.Parse("10.8.0.2"), 24);
+        var facts = TestNetwork.Facts(home);
+        var pc = new PcAddresses();
+        using var connection = new Connection(
+            _server, _store, _world,
+            _network.Parts(_server) with { FindNetwork = () => ConnectionParts.Look(() => facts ?? throw new NetworkInformationException(1168), pc) },
+            _lost.Add);
+        Assert.IsType<PairingStart.Ready>(connection.StartPairing());
+
+        facts = change switch
+        {
+            "nothing" => TestNetwork.Facts(home with { }),
+            "adapter" => TestNetwork.Facts(home with { Id = "another" }),
+            "network" => TestNetwork.Facts(home with { NetworkId = Guid.NewGuid() }),
+            "subnet" => TestNetwork.Facts(home with { PrefixLength = 25 }),
+            "address" => TestNetwork.Facts(home with { Address = IPAddress.Parse("192.168.1.21") }),
+            "overlap" => TestNetwork.Facts(home, vpn with { Address = IPAddress.Parse("192.168.1.200") }),
+            "route" => TestNetwork.Facts(home, vpn) with { Routes = [new(7, 0, 0), new(9, 0xC0A8_0100, 24)] },
+            "VPN for all traffic" => TestNetwork.Facts(home, vpn),
+            _ => null!,
+        };
+        connection.Tick();
+
+        Assert.Equal((staysOpen, staysOpen ? 1 : 0), (connection.IsOpen, _network.OpenPorts));
+        Assert.Equal(staysOpen ? [] : [ConnectionProblem.NetworkChanged], _lost);
     }
 
     [Fact]

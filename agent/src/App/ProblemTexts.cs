@@ -11,6 +11,9 @@ internal static class ProblemTexts
         ConnectionProblem.NoNetwork => LogEvent.NoNetwork,
         ConnectionProblem.NotPrivate => LogEvent.NetworkNotPrivate,
         ConnectionProblem.SeveralNetworks => LogEvent.SeveralNetworks,
+        ConnectionProblem.OtherNetworkInTheWay => LogEvent.OtherNetworkInTheWay,
+        ConnectionProblem.NotHomeNetwork => LogEvent.NotHomeNetwork,
+        ConnectionProblem.NetworkUnclear => LogEvent.NetworkUnclear,
         ConnectionProblem.FirewallMissing => LogEvent.FirewallMissing,
         ConnectionProblem.FirewallOther => LogEvent.FirewallOther,
         ConnectionProblem.PortTaken => LogEvent.PortTaken,
@@ -27,6 +30,12 @@ internal static class ProblemTexts
             "Windows treats this network as public, so Umbrapen doesn't connect here. If it is your own network, set it to private and try again.",
         ConnectionProblem.SeveralNetworks =>
             "This PC is on several private networks. Disconnect the others, such as a VPN, and try again.",
+        ConnectionProblem.OtherNetworkInTheWay =>
+            "Another connection on this PC, such as a VPN, a virtual machine or Wi-Fi beside a cable, gets in the way of your home network. Switch it off and try again.",
+        ConnectionProblem.NotHomeNetwork =>
+            "Umbrapen only works on a home network, and this one's addresses look different. If this is your home network, Umbrapen can't use it yet.",
+        ConnectionProblem.NetworkUnclear =>
+            "Windows didn't say clearly which network this PC is on. Try again, or restart Windows.",
         ConnectionProblem.FirewallMissing =>
             "Windows Firewall doesn't let your iPad in yet. An administrator has to allow it once: see \"Windows Firewall\" in Umbrapen's instructions. Then try again.",
         ConnectionProblem.FirewallOther =>

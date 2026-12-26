@@ -40,11 +40,11 @@ internal sealed record ConnectionParts(
     /// Chooses the network, and remembers the addresses of all adapters as the PC's own, not only the chosen one's (S4).
     /// Before the port opens and once a second while it is open: the check at the accept never waits for this.
     /// </summary>
-    internal static HomeNetwork Look(Func<IReadOnlyList<NetworkAdapter>> read, PcAddresses pc)
+    internal static HomeNetwork Look(Func<NetworkFacts> read, PcAddresses pc)
     {
-        var adapters = read();
-        pc.Set(adapters.Select(adapter => adapter.Address));
-        return HomeNetwork.Choose(adapters);
+        var facts = read();
+        pc.Set(facts.Adapters.Select(adapter => adapter.Address));
+        return HomeNetwork.Choose(facts);
     }
 
     /// <summary>What a <see cref="Connection"/> needs of a listener.</summary>
