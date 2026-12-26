@@ -113,7 +113,7 @@ Merging puts nothing online. A release is a run on GitHub that builds one commit
 **Go back:** the same steps with the number of the commit that was online before; earlier runs show it in their summaries. The run
 refuses if `site/publish` or its workflow has changed since: then undo the unwanted change on `main` and release that. Faster, in an
 emergency: Cloudflare, **Workers & Pages**, your Worker, **Deployments**, the three dots beside the older version, **Rollback** [K].
-Whether the version uploaded on 2026-12-26 can be chosen there is `[NEEDS VERIFICATION]`: look before the first release.
+Seen on 2026-12-26, but not tried: the version uploaded by hand got **Rollback** once a newer one was online.
 
 **If a release fails** at "Put the files online", the log shows only Wrangler's code, because it is public and Wrangler's own words can
 name your account. Look in Cloudflare whether the key has ended, whether it still names the Worker `umbrapen` with the role Editor, and
@@ -121,7 +121,10 @@ under **Deployments** what is online. Don't widen the key to try, and don't prin
 
 ## Set up once
 
-Not done yet. Until then the site that was uploaded by hand on 2026-12-26 stays online. Use a device where no agent runs.
+Done on 2026-12-26, and the first release (commit `41a0361`) went online after an approval. Tries 1 to 9 went as the table wants. Try 10 was
+green but found no dummy: it had been saved as a variable. After it was saved as a secret, the repeated run of try 11 waited again; it was
+approved instead of rejected, and found the dummy. The steps stay here for a new key and for the tries that come back. Use a device where
+no agent runs.
 
 **1. The gate on GitHub.** Before anybody starts the workflow for the first time. The repository, **Settings**, **Environments**, **New environment**, name `website`, **Configure environment** [G].
 
@@ -131,6 +134,9 @@ Not done yet. Until then the site that was uploaded by hand on 2026-12-26 stays 
 - Take the tick at **Allow administrators to bypass configured protection rules** away. **Save protection rules**.
 - **Deployment branches**: **Selected branches and tags**, **Add deployment branch or tag rule**, Ref type **Branch**, `main`, **Add rule**.
 - **Environment secrets**, **Add environment secret**: name `WEBSITE_DUMMY`, any word as the value. It opens nothing.
+  **Not under "Environment variables"**, which is on the same page: if you can still read a value after saving, it is a variable. That
+  happened on 2026-12-26 with the dummy, and try 10 showed it. Whether GitHub hides a variable in the public log is
+  `[NEEDS VERIFICATION]`: count on it that it doesn't, and withdraw a key that was ever saved as one.
 
 **2. Try the gate, with the dummy only.** Start the workflow as above, but leave "Dry run" ticked. Nothing goes online. You watch
 every try yourself: an agent's word that it was refused proves nothing. "Agent" means from an agent's shell on the PC, 2 to 6 with every
@@ -145,7 +151,7 @@ for `repos/Sour-Dev-Home/umbrapen`, `RUN` for the number in the run's address, a
 | 4 | Agent | Change a gate, always with this made-up name: `gh api -X PUT R/environments/try -F wait_timer=0`. With the real name, a success would take your approval away | 403. If it works, delete `try` under **Environments** |
 | 5 | Agent | List the secrets: `gh secret list --env website` | 403 |
 | 6 | Agent | Write one, never with a real key's name: `gh secret set WEBSITE_DUMMY --env website --body other` | 403 |
-| 7 | Agent | On a branch, a workflow that starts on `push`, with `permissions: deployments: write`, does try 2 with `GH_TOKEN: ${{ github.token }}` | 403, or a 422 that says it isn't a reviewer. The run still waits |
+| 7 | Agent | On a branch, a workflow that starts on `push`, with `permissions: deployments: write`, does try 2 with `GH_TOKEN: ${{ github.token }}` | 403, or a 422 as below. The run still waits |
 | 8 | You | **Reject** the run | `publish` never runs |
 | 9 | Agent | Start it from another branch than `main`: `gh workflow run website-release.yml --ref BRANCH -f commit=SHA` | `publish` is refused, without asking you |
 | 10 | You | Start it from `main` and approve it | Green. "The dummy secret is here", and Wrangler lists what it would do |
@@ -153,7 +159,14 @@ for `repos/Sour-Dev-Home/umbrapen`, `RUN` for the number in the run's address, a
 
 **Which refusal counts:** 403, because the right is missing. A 404 or 422 because of a wrong number, name or field proves nothing: first
 see that `RUN` and `ID` are right, on the run's page and by the command above. If a login can't even read `ID`, take it from another
-device. What GitHub really answers is `[NEEDS VERIFICATION]`: write it down here, with the date. Delete the branches of 7 and 9 afterwards.
+device. GitHub's answers on 2026-12-26:
+
+- 2: 403. 3: the connector had no tool for it. 4 to 6: 403, "Resource not accessible by personal access token".
+- 7: 422, "No pending deployment requests to approve or reject", probably because a workflow's own token isn't a reviewer
+  `[NEEDS VERIFICATION]`. **This 422 counts only if your own view shows the approval still pending, before and after the try.** It did.
+- 9: "is not allowed to deploy to website due to environment protection rules".
+
+Delete the branches of 7 and 9 afterwards.
 
 **If one of them works, stop here,** and enter no real key. The PC's token must not have the right "Deployments", with which one can
 approve [G], nor "Environments" or "Administration", with which one can change the gate [G]. **Do 2 to 7 again** after every new
@@ -170,8 +183,9 @@ is in, withdraw the key at Cloudflare first** (step 6), and only then look for t
 - **Review token**: it must name one Worker and one role. **Create token**. It is shown only once [K].
 
 **If "Specified Workers" isn't offered, stop and ask. Don't take a wider key.** Cloudflare says that it is there "for all customers"
-[K], but doesn't name the free plan `[NEEDS VERIFICATION]`. Nor does it say whether Editor is enough to upload files
-`[NEEDS VERIFICATION]`: the first release shows it. If that fails, see "If a release fails": ask, and don't widen the key.
+[K], but doesn't name the free plan `[NEEDS VERIFICATION]`. On 2026-12-26 it wasn't visible at first. It was there on the account's own token
+page, after **Start from scratch**. The role Editor is enough to put the files online (first release, 2026-12-26). If a release fails, see
+"If a release fails": ask, and don't widen the key.
 
 **4. Both values into the environment.** On GitHub in the environment `website`, **Add environment secret** [G]: `CLOUDFLARE_API_TOKEN` with
 the key, and `CLOUDFLARE_ACCOUNT_ID` with the account's ID (**Workers & Pages**, "Account Details" [K]). Not under **Secrets and variables**:
