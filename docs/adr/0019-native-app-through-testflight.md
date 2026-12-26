@@ -91,7 +91,8 @@ not a Swift package.
 - **When the PC turns down a pairing** (`Bye` 2 to 5 after the key arrived), the app deletes the new key and goes back to the
   earlier one. This is an exception to "After every other `Bye` it stays" above.
 - **The release's code is plain text that only our app understands,** not a web address. The Camera app is tried before a
-  release shows it.
+  release shows it. The text stays whatever that try shows, a web search included (decided by the maintainer on 2026-12-25; the accepted risk
+  is in [0020](0020-what-a-release-listens-for.md)).
 
 **Proposed additions to "When the key goes":** a key also goes when a new pairing has replaced it, and "device removed"
 deletes only the key of its session, because the PC sends it for one key. The exact rule while two pairings are stored is in
@@ -123,6 +124,8 @@ Today only development builds listen (`agent/src/App/ConnectionParts.cs:35`), be
 The maintainer's own tests can use a development build. Before anyone else can use the app, a release needs:
 
 1. **A listener with `/pen` alone:** no page, no file of any kind, no `/mirror`. The checks and limits stay as they are.
+   **Changed on 2026-12-25 by the maintainer:** the first release also shows the PC's screen, so `/mirror` joins after the pen's part, with a security
+   review of its own ([0020](0020-what-a-release-listens-for.md)).
 2. **A guard in CI** that searches the release for the page's paths, with the development build as the control.
 3. **A pairing code that isn't a web address.** Scanned with the iPad's Camera app, a web address opens in Safari over plain
    http, and whoever answers there can send a page that takes the secret (threat 14). So a release shows a code that only the

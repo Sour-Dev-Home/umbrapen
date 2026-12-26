@@ -1,0 +1,67 @@
+# 0020. A release listens for the pen and for the picture of the screen, and for nothing else
+
+- Status: **Accepted** (2026-12-25). Nothing is built, and the conditions under "Before anyone else gets a release" are all still to be met.
+  Rows marked **M** were put to the maintainer one by one (the plan, part 7). They also said yes to 0018, to count once its own security review has passed
+- Deciders: the maintainer
+- Carries out "What a release of the PC program must gain" of [0019](0019-native-app-through-testflight.md). Builds on
+  [0011](0011-security-model-noise-pairing-and-limits.md) and [0012](0012-when-and-where-the-agent-listens.md), whose conditions all
+  still apply, on [0016](0016-live-mirroring.md), whose rules for mirroring stay but for the two rows below that say so, and on [0018](0018-waiting-for-a-paired-ipad.md), which stays Proposed until its
+  own security review has passed. It replaces 0018's "A release opens nothing", for a release 0018's row "At the start", and 0019's "no `/mirror`"
+- The plan, the steps and each decision with its price: [`release-listener-plan.md`](../release-listener-plan.md)
+
+## Context
+
+Only development builds listen, because their listener also serves the Safari page, which somebody on the network could change
+(threat 14). A release throws instead (`agent/src/App/ConnectionParts.cs:46-53`). The native app is a release's only client, and it
+needs no page: address, port and secret are in the pairing code.
+
+## Decisions
+
+| Decision | Chosen | Rejected | What we gave up | Revisit when |
+|---|---|---|---|---|
+| What it answers | **The WebSocket at `/pen`,** which pairing uses too, **and the one at `/mirror`,** only while an offer waits after a yes on the PC, and only for the address of the open pen session. Every other request, `/mirror` without an offer included, gets one empty 404, and the connection closes | A path for pairing: one more to guard. Closing without an answer: the attack test couldn't tell who got through | The reasons that 400, 403 and 503 gave | — |
+| At the start (**M**) | **The port stays closed until somebody clicks "Connect iPad", then for 10 minutes, or "Add iPad"** | 10 minutes at each start, as in development builds: strangers reach the listener, and a stolen iPad that is still paired connects, with nobody asking for it. 2 minutes: the same, shorter | One click on the PC per start | Umbrapen starts with Windows, or people find the click annoying |
+| Where the page goes | **Left out of the program when it is built,** and so are the code as a web address and the delay table | A switch: a mistake or a start option could turn it on | Testers can't look at delay figures | — |
+| One listener or two | **One, in both kinds of build,** from which a release leaves parts out | A second listener for the release: daily use would test the other one | Conditions in the code, and tests that run in both kinds | — |
+| What reads the first request | **Kestrel** | Our own reader before .NET's WebSocket: new code where strangers send. Plain TCP: the smallest surface, but a new transport in the app | A large library, most of it unused. A hole in it is ours to ship a fix for | USB or UDP is built, or a hole in Kestrel reaches us |
+| .NET | **The release brings it along,** in the Store and as a download | The installed one: two installers with administrator rights, and for a Store package no way was found ([source](../raw-sources/dotnet-websocket-stream-and-runtime-updates.md)) | Microsoft's own updates. We must notice each fix and ship it, and old copies can't be switched off | Windows brings .NET 10 itself, or the Store offers it to packages |
+| A serious fix in .NET that reaches us (**M**) | **A new version is submitted within 7 days.** Otherwise the download is taken down and testers are told | No promise | A small regular duty, also in holidays and illness. The Store's own time comes on top | It can't be kept |
+| The code (**M**) | **Plain text, as 0019 decided, also if the Camera app offers a web search for it.** The words beside it say to scan it inside the app | Stopping for another form: a change in the core and a new app build | **Accepted:** somebody who taps such a search sends the secret to a search engine. It works once and for 2 minutes, and still needs "Allow" | — |
+| Browsers | **Refused by `Origin` and `Host`,** as today. No page that a release serves has the allowed origin | A header of our own: the app would need a new version, and it would stop nobody else | A program that isn't a browser can send the same, and so can a page from whoever took over the PC's address. The key stops them | — |
+| Limits | **As they are,** 12 connections and 4 WebSockets per address included. An iPad with the picture uses two of the 4 | 6: little gain, because one device can claim several addresses, and the Safari page may need more | Nothing limits new connections in a second | The attack test's flood from the same network misses its limits, or two drops within 10 s keep the picture away |
+| Mirroring (**M**) | **In the first release.** The pen's path is finished and reviewed first; mirroring joins with a security review of its own; nobody gets a release before both are done | The second release, as this record first proposed: testers couldn't try it until then | A later first release, and a mistake in it can show somebody's screen | — |
+| How mirroring starts in a release | **From the window or the tray menu, by the question on the PC each time** | A start option or a saved setting: neither is an agreement | A trip to the PC for each start | — |
+| After mirroring's pause (**M**) | **It ends after 10 minutes more, in every build,** so 20 minutes after the last touch at the latest. Replaces 0016's 60 minutes | 60 minutes: the app keeps the iPad awake, so one left on a table stays open for whoever picks it up | After a longer break, one more trip to the PC | — |
+| Weak Wi-Fi (**M**) | **The first release may go out without lower picture quality.** It is measured on weak Wi-Fi first, and built if the pen's network time (p95) rises by over 5 ms there | Building it in any case | Fewer pictures a second on weak Wi-Fi | That figure |
+| An iPad's `key_id` (**M**) | **It stays the same and readable, so an iPad can be recognised again,** in the first release. The privacy text says so | A new handshake on both sides now | A change later is harder: PCs and iPads that know only the old way are out there | A new handshake is made anyway |
+| Umbrapen's window in captures (**M**) | **Kept out from the mirroring question until mirroring is over,** besides the code and "Allow". Replaces the decision of 2026-12-23 | For the whole run, as with today's start option: a release always offers mirroring, so the window would be missing from every screenshot | — | — |
+| Memory in Windows' crash reports | **Left out in every build,** because it holds keys, not only pictures. If Windows refuses, there is no mirroring and the pen works | In development builds only, as now | A report says less about a crash | — |
+| Proof | **A guard on the very package that is uploaded:** forbidden marks; the only paths, options and files allowed, in every DLL; no path of the building PC; no start option, made-up picture or timing of mirroring; one way to capture and one place that turns it on, only together with the question and the sign; the listener's tests on the same DLLs | Searching for forbidden names alone, as now: it misses what nobody thought of | Longer checks | — |
+
+## Before anyone else gets a release
+
+1. The own-network check is in it, and conditions 1 to 6 of ADR 0012 are met. Parts A and B of the attack test have run again on
+   the whole release, now with a flood from the same network and with `/mirror`.
+2. Three security reviews find nothing critical or important: of the listener, of 0018, and of mirroring in a release.
+3. The coverage-guided fuzzer has had its long run on the release's code (ADR 0011, condition 3).
+4. The Camera app has been tried once on a made-up code of a release, and what it offers is noted.
+5. The maintainer has paired and drawn with a release on their own PC, and has gone through 0016's steps by hand with the app and the real screen.
+6. A check for fixes of .NET, NSec with libsodium and QRCoder runs once a week, the maintainer has subscribed to `dotnet/announcements` (all
+   of it, because its security notices can't be had alone), and the way to ship a fix has been tried once.
+7. The package names one exact version of .NET, and it is the one that the tests ran on.
+
+**Before any paid release:** an outside expert reviews the handshake, pairing and envelope (ADR 0011).
+
+## Consequences
+
+- **"Only our app" means "only a device with a key".** The network can't tell programs apart. A stolen iPad has a key until it is
+  removed.
+- **Every copy of the program can now show a screen.** An iPad that is taken while the picture runs, or up to 20 minutes after its last touch, gives its
+  holder that screen and the PC, until somebody there ends it or locks the PC (0016).
+- Someone who disturbs the pictures' connection also holds up the pen, for a minute at most each time, because the pen waits until the picture is back.
+  They can do it again after each return.
+- The app speaks unencrypted WebSocket with Noise inside. Apple's rule against plain http doesn't cover the Network framework, and
+  the review guidelines name no protocol ([source](../raw-sources/apple-ats-and-network-framework.md)). How a reviewer decides is
+  `[NEEDS VERIFICATION]`.
+- Anyone on the network can see that Umbrapen is used, and recognise an iPad by its `key_id`, as today.
+- Threat 14's page is gone for everyone who uses a release. The Safari page stays what it was: a tool for development.

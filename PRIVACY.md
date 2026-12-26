@@ -12,7 +12,7 @@ and buttons, how you move the drawing area and its size, which pen features it h
 While it is open, the app keeps trying to reach your PC, also on other Wi-Fi networks; it stops when you leave the app. A
 random number for the pairing isn't encrypted, so on any network someone watching can recognise the iPad by it.
 
-**If this version has it,** your PC's screen on the iPad: after you allow it on the PC, pictures of your main monitor go
+**Your PC's screen on the iPad:** after you allow it on the PC, pictures of your main monitor go
 to the iPad, encrypted. Umbrapen doesn't save them.
 
 ## On the PC
