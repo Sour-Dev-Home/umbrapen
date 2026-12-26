@@ -1,0 +1,18 @@
+{
+  // What Cloudflare does with the finished folder (docs/website.md). No script runs there: the Worker only holds files.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must be the name of the Worker in the dashboard: the key can change that one only, and can't make another.
+  "name": "umbrapen",
+  "compatibility_date": "2026-12-26",
+  // Without `false`, a deploy switches the workers.dev address on again. It has an account's name in it.
+  "workers_dev": false,
+  "preview_urls": false,
+  // umbrapen.com was added in the dashboard and is managed there alone. So no `routes` here, and never an account's ID.
+  "send_metrics": false,
+  "assets": {
+    "directory": "../upload",
+    // /privacy, without a slash and without .html.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

@@ -25,6 +25,7 @@ rejected, what we gave up, when to revisit). A record stays **Proposed** until t
 | [0018](0018-waiting-for-a-paired-ipad.md) | At the start and on "Connect iPad" the port opens for 10 minutes, for iPads that are already paired; when Umbrapen quits, the iPad's page keeps its key for up to 10 minutes | Proposed |
 | [0019](0019-native-app-through-testflight.md) | The native app reaches the iPad through TestFlight; WebSocket first | Proposed (decided: TestFlight, WebSocket first, GitHub signs, the signing rules) |
 | [0020](0020-what-a-release-listens-for.md) | A release listens for the pen and the picture of the screen, and nothing else; the port opens only after a click; Kestrel stays and .NET comes along; mirroring is in the first release, after the pen and with its own review | Accepted |
+| [0021](0021-the-website-is-built-with-astro.md) | The website is built with Astro, and GitHub Actions publishes it after the maintainer's approval | Accepted |
 
 Decided elsewhere, without their own record: the input path (synthetic pointer now, HID dongle later) in the brief and
 `spec-v0.md` §6. The iPad app's build toolchain was decided in [`security-summary.md`](../security-summary.md) (part 2) and

@@ -1,0 +1,17 @@
+---
+// /privacy, /support and one page for every file in texts/. Its own converter, because unknown Markdown must stop the build.
+import { fileURLToPath } from "node:url";
+import { root } from "astro:config/server";
+import { readTexts } from "../../lib/texts.ts";
+import Page from "../layouts/Page.astro";
+
+export function getStaticPaths() {
+  return readTexts(fileURLToPath(new URL("..", root))).map((text) => ({ params: { text: text.id }, props: text }));
+}
+const { title, description, top, main } = Astro.props;
+---
+
+<Page title={title} description={description} address={`/${Astro.params.text}`}>
+<Fragment slot="top" set:html={top} />
+<section class="text" set:html={main} />
+</Page>

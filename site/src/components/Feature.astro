@@ -1,0 +1,14 @@
+---
+// A picture from the app, its title and a line.
+import type { ImageMetadata } from "astro";
+
+interface Props {
+  picture: ImageMetadata;
+  alt: string;
+  title: string;
+}
+const { picture, alt, title } = Astro.props;
+---
+
+<div class="feature"><img src={picture.src} width={picture.width} height={picture.height} alt={alt}>
+<h3>{title}</h3><slot /></div>

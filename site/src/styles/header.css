@@ -1,0 +1,22 @@
+/* The plum top: the menu, and on the start page the headline beside the drawing. */
+header { padding-block: 16px 72px; }
+nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); align-items: center; margin-bottom: 40px; }
+nav div { display: flex; flex-wrap: wrap; gap: 0 28px; }
+nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+nav a:hover, nav [aria-current] { text-decoration: underline; }
+.name { gap: 12px; justify-self: start; }
+.hero { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: var(--close) var(--gap); }
+.hero h1 { grid-column: 1; }
+.lead { grid-column: 1; }
+.go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--near) var(--close); margin-top: var(--close); }
+
+@media (max-width: 999px) {
+  .lead { grid-column: 2; grid-row: 1; }
+  .hero { grid-template-rows: none; }
+}
+@media (max-width: 759px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  nav { display: block; margin-bottom: 24px; }
+  nav div { gap: 0 22px; }
+  .lead, .hero h1 { grid-column: 1; grid-row: auto; }
+}

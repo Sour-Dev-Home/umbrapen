@@ -111,7 +111,10 @@ token's list,
 - give a changed workflow's own `GITHUB_TOKEN` more rights in that repository than this token has
   `[NEEDS VERIFICATION: which ones]`;
 - use every secret stored there, through a changed workflow, although the token can't read secrets itself. In `umbrapen` that is
-  the guards' private pattern list;
+  the guards' private pattern list. **Not the website's key to Cloudflare** ([ADR 0021](adr/0021-the-website-is-built-with-astro.md)): it
+  stands in an environment that waits for the maintainer's approval. With the right "Deployments" the token could approve
+  ([source](raw-sources/github-environment-approval.md)), so it must never get that one either
+  `[NEEDS VERIFICATION: the try with a dummy secret, website.md]`;
 - change the checks that judge its own pull request, and merge it, because `main` asks for no approval
   (`.github/rulesets/main.json`). Against such an agent a green check proves nothing;
 - delete runs and their logs, so a missing run proves nothing;

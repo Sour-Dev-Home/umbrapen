@@ -1,0 +1,39 @@
+/* A step: number, title, line, action. The heading on the page's ground, the two downloads on plum, what comes after them
+   on pale. */
+#get { padding-inline: 0; padding-bottom: 0; counter-reset: step; }
+#get > * { padding-inline: var(--edge); }
+.gets, .then { position: relative; overflow: clip; padding-block: var(--apart) calc(var(--apart) + 8px); }
+.gets { margin-top: var(--apart); }
+/* The plum field runs down into the pencil. Its shadow falls only into the empty part above the texts. */
+.then { --body: var(--plum); --shade: light-dark(#d9a9c6, var(--deep)); padding-top: var(--away); }
+.then .pen { left: 72%; top: calc(var(--away) + var(--big)*.8); }
+.step { counter-increment: step; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gap); align-content: start; margin: 0; }
+.step::before { content: counter(step); font: 700 var(--big)/.8 Gabarito, system-ui, sans-serif; color: var(--number, var(--accent)); margin-bottom: var(--close); }
+.gets { --number: var(--white); }
+.step h3 { font-size: var(--head); line-height: 1.05; margin-bottom: var(--near); }
+.step > * { grid-column: 1; }
+.place { margin-block: var(--close); }
+.store, .wait { min-height: 72px; border-radius: 36px; border: 3px solid var(--white); }
+.store { background: var(--white); color: var(--deep); transition: background-color var(--ease), color var(--ease); }
+.store:hover { background: var(--blush); }
+.wait { border-style: dashed; font-weight: 600; }
+/* The device that one is on: its button is filled and wide. The other one's is an outline. */
+.known .here .store, .known .here .wait { display: flex; max-width: 472px; }
+.known .here .wait { background: var(--deep); }
+.known .step:not(.here) .store { background: none; color: var(--white); }
+.known .step:not(.here) .store:hover { background: var(--deep); }
+.step b { overflow-wrap: anywhere; }
+.step.here .there { display: none; }
+.code { grid-column: 2; grid-row: 1/span 5; display: block; width: 148px; height: 148px; }
+/* No PC and no iPad: what is needed is said in the voice of a heading. */
+.lacking .both { font: 700 var(--head)/1.1 Gabarito, system-ui, sans-serif; margin-top: var(--close); }
+
+@media (max-width: 999px) {
+  .then .pen { transform: scale(.7); }
+  .code { width: 112px; height: 112px; grid-row: 1/span 3; }
+  .place, p.there { grid-column: 1/-1; }
+}
+@media (max-width: 759px) {
+  .then .pen { transform: scale(.6); }
+  .step .store, .step .wait { display: flex; }
+}

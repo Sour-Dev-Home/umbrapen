@@ -1,0 +1,5 @@
+/* Without JavaScript: the controls of the drawing go, and a drawn line stands in both pictures. Each rule is stronger than
+   the one in demo.css, because the browser may read this file first. The colours come from tokens.css, which every page has. */
+.js { display: none !important; }
+.desk .pad canvas { background: var(--night) url("../images/line-on-ipad.svg") center/100% 100%; }
+.desk .pc canvas { background: var(--white) url("../images/line-on-pc.svg") center/100% 100%; }

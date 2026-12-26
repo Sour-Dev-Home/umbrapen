@@ -2,3 +2,7 @@
 ignoreScripts: true
 # `pnpm run` must not install anything by itself: it stops when node_modules doesn't match the lockfile.
 verifyDepsBeforeRun: error
+# No version that is younger than a day (in minutes, pnpm's own default): a bad one is often found by then. Strict: it stops
+# instead of taking a younger one.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true

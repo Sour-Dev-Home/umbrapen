@@ -1,0 +1,46 @@
+---
+// Every page: its head, the plum top with the menu, the content and the foot.
+import noscript from "../styles/noscript.css?url";
+import "../styles/site.css";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  /** Such as "/privacy". Without one (404) the page has no address of its own to show. */
+  address?: string;
+}
+const { title, description, address } = Astro.props;
+const full = address && new URL(address, Astro.site).href;
+---
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content={description}>
+{full && <Fragment>
+<link rel="canonical" href={full}>
+<meta property="og:title" content={title}>
+<meta property="og:description" content={description}>
+<meta property="og:type" content="website">
+<meta property="og:url" content={full}>
+<meta property="og:image" content={new URL("/social.png", Astro.site).href}>
+</Fragment>}
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<noscript><link rel="stylesheet" href={noscript}></noscript>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<Header address={address}><slot name="top" /></Header>
+<main id="main">
+<slot />
+</main>
+<Footer />
+</body>
+</html>

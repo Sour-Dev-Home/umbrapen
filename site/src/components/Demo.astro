@@ -1,0 +1,16 @@
+---
+// The drawing that visitors can try (scripts/demo.ts). Without JavaScript its controls go and a drawn line stands in both
+// pictures (styles/noscript.css).
+---
+
+<div class="try">
+<div class="desk" id="desk">
+<div class="stand"></div>
+<div class="pc"><canvas id="pc" role="img" aria-label="A picture of a PC. It shows what is drawn on the iPad."></canvas></div>
+<div class="pad"><canvas id="pad" role="img" aria-label="A picture of an iPad. Draw on it with a finger, a mouse or a pen, or press Draw for me."></canvas></div>
+<svg class="pen js" id="pencil" aria-hidden="true"><g><path class="s" d="M0 0L14.6-12.5L98-46.3V-31.1L19.1-1.7Z"/><path class="b" d="M-9.6-104H9.6V-20L0 0L-9.6-20Z"/><path class="t" d="M-4.2-8.7H4.2L0 0Z"/></g></svg>
+</div>
+<div class="under js"><button type="button" id="auto">Draw for me</button><button type="button" id="clear">Clear</button>
+<p><b>Try it: draw on the iPad.</b> It’s a small demo in this page. A mouse or finger can’t press harder, so the line gets thicker when you go slower.</p>
+<span id="said" role="status"></span></div>
+</div>

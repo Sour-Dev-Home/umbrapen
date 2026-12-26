@@ -1,0 +1,12 @@
+---
+import Pencil from "../components/Pencil.astro";
+import Page from "../layouts/Page.astro";
+---
+
+<Page title="Page not found: Umbrapen" description="This page doesn’t exist.">
+<h1 slot="top">Nothing is drawn here</h1>
+<section class="pale then missing"><Pencil />
+<div class="two"><div><h2>This page doesn’t exist</h2>
+<p>The address may have a typing mistake, or the page has moved.</p>
+<p><a class="button" href="/">Go to the start</a></p></div></div></section>
+</Page>

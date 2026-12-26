@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # The one check command, for people, agents and CI (harness plan, item 1).
-#   public  needs no secrets: script tests, the website, source headers, protocol vectors and icons. CI's `tests` job runs
-#           this.
+#   public  needs no secrets: script tests, source headers, protocol vectors and icons. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
 #   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
 #           CI's `web` job runs this.
+#   site    the website umbrapen.com only: the same steps as web, and whether what publishes it can be
+#           installed. CI's `web` job runs this too.
 #   swift   the Swift core only: which file imports the crypto library, then format, build and tests in a container
 #           without a network. Another one fetches the pinned packages first, when they changed. Then the core against
 #           the agent, whose tests are built for it (locked restore). Not in CI yet.
-#   fast    public, agent and web, plus the installed hooks, personal information and signing material (needs the
+#   fast    public, agent, web and site, plus the installed hooks, personal information and signing material (needs the
 #           private list).
 #   full    fast and swift, plus gitleaks over the staged changes and the full history. Records the pass for the staged
 #           tree. Only that record is a passed full check, not the exit code: when Docker doesn't answer, swift is
@@ -19,8 +20,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 stage="${1:-}"
 case "$stage" in
-  public | agent | web | swift | fast | full) ;;
-  *) echo "usage: check.sh public|agent|web|swift|fast|full" >&2; exit 2 ;;
+  public | agent | web | site | swift | fast | full) ;;
+  *) echo "usage: check.sh public|agent|web|site|swift|fast|full" >&2; exit 2 ;;
 esac
 
 # On Windows `python3` can be the Store's stub, which isn't Python. Not even tried: it can hang for good.
@@ -122,30 +123,35 @@ agent_steps() {
   fi
 }
 
-web_pnpm() { (cd web && pnpm "$@"); }
+# pnpm_in FOLDER ARGUMENT...: from the folder itself, whose package.json pins pnpm.
+pnpm_in() { (cd "$1" && shift && pnpm "$@"); }
 
 # Without a tracked lockfile there is nothing to freeze the install to.
-web_lock_file() {
-  local lock=web/pnpm-lock.yaml
+pnpm_lock_file() {
+  local lock="$1/pnpm-lock.yaml"
   if [ ! -f "$lock" ] || ! git ls-files --error-unmatch -- "$lock" >/dev/null 2>&1; then
-    echo "no tracked $lock. Run pnpm install in web/ and stage the file"
+    echo "no tracked $lock. Run pnpm install in $1/ and stage the file"
     return 1
   fi
 }
 
-# Stops after a failed lock file check or install, as the agent's steps do.
-web_steps() {
-  step "web: lock file" web_lock_file
+pnpm_install() {
+  step "$1: lock file" pnpm_lock_file "$1"
   if [ "$last_failed" -eq 0 ]; then
-    step "web: frozen install" web_pnpm install --frozen-lockfile --ignore-scripts
+    step "$1: frozen install" pnpm_in "$1" install --frozen-lockfile --ignore-scripts
   fi
+}
+
+# pnpm_steps FOLDER, for web and site. Stops after a failed lock file check or install, as the agent's steps do.
+pnpm_steps() {
+  pnpm_install "$1"
   if [ "$last_failed" -ne 0 ]; then
-    echo "skip  web: type check, tests and build"
+    echo "skip  $1: type check, tests and build"
     return
   fi
-  step "web: type check" web_pnpm run typecheck
-  step "web: tests" web_pnpm run test
-  step "web: build" web_pnpm run build
+  step "$1: type check" pnpm_in "$1" run typecheck
+  step "$1: tests" pnpm_in "$1" run test
+  step "$1: build" pnpm_in "$1" run build
 }
 
 # The official image, tag 6.3.3-noble (DEPENDENCIES.md). The digest covers amd64 and arm64.
@@ -371,7 +377,6 @@ if [ "$stage" = public ] || [ "$local_stage" -eq 1 ]; then
   step "check tests" "$py" scripts/tests/test_check.py
   step "package test: manifest and script" "$py" scripts/tests/test_store_package.py
   step "firewall test: manifest and script" "$py" scripts/tests/test_firewall_package.py
-  step "site" "$py" scripts/tests/test_site.py
   step "source headers" guard check_sources.py docs/raw-sources
   # The agent's own steps ask it again, because they alone run the tests.
   if [ "$stage" = public ]; then
@@ -387,7 +392,11 @@ if [ "$stage" = public ] || [ "$stage" = swift ] || [ "$local_stage" -eq 1 ]; th
     ':(icase)Package@swift-*.swift' swift
 fi
 if [ "$stage" = agent ] || [ "$local_stage" -eq 1 ]; then agent_steps; fi
-if [ "$stage" = web ] || [ "$local_stage" -eq 1 ]; then web_steps; fi
+if [ "$stage" = web ] || [ "$local_stage" -eq 1 ]; then pnpm_steps web; fi
+if [ "$stage" = site ] || [ "$local_stage" -eq 1 ]; then
+  pnpm_steps site
+  pnpm_install site/publish # Wrangler alone. Only .github/workflows/website-release.yml runs it.
+fi
 if [ "$stage" = swift ] || [ "$stage" = full ]; then swift_steps; fi
 if [ "$local_stage" -eq 1 ]; then
   step "personal information and local paths" guard check_private.py

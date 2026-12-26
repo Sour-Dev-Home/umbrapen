@@ -1,0 +1,28 @@
+/* A page of text, made from Markdown (lib/convert.ts). */
+.text .fact { row-gap: var(--close); }
+.text .rest { grid-column: 2; }
+.text .lines, .text p + .lines, .text .lines + p { margin-top: var(--near); }
+.text .lines { border-top: 1px solid var(--line); }
+.text .lines li:first-child { padding-top: var(--near); }
+/* Beside its heading, the first line stands as high as the heading. */
+.text .rest > .lines:first-child { margin-top: 0; border-top: 0; }
+.text .rest > .lines:first-child li:first-child { padding-top: 0; }
+code { font: .92em/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+table { grid-column: 1/-1; width: 100%; border-collapse: collapse; table-layout: fixed; }
+th, td { text-align: left; vertical-align: top; padding: 12px var(--gap) 12px 0; border-bottom: 1px solid var(--line); }
+/* A quarter of the grid, so that the third column stands on the inner edge. */
+th { border-bottom: 2px solid var(--ink); width: 25.52%; }
+th:last-child { width: auto; }
+
+@media (max-width: 999px) {
+  th { width: 25.76%; }
+}
+@media (max-width: 759px) {
+  .text .rest { grid-column: 1; grid-row: auto; }
+  /* A row becomes a card: each cell under the name of its column. */
+  table, tbody, tr, td { display: block; }
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  tr { border-bottom: 1px solid var(--line); padding-block: 12px; }
+  td { border: 0; padding: 4px 0; }
+  td::before { content: attr(data-column); display: block; font-weight: 600; }
+}

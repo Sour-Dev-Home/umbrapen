@@ -1,0 +1,198 @@
+# Puts umbrapen.com online (docs/website.md, "How a change goes live"; ADR 0021). Only by hand, and only after the maintainer
+# approves the run: the environment `website` waits for that, and holds the key to the site's Worker.
+#
+# Two jobs, so that no package that builds the site ever runs beside the key:
+#   build   - the commit that was asked for: its packages, tests and build. No secrets.
+#   publish - waits for the approval, then sends exactly those files with Wrangler, in main's version.
+# site/tests/workflow.test.ts holds this file to its rules.
+name: website-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The full 40-digit commit on main to put online
+        required: true
+        type: string
+      dry_run:
+        description: Dry run. Everything up to the approval, then nothing is sent
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One release at a time. A run that waits for its approval holds the others back: approve or reject it.
+concurrency:
+  group: website-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha256: ${{ steps.files.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # to see whether the commit is on main
+          persist-credentials: false
+
+      # Before any package runs, so that none can change what the summary says here.
+      - name: Take the commit that was asked for, if it is on main
+        env:
+          COMMIT: ${{ inputs.commit }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Not a full commit: 40 digits, 0-9 and a-f"
+            exit 1
+          fi
+          # The whole name: a tag called origin/main would win over the branch.
+          if ! git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main; then
+            echo "::error::This commit isn't on main"
+            exit 1
+          fi
+          # `publish` takes Wrangler and its settings from the commit of this run. So nobody can have a well-known old commit
+          # approved, while something newer runs beside the key.
+          if ! git diff --quiet "$COMMIT" "$GITHUB_SHA" -- site/publish .github/workflows/website-release.yml; then
+            echo "::error::site/publish or this workflow has changed since that commit: docs/website.md, Go back"
+            exit 1
+          fi
+          # Without control characters: a carriage return in a commit's title could end the list and write a heading.
+          printable() { tr -d '\000-\011\013-\037\177'; }
+          beside=$(git log --format='    %h %cs %s' "$GITHUB_SHA" -- site/publish .github/workflows | printable)
+          site=$(git log --format='    %h %cs %s' "$COMMIT" -- site PRIVACY.md SUPPORT.md | printable)
+          history="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commits/main"
+          {
+            if [ "$DRY_RUN" = false ]; then echo "## A real release"; else echo "## A dry run: nothing goes online"; fi
+            echo
+            echo "Commit \`$COMMIT\`"
+            echo
+            echo "## What runs beside the key"
+            echo
+            echo "All $(wc -l <<< "$beside") changes of \`site/publish\` and of the workflows, up to this run."
+            echo "The same on GitHub: [site/publish]($history/site/publish), [workflows]($history/.github/workflows)"
+            echo
+            echo "$beside"
+            echo
+            echo "## The site"
+            echo
+            echo "All $(wc -l <<< "$site") changes up to the commit. The same on GitHub: [site]($history/site)"
+            echo
+            echo "$site"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          git checkout --quiet --detach "$COMMIT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: pnpm
+        run: corepack enable pnpm
+      - name: Frozen install without scripts, types, tests and build
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: bash scripts/check.sh site
+
+      - name: One SHA-256 over all files
+        id: files
+        working-directory: site/upload
+        run: |
+          set -euo pipefail
+          test -z "$(find . ! -type f ! -type d)"
+          sha256=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f 1)
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          {
+            echo "$(find . -type f | wc -l) files, $(find . -type f -print0 | xargs -0 cat | wc -c) bytes, SHA-256 over all of them:"
+            echo
+            echo "    $sha256"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: website
+          path: site/upload
+          if-no-files-found: error
+          retention-days: 1
+
+  # No condition on the branch here: the environment itself must refuse every branch but main, whatever this file says.
+  publish:
+    needs: build
+    environment: website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Main as it was when the run was started. The first job made sure that the asked commit has the same site/publish.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      # Before pnpm and Wrangler read them: no command to run (`build`), no other file that they would obey.
+      - name: Only the known settings and files for Wrangler
+        run: node site/publish/settings.ts
+      - name: pnpm
+        run: corepack enable pnpm
+      - name: Wrangler alone, frozen and without scripts
+        working-directory: site/publish
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: website
+          path: site/upload
+      - name: These must be exactly the files of the first job
+        working-directory: site/upload
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          test -z "$(find . ! -type f ! -type d)"
+          sha256=$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f 1)
+          echo "$sha256"
+          test -n "$EXPECTED"
+          test "$sha256" = "$EXPECTED"
+
+      # Shows that the environment gives its secrets only after the approval, with one that is worth nothing.
+      - name: "Dry run: Wrangler without a key, and whether the dummy secret is here"
+        if: ${{ inputs.dry_run }}
+        working-directory: site/publish
+        env:
+          DUMMY: ${{ secrets.WEBSITE_DUMMY }}
+          # Also here: Wrangler reports to its makers until it has read `send_metrics` in its settings.
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          if [ -n "$DUMMY" ]; then echo "The dummy secret is here"; else echo "There is no dummy secret"; fi
+          node_modules/.bin/wrangler deploy --dry-run --config wrangler.jsonc
+
+      # The only step that names the key. Wrangler is started directly, so pnpm doesn't run beside it. This log is public, and
+      # Wrangler names the account in its errors: what it says stays on this machine, which is thrown away.
+      - name: Put the files online
+        if: ${{ !inputs.dry_run }}
+        working-directory: site/publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          code=0
+          node_modules/.bin/wrangler deploy --config wrangler.jsonc > "$RUNNER_TEMP/wrangler.txt" 2>&1 || code=$?
+          if [ "$code" -ne 0 ]; then
+            echo "::error::Wrangler stopped with code $code. What it said isn't shown, because this log is public: docs/website.md, If a release fails"
+            exit 1
+          fi
+          echo "Wrangler is done"
+      - name: Does umbrapen.com show this release?
+        if: ${{ !inputs.dry_run }}
+        run: node site/publish/live.ts

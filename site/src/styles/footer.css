@@ -1,0 +1,5 @@
+footer { padding-block: 48px; }
+footer .two { gap: var(--close) var(--gap); }
+footer div div { display: flex; flex-wrap: wrap; gap: 0 28px; align-content: start; }
+footer a { display: inline-flex; align-items: center; min-height: 44px; }
+footer p { padding-top: 8px; }
