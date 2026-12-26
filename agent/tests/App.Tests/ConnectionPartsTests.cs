@@ -1,0 +1,97 @@
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Umbrapen.Network;
+using Umbrapen.Network.Tests;
+using Umbrapen.Platform;
+using Umbrapen.Session.Pairing;
+using Umbrapen.Session.Sessions;
+using Umbrapen.Session.Tests.Sessions;
+
+namespace Umbrapen.App.Tests;
+
+/// <summary>How the app joins the network, the check of the sender and the real listener.</summary>
+public sealed class ConnectionPartsTests : IDisposable
+{
+    private static readonly IPAddress IPad = IPAddress.Parse("127.0.0.2");
+
+    private static readonly NetworkAdapter Vpn = new(
+        IsLan: false, HasRouter: false, NetworkCategory.Public, IPAddress.Parse("10.8.0.2"), 24);
+
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), $"umbrapen-test-{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+            Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public void The_addresses_of_every_adapter_count_as_the_PCs_own()
+    {
+        var pc = new PcAddresses();
+        IReadOnlyList<NetworkAdapter> adapters = [Vpn, TestNetwork.Home];
+
+        Assert.Equal(new HomeNetwork.Found(TestNetwork.Home), ConnectionParts.Look(() => adapters, pc));
+
+        Assert.True(pc.Contains(Vpn.Address));
+        Assert.True(pc.Contains(TestNetwork.Home.Address));
+
+        // Every look replaces the last one's.
+        adapters = [TestNetwork.Home];
+        ConnectionParts.Look(() => adapters, pc);
+        Assert.False(pc.Contains(Vpn.Address));
+    }
+
+    [Fact]
+    public async Task Add_iPad_replaces_a_port_whose_listening_socket_is_dead()
+    {
+        var page = Path.Combine(_folder, "page");
+        Directory.CreateDirectory(page);
+        await File.WriteAllTextAsync(Path.Combine(page, "index.html"), "the page", Patience());
+        var world = new World();
+        using var store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
+        using var server = new SessionServer(store, world, world, world, world);
+        var pc = new PcAddresses();
+        pc.Set([IPAddress.Loopback]);
+        var check = new SenderCheck(
+            IPAddress.Loopback, new LocalSubnet(IPAddress.Loopback, 16), pc, loopbackForTests: true);
+        var ports = new List<OrderedPort>();
+        var parts = new ConnectionParts(
+            () => new HomeNetwork.Found(TestNetwork.Home),
+            () => FirewallAccess.Allowed,
+            _ => ConnectionParts.Of(PageListener.Start(
+                new IPEndPoint(IPAddress.Loopback, 0), check, page, server, world, open: at =>
+                {
+                    ports.Add(new OrderedPort(at));
+                    return ports[^1];
+                })));
+        using var connection = new Connection(server, store, world, parts, _ => { });
+        Assert.StartsWith("HTTP/1.1 200", await AskAsync(connection.StartPairing()), StringComparison.Ordinal);
+
+        ports[0].Die();
+        // Ten tries: about a second.
+        var patience = Patience();
+        while (ports[0].Accepts < 12)
+            await Task.Delay(10, patience);
+
+        Assert.StartsWith("HTTP/1.1 200", await AskAsync(connection.StartPairing()), StringComparison.Ordinal);
+        Assert.Equal(2, ports.Count);
+        Assert.True(ports[0].IsClosed);
+    }
+
+    private static CancellationToken Patience() => new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token;
+
+    /// <summary>Asks for the page at the code's address, as an iPad.</summary>
+    private static async Task<string> AskAsync(PairingStart start)
+    {
+        var link = new Uri(Assert.IsType<PairingStart.Ready>(start).Link);
+        using var tcp = new TcpClient(new IPEndPoint(IPad, 0));
+        await tcp.ConnectAsync(IPAddress.Loopback, link.Port, Patience());
+        await tcp.GetStream().WriteAsync(
+            Encoding.ASCII.GetBytes($"GET / HTTP/1.1\r\nHost: {link.Authority}\r\nConnection: close\r\n\r\n"), Patience());
+        using var reader = new StreamReader(tcp.GetStream());
+        return await reader.ReadToEndAsync(Patience());
+    }
+}

@@ -80,10 +80,9 @@ public sealed class PageCloseTests
         var address = IPAddress.Parse("127.0.0.9");
         using var endPoint = new HeldEndPoint(address);
         using var listener = PageListener.Start(
-            endPoint, new LocalSubnet([(address, 16)]), listening.PageFolder, listening.Server, listening.World,
-            Patient);
+            endPoint, Listening.Check(address), listening.PageFolder, listening.Server, listening.World, Patient);
         endPoint.HoldNextAccept();
-        using var client = new TcpClient();
+        using var client = new TcpClient(new IPEndPoint(Listening.IPad, 0));
         await client.ConnectAsync(address, listener.Port, Listening.Patience());
         await endPoint.Held.WaitAsync(Listening.Patience());
 
@@ -113,8 +112,8 @@ public sealed class PageCloseTests
         await Task.Run(listening.Listener.Dispose, Listening.Patience());
 
         using var again = PageListener.Start(
-            listening.Address, port, new LocalSubnet([(listening.Address, 16)]), listening.PageFolder, listening.Server,
-            listening.World);
+            new IPEndPoint(listening.Address, port), Listening.Check(listening.Address), listening.PageFolder,
+            listening.Server, listening.World);
 
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(listening.Address, port, Listening.Patience());
@@ -189,8 +188,8 @@ public sealed class PageCloseTests
         var (socket, client) = await listening.ActivateAsync();
 
         Assert.Throws<IOException>(() => PageListener.Start(
-            IPAddress.Loopback, listening.Listener.Port, new LocalSubnet([]), listening.PageFolder, listening.Server,
-            listening.World));
+            new IPEndPoint(IPAddress.Loopback, listening.Listener.Port), Listening.Check(IPAddress.Loopback),
+            listening.PageFolder, listening.Server, listening.World));
 
         Assert.Equal(0, listening.World.Ends);
         await listening.DrawAsync(socket, client);

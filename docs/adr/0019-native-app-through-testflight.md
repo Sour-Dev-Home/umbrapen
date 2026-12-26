@@ -120,7 +120,7 @@ in the app only (ADR 0016).
 
 ## What a release of the PC program must gain
 
-Today only development builds listen (`agent/src/App/ConnectionParts.cs:35`), because the listener serves the Safari page.
+Today only development builds listen (`agent/src/App/ConnectionParts.cs:54`), because the listener serves the Safari page.
 The maintainer's own tests can use a development build. Before anyone else can use the app, a release needs:
 
 1. **A listener with `/pen` alone:** no page, no file of any kind, no `/mirror`. The checks and limits stay as they are.

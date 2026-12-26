@@ -6,6 +6,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <InternalsVisibleTo Include="Umbrapen" />
+    <InternalsVisibleTo Include="Umbrapen.App.Tests" />
     <InternalsVisibleTo Include="Umbrapen.Leak.Tests" />
     <InternalsVisibleTo Include="Umbrapen.Network.Tests" />
     <ProjectReference Include="../Session/Umbrapen.Session.csproj" />

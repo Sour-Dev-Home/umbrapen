@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -7,7 +6,6 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
 using Microsoft.AspNetCore.WebSockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -30,6 +28,7 @@ internal sealed class PageListener : IDisposable
 
     private readonly CancellationTokenSource _stopping = new();
     private readonly Lock _reporting = new();
+    private readonly OwnNetworkTransport _transport;
     private readonly KestrelServer _kestrel;
     private readonly Action<Exception>? _onError;
     private long? _reportedUs;
@@ -37,9 +36,10 @@ internal sealed class PageListener : IDisposable
     private int _disposed;
 
     private PageListener(
-        SessionServer server, IClock clock, ListenerLimits limits, RemoteBudgets remotes, KestrelServer kestrel,
-        Action<Exception>? onError)
+        SessionServer server, IClock clock, ListenerLimits limits, RemoteBudgets remotes, OwnNetworkTransport transport,
+        KestrelServer kestrel, Action<Exception>? onError)
     {
+        _transport = transport;
         Server = server;
         Clock = clock;
         Limits = limits;
@@ -63,6 +63,15 @@ internal sealed class PageListener : IDisposable
     /// <summary>Messages that the limits kept from the server, for diagnostics.</summary>
     public long DroppedMessages => Interlocked.Read(ref _dropped);
 
+    /// <summary>Connections that were refused because of their sender, for diagnostics. Never who it was.</summary>
+    public long TurnedAway => _transport.TurnedAway;
+
+    /// <summary>
+    /// Whether Windows keeps failing to give connections. The listener goes on trying and the open connections stay; only a
+    /// new listener helps when the port is really dead.
+    /// </summary>
+    public bool IsBroken => _transport.IsBroken;
+
     internal SessionServer Server { get; }
 
     internal IClock Clock { get; }
@@ -74,28 +83,38 @@ internal sealed class PageListener : IDisposable
     internal CancellationToken Stopping { get; }
 
     /// <summary>Starts to listen. The files are read now; later changes to the folder have no effect.</summary>
-    /// <param name="address">One address of this PC, never a wildcard.</param>
+    /// <param name="address">One IPv4 address of this PC, never a wildcard and never the loopback address.</param>
     /// <param name="port">0 lets Windows choose; <see cref="Port"/> says which.</param>
     /// <param name="subnet">Who may connect.</param>
+    /// <param name="pc">The PC's own addresses, which may not. The caller keeps them up to date.</param>
     /// <param name="onError">
     /// Told when handling a packet threw, such as a pen that couldn't be lifted: at most once a second, on a thread of
     /// the listener's. That connection closes; the listener goes on.
     /// </param>
-    /// <exception cref="ArgumentException">The address doesn't name one adapter address.</exception>
+    /// <param name="onBroken">
+    /// Told on a thread of its own each time <see cref="IsBroken"/> becomes true. Nothing closes because of it.
+    /// </param>
+    /// <exception cref="ArgumentException">Nothing may listen on that address.</exception>
     /// <exception cref="IOException">The port is taken.</exception>
     public static PageListener Start(
-        IPAddress address, int port, LocalSubnet subnet, string pageFolder, SessionServer server, IClock clock,
-        ListenerLimits? limits = null, Action<Exception>? onError = null) =>
-        Start(new IPEndPoint(address, port), subnet, pageFolder, server, clock, limits, onError);
+        IPAddress address, int port, LocalSubnet subnet, PcAddresses pc, string pageFolder, SessionServer server,
+        IClock clock, ListenerLimits? limits = null, Action<Exception>? onError = null, Action? onBroken = null) =>
+        Start(
+            new IPEndPoint(address, port), new SenderCheck(address, subnet, pc), pageFolder, server, clock, limits, onError,
+            onBroken);
 
-    /// <summary>The same, on an end point that a test can use to hold up an accept.</summary>
+    /// <summary>
+    /// The same, with parts of a test's own: an end point that holds up an accept, a check for the loopback address, or a
+    /// port that fails on order.
+    /// </summary>
     internal static PageListener Start(
-        IPEndPoint endPoint, LocalSubnet subnet, string pageFolder, SessionServer server, IClock clock,
-        ListenerLimits? limits = null, Action<Exception>? onError = null)
+        IPEndPoint endPoint, SenderCheck check, string pageFolder, SessionServer server, IClock clock,
+        ListenerLimits? limits = null, Action<Exception>? onError = null, Action? onBroken = null,
+        Func<IPEndPoint, IListeningSocket>? open = null)
     {
         var address = endPoint.Address;
-        if (!IsOneAddress(address))
-            throw new ArgumentException("Listen on one address, not on all of them.", nameof(endPoint));
+        if (!address.Equals(check.Own))
+            throw new ArgumentException("The check is for another address.", nameof(endPoint));
 
         limits ??= new ListenerLimits();
         var files = PageFiles.Read(pageFolder);
@@ -104,14 +123,12 @@ internal sealed class PageListener : IDisposable
         options.Listen(endPoint, listen =>
         {
             listen.Protocols = HttpProtocols.Http1;
-            // Before anything of the request is read.
-            listen.Use(next => connection => AdmitAsync(connection, next, subnet, remotes));
+            listen.Use(next => connection => CheckAgainAsync(connection, next, check));
         });
 
-        var transport = new SocketTransportFactory(
-            Options.Create(new SocketTransportOptions()), NullLoggerFactory.Instance);
+        var transport = new OwnNetworkTransport(check, remotes, onBroken, open ?? ListeningSocket.Open, TimeProvider.System);
         var kestrel = new KestrelServer(Options.Create(options), transport, NullLoggerFactory.Instance);
-        var listener = new PageListener(server, clock, limits, remotes, kestrel, onError);
+        var listener = new PageListener(server, clock, limits, remotes, transport, kestrel, onError);
         try
         {
             var requests = new PageRequests(listener, files);
@@ -134,27 +151,16 @@ internal sealed class PageListener : IDisposable
         return listener;
     }
 
-    /// <summary>False for wildcard, broadcast and multicast addresses, which would open more than one.</summary>
-    internal static bool IsOneAddress(IPAddress address)
-    {
-        var plain = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
-        if (plain.Equals(IPAddress.Broadcast))
-            return false;
-        // Bytes, because a scope id makes "::%3" differ from the wildcard while it still opens every address.
-        var bytes = plain.GetAddressBytes();
-        if (!bytes.AsSpan().ContainsAnyExcept((byte)0))
-            return false;
-        return plain.AddressFamily == AddressFamily.InterNetworkV6 ? !plain.IsIPv6Multicast : (bytes[0] & 0xF0) != 0xE0;
-    }
-
     /// <summary>
-    /// Ends the pen session, which lifts the pen, says goodbye and closes every connection. A client that doesn't
-    /// answer holds this up for about 2 s at most.
+    /// Stops accepting, ends the pen session, which lifts the pen, says goodbye and closes every connection. A client that
+    /// doesn't answer holds this up for about 2 s at most.
     /// </summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
+        // First, and it neither waits nor fails: whatever Windows does with the port, the pen is lifted next.
+        _transport.StopAccepting();
         try
         {
             try
@@ -226,25 +232,16 @@ internal sealed class PageListener : IDisposable
         return options;
     }
 
-    /// <summary>Lets a connection through for a local sender that doesn't have too many.</summary>
-    private static async Task AdmitAsync(
-        ConnectionContext connection, ConnectionDelegate next, LocalSubnet subnet, RemoteBudgets remotes)
+    /// <summary>
+    /// The sender's check once more, inside Kestrel (S7). The same code as at the accept, so no second layer: it only sees
+    /// a sender that may no longer connect since then. It counts nothing.
+    /// </summary>
+    private static Task CheckAgainAsync(ConnectionContext connection, ConnectionDelegate next, SenderCheck check)
     {
-        if (connection.RemoteEndPoint is not IPEndPoint remote || !subnet.Contains(remote.Address)
-            || !remotes.TryConnect(remote.Address))
-        {
-            connection.Abort();
-            return;
-        }
-
-        try
-        {
-            await next(connection).ConfigureAwait(false);
-        }
-        finally
-        {
-            remotes.Disconnected(remote.Address);
-        }
+        if (check.Allows(connection.RemoteEndPoint))
+            return next(connection);
+        connection.Abort();
+        return Task.CompletedTask;
     }
 
     private static HttpContext Metered(HttpContext context, IClock clock, ListenerLimits limits)

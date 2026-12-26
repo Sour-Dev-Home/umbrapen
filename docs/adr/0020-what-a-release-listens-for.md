@@ -12,7 +12,7 @@
 ## Context
 
 Only development builds listen, because their listener also serves the Safari page, which somebody on the network could change
-(threat 14). A release throws instead (`agent/src/App/ConnectionParts.cs:46-53`). The native app is a release's only client, and it
+(threat 14). A release throws instead (`agent/src/App/ConnectionParts.cs:64-71`). The native app is a release's only client, and it
 needs no page: address, port and secret are in the pairing code.
 
 ## Decisions

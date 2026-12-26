@@ -13,8 +13,8 @@ public sealed class PageFloodTests
 {
     private static readonly byte[] OtherId = [.. Enumerable.Repeat((byte)0xB, 16)];
     private static readonly byte[] OtherKey = [.. Enumerable.Repeat((byte)2, 32)];
-    private static readonly IPAddress Hostile = IPAddress.Parse("127.0.0.2");
-    private static readonly IPAddress Second = IPAddress.Parse("127.0.0.3");
+    private static readonly IPAddress Hostile = IPAddress.Parse("127.0.0.3");
+    private static readonly IPAddress Second = IPAddress.Parse("127.0.0.4");
     private static readonly TimeSpan Never = TimeSpan.FromMinutes(1);
 
     // Far above the delay of an unloaded PC (milliseconds), for a slow CI machine. The count below is the real bound.

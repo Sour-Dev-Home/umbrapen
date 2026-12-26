@@ -479,6 +479,33 @@ public sealed class ConnectionTests : IDisposable
     }
 
     [Fact]
+    public void A_new_code_opens_a_new_port_when_the_open_one_takes_no_connections()
+    {
+        _connection.StartPairing();
+        _network.IsBroken = true;
+
+        Assert.IsType<PairingStart.Ready>(_connection.StartPairing());
+
+        Assert.Equal((2, 1), (_network.Opened.Count, _network.OpenPorts));
+        Assert.Equal(PairingStep.Code, _server.Status.Pairing);
+    }
+
+    [Fact]
+    public void An_iPad_that_draws_keeps_a_port_that_takes_no_connections()
+    {
+        _connection.StartPairing();
+        Connect();
+        _network.IsBroken = true;
+
+        Later(300);
+
+        Assert.Single(_network.Opened);
+        Assert.Equal((true, 1), (_connection.IsOpen, _network.OpenPorts));
+        Assert.NotNull(_server.Status.ConnectedKeyId);
+        Assert.Empty(_lost);
+    }
+
+    [Fact]
     public void A_second_code_after_a_change_of_address_uses_the_new_one()
     {
         _connection.StartPairing();

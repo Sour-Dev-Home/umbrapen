@@ -199,7 +199,7 @@ class CheckCommand(unittest.TestCase):
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         for name in ("tests/test_guards", "tests/test_check", "tests/test_store_package",
                      "tests/test_firewall_package", "guards/check_sources", "guards/check_private", "guards/check_files", "guards/check_release",
-                     "guards/check_capture", "guards/check_crypto_import"):
+                     "guards/check_capture", "guards/check_crypto_import", "guards/check_ports"):
             self.write(f"scripts/{name}.py", "")
         for name in ("scripts/guards/swift_pins.py", "Package.resolved"):
             self.write(name, (ROOT / name).read_text(encoding="utf-8"))
@@ -256,6 +256,14 @@ class CheckCommand(unittest.TestCase):
                 self.assert_failed_step(stage, "agent: no screen capture in tests")
         # The tests that might capture don't run.
         self.assertEqual(self.dotnet_calls(), [])
+
+    def test_a_second_open_port_fails_the_public_and_agent_stages(self):
+        self.make_passing_repo()
+        self.write("scripts/guards/check_ports.py",
+                   "import sys\nraise SystemExit('agent/src/Core/Core.csproj' in sys.argv)\n")
+        for stage in ("public", "agent"):
+            with self.subTest(stage):
+                self.assert_failed_step(stage, "agent: one open port")
 
     def test_a_guard_that_sees_no_files_fails(self):
         self.make_passing_repo()

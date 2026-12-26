@@ -1,85 +1,61 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 
 namespace Umbrapen.Network;
 
-/// <summary>The addresses that are on the same link as one network adapter (ADR 0011). Anything unclear is not.</summary>
+/// <summary>
+/// The addresses that a device can have on the link of the one network adapter (ADR 0011). IPv4 only: everything else
+/// is outside, and <see cref="SenderCheck"/> writes an IPv4 address in its plain form first.
+/// </summary>
 internal sealed class LocalSubnet
 {
-    private const int MappedPrefixBits = 96; // ::ffff:0:0/96 (RFC 4291 §2.5.5.2)
+    private const int AddressBits = 32;
 
-    // A shorter prefix would count far more than one link as local. IPv4: home routers use /24 or so, and /16 is all
-    // of 192.168.0.0/16 (RFC 1918) [NEEDS VERIFICATION: that no home router gives a shorter one]. IPv6: a link's
-    // prefix is 64 bits, as interface identifiers are (RFC 4291 §2.5.1).
-    private const int MinIPv4PrefixBits = 16;
-    private const int MinIPv6PrefixBits = 64;
+    // A shorter prefix would count far more than one link as local. Home routers use /24 or so, and /16 is all of
+    // 192.168.0.0/16 (RFC 1918) [NEEDS VERIFICATION: that no home router gives a shorter one].
+    private const int MinPrefixBits = 16;
 
-    private readonly List<(IPAddress Address, byte[] Bytes, int PrefixLength)> _ranges = [];
+    // /31 and /32 have no room for a router and an iPad beside the PC.
+    private const int MaxPrefixBits = 30;
 
-    /// <param name="addresses">The adapter's own addresses and their prefix lengths in bits.</param>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// A prefix length that doesn't fit its address, or is under 16 (IPv4) or 64 (IPv6).
-    /// </exception>
-    public LocalSubnet(IEnumerable<(IPAddress Address, int PrefixLength)> addresses)
+    private const uint FirstUsual = 0x01_00_00_00; // 0.0.0.0/8 is "this network" (RFC 1122 §3.2.1.3).
+    private const uint FirstMulticast = 0xE0_00_00_00; // Above it only multicast, reserved and broadcast addresses.
+
+    private readonly uint _first;
+    private readonly uint _last;
+
+    /// <param name="address">The adapter's own address.</param>
+    /// <param name="prefixLength">Its prefix length in bits.</param>
+    /// <exception cref="ArgumentException">No IPv4 address, or a prefix shorter than 16 bits or longer than 30.</exception>
+    public LocalSubnet(IPAddress address, int prefixLength)
     {
-        foreach (var (given, givenLength) in addresses)
-        {
-            var mapped = given.IsIPv4MappedToIPv6;
-            var address = mapped ? given.MapToIPv4() : given;
-            var length = mapped ? givenLength - MappedPrefixBits : givenLength;
-            var bytes = address.GetAddressBytes();
-            var shortest = address.AddressFamily == AddressFamily.InterNetwork ? MinIPv4PrefixBits : MinIPv6PrefixBits;
-            ArgumentOutOfRangeException.ThrowIfLessThan(length, shortest, nameof(addresses));
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(length, bytes.Length * 8, nameof(addresses));
-            _ranges.Add((address, bytes, length));
-        }
+        if (address.AddressFamily != AddressFamily.InterNetwork)
+            throw new ArgumentException("Only an IPv4 network will do.", nameof(address));
+        ArgumentOutOfRangeException.ThrowIfLessThan(prefixLength, MinPrefixBits);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(prefixLength, MaxPrefixBits);
+        var hosts = uint.MaxValue >> prefixLength;
+        _first = Number(address) & ~hosts;
+        _last = _first | hosts;
     }
 
     /// <summary>
-    /// False for no address, for one that can't be a sender's (unspecified, broadcast, multicast), and for an IPv6
-    /// address whose scope id doesn't match. A link-local one needs the same scope id on both sides, and not 0.
+    /// False for everything but a device's IPv4 address in the subnet, so also for the subnet's own first address (the
+    /// network) and its last one (the broadcast).
     /// </summary>
-    public bool Contains(IPAddress? remote)
+    public bool Contains(IPAddress remote)
     {
-        if (remote is null)
+        if (remote.AddressFamily != AddressFamily.InterNetwork)
             return false;
-        if (remote.IsIPv4MappedToIPv6)
-            remote = remote.MapToIPv4();
-        var bytes = remote.GetAddressBytes();
-        if (CannotSend(remote, bytes))
-            return false;
-
-        foreach (var range in _ranges)
-        {
-            if (range.Address.AddressFamily == remote.AddressFamily && SameScope(range.Address, remote)
-                && SamePrefix(range.Bytes, bytes, range.PrefixLength))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        var number = Number(remote);
+        return number is >= FirstUsual and < FirstMulticast && number > _first && number < _last;
     }
 
-    private static bool CannotSend(IPAddress address, byte[] bytes) =>
-        address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || address.Equals(IPAddress.Broadcast)
-        || (address.AddressFamily == AddressFamily.InterNetworkV6 ? address.IsIPv6Multicast : (bytes[0] & 0xF0) == 0xE0);
-
-    private static bool SameScope(IPAddress own, IPAddress remote)
+    private static uint Number(IPAddress address)
     {
-        if (remote.AddressFamily != AddressFamily.InterNetworkV6)
-            return true;
-        if (remote.IsIPv6LinkLocal)
-            return remote.ScopeId != 0 && remote.ScopeId == own.ScopeId;
-        return remote.ScopeId == 0 || remote.ScopeId == own.ScopeId;
-    }
-
-    private static bool SamePrefix(byte[] own, byte[] remote, int prefixLength)
-    {
-        var whole = prefixLength / 8;
-        if (!own.AsSpan(0, whole).SequenceEqual(remote.AsSpan(0, whole)))
-            return false;
-        var rest = prefixLength % 8;
-        return rest == 0 || (own[whole] ^ remote[whole]) >> (8 - rest) == 0;
+        Span<byte> bytes = stackalloc byte[AddressBits / 8];
+        return address.TryWriteBytes(bytes, out _)
+            ? BinaryPrimitives.ReadUInt32BigEndian(bytes)
+            : throw new ArgumentException("Only IPv4.", nameof(address));
     }
 }

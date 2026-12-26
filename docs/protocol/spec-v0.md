@@ -653,12 +653,13 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
 
 **What the parts around the session server must do**. Each needs a test:
 - **Listener** (built: `PageListener`, for the Safari page; started by `Connection`, below). Kestrel without a host or
-  logger, plain HTTP/1.1, on one address that its caller gives, never a wildcard. The caller still has to call `Tick`
-  at least every 100 ms.
-  - **Who is answered:** a sender outside the local subnet (`LocalSubnet`) is dropped before its request is read.
+  logger, plain HTTP/1.1, on one IPv4 address that its caller gives, never a wildcard, IPv6 or the loopback address. The
+  caller still has to call `Tick` at least every 100 ms.
+  - **Who is answered:** a sender outside the local subnet (`LocalSubnet`), or with an address of the PC itself, is reset
+    at the accept, before a byte of it is read ([rules S1 to S9](../own-network-check.md#the-rules)).
     `Host` must be the listener's own address and port; the WebSocket at `/pen` also needs that `Origin`. A
-    `LocalSubnet` refuses a prefix shorter than 16 bits (IPv4) or 64 (IPv6)
-    `[NEEDS VERIFICATION: that no home network uses a shorter one]`.
+    `LocalSubnet` is IPv4 only and refuses a prefix shorter than 16 bits
+    `[NEEDS VERIFICATION: that no home network uses a shorter one]` or longer than 30.
   - **What is served:** the page's `.html`, `.js` and `.css` files, read once at the start, with headers that forbid
     framing, caching and anything from elsewhere. Request bodies are refused and compression is never agreed on.
   - **Messages:** one binary WebSocket message is one datagram. A text message or one above 1,200 bytes closes the
@@ -669,8 +670,8 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
     (`IPeer.Accepted`). A proven one gets 400 messages a second (burst 400), its own budget. An unproven one gets 8 a
     second (burst 8), also charged to its address (40 and 40) and to everyone (1,000 and 1,000); reconnecting resets
     only the first. What is over a budget is dropped unread. A WebSocket still unproven after 10 s is closed.
-  - **Senders:** an address is an IPv4 address or an IPv6 /64. Each may hold 12 of the 32 connections and 4 of the 8
-    WebSockets. At most 256 addresses are remembered; the one unused for longest, with nothing open, goes first.
+  - **Senders:** only those that passed the check are counted, from the accept until the connection ends. Each address may
+    hold 12 of the 32 connections and 4 of the 8 WebSockets. At most 256 addresses are remembered; the one unused for longest, with nothing open, goes first.
   - **Key exchanges** are limited by the session server, after the repeat and key lookups and the tag check, before
     the exchange: 4 a second (burst 8) per `key_id` and 50 a second (burst 40) overall. So an unknown `key_id`, a
     wrong secret, a repeat (5 s, 8 per `key_id`) and an active session's own packets are never charged.
@@ -680,16 +681,15 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
     device can hold it for about 6% (8 connections of wrong secrets at 400 a second).
   - **Errors:** when handling a packet throws, that connection closes and the caller's callback gets the exception
     alone, at most once a second.
-  - **Closing** ends the pen session (which lifts the pen) and the pairing code, says `Bye`, and doesn't wait more
-    than about 2 s for a client.
+  - **Closing** first stops accepting, without waiting for Windows. Then it ends the pen session (which lifts the pen) and
+    the pairing code, says `Bye`, and doesn't wait more than about 2 s for a client.
   - **Removing a device** lifts its pen, says `Bye` 5 in its open pen session, and then closes every pen connection that
     has proven to hold its key or the code that paired it: an older one and one that got "busy" too. Each gets a
     WebSocket close after what was queued, and is cut 1 s after the lift of the pen at the latest. Nothing more is taken
     from it meanwhile, also not with another key.
   - **Still open:** someone who floods new, captured handshakes of one device can keep that device from connecting
     while the flood lasts; it connects at its first resend afterwards. 25 addresses can use up the budget for
-    everyone, so that no new connection gets through; 2 can hold all WebSockets and 3 all connections. Over IPv6,
-    every device on the link shares one address's budget and caps. Proven connections keep their budget throughout.
+    everyone, so that no new connection gets through; 2 can hold all WebSockets and 3 all connections. Proven connections keep their budget throughout.
     One device can claim several addresses, so it can do all of this alone, and it can cut the iPad off below this
     level anyway, by claiming the PC's address. A connection stays proven after its session ends, until its device is
     removed; and whoever delivers a captured sealed packet before the original does is proven too, until then as well.

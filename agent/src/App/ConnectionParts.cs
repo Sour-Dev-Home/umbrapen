@@ -24,31 +24,49 @@ internal sealed record ConnectionParts(
 
     /// <summary>The PC's own network and firewall.</summary>
     /// <param name="onError">Told when handling a packet threw, on another thread.</param>
-    public static ConnectionParts Real(SessionServer server, IClock clock, Action<Exception> onError) => new(
-        () => HomeNetwork.Choose(NetworkReader.Read()),
-        () => Firewall.Check(Firewall.Read(), Environment.ProcessPath!, Port),
-        adapter => Start(adapter, server, clock, onError))
+    public static ConnectionParts Real(SessionServer server, IClock clock, Action<Exception> onError)
     {
-        HasListener = IsDevelopmentBuild,
-    };
+        var pc = new PcAddresses();
+        return new(
+            () => Look(NetworkReader.Read, pc),
+            () => Firewall.Check(Firewall.Read(), Environment.ProcessPath!, Port),
+            adapter => Start(adapter, pc, server, clock, onError))
+        {
+            HasListener = IsDevelopmentBuild,
+        };
+    }
+
+    /// <summary>
+    /// Chooses the network, and remembers the addresses of all adapters as the PC's own, not only the chosen one's (S4).
+    /// Before the port opens and once a second while it is open: the check at the accept never waits for this.
+    /// </summary>
+    internal static HomeNetwork Look(Func<IReadOnlyList<NetworkAdapter>> read, PcAddresses pc)
+    {
+        var adapters = read();
+        pc.Set(adapters.Select(adapter => adapter.Address));
+        return HomeNetwork.Choose(adapters);
+    }
+
+    /// <summary>What a <see cref="Connection"/> needs of a listener.</summary>
+    internal static OpenPort Of(PageListener listener) =>
+        new(new Uri(listener.Origin + "/"), listener, () => listener.IsBroken);
 
 #if DEBUG
     private const bool IsDevelopmentBuild = true;
 
     private static OpenPort Start(
-        NetworkAdapter adapter, SessionServer server, IClock clock, Action<Exception> onError)
+        NetworkAdapter adapter, PcAddresses pc, SessionServer server, IClock clock, Action<Exception> onError)
     {
-        var subnet = new LocalSubnet([(adapter.Address, adapter.PrefixLength)]);
+        var subnet = new LocalSubnet(adapter.Address, adapter.PrefixLength);
         var page = Path.Combine(AppContext.BaseDirectory, "page");
-        var listener = PageListener.Start(adapter.Address, Port, subnet, page, server, clock, onError: onError);
-        return new OpenPort(new Uri(listener.Origin + "/"), listener);
+        return Of(PageListener.Start(adapter.Address, Port, subnet, pc, page, server, clock, onError: onError));
     }
 #else
     private const bool IsDevelopmentBuild = false;
 
     // The page is for development only (threat 14), even when somebody puts its files beside a released program.
     private static OpenPort Start(
-        NetworkAdapter adapter, SessionServer server, IClock clock, Action<Exception> onError) =>
+        NetworkAdapter adapter, PcAddresses pc, SessionServer server, IClock clock, Action<Exception> onError) =>
         throw new FileNotFoundException("A release has no page.");
 #endif
 }

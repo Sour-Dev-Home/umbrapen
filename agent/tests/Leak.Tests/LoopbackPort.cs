@@ -21,7 +21,12 @@ internal sealed class LoopbackPort : IDisposable
     public static readonly byte[] Id = [.. Enumerable.Repeat((byte)0xA, 16)];
     public static readonly byte[] Key = [.. Enumerable.Repeat((byte)1, 32)];
 
+    /// <summary>Not on the PC's network, 127.0.0.0/16.</summary>
+    public static readonly IPAddress Outsider = IPAddress.Parse("127.1.0.1");
+
     private const long Ms = World.Ms;
+
+    private static readonly IPAddress IPad = IPAddress.Parse("127.0.0.2");
 
     private readonly string _folder = Directory.CreateTempSubdirectory("umbrapen-leaks-").FullName;
     private readonly CancellationToken _deadline;
@@ -157,12 +162,27 @@ internal sealed class LoopbackPort : IDisposable
         Directory.Delete(_folder, recursive: true);
     }
 
-    private PageListener Open() => PageListener.Start(
-        IPAddress.Loopback, 0, new LocalSubnet([(IPAddress.Loopback, 16)]), _folder, Server, World);
+    /// <summary>Connects from there and waits until the port has reset the connection.</summary>
+    public void Refused(IPAddress from)
+    {
+        using var stream = Connect(from);
+        var error = Assert.Throws<IOException>(() => stream.ReadByte());
+        Assert.Equal(SocketError.ConnectionReset, Assert.IsType<SocketException>(error.InnerException).SocketErrorCode);
+    }
 
-    private NetworkStream Connect()
+    private PageListener Open()
+    {
+        var pc = new PcAddresses();
+        pc.Set([IPAddress.Loopback]);
+        var check = new SenderCheck(
+            IPAddress.Loopback, new LocalSubnet(IPAddress.Loopback, 16), pc, loopbackForTests: true);
+        return PageListener.Start(new IPEndPoint(IPAddress.Loopback, 0), check, _folder, Server, World);
+    }
+
+    private NetworkStream Connect(IPAddress? from = null)
     {
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        socket.Bind(new IPEndPoint(from ?? IPad, 0));
         socket.Connect(IPAddress.Loopback, Listener.Port);
         // So that a wait for an answer that never comes ends too.
         socket.ReceiveTimeout = 30_000;
