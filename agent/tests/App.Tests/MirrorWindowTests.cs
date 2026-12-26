@@ -459,6 +459,25 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.False(_server.IsAskingToMirror);
     }
 
+    [Fact]
+    public void An_iPad_that_is_back_can_be_asked_about_only_after_Done()
+    {
+        _server.Disconnect(ByeReason.None);
+        _window.AddDevice();
+        using var back = new TestClient(Id, new byte[32]);
+        _world.Activate(_server, back);
+        back.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
+        _window.Refresh();
+
+        _window.AskToMirror();
+        Assert.Equal((WindowPage.Code, true), (_window.Page, _window.IsBack));
+        Assert.False(_server.IsAskingToMirror);
+
+        _window.GoHome();
+        _window.AskToMirror();
+        Assert.Equal((WindowPage.MirrorQuestion, false), (_window.Page, _window.IsBack));
+    }
+
     [Theory]
     [InlineData("stop")]
     [InlineData("pause")]

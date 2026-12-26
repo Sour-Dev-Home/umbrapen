@@ -92,7 +92,7 @@ settings stay. Once the address rule is met, the iPad stores the address and wip
 
 **What is there already.** The PC answers a saved key while a code is valid
 (`agent/src/Session/Sessions/SessionServer.cs:457-466`), **in development builds only: a release has no listener yet**
-([ADR 0020](adr/0020-what-a-release-listens-for.md)). No test was found that covers it. The iPad can't do it: a scan always
+([ADR 0020](adr/0020-what-a-release-listens-for.md)). `PairedWhileCodeShowsTests.cs` covers it. The iPad can't do it: a scan always
 starts a new pairing (`pair(with:)` in `ClientSession.swift`).
 
 | Case | What happens |
@@ -129,8 +129,8 @@ never counts as a silent try.
 | The code has an address or port that is refused | iPad | "This code doesn't lead to a PC in a home network. Scan only the code in the Umbrapen window on your own PC." An earlier pairing stays |
 | The stored address or port is refused | iPad | "Scan the code of your PC again. On your PC, open Umbrapen and choose Add iPad. This iPad stays paired." Button "Scan the code" |
 | The code shows | PC | "Scan this with your iPad", as today, and "An iPad that is already paired stays paired." |
-| A paired iPad connects while the code shows | PC | "Your iPad is connected." "Cancel" becomes "Done" |
-| The 2 minutes end with that iPad connected | PC | The window goes to its first page. Today it would say that the code has expired (`agent/src/App/WindowModel.cs:566-570`) |
+| A paired iPad connects while the code shows, also one that nobody scanned with | PC | "Your iPad is connected." "To add another iPad, scan this code. Don't let anyone else scan it." "Cancel" becomes "Done" |
+| The 2 minutes end with that iPad connected | PC | The window goes to its first page. The same, without a word about the code, when a lock or a sleep of the PC ends it early |
 
 ## Way 2: the iPad searches by itself
 

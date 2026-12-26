@@ -20,6 +20,6 @@ internal sealed partial class PenMessages : UserControl
     }
 
     // A live region speaks only when it says that it changed.
-    private static void Raise(TextBlock text) => UIElementAutomationPeer.CreatePeerForElement(text)
+    internal static void Raise(TextBlock text) => UIElementAutomationPeer.CreatePeerForElement(text)
         ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 }

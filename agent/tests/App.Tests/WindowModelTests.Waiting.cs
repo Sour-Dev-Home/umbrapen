@@ -315,11 +315,12 @@ public sealed partial class WindowModelTests
         Refresh();
     }
 
-    private void ConnectPaired()
+    private TestClient ConnectPaired()
     {
         var client = new TestClient([.. Enumerable.Repeat((byte)7, 16)], new byte[32]);
         _clients.Add(client);
         _world.Activate(_server, client);
+        return client;
     }
 
     /// <summary>The real buttons, clicked on the page. Leaves no iPad behind.</summary>
