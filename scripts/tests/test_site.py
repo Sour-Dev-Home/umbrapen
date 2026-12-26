@@ -201,7 +201,7 @@ class LoadingCase(SiteCase):
     def test_the_policy_allows_the_one_script_and_nothing_unsafe(self):
         pages = self.build()
         policy = dict(build.headers_of(pages["_headers"]))["Content-Security-Policy"]
-        scripts = [script for name in build.PAGES for script in re.findall(r"<script>(.*?)</script>", pages[name], re.DOTALL)]
+        scripts = [script for name in build.PAGES for script in build.Page(pages[name]).scripts]
         self.assertEqual(len(scripts), 1)
         self.assertIn(f"script-src '{build.hash_of(scripts[0])}';", policy)
         self.assertIn("default-src 'none'", policy)
