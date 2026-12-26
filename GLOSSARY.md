@@ -19,6 +19,7 @@ Terms and units used in code and documents.
 | **Curve point** (`CurvePoint`) | One of up to 6 points that the user puts on the pressure curve, which goes smoothly through them. **Along** is its place on the way from start to end, **up** the pressure the pen gives there, both 0..1 |
 | **View** (`PenView`) | The part of the main monitor that the iPad covers now. One finger or two move it, up to every edge; the PC decides (ADR 0014). It has a number, which each pen frame names. Older documents also have a "drawing area" that it stayed inside, dropped on 2026-12-23 |
 | **Start** (`PenView.Start`) | The view that each session begins with, and that "Recenter" goes back to: the largest part in the middle with the iPad's shape |
+| **Move** (`BarButton.move`) | A tool on the native app's bar that stays on: the Pencil or one finger drags the view, and the PC gets nothing of the Pencil (ADR 0014) |
 | **Wanted view, shown view** (`WantedView`, `ShownView`) | The messages for it: what the iPad asks for, and what the PC made of it |
 
 ## Mirroring

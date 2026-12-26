@@ -1,7 +1,8 @@
 /// Which part of the monitor the iPad shows (ADR 0014, "The view: any part of the screen"). The PC decides; while fingers
 /// move, the iPad shows what they ask for at once, and tells the PC at a rate that never holds up the pen. It has no clock
 /// and sends nothing: the caller sends what `wishDue` gives. The page's twin is web/src/page/viewMover.ts, and
-/// docs/protocol/vectors/input/mover.json keeps the two together. All times are in µs on the clock of the pen's samples.
+/// docs/protocol/vectors/input/mover.json keeps the two together. Only here: the zoom buttons, which the page doesn't have.
+/// All times are in µs on the clock of the pen's samples.
 struct ViewMover {
     /// A gesture is told only after this long: a Pencil that touches meanwhile shows that the hand was resting.
     private static let holdUs: Int64 = 100_000
@@ -46,10 +47,12 @@ struct ViewMover {
     private var pc: ShownView?
     /// What the fingers or the button ask for, until the PC has answered.
     private var wish: ViewPart?
+    /// The last wish that was answered. The PC may have made something else of it.
+    private var granted: ViewPart?
     private var isUnsent = false
     private var gesture: Gesture?
     private var glide: Glide?
-    /// When the gesture began that is still held back. Nil for the button, which is told at once.
+    /// When the gesture began that is still held back. Nil for a button, which is told at once.
     private var heldSinceUs: UInt64?
     /// When the fingers left, the glide after them ended, or the button was pressed.
     private var doneUs: UInt64 = 0
@@ -140,6 +143,29 @@ struct ViewMover {
         ask(frame(pc).start)
     }
 
+    /// One step of a zoom button, from what shows now, also in a glide.
+    mutating func zoom(closer isCloser: Bool, around line: (x: Double, y: Double)?, _ nowUs: UInt64) {
+        guard let pc, surface.isUsable else { return }
+        stop(nowUs)
+        end(nowUs)
+        heldSinceUs = nil
+        let view = MonitorPart(pc.view)
+        // As exact as it was asked for: from the PC's whole pixels, the view would grow a little with each step in and out.
+        let exact = granted.flatMap { frame(pc).isRounded($0, view) ? $0 : nil }
+        ask(frame(pc).zoomed(wish ?? exact ?? frame(pc).part(view), closer: isCloser, around: line))
+    }
+
+    /// Whether what shows can still be zoomed that way. False without a session or a surface.
+    func canZoom(closer isCloser: Bool) -> Bool {
+        guard let pc, surface.isUsable, let shownPart else { return false }
+        return !frame(pc).isAtLimit(shownPart, closer: isCloser)
+    }
+
+    /// The pixel of the monitor under a place of the surface, in fractions of it, in the PC's own view, which the pen draws in.
+    func pixel(atX x: Double, y: Double) -> (x: Double, y: Double)? {
+        pc.flatMap { MonitorPart($0.view).pixel(atX: x, y: y, on: surface) }
+    }
+
     /// The wish to send now. Called every few milliseconds, and again until `sent` says that it went out.
     mutating func wishDue(_ nowUs: UInt64) -> ViewPart? {
         glideOn(nowUs)
@@ -204,7 +230,9 @@ struct ViewMover {
 
     /// The PC has answered the last wish, and nothing moves any more: its own view shows.
     private mutating func settle() {
-        if gesture == nil, glide == nil, !isUnsent, awaited == nil { wish = nil }
+        guard gesture == nil, glide == nil, !isUnsent, awaited == nil else { return }
+        granted = wish ?? granted
+        wish = nil
     }
 
     /// e to the power of `-time`, for times from 0. The core has no Foundation to ask for it. The series is for a 64th of the

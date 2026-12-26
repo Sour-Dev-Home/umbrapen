@@ -31,6 +31,22 @@ public struct MonitorPart: Sendable, Equatable {
         )
     }
 
+    /// The pixel under a place of the surface, given in the same fractions. A place beside the part counts as its edge, as it
+    /// does on the PC.
+    func pixel(atX x: Double, y: Double, on surface: SurfaceSize) -> (x: Double, y: Double)? {
+        guard let box = box(on: surface) else { return nil }
+        let (across, down) = (x * Double(surface.widthPt) - box.left, y * Double(surface.heightPt) - box.top)
+        return (
+            left + max(0, min(across / box.width, 1)) * width,
+            top + max(0, min(down / box.height, 1)) * height
+        )
+    }
+
+    /// Also one that lies up to `within` pixels beside it.
+    func holds(_ pixel: (x: Double, y: Double), within: Double) -> Bool {
+        pixel.x >= left - within && pixel.x <= right + within && pixel.y >= top - within && pixel.y <= bottom + within
+    }
+
     /// What this part covers of the surface. Beside it the surface stays empty. Nil when the part or the surface has no size.
     public func box(on surface: SurfaceSize) -> SurfaceBox? {
         guard surface.isUsable, width > 0, height > 0 else { return nil }

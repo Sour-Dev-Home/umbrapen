@@ -41,6 +41,9 @@ public final class DrawingInput {
     private var penHeardUs: UInt64?
     /// The Pencil was silent for so long that the bar works again. Taps and the view are still blocked.
     private var isPenSilent = false
+    /// The Pencil's contact on the surface that moves the view, until it ends. Also when "Move" was turned off meanwhile: the
+    /// PC never gets the rest of it.
+    private var movingId: Int?
     private var isConnected = false
     /// From a "paused" until the next "connected".
     private var wasPaused = false
@@ -55,14 +58,21 @@ public final class DrawingInput {
 
     /// Whether the next stroke erases.
     public var isEraserOn: Bool { builder.eraser }
+    /// Whether the next touch of the Pencil moves the view and draws nothing. Never together with the eraser: a press of one
+    /// turns the other off. It also turns off by itself, with the session's `onView`, when `isAvailable(.move)` becomes false.
+    public var isMoveOn: Bool { view.isMoveOn }
     /// Whether the latest stroke erases, for the app's own lines.
     public var strokeErases: Bool { builder.strokeErases }
     /// It changes with each stroke, so that the app joins no line of one to the next.
     public var strokeNumber: UInt16 { builder.stroke }
-    /// The buttons that light up. It changes with a touch, a status, a view, an interruption, and nothing else.
+    /// The buttons that light up. It changes with a touch, a status, a view, an interruption, and with a tick when a button
+    /// turned grey under its press. "Move" and the eraser light up while they are on too: `isMoveOn`, `isEraserOn`.
     public var heldButtons: Set<BarButton> { presses.held }
     /// The part of the PC's monitor to show, at `box(on:)` of the surface and nothing beside it. While fingers move it, that is
     /// what they ask for. A picture lies where `place(ofPixelX:y:on:)` puts its corners. Nil without a session.
+    ///
+    /// A zoom button, "Recenter" and a tap with "Move" change it in one jump. An app that eases there keeps the part it drew
+    /// last and goes from that one to this one.
     public var shownPart: MonitorPart? { view.shownPart }
     /// Whether the user has asked the iPad for less motion. The app sets it at the start and whenever that changes. The view
     /// then doesn't glide on after a fast swipe. Forgotten: it glides for everyone.
@@ -78,9 +88,15 @@ public final class DrawingInput {
     public var linesPlace: Int { view.linesPlace }
 
     /// False for a button to show in grey: a press of it does nothing. "Recenter" is hidden instead, also on a folded bar. It
-    /// is there while the PC's view isn't where the session began.
+    /// is there while the PC's view isn't where the session began. The zoom buttons are grey at their limit and when the PC
+    /// lets two fingers move nothing, "Move" when it lets no finger, and all three without a view.
     public func isAvailable(_ button: BarButton) -> Bool {
-        button == .recenter ? !view.isAtStart : isConnected || !button.needsConnection
+        switch button {
+        case .recenter: !view.isAtStart
+        case .zoomIn, .zoomOut: view.canZoom(closer: button == .zoomIn)
+        case .move: view.canMove
+        case .eraser, .undo, .redo, .clearLines, .fold: isConnected || !button.needsConnection
+        }
     }
 
     // MARK: What happens around it
@@ -126,7 +142,7 @@ public final class DrawingInput {
 
     /// The Pencil on the surface: a touch with what was coalesced into it, all of one event in one call, each once and oldest
     /// first, or a hover. Of several that began, the later ones count as moves. Never predicted ones; they are dropped. False
-    /// when nothing of it was used, so the app draws no line either.
+    /// when the PC gets nothing of it, also because it moves the view, so the app draws no line either.
     @discardableResult
     public func pencil(_ touches: [PencilTouch], id: Int) -> Bool {
         notice()
@@ -136,18 +152,30 @@ public final class DrawingInput {
         if first.phase == .hover || first.phase == .leave, isTouching(besides: id) { return false }
         if first.phase == .down { beganOnSurface(id) }
         let isFromBar = fromBar.contains(id)
+        let isKnownDrag = movingId == id && first.phase != .down
+        let isMove = !isFromBar && isForMove(first.phase, id: id)
         for touch in touches {
             let timeUs = touchTimeUs(touch.timestamp, nowUs: nowUs)
             if isFromBar {
                 slidOffBar(touch.phase, id: id, timeUs)
             } else {
                 // Before the builder can refuse the samples: any Pencil on the glass rules out a tap.
-                penContact(touch.phase, timeUs)
+                penContact(touch.phase, timeUs, draws: !isMove)
             }
+        }
+        if isMove {
+            moveView(touches, isKnown: isKnownDrag)
+            return false
         }
         let samples = touches.compactMap { $0.sample(on: session.surface(), nowUs: nowUs) }
         guard !isFromBar, !samples.isEmpty else { return false }
         let isTaken = builder.add(samples, nowUs: nowUs, id: id)
+        // With the app's own feel a pressure of 0 draws nothing (ADR 0017). With the PC's curve it can (spec-v0 §4, rule 9).
+        let canZeroDraw = !session.capabilities.contains(.ownPenFeel)
+        let last = samples.last { ($0.phase == .down || $0.phase == .move) && ($0.pressure01 > 0 || canZeroDraw) }
+        if isTaken, let last {
+            view.drew(atX: Double(last.x), y: Double(last.y))
+        }
         sendFrames()
         return isTaken
     }
@@ -230,6 +258,7 @@ public final class DrawingInput {
             session.tick()
         }
         noticeSession()
+        presses.keep(where: isAvailable)
     }
 
     private func noticeSize() {
@@ -241,8 +270,8 @@ public final class DrawingInput {
     private func viewTold(_ told: ShownView?) {
         // The start is that of the surface as it is now.
         noticeSize()
-        view.told(told)
-        if view.isAtStart { presses.dropPress(on: .recenter) }
+        view.told(told, by: session.devices.current?.keys.keyId)
+        presses.keep(where: isAvailable)
     }
 
     /// A stroke begun before a new session doesn't go on in it.
@@ -265,6 +294,8 @@ public final class DrawingInput {
     /// Whether the Pencil's tip is down with another id, on the surface or on the bar.
     private func isTouching(besides id: Int) -> Bool {
         if let open = builder.openId, open != id { return true }
+        // Not after a silence or an interruption, because its end may never come.
+        if let movingId, movingId != id, penHeardUs != nil { return true }
         return penOnBar.contains { $0.key != id && $0.value }
     }
 
@@ -274,10 +305,53 @@ public final class DrawingInput {
         presses.cancelled(id: id)
     }
 
+    /// Whether these samples of the Pencil on the surface are for the tool "Move", and the PC gets none of them. As with the
+    /// eraser, a contact keeps the tool that it began with.
+    private func isForMove(_ phase: PenPhase, id: Int) -> Bool {
+        switch phase {
+        case .down:
+            endDrag()
+            // A stroke still open lost its end, and nothing after this would lift the pen.
+            if view.isMoveOn { cancelStroke() }
+            if view.isMoveOn { movingId = id }
+        case .move:
+            // No open stroke goes on with it, and the PC must not get a new one.
+            if view.isMoveOn, movingId != id, builder.openId == nil {
+                endDrag()
+                movingId = id
+            }
+        case .hover, .leave:
+            // A drag of another touch was silent for long: its end was lost.
+            if movingId != id { endDrag() }
+            return view.isMoveOn || movingId == id
+        case .up, .cancel: break
+        }
+        return movingId == id
+    }
+
+    private func moveView(_ touches: [PencilTouch], isKnown: Bool) {
+        guard movingId != nil else { return }
+        for (index, touch) in touches.enumerated() {
+            view.dragged(touch.phase, x: touch.x, y: touch.y, isFirst: !isKnown && index == 0, nowUs: nowUs)
+        }
+        if let last = touches.last?.phase, last != .down, last != .move { movingId = nil }
+    }
+
+    private func endDrag() {
+        movingId = nil
+        view.dragEnded(isLift: false, nowUs)
+    }
+
     private func press(_ button: BarButton, _ timeUs: UInt64) -> Bool {
         guard isAvailable(button) else { return false }
         switch button {
-        case .eraser: builder.eraser.toggle()
+        case .eraser:
+            builder.eraser.toggle()
+            if builder.eraser { view.turnMove(on: false, nowUs) }
+        case .move:
+            view.turnMove(on: !view.isMoveOn, nowUs)
+            if view.isMoveOn { builder.eraser = false }
+        case .zoomIn, .zoomOut: view.zoom(closer: button == .zoomIn, nowUs)
         case .undo: session.sendTool(.undo, timeUs: timeUs)
         case .redo: session.sendTool(.redo, timeUs: timeUs)
         case .recenter: view.recenter(nowUs)
@@ -303,8 +377,9 @@ public final class DrawingInput {
         sendFrames()
     }
 
-    /// Every contact of the Pencil, on the surface or on the bar: fingers then neither press, tap nor move the view.
-    private func penContact(_ phase: PenPhase, _ timeUs: UInt64) {
+    /// Every contact of the Pencil, on the surface or on the bar: fingers then neither press, tap nor move the view. `draws`
+    /// when its samples go to the PC.
+    private func penContact(_ phase: PenPhase, _ timeUs: UInt64, draws: Bool = false) {
         let isTouching = phase == .down || phase == .move
         // It is down anew, so nothing more of an older contact counts, not even a late lift.
         if phase == .down { penOnBar = [:] }
@@ -312,7 +387,7 @@ public final class DrawingInput {
         isPenSilent = false
         rules.pen(phase, timeUs: timeUs)
         taps.pen(phase, timeUs: timeUs)
-        view.pen(phase, timeUs: timeUs)
+        view.pen(phase, timeUs: timeUs, draws: draws)
         if isTouching { presses.dropFingers() }
     }
 
@@ -330,7 +405,8 @@ public final class DrawingInput {
     private func beganOnBar(_ id: Int, _ timeUs: UInt64) {
         penContact(.down, timeUs)
         penOnBar[id] = true
-        // As a new down on the surface does: a stroke still open lost its end.
+        // As a new down on the surface does: a stroke or a drag still open lost its end.
+        endDrag()
         cancelStroke()
     }
 

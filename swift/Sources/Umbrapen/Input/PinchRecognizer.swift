@@ -11,6 +11,8 @@ struct PinchRecognizer {
         case end(Speed?)
         /// It doesn't: the Pencil touched, or a touch was no finger's.
         case abort
+        /// One finger tapped here. Only with the tool "Move", which the page doesn't have.
+        case tap(Fingers)
     }
 
     private struct Place {
@@ -87,9 +89,11 @@ struct PinchRecognizer {
     /// No surface is this large, so a place further out is none.
     private static let maxPlace = 1_000_000.0
     /// Bits of `ShownView.fingers`.
-    private static let (one, two): (UInt8, UInt8) = (1, 2)
+    static let (one, two): (UInt8, UInt8) = (1, 2)
 
     private var allowed: UInt8 = 0
+    /// Whether the tool "Move" is on: one finger then drags from where it landed, and a tap of it counts.
+    private var isMoveOn = false
     /// The contacts that aren't known to be a hand.
     private var fingers: [Int: Finger] = [:]
     /// Without a bound: a hand whose lift got lost leaves a few numbers here until the next interruption, and only makes a
@@ -117,6 +121,12 @@ struct PinchRecognizer {
         guard known != allowed else { return }
         allowed = known
         finish(.abort)
+    }
+
+    /// What the fingers that are down did so far stays, and nothing more comes of them.
+    mutating func turnMove(on isOn: Bool) {
+        isMoveOn = isOn
+        finish(.end(nil))
     }
 
     /// `contactPt` is the contact's longer side, 0 when nobody says.
@@ -204,6 +214,11 @@ struct PinchRecognizer {
         guard hands.isEmpty || wasFar else { return }
         guard microseconds(from: landedUs, to: timeUs) <= Self.beginsWithinUs else { return finish(.abort) }
         isMoving = true
+        if isMoveOn, fingers.count == 1 {
+            // With the tool, what it landed on stays under the finger.
+            events.append(.start(Fingers(x: finger.from.x, y: finger.from.y, apart: 0)))
+            return events.append(.move(now))
+        }
         // From here and not from where they landed, so that the view doesn't jump.
         events.append(.start(now))
     }
@@ -213,6 +228,9 @@ struct PinchRecognizer {
         let isAlone = fingers.count == 1
         // Else a hand, or a contact that was forgotten: it was no part of what the fingers do.
         guard let finger = fingers.removeValue(forKey: id) else { return }
+        if isMoveOn, isAlone, isTap(finger, liftUs: timeUs) {
+            events.append(.tap(Fingers(x: finger.from.x, y: finger.from.y, apart: 0)))
+        }
         finish(.end(isAlone ? Self.speed(finger.trail, at: timeUs) : nil))
     }
 
@@ -279,6 +297,15 @@ struct PinchRecognizer {
         events.append(how)
     }
 
+    /// Whether this finger, alone all the time, tapped: not further than a tap of two may get, and nothing about it or beside
+    /// it is a hand's. It may take longer than one of two, up to the second after which a finger counts as resting.
+    private func isTap(_ finger: Finger, liftUs: UInt64) -> Bool {
+        let isNearPen =
+            penEndUs.map { microseconds(from: $0, to: finger.from.timeUs) < TapRecognizer.afterPenUs } ?? false
+        return !isSpoiled && !isNearPen && !finger.hasMoved && !finger.isPalm && hands.isEmpty
+            && !finger.hasRested(at: liftUs)
+    }
+
     /// Whether the Pencil lifted so shortly before that a finger may still be the hand that held it.
     private func isSoonAfterPen(_ timeUs: UInt64) -> Bool {
         penEndUs.map { microseconds(from: $0, to: timeUs) < Self.afterPenUs } ?? false
@@ -296,11 +323,11 @@ struct PinchRecognizer {
     /// Whether as many fingers as are down now may move the view.
     private var mayBegin: Bool { allowed & (fingers.count == 1 ? Self.one : Self.two) != 0 }
 
-    private static func isFurther(_ dx: Double, _ dy: Double, than limit: Double) -> Bool {
+    static func isFurther(_ dx: Double, _ dy: Double, than limit: Double) -> Bool {
         dx * dx + dy * dy > limit * limit
     }
 
-    private static func isPlace(_ x: Double, _ y: Double) -> Bool { abs(x) < maxPlace && abs(y) < maxPlace }
+    static func isPlace(_ x: Double, _ y: Double) -> Bool { abs(x) < maxPlace && abs(y) < maxPlace }
 
     /// Of the one finger or the two that are down.
     private var now: Fingers {

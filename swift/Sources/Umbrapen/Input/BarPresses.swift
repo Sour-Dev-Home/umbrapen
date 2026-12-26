@@ -4,8 +4,12 @@ public enum BarButton: Sendable, Hashable, CaseIterable {
     case clearLines, fold
     /// Goes back to the part of the monitor that the session began with. The app hides it while it isn't available.
     case recenter
+    /// One step closer and one further away, for hands that can't pinch.
+    case zoomIn, zoomOut
+    /// A tool that stays on, as the eraser does: the Pencil or one finger moves the view, and the PC gets nothing of the pen.
+    case move
 
-    /// The others work without a connection. "Recenter" needs a view, which only a session has.
+    /// The eraser and the app's own work without a connection. The others need a view, which only a session has.
     var needsConnection: Bool { self == .undo || self == .redo }
 }
 
@@ -53,9 +57,9 @@ struct BarPresses {
         drop { button, _ in button.needsConnection }
     }
 
-    /// The button is gone, and a press under way on it with it.
-    mutating func dropPress(on button: BarButton) {
-        presses[button] = nil
+    /// A button that is gone or grey now takes the press under way on it along.
+    mutating func keep(where isAvailable: (BarButton) -> Bool) {
+        drop { button, _ in !isAvailable(button) }
     }
 
     mutating func dropAll() {
