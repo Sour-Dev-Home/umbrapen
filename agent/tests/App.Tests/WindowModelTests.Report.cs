@@ -187,7 +187,7 @@ public sealed partial class WindowModelTests
 
         // And nothing of the exception, whose text has the path.
         Assert.EndsWith(
-            "100 %\n\nThe log couldn't be read", _window.ProblemReport!.Text, StringComparison.Ordinal);
+            "since Umbrapen started: 0\n\nThe log couldn't be read", _window.ProblemReport!.Text, StringComparison.Ordinal);
     }
 
     // On a busy PC the log's first trim, on its own thread, may still have the file.
@@ -349,7 +349,7 @@ public sealed partial class WindowModelTests
             _whileCopying();
             return _toPaste;
         },
-        _logTime);
+        _logTime, () => _connection.Refused.All);
 
     /// <summary>
     /// Pairs, draws, loses strokes and the connection, pauses, meets a network that won't do and removes the iPad. Gives

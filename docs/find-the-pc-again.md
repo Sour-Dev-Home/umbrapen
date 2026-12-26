@@ -216,7 +216,7 @@ Tailscale; its addresses can be of the home type or [100.64 to 100.127][tailscal
 | **PC,** private, the same addresses as at home or a route into them | The port stays closed (N3) | Finds nothing | On the PC: "Another connection on this PC, such as a VPN, a virtual machine or Wi-Fi beside a cable, gets in the way of your home network. Switch it off and try again." |
 | **iPad,** all traffic | Work as a rule: [the routes to the local network come first][vpn]. A strict VPN can take them too | **No** | Nothing while the address is right; otherwise the VPN text above |
 | **iPad,** private | Work. The [local network comes first][vpn] here too, also when the VPN has the same addresses, unless it is strict | **No** | The same |
-| **Both** | What holds for the PC and for the iPad, together. The pen never goes through the VPN: the PC listens only on its home address and turns away senders from outside | **No** | On the PC, if the iPad comes through the VPN: "… connect it to the same Wi-Fi as this PC and turn off its VPN." (planned) |
+| **Both** | What holds for the PC and for the iPad, together. The pen never goes through the VPN: the PC listens only on its home address and turns away senders from outside | **No** | On the PC, if the iPad comes through the VPN: "… connect it to the same Wi-Fi as this PC and turn off the iPad's VPN." |
 
 **Which address the PC states with a VPN:** always that of its home adapter, the one it listens on (N1). Never the VPN's: a
 100.64 address is refused (N4), and an unclear case keeps the port closed (N3).

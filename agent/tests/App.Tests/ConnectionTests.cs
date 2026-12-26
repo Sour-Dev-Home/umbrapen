@@ -543,6 +543,67 @@ public sealed class ConnectionTests : IDisposable
     }
 
     [Fact]
+    public void The_count_of_refused_senders_goes_on_from_port_to_port()
+    {
+        _connection.StartPairing();
+        _network.RefuseFromOutside(3);
+        _network.RefuseFromThePc();
+        Assert.Equal(new RefusedSenders(4, 3), _connection.Refused);
+        // While it closes, none counts twice.
+        RefusedSenders? closing = null;
+        _network.OnClose = () => closing = _connection.Refused;
+
+        _server.HidePairingCode();
+        Later(1);
+
+        Assert.False(_connection.IsOpen);
+        Assert.Equal((new RefusedSenders(4, 3), new RefusedSenders(4, 3)), (closing, _connection.Refused));
+        _connection.StartPairing();
+        _network.RefuseFromOutside();
+        Assert.Equal(new RefusedSenders(5, 4), _connection.Refused);
+        _server.HidePairingCode();
+        Later(1);
+        Assert.Equal((false, new RefusedSenders(5, 4)), (_connection.IsOpen, _connection.Refused));
+    }
+
+    /// <summary>The window reads it while the port closes on another thread.</summary>
+    [Fact]
+    public void Who_reads_the_count_while_ports_close_never_sees_a_sender_twice_or_none()
+    {
+        const int Ports = 30_000;
+        var isOver = false;
+        long before = 0;
+        string? wrong = null;
+        var reader = new Thread(() =>
+        {
+            while (!Volatile.Read(ref isOver) && wrong is null)
+            {
+                var least = Volatile.Read(ref before);
+                var count = _connection.Refused.All;
+                var most = Volatile.Read(ref before) + 1;
+                if (count < least || count > most)
+                    wrong = $"{count}, and not {least} to {most}";
+            }
+        });
+        _connection.StartPairing();
+        reader.Start();
+
+        for (var i = 1; i <= Ports && reader.IsAlive; i++)
+        {
+            _network.RefuseFromThePc();
+            Volatile.Write(ref before, i);
+            _server.HidePairingCode();
+            _connection.Tick();
+            _connection.StartPairing();
+        }
+
+        Volatile.Write(ref isOver, true);
+        reader.Join();
+        Assert.Null(wrong);
+        Assert.Equal(Ports, _connection.Refused.All);
+    }
+
+    [Fact]
     public void An_iPad_that_draws_keeps_a_port_that_takes_no_connections()
     {
         _connection.StartPairing();

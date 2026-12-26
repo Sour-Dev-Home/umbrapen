@@ -27,6 +27,12 @@
 
     <StackPanel>
       <app:NoticePart />
+      <!-- Above the headline, as a notice, so that the headline and the buttons keep their place. -->
+      <Border x:Name="KeptOutCard" Style="{StaticResource Card}"
+              Visibility="{Binding KeptOutText, Converter={StaticResource ShownIn}}">
+        <app:NewsText x:Name="KeptOutWords" Text="{Binding KeptOutText}" Style="{StaticResource Words}"
+                      Told="OnKeptOutTold" />
+      </Border>
       <app:Headline Text="{Binding HomeTitle}" />
       <TextBlock Text="{Binding HomeText}" Style="{StaticResource Words}" />
       <TextBlock Text="{Binding PenOffText}" Style="{StaticResource Words}" Margin="{StaticResource GapAbove}"

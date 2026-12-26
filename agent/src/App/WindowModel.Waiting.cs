@@ -27,6 +27,7 @@ internal sealed partial class WindowModel
         if (!CanConnect || !MayChangeAccess(PenGuard.PutItDown))
             return;
         Notice = null;
+        BeginToLetIn();
         // On another thread, as in AddDevice.
         var problem = Task.Run(_connection.StartWaiting).GetAwaiter().GetResult();
         Pen.Guard.WasBusy(fromUs);

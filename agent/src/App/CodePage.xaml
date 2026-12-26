@@ -26,23 +26,63 @@
                     TargetUpdated="OnSwitched"
                     Visibility="{Binding IsBack, NotifyOnTargetUpdated=True, Converter={StaticResource HiddenOutside}, ConverterParameter=False}">
         <StackPanel Margin="{StaticResource WordsEdge}">
-          <app:Headline x:Name="ScanTitle" Text="Scan this with your iPad" AutomationProperties.LiveSetting="Polite" />
-          <!-- The words of both come from the code behind: a development build says more, and XAML has no such choice. -->
-          <TextBlock x:Name="Words">
-            <TextBlock.Style>
-              <Style TargetType="TextBlock" BasedOn="{StaticResource Words}">
-                <Setter Property="Visibility" Value="Collapsed" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding SeenByOthersText}" Value="{x:Null}">
-                    <Setter Property="Visibility" Value="Visible" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </TextBlock.Style>
-          </TextBlock>
-          <!-- In its place when Windows wouldn't keep the window out of captures. -->
-          <TextBlock x:Name="WordsWhenSeen" Style="{StaticResource Words}" AutomationProperties.LiveSetting="Polite"
-                     Visibility="{Binding SeenByOthersText, Converter={StaticResource ShownIn}}" />
+          <!-- One of the two shows. The room is the taller one's. -->
+          <Grid>
+            <StackPanel>
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Setter Property="Visibility" Value="Hidden" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding KeptOutText}" Value="{x:Null}">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+              <app:Headline x:Name="ScanTitle" Text="Scan this with your iPad"
+                            AutomationProperties.LiveSetting="Polite" />
+              <!-- The words of both come from the code behind: a development build says more, and XAML has no such choice. -->
+              <TextBlock x:Name="Words">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Words}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding SeenByOthersText}" Value="{x:Null}">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+              <!-- In its place when Windows wouldn't keep the window out of captures. -->
+              <TextBlock x:Name="WordsWhenSeen" Style="{StaticResource Words}" AutomationProperties.LiveSetting="Polite"
+                         Visibility="{Binding SeenByOthersText, Converter={StaticResource ShownIn}}" />
+            </StackPanel>
+            <!-- What keeps the iPad out comes first, without a headline, so that a low window shows it too. -->
+            <StackPanel Visibility="{Binding KeptOutText, Converter={StaticResource HiddenOutside}}">
+              <Grid>
+                <!-- Never seen: the longer of the two messages keeps the room before one comes. -->
+                <TextBlock Text="{x:Static app:ProblemTexts.FromOutside}" Style="{StaticResource Words}"
+                           Visibility="Hidden" />
+                <app:NewsText x:Name="KeptOutWords" Text="{Binding KeptOutText}" Style="{StaticResource Words}"
+                              Told="OnKeptOutTold" />
+              </Grid>
+              <TextBlock Margin="{StaticResource GapAboveSmall}">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Words}">
+                    <Setter Property="Text"
+                            Value="Others may see this code: stop sharing or recording your screen. Scan it inside the Umbrapen app, and don't let anyone else scan it." />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding SeenByOthersText}" Value="{x:Null}">
+                        <Setter Property="Text"
+                                Value="Scan it inside the Umbrapen app, and don't let anyone else scan it." />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </StackPanel>
+          </Grid>
           <TextBlock Text="An iPad that is already paired stays paired." Style="{StaticResource Words}"
                      Margin="{StaticResource GapAboveSmall}" />
           <TextBlock Text="{Binding CountdownText}" Style="{StaticResource Words}"

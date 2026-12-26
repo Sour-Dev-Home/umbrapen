@@ -206,15 +206,13 @@ public sealed class OwnNetworkTests
     public async Task A_strangers_failing_connections_neither_close_the_port_nor_cut_off_the_iPad()
     {
         OrderedPort port = null!;
-        var broken = new TaskCompletionSource();
-        using var listening = new Listening(open: at => port = new OrderedPort(at), onBroken: broken.SetResult);
+        using var listening = new Listening(open: at => port = new OrderedPort(at));
         var (socket, client) = await listening.ActivateAsync();
         for (var i = 0; i < 10; i++)
             port.Instead.Enqueue(OrderedPort.Fails(SocketError.ConnectionAborted));
         // It ends the accept that already waits, and then the failures come.
         Assert.StartsWith("HTTP/1.1 200", await listening.GetAsync("/"));
-        await broken.Task.WaitAsync(Listening.Patience());
-        Assert.True(listening.Listener.IsBroken);
+        await Listening.Eventually(() => listening.Listener.IsBroken);
 
         await listening.DrawAsync(socket, client);
         Assert.StartsWith("HTTP/1.1 200", await listening.GetAsync("/"));
@@ -267,31 +265,5 @@ public sealed class OwnNetworkTests
             await tcp.ConnectAsync(endPoint, Listening.Patience());
             Assert.True(await IsServedAsync(first, tcp), $"Round {i}");
         }
-    }
-
-    [Fact]
-    public async Task Who_hears_that_accepting_broke_can_close_the_listener()
-    {
-        PageListener? listener = null;
-        var closed = new TaskCompletionSource();
-        OrderedPort port = null!;
-        using var listening = new Listening(
-            open: at => port = new OrderedPort(at),
-            onBroken: () =>
-            {
-                listener!.Dispose();
-                closed.SetResult();
-            });
-        listener = listening.Listener;
-        var (socket, _) = await listening.ActivateAsync();
-        for (var i = 0; i < 10; i++)
-            port.Instead.Enqueue(OrderedPort.Fails(SocketError.TooManyOpenSockets));
-
-        // It ends the accept that already waits, and then the failures come.
-        Assert.StartsWith("HTTP/1.1 200", await listening.GetAsync("/"));
-
-        await closed.Task.WaitAsync(Listening.Patience());
-        await Listening.DrainAsync(socket);
-        Assert.Equal(1, listening.World.Ends);
     }
 }

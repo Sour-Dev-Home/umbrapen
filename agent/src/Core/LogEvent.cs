@@ -83,6 +83,9 @@ public enum LogEvent
     /// <summary>One more of the reasons from 60 to 69, which were all taken.</summary>
     NetworkUnclear = 75,
 
+    /// <summary>The port is open, and Windows keeps failing to give connections.</summary>
+    NotAccepting = 76,
+
     /// <summary>More happened than the log takes in one go.</summary>
     LeftOut = 90,
 }

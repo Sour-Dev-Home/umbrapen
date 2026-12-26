@@ -32,7 +32,7 @@ public sealed class ReportTests
             ReportText.Of(
                 new Version(1, 2, 3, 0), new Version(10, 0, 26300, 0),
                 [new MonitorSize(2560, 1440, 150), new MonitorSize(1920, 1080, 0)], events, _time.GetLocalNow(),
-                _time.LocalTimeZone),
+                _time.LocalTimeZone, refused: null),
             " The line began too late.\n");
 
         TestContext.Current.TestOutputHelper?.WriteLine(text);
@@ -67,10 +67,27 @@ public sealed class ReportTests
     public void Windows_10_and_an_empty_log_are_named_as_such()
     {
         var text = ReportText.Of(
-            new Version(1, 0, 0, 0), new Version(10, 0, 19045, 0), [], [], _time.GetLocalNow(), _time.LocalTimeZone);
+            new Version(1, 0, 0, 0), new Version(10, 0, 19045, 0), [], [], _time.GetLocalNow(), _time.LocalTimeZone,
+            refused: null);
 
         Assert.Equal("Umbrapen 1.0.0\nWindows 10 (build 19045)\nMonitors: 0\n\nNo events to show", text);
         Assert.Equal(text, ReportText.With(text, " \n"));
+    }
+
+    [Theory]
+    [InlineData(0L, "0")]
+    [InlineData(99L, "99")]
+    [InlineData(100L, "100 or more")]
+    [InlineData(5_000_000_000L, "100 or more")]
+    public void The_report_says_how_many_connections_were_turned_away_up_to_a_limit(long count, string said)
+    {
+        var text = ReportText.Of(
+            new Version(1, 0, 0, 0), new Version(10, 0, 19045, 0), [], [], _time.GetLocalNow(), _time.LocalTimeZone, count);
+
+        Assert.Equal(
+            "Umbrapen 1.0.0\nWindows 10 (build 19045)\nMonitors: 0\n"
+            + $"Connections turned away since Umbrapen started: {said}\n\nNo events to show",
+            text);
     }
 
     [Fact]
@@ -139,7 +156,7 @@ public sealed class ReportTests
             _copied.Add(text);
         },
         () => throw new InvalidOperationException("Nothing pastes here."),
-        _time);
+        _time, refused: null);
 
     private static EventLine Event(
         int day, int hour, int minute, int second, LogEvent what, StrokeLoss loss = StrokeLoss.None) =>

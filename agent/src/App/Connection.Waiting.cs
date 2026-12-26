@@ -122,7 +122,7 @@ internal sealed partial class Connection
         {
             _waiting = null;
             // With an open port, the 2 minutes of an iPad from an earlier pause go on.
-            if (_port is null)
+            if (Port is null)
                 _pauses.Forget();
         }
 

@@ -22,7 +22,10 @@ awake and unlocked.
 |---|---|
 | "This PC isn't on a network that your iPad can reach. Connect it to your home network and try again." | Do that |
 | "Windows treats this network as public, so Umbrapen doesn't connect here. If it is your own network, set it to private and try again." | Only on your own network: press "Open network settings" and set it to private |
-| "This PC is on several private networks. Disconnect the others, such as a VPN, and try again." | Disconnect the VPN. If the PC uses a cable and Wi-Fi together, disconnect one |
+| "This PC has more than one connection, such as cable and Wi-Fi, or a VPN. Keep only the one that your iPad uses, and try again." | Disconnect the VPN. If the PC uses a cable and Wi-Fi together, disconnect one |
+| "A device on another network tried to connect and was turned away. If it was your iPad, connect it to the same Wi-Fi as this PC and turn off the iPad's VPN." | Do that. If your iPad connects anyway, it was another device, and there is nothing to do |
+| "Umbrapen can't take connections right now. Choose Add iPad to try again. If that doesn't help, restart Windows." Beside the code: "Choose Cancel, then ask for a new code." After it has expired: "Choose Show a new code to try again." | Do that |
+| "Umbrapen can't take new connections right now. Add iPad would disconnect the iPad that is connected." | Go on drawing. Choose "Add iPad" only when you don't need the iPad that is connected |
 | "Another connection on this PC, such as a VPN, a virtual machine or Wi-Fi beside a cable, gets in the way of your home network. Switch it off and try again." | Switch off the VPN or close the virtual machine. If the PC uses a cable and Wi-Fi together, disconnect one |
 | "Umbrapen only works on a home network, and this one's addresses look different. If this is your home network, Umbrapen can't use it yet." | Somewhere else than at home: use your home network. At home there is no way around it yet: please tell us |
 | "Windows didn't say clearly which network this PC is on. Try again, or restart Windows." | Try again. The same again? Restart Windows |
@@ -83,8 +86,8 @@ awake and unlocked.
 
 1. Move the iPad and the PC closer to the router.
 2. Stop large downloads or video calls on the same network.
-3. If the PC can use a network cable, try it and turn the PC's Wi-Fi off. With both on, Umbrapen says it is on several
-   networks.
+3. If the PC can use a network cable, try it and turn the PC's Wi-Fi off. With both on, Umbrapen says that the PC
+   has more than one connection.
 4. Restart the router.
 
 ## Report a problem

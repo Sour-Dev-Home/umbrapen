@@ -161,8 +161,14 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
             }
 
             IsPaperPage = IsOnPaper(value);
+            // Before the change, so that a screen reader hears nothing of it on the page that comes.
+            if (field is WindowPage.Code or WindowPage.Expired && value is not (WindowPage.Code or WindowPage.Expired))
+                LeaveCode();
             Set(ref field, value);
             SeenByOthersText = Captures.IsRefused ? OthersMaySee : null;
+            // What was said beside the code may be why it ran out, now in the words of that page.
+            if (value == WindowPage.Expired)
+                Say(_keptOut);
         }
     }
 
@@ -196,6 +202,8 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     {
         nameof(Notice) => Notice is not null,
         nameof(SaveText) => SaveText is not null,
+        // Not for a stranger who was turned away, who could make Windows show messages, and not for other words alone.
+        nameof(KeptOutText) => _keptOut == KeptOut.Broken && _isNews,
         _ => false,
     };
 
@@ -283,6 +291,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         Pen.Refresh();
         SaveText = Pen.Problem;
         FollowPairing(status, devices);
+        FollowKeptOut();
         FollowMirroring();
         Captures.Tick();
 #if DEBUG
@@ -304,6 +313,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         if (IsPaused || !MayChangeAccess(PenGuard.PutItDown))
             return;
         Notice = null;
+        BeginToLetIn();
         _question = null;
         CancelMirrorQuestion();
         // First: a code must never be on a mirrored screen, and what comes next waits for the server.

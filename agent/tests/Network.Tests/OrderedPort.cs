@@ -18,6 +18,9 @@ internal sealed class OrderedPort(IPEndPoint endPoint) : IListeningSocket
     /// <summary>What closing does instead, or null.</summary>
     public Action? Closing { get; init; }
 
+    /// <summary>Runs at the start of each accept.</summary>
+    public Action? OnAccept { get; set; }
+
     public ConcurrentDictionary<SocketError, int> Errors { get; } = [];
 
     public int Accepts => Volatile.Read(ref _accepts);
@@ -29,6 +32,7 @@ internal sealed class OrderedPort(IPEndPoint endPoint) : IListeningSocket
 
     public async Task<Socket> AcceptAsync()
     {
+        OnAccept?.Invoke();
         Interlocked.Increment(ref _accepts);
         if (Instead.TryDequeue(out var instead))
             return await instead();

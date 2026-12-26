@@ -42,6 +42,15 @@ public sealed partial class PlainWordsTests
         // No digit but the port's.
         Assert.All(texts.Values, text => Assert.DoesNotMatch("[0-9]", text.Replace($"{ConnectionParts.Port}", "")));
         Assert.Equal(
+            "This PC has more than one connection, such as cable and Wi-Fi, or a VPN. Keep only the one that your iPad uses, and try again.",
+            texts[ConnectionProblem.SeveralNetworks]);
+        Assert.Equal(
+            "Umbrapen can't take connections right now. Choose Add iPad to try again. If that doesn't help, restart Windows.",
+            texts[ConnectionProblem.NotAccepting]);
+        Assert.Equal(
+            "A device on another network tried to connect and was turned away. If it was your iPad, connect it to the same Wi-Fi as this PC and turn off the iPad's VPN.",
+            ProblemTexts.FromOutside);
+        Assert.Equal(
             "Another connection on this PC, such as a VPN, a virtual machine or Wi-Fi beside a cable, gets in the way of your home network. Switch it off and try again.",
             texts[ConnectionProblem.OtherNetworkInTheWay]);
         Assert.Equal(

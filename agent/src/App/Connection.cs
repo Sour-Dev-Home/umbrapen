@@ -29,15 +29,24 @@ internal sealed partial class Connection(
 
     private readonly Lock _turn = new();
     private readonly PauseRequests _pauses = new();
-    private volatile OpenPort? _port;
+    // Both in one, so that whoever reads the count without the lock never sees a port twice.
+    private volatile Ports _ports = new(null, new RefusedSenders(0, 0));
     /// <summary>Where the port is open, or was last: an iPad can come back to that address only.</summary>
     private NetworkAdapter? _adapter;
     private HashSet<string> _knownKeys = [];
     private readonly Dictionary<string, long> _lastSeenUs = [];
     private bool _disposed;
 
+    private OpenPort? Port => _ports.Open;
+
     /// <summary>Whether an iPad could connect now.</summary>
-    public bool IsOpen => _port is not null;
+    public bool IsOpen => Port is not null;
+
+    /// <summary>Whether the port is open and still can't take connections. It never waits.</summary>
+    public bool IsBroken => Port?.IsBroken() == true;
+
+    /// <summary>Whom the port has refused since Umbrapen started. It never waits.</summary>
+    public RefusedSenders Refused => _ports.Refused;
 
     /// <summary>Listens, unless something speaks against it, and makes a new QR code.</summary>
     /// <exception cref="InvalidOperationException">The pen is paused.</exception>
@@ -64,7 +73,7 @@ internal sealed partial class Connection(
             // From here on it is about the new iPad, and the port closes as it always did for one.
             _waiting = null;
             // Under the same lock, so that no Tick finds the port open and without a code.
-            return new PairingStart.Ready(PairingLink.Create(_port!.Page, server.ShowPairingCode()));
+            return new PairingStart.Ready(PairingLink.Create(Port!.Page, server.ShowPairingCode()));
         }
     }
 
@@ -92,7 +101,7 @@ internal sealed partial class Connection(
             }
 
             FollowWaiting();
-            if (_port is null)
+            if (Port is null)
                 return;
             if (!IsNeeded())
             {
@@ -211,7 +220,7 @@ internal sealed partial class Connection(
             return ConnectionProblem.NetworkChanged;
         // A click opens a new port when this one takes no connections: a dead one never recovers by itself. The end of a
         // pause doesn't, because closing would tell the iPad to forget its key.
-        if (_port is { } port && adapter == _adapter && (only is not null || !port.IsBroken()))
+        if (Port is { } port && adapter == _adapter && (only is not null || !port.IsBroken()))
             return null;
 
         Close();
@@ -219,7 +228,7 @@ internal sealed partial class Connection(
             return problem;
         try
         {
-            (_port, _adapter) = (parts.Listen(adapter), adapter);
+            (_ports, _adapter) = (_ports with { Open = parts.Listen(adapter) }, adapter);
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -286,11 +295,18 @@ internal sealed partial class Connection(
     /// <summary>Also ends the pen session and the pairing. That can take the listener 2 s.</summary>
     private void Close()
     {
-        var port = _port;
-        _port = null;
+        var ports = _ports;
+        _ports = new Ports(null, ports.Refused);
         _waiting = null;
         _lastSeenUs.Clear();
-        port?.Listener.Dispose();
+        ports.Open?.Listener.Dispose();
+    }
+
+    /// <param name="Open">The open port, or null.</param>
+    /// <param name="RefusedBefore">Whom the ports before it refused.</param>
+    private sealed record Ports(OpenPort? Open, RefusedSenders RefusedBefore)
+    {
+        public RefusedSenders Refused => Open is null ? RefusedBefore : RefusedBefore + Open.Refused();
     }
 
     private HashSet<string> Keys() => [.. store.Devices.Select(d => Convert.ToHexString(d.KeyId.Span))];
