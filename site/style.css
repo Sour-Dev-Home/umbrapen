@@ -1,0 +1,199 @@
+/* Gabarito: SIL Open Font License 1.1. The licence text is in /gabarito-OFL.txt. */
+@font-face{font-family:Gabarito;src:url("/gabarito-bold.woff2") format("woff2");font-weight:700}
+:root{color-scheme:light dark;
+  --plum:#8c2f6b;--deep:#5f1d48;--paper:#fbfaf7;--black:#1c1b1a;
+  --bg:light-dark(#fbfaf7,#161514);--ink:light-dark(#1c1b1a,#fbfaf7);--soft:light-dark(#4e4a46,#cfcac4);
+  --pale:light-dark(#f3ddea,#35202d);--accent:light-dark(#8c2f6b,#e79ac8);--line:light-dark(#8a7f86,#8f8088);
+  --focus:var(--ink);--ease:.2s ease-in-out;
+  /* Three voices, and nothing in between. */
+  --big:clamp(54px,7.2vw,96px);--head:clamp(31px,3.6vw,40px);--text:clamp(18px,1.4vw,19px);
+  /* One spacing scale: near and close inside a group, apart between groups, away between sections. */
+  --near:8px;--close:20px;--apart:64px;--away:96px;
+  /* The grid: 12 columns with 24 px between. Text starts at --edge or at the inner edge, 50% + 12px. */
+  --gap:24px;--edge:max(20px,calc((100vw - 1160px)/2))}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--text)/1.5 system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3,.name,.button,.store,.mail{font-family:Gabarito,system-ui,sans-serif;font-weight:700;margin:0}
+h1,.big{font-size:var(--big);line-height:.98;letter-spacing:-.015em}
+h2,.mail{font-size:var(--head);line-height:1.05;letter-spacing:-.005em;text-wrap:balance}
+h3{font-size:inherit;line-height:1.3}
+p,ul,ol{margin:0;padding:0;list-style:none}
+p{max-width:56ch}
+p+p,li+li{margin-top:var(--near)}
+h3+p{margin-top:0}
+a{color:var(--accent);text-underline-offset:.18em}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:4px}
+
+section,header,footer{position:relative;overflow:clip;padding:var(--away) var(--edge)}
+section[id]{scroll-margin-top:8px}
+/* Neighbours on the same ground: a little less than two spaces, much more than inside them. */
+.on{padding-top:48px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apart) var(--gap)}
+.pale{background:var(--pale)}
+.plum,.deep{color:#fff;--focus:#ffd84d}
+.plum{background:var(--plum);--body:#fbfaf7;--shade:#5f1d48}
+.deep{background:var(--deep)}
+.plum a:not(.button,.store),.deep a{color:#fff}
+.skip{position:absolute;left:12px;top:-80px;z-index:9;background:var(--black);color:#fff;padding:12px 18px}
+.skip:focus{top:12px}
+
+/* The sign: one pencil on its shadow, always the same drawing, so always the same angle. */
+.pen{position:absolute;width:1px;height:1px;overflow:visible;pointer-events:none}
+.pen .s{fill:var(--shade)}.pen .b{fill:var(--body)}.pen .t{fill:#1c1b1a}
+
+.button,.store,.wait{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:8px 28px;border-radius:28px;line-height:1.2;text-align:center;text-decoration:none}
+.button{background:#fff;color:var(--deep);transition:background-color var(--ease)}
+.button:hover{background:#f3ddea}
+
+/* ---------- the top, with the drawing ---------- */
+header{padding-block:16px 72px}
+nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--gap);align-items:center;margin-bottom:40px}
+nav div{display:flex;flex-wrap:wrap;gap:0 28px}
+nav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
+nav a:hover,nav [aria-current]{text-decoration:underline}
+.name{gap:12px;justify-self:start}
+.hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr;gap:var(--close) var(--gap)}
+.hero h1{grid-column:1}
+.lead{grid-column:1}
+.go{display:flex;flex-wrap:wrap;align-items:center;gap:var(--near) var(--close);margin-top:var(--close)}
+.try{grid-column:2;grid-row:1/3}
+.desk{position:relative;aspect-ratio:700/480;margin-right:calc(-1*var(--edge));max-width:780px}
+.desk>*{position:absolute}
+.pc{right:-2%;top:0;width:80%;aspect-ratio:16/10;background:var(--black);border-radius:12px;padding:1.6%}
+.stand{right:20%;top:72%;width:20%;height:14%;background:var(--black);clip-path:polygon(18% 0,82% 0,100% 100%,0 100%)}
+.pad{left:0;bottom:0;width:60%;aspect-ratio:4/3;background:var(--paper);border-radius:20px;padding:2.2%;box-shadow:inset 0 0 0 3px var(--deep)}
+canvas{display:block;width:100%;height:100%;border-radius:6px}
+.pc canvas{background:#fff}
+.pad canvas{background:#161514;border-radius:10px;touch-action:none;cursor:crosshair}
+.desk .pen{left:0;top:0}
+.under{display:flex;flex-wrap:wrap;gap:var(--near) 12px;margin-top:var(--close)}
+.under p{flex-basis:100%}
+.under button{font:inherit;font-weight:600;line-height:1.2;color:#fff;background:none;border:2px solid #fff;border-radius:24px;min-height:48px;padding:0 22px;cursor:pointer;transition:background-color var(--ease),color var(--ease)}
+.under button:hover{background:#fff;color:var(--deep)}
+/* Read out by a screen reader, not seen. */
+#said{position:absolute;clip-path:inset(50%)}
+
+/* ---------- a step: number, title, line, action ---------- */
+/* The heading on the page's ground, the two downloads on plum, what comes after them on pale. */
+#get{padding-inline:0;padding-bottom:0;counter-reset:step}
+#get>*{padding-inline:var(--edge)}
+.gets,.then{position:relative;overflow:clip;padding-block:var(--apart) calc(var(--apart) + 8px)}
+.gets{margin-top:var(--apart)}
+/* The plum field runs down into the pencil. Its shadow falls only into the empty part above the texts. */
+.then{--body:#8c2f6b;--shade:light-dark(#d9a9c6,#5f1d48);padding-top:var(--away)}
+.then .pen{left:72%;top:calc(var(--away) + var(--big)*.8)}
+.step{counter-increment:step;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--gap);align-content:start;margin:0}
+.step::before{content:counter(step);font:700 var(--big)/.8 Gabarito,system-ui,sans-serif;color:var(--number,var(--accent));margin-bottom:var(--close)}
+.gets{--number:#fff}
+.step h3{font-size:var(--head);line-height:1.05;margin-bottom:var(--near)}
+.step>*{grid-column:1}
+.place{margin-block:var(--close)}
+.store,.wait{min-height:72px;border-radius:36px;border:3px solid #fff}
+.store{background:#fff;color:var(--deep);transition:background-color var(--ease),color var(--ease)}
+.store:hover{background:#f3ddea}
+.wait{border-style:dashed;font-weight:600}
+/* The device that one is on: its button is filled and wide. The other one's is an outline. */
+.known .here .store,.known .here .wait{display:flex;max-width:472px}
+.known .here .wait{background:var(--deep)}
+.known .step:not(.here) .store{background:none;color:#fff}
+.known .step:not(.here) .store:hover{background:var(--deep)}
+.step b{overflow-wrap:anywhere}
+.step.here .there{display:none}
+.code{grid-column:2;grid-row:1/span 5;display:block;width:148px;height:148px}
+/* No PC and no iPad: what is needed is said in the voice of a heading. */
+.lacking .both{font:700 var(--head)/1.1 Gabarito,system-ui,sans-serif;margin-top:var(--close)}
+
+/* ---------- a feature: picture, title, line ---------- */
+.feature img{outline:1px solid light-dark(transparent,#8f8088);outline-offset:-1px;display:block;width:100%;height:auto;aspect-ratio:820/580;border-radius:12px;margin-bottom:var(--close)}
+.feature p,.made{color:var(--soft)}
+.features{margin-top:var(--apart)}
+/* The fourth cell: an invitation, on a field as high as the pictures. */
+.ask{aspect-ratio:820/580;border-radius:12px;padding:clamp(20px,3vw,40px);display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:var(--close)}
+.made{margin-top:var(--close)}
+/* A list: lines that belong together, with a rule between them. */
+.lines li{margin:0;padding-block:var(--near);border-bottom:1px solid var(--line)}
+.lines li:first-child{padding-top:0}
+.lines li:last-child{border:0}
+
+/* ---------- a fact: the statement, and its explanation on the inner edge ---------- */
+.fact+.fact{margin-top:var(--apart)}
+.big span{display:block;white-space:nowrap}
+.end{align-self:end}
+.free .pen{left:calc(50% + 10vw);bottom:156px;transform:scale(1.1)}
+.free .two{position:relative}
+
+/* ---------- a question ---------- */
+.qa{border-top:2px solid var(--ink)}
+.qa details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:var(--close);min-height:52px;padding-block:8px;font-weight:600;line-height:1.3}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:11px;height:11px;margin-inline:6px 8px;border:solid var(--accent);border-width:0 3px 3px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform var(--ease)}
+[open]>summary::after{transform:rotate(225deg) translate(-3px,-3px)}
+summary:hover{color:var(--accent)}
+.qa details>:last-child{padding-bottom:var(--close)}
+.mail{display:inline-flex;align-items:center;flex-wrap:wrap;min-height:44px}
+
+/* ---------- a page of text, made from PRIVACY.md or SUPPORT.md ---------- */
+.text .fact{row-gap:var(--close)}
+.text .rest{grid-column:2}
+.text .lines,.text p+.lines,.text .lines+p{margin-top:var(--near)}
+.text .lines{border-top:1px solid var(--line)}
+.text .lines li:first-child{padding-top:var(--near)}
+/* Beside its heading, the first line stands as high as the heading. */
+.text .rest>.lines:first-child{margin-top:0;border-top:0}
+.text .rest>.lines:first-child li:first-child{padding-top:0}
+code{font:.92em/1.4 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+table{grid-column:1/-1;width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{text-align:left;vertical-align:top;padding:12px var(--gap) 12px 0;border-bottom:1px solid var(--line)}
+/* A quarter of the grid, so that the third column stands on the inner edge. */
+th{border-bottom:2px solid var(--ink);width:25.52%}th:last-child{width:auto}
+/* 404: the plum field above runs down into the pencil, beside the words. */
+.missing{min-height:440px}
+.missing .pen{left:calc(50% + 10vw);top:320px}
+.missing p{margin-top:var(--close)}
+.missing .button{background:var(--deep);color:#fff}
+.missing .button:hover{background:var(--plum)}
+
+footer{padding-block:48px}
+footer .two{gap:var(--close) var(--gap)}
+footer div div{display:flex;flex-wrap:wrap;gap:0 28px;align-content:start}
+footer a{display:inline-flex;align-items:center;min-height:44px}
+footer p{padding-top:8px}
+
+@media(max-width:999px){
+  :root{--away:80px;--apart:60px}
+  .try{grid-column:1/3;grid-row:auto}
+  .lead{grid-column:2;grid-row:1}
+  .hero{grid-template-rows:none}
+  .desk{margin-top:var(--close)}
+  .then .pen{transform:scale(.7)}
+  th{width:25.76%}
+  .code{width:112px;height:112px;grid-row:1/span 3}
+  .place,p.there{grid-column:1/-1}
+  .free .pen{bottom:140px;transform:scale(.9)}
+}
+@media(max-width:759px){
+  :root{--away:64px;--apart:44px;--close:14px}
+  .two,.hero{grid-template-columns:minmax(0,1fr)}
+  .fact{row-gap:var(--near)}.head{row-gap:var(--close)}
+  nav{display:block;margin-bottom:24px}nav div{gap:0 22px}
+  .lead,.try,.hero h1,.text .rest{grid-column:1;grid-row:auto}
+  .desk{aspect-ratio:1/1.02}
+  .pc{width:94%}.pad{width:84%;border-radius:16px}.stand{display:none}
+  .then .pen{transform:scale(.6)}
+  .step .store,.step .wait{display:flex}
+  /* As in the app: the pencil above, the words below. */
+  .free{padding-top:190px}
+  .free .pen{left:32%;bottom:auto;top:160px;transform:scale(.8)}
+  .missing{padding-top:200px}
+  .missing .pen{left:32%;top:160px}
+  /* A row becomes a card: each cell under the name of its column. */
+  table,tbody,tr,td{display:block}
+  thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  tr{border-bottom:1px solid var(--line);padding-block:12px}
+  td{border:0;padding:4px 0}
+  td::before{content:attr(data-column);display:block;font-weight:600}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}

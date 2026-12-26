@@ -54,7 +54,8 @@ was removed, gave the tip after 0, 100 and 400 ms, without a hover. Removing the
 **Krita 5.3.5 in Ink mode, 2026-12-21** (same PC, judged by eye by the maintainer): `PenTest draw krita` drew a line
 that went thin, thick, thin with the pressure, and an even one while the tilt changed. The third line, at an even 20%
 pressure, wasn't visible with that brush, but was with Basic-1, which drew all three equally thick. So light touches
-arrive, and the brush decides how much they show. Whether Krita reads the tilt wasn't tested.
+arrive, and the brush decides how much they show. Krita reads the tilt too, with a
+brush that uses it (tried by hand by the maintainer, December 2026).
 
 **A new pen's first touch in Krita 5.3.5, 2026-12-22** (same PC, a throwaway version of `PenTest`): 21 straight strokes
 of about 0.3 s, each by a pen device of its own, in Basic-5 Size Opacity.

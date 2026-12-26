@@ -198,7 +198,7 @@ class CheckCommand(unittest.TestCase):
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         for name in ("tests/test_guards", "tests/test_check", "tests/test_store_package",
-                     "tests/test_firewall_package", "guards/check_sources", "guards/check_private", "guards/check_files", "guards/check_release",
+                     "tests/test_firewall_package", "tests/test_site", "guards/check_sources", "guards/check_private", "guards/check_files", "guards/check_release",
                      "guards/check_capture", "guards/check_crypto_import", "guards/check_ports"):
             self.write(f"scripts/{name}.py", "")
         for name in ("scripts/guards/swift_pins.py", "Package.resolved"):
@@ -386,6 +386,11 @@ class CheckCommand(unittest.TestCase):
                 path.write_bytes(original.replace(b'"name": "', b'"name": "x', 1))
                 self.assert_failed_step("public", "protocol vectors")
                 path.write_bytes(original)
+
+    def test_a_website_that_cannot_be_built_fails_the_public_stage(self):
+        self.make_passing_repo()
+        self.write("scripts/tests/test_site.py", "raise SystemExit(1)")
+        self.assert_failed_step("public", "site")
 
     def test_hand_edited_session_vectors_fail_the_public_stage(self):
         self.make_passing_repo()

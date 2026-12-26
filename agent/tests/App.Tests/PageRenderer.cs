@@ -63,9 +63,17 @@ internal sealed class PageRenderer
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(picture));
         var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "pages"));
-        using var file = File.Create(Path.Combine(folder.FullName, $"{name}.png"));
-        encoder.Save(file);
+        using var png = new MemoryStream();
+        encoder.Save(png);
+        Save(png.ToArray(), Path.Combine(folder.FullName, $"{name}.png"));
         return [.. All<TextBlock>().Select(t => t.Text).Where(t => t.Length > 0)];
+    }
+
+    /// <summary>A test may draw the same picture again at once, while a virus scanner still reads the first.</summary>
+    internal static void Save(byte[] picture, string path)
+    {
+        using var file = BusyFile.WhenFree(() => File.Create(path));
+        file.Write(picture);
     }
 
     private void Arrange()

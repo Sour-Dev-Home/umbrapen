@@ -224,7 +224,11 @@ does in each program. A straight line without a key, drawn by the agent at the l
 | Steady hand | **Off (at first), Some or More.** Position and, more lightly, pressure are smoothed on the iPad; the line catches up when the Pencil lifts | On by default | The line follows a little later | Tried by people who need it |
 | Quick double taps | **The app sends both,** because people undo several times quickly. Only while the bar's tools are being changed is a second tap within 0.4 s ignored. The PC's limits (`spec-v0.md` §6) stay | Ignoring the second of two quick taps, for shaking hands | — | — |
 
-The new bar (turning while it is dragged, and the corner) isn't merged yet, because it hasn't been built on a Mac; the rest is, but none of it has been tried on a real iPad.
+The new bar (turning while it is dragged, and the corner) isn't merged yet, because it hasn't been built on a Mac; the rest is.
+
+**Tried by the maintainer on their iPad, in test builds of 2026-12-25:** Light touch, Steady hand, and the tool bar with the
+tools and the size chosen by the user. **Not tried:** the bar turning while it is dragged, its corner, and quick double taps.
+Nobody who needs Light touch or Steady hand has tried them yet.
 
 ## Zoom and Move by buttons, in the native app (2026-12-25)
 
