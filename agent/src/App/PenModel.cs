@@ -48,7 +48,7 @@ internal sealed partial class PenModel : INotifyPropertyChanged
         Action<Action>? runSave = null, Func<float?>? pressing = null)
     {
         (_path, _apply, Guard, _pressing) = (path, apply, guard, pressing);
-        var writeFile = write ?? SettingsFile.TryWrite;
+        var writeFile = write ?? ((file, settings) => SettingsFile.TryWrite(file, settings));
         _saver = new SettingsSaver(settings => TrySave(settings, writeFile), () => guard.NowUs, runSave);
         _applied = SettingsFile.Read(path, out var wasUnreadable);
         WasUnreadable = _keepsOldFile = wasUnreadable;
