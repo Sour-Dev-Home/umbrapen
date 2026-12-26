@@ -1,0 +1,64 @@
+# Privacy
+
+Umbrapen has no accounts, no ads and no tracking. It is not released yet, and this page will change with it.
+
+## What goes over the network
+
+Your iPad and your PC talk to each other over your home network. Umbrapen itself sends nothing to us or to anyone else,
+and the app connects only to the PC whose code you scanned. The iPad sends the pen (place, pressure, tilt, eraser), taps
+and buttons, how you move the drawing area and its size, which pen features it has, timing figures and its name
+(normally just "iPad"), all encrypted.
+
+While it is open, the app keeps trying to reach your PC, also on other Wi-Fi networks; it stops when you leave the app. A
+random number for the pairing isn't encrypted, so on any network someone watching can recognise the iPad by it.
+
+**If this version has it,** your PC's screen on the iPad: after you allow it on the PC, pictures of your main monitor go
+to the iPad, encrypted. Umbrapen doesn't save them.
+
+## On the PC
+
+The files are in `%LOCALAPPDATA%\Umbrapen`. To delete what Umbrapen saved, close it and delete that folder (you then pair
+again). The firewall rule, copied text and Windows' own crash reports are separate. A crash report can hold pieces of
+Umbrapen's memory. A Microsoft Store version may keep the files elsewhere and remove them when you uninstall it.
+[NEEDS VERIFICATION]
+
+| File | What is in it | Never in it | How to delete it |
+|---|---|---|---|
+| `devices.dat` | Each paired iPad: name, pairing date, pairing number and secret key, encrypted for your Windows account | What you draw | Removing an iPad in the "iPads" list deletes its entry |
+| `settings.json` | Pen feel, pressure curve and switches | Names, drawings | "Reset pen settings", or delete the file |
+| `events.log` | Times and fixed events, such as "Connected". The last 7 days, at most 256 KB; older ones are deleted while Umbrapen runs | Names, addresses, drawings, typing | "Delete log" on the report page |
+
+Helper files ending in `.lock`, `.new` or `.unreadable` can stand beside them; `.unreadable` ones keep old keys or
+settings until you delete them. An old copy of `devices.dat`, put back, lets removed iPads connect again. Developer test
+builds can also save timing files (`delay`) and `umbrapen-lost-strokes.log` in the temporary folder.
+
+## On the iPad
+
+- **Keychain:** your PC's address, the pairing number and the secret key (two sets while you change to a new code). With
+  a passcode, it can't be read while the iPad is locked. It doesn't go to iCloud Keychain, and a backup restores it only
+  to the same iPad.
+- **Small files:** your tool bar, "Pen feel", "Steady hand", an older "Light touch" setting and a mark that the app was
+  installed. They are in your iPad's backups, also in iCloud.
+- **A log:** events with times, the last 7 days, at most 64 KB, no names, addresses or drawings. The app asks iPadOS to
+  leave it out of backups. "Delete log" deletes it.
+
+What you draw and the camera picture stay in memory only. iPadOS may keep its own crash reports. Removing the PC in the
+app deletes the key, so remove the iPad on the PC too; removed on the PC, the app deletes its key once it hears of it.
+Deleting the app may leave the key until you install and open it again.
+
+## "Report a problem"
+
+Umbrapen never sends a report by itself; you read it first and send it yourself ("Copy" on the PC, "Share" on the iPad).
+It holds versions, the last 7 days of events (times, no dates, so it shows when you used Umbrapen) and what you write. The
+PC adds your monitors' number, size and scaling; the iPad adds its model and whether the Pencil showed pressure. Copied
+text follows your clipboard settings; so do the figures from "Copy measurements" on the iPad.
+
+## Apple and Microsoft
+
+The App Store and the Microsoft Store collect data of their own, which we don't control. If you use TestFlight, Apple
+automatically collects crash logs and usage data and gives them to us, with any feedback you send. You can't turn that off
+while testing.
+
+## Questions
+
+(support address: to come)
