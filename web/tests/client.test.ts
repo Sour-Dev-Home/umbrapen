@@ -608,6 +608,19 @@ describe("the pen session", () => {
     t.client.sendFrame(frame(), true);
   });
 
+  it("stays removed when the PC closes the connection right behind its goodbye", () => {
+    const t = setup();
+    const session = t.connected();
+    const shown = t.statuses.length;
+    session.bye(5);
+    t.socket().events.closed();
+    t.pass(120_000);
+    t.client.wake();
+    t.pass(1_000);
+    expect(t.statuses.slice(shown)).toEqual(["removed"]);
+    expect(t.sockets).toHaveLength(2);
+  });
+
   it("ignores events of a socket it has left", () => {
     const t = setup();
     t.connected();

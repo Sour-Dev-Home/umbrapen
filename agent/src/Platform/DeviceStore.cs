@@ -24,10 +24,16 @@ public sealed class DeviceStore : IDeviceKeys, IDisposable
         (_path, _time, _onlyCopy) = (path, time, onlyCopy);
 
     /// <summary>
-    /// Whether the file couldn't be decrypted or understood. It was kept beside the new one, and the user has to pair
-    /// again.
+    /// Whether the file couldn't be decrypted or understood. It is kept beside the new one until a device is removed, and
+    /// the user has to pair again.
     /// </summary>
     public bool WasUnreadable { get; private set; }
+
+    /// <summary>
+    /// Whether the last removal was saved, but a list that once couldn't be read is still there, perhaps with the
+    /// removed device's key. The next removal tries again.
+    /// </summary>
+    public bool IsOldListLeft { get; private set; }
 
     /// <summary>The devices now, oldest first.</summary>
     public IReadOnlyList<PairedDevice> Devices
@@ -90,7 +96,9 @@ public sealed class DeviceStore : IDeviceKeys, IDisposable
 
     /// <summary>
     /// Forgets a device at once. False when the file couldn't be changed: the device would be back after a restart, so
-    /// the user must be told. Calling it again tries again. End the device's session afterwards.
+    /// the user must be told. Calling it again tries again. End the device's session afterwards. Once it is saved, a list
+    /// that couldn't be read is deleted too, because the device's key can still be in it: see
+    /// <see cref="IsOldListLeft"/>.
     /// </summary>
     public bool Remove(ReadOnlySpan<byte> keyId)
     {
@@ -105,7 +113,12 @@ public sealed class DeviceStore : IDeviceKeys, IDisposable
                 }
             }
 
-            return DeviceFile.TryWrite(_path, _devices);
+            IsOldListLeft = false;
+            if (!DeviceFile.TryWrite(_path, _devices))
+                return false;
+            // Only once the new list is safe: this can't be undone.
+            IsOldListLeft = !TryDeleteOldList();
+            return true;
         }
     }
 
@@ -130,9 +143,26 @@ public sealed class DeviceStore : IDeviceKeys, IDisposable
             return;
         }
 
-        // Kept, because the reason may be Windows and not the file. It still holds its keys, encrypted.
-        File.Move(_path, _path + ".unreadable", overwrite: true);
+        // Kept until a device is removed, because the reason may be Windows and not the file. It still holds its keys,
+        // encrypted.
+        File.Move(_path, OldList, overwrite: true);
         WasUnreadable = true;
+    }
+
+    private string OldList => _path + ".unreadable";
+
+    /// <summary>True also when there is none.</summary>
+    private bool TryDeleteOldList()
+    {
+        try
+        {
+            File.Delete(OldList);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private StoredDevice? Find(ReadOnlySpan<byte> keyId)

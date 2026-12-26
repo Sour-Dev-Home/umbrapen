@@ -13,4 +13,17 @@ internal interface IPeer
     void Accepted()
     {
     }
+
+    /// <summary>
+    /// Ends the connection: what was sent before still goes out, and after a second at the latest it is cut. Called under
+    /// the server's lock, so it must not wait, call back or throw, also when the connection is already over.
+    /// </summary>
+    void Close()
+    {
+    }
+
+    /// <summary>
+    /// Whether the connection is over or was told to close. It never becomes false again, and asking never waits.
+    /// </summary>
+    bool IsClosed => false;
 }

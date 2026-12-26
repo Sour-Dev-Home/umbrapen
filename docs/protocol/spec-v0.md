@@ -663,14 +663,19 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
     alone, at most once a second.
   - **Closing** ends the pen session (which lifts the pen) and the pairing code, says `Bye`, and doesn't wait more
     than about 2 s for a client.
+  - **Removing a device** lifts its pen, says `Bye` 5 in its open pen session, and then closes every pen connection that
+    has proven to hold its key or the code that paired it: an older one and one that got "busy" too. Each gets a
+    WebSocket close after what was queued, and is cut 1 s after the lift of the pen at the latest. Nothing more is taken
+    from it meanwhile, also not with another key.
   - **Still open:** someone who floods new, captured handshakes of one device can keep that device from connecting
     while the flood lasts; it connects at its first resend afterwards. 25 addresses can use up the budget for
     everyone, so that no new connection gets through; 2 can hold all WebSockets and 3 all connections. Over IPv6,
     every device on the link shares one address's budget and caps. Proven connections keep their budget throughout.
     One device can claim several addresses, so it can do all of this alone, and it can cut the iPad off below this
-    level anyway, by claiming the PC's address. A connection stays proven after its session ends, so a removed device
-    can hold its 4 WebSockets; and whoever delivers a captured sealed packet before the original does is proven too.
-    None of this moves the pen.
+    level anyway, by claiming the PC's address. A connection stays proven after its session ends, until its device is
+    removed; and whoever delivers a captured sealed packet before the original does is proven too, until then as well.
+    One that only proved a pairing code with which no device was saved stays proven until it closes. None of this moves
+    the pen.
 - **Choice of the network** (built: `HomeNetwork`, `NetworkReader`): one adapter that says it is Ethernet or Wi-Fi, has
   a router, and whose network Windows marks as private. With several of those it doesn't listen, because one can be a
   VPN; the window asks the user to disconnect the others.
@@ -713,8 +718,9 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   Windows' performance counter, which counts sleep (`raw-sources/windows-clock-timer-dpapi.md`).
 - **Key storage** (built: `DeviceStore`): answer from memory, never throw, and never call the server while holding a
   lock. The app removes the key first, then ends the session; it tells the user when a removal couldn't be saved,
-  because the device would be back after a restart, and when the file was unreadable. Only one copy of the app can
-  have the store open: a second one shows the first one's window, or an error when it can't, and stops.
+  because the device would be back after a restart, when only an old unreadable list (§8) couldn't be deleted, and when
+  the file was unreadable. Only one copy of the app can have the store open: a second one shows the first one's window,
+  or an error when it can't, and stops.
 - **Prompt** (built: `PostedPrompt`, `WindowModel`): work on the window's own thread and never make the server wait. Pressing Allow doesn't close the pairing
   window, because that would end the pairing. From before the question until the pairing is over the server keeps the
   pen away and drops the pen session's input, while that session stays connected; then only a new Down draws again.
@@ -807,8 +813,9 @@ public protocol TransportOpener {                // Opened, received a datagram,
   of threat 28. A drag that the user began may finish, also when the pen is used meanwhile.
 - **Paired devices:** a file of their own with `schema: 1` and, for each device, its key id, key, name and pairing time.
   All of it is encrypted for this Windows user with DPAPI (`raw-sources/windows-clock-timer-dpapi.md`). It is replaced
-  as a whole, and an unreadable file is kept beside the new one. It belongs in the local application data folder,
-  which doesn't roam. When a device was last seen isn't stored yet.
+  as a whole, and an unreadable file is kept beside the new one, as `devices.dat.unreadable`, until a device is removed:
+  the removed key can still be in it, so it is deleted once the new list is saved, and can't be rescued afterwards. It
+  all belongs in the local application data folder, which doesn't roam. When a device was last seen isn't stored yet.
 
 ## 9. Test vectors
 

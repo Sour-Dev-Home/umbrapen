@@ -28,9 +28,10 @@ Umbrapen's memory. A Microsoft Store version may keep the files elsewhere and re
 | `settings.json` | Pen feel, pressure curve and switches | Names, drawings | "Reset pen settings", or delete the file |
 | `events.log` | Times and fixed events, such as "Connected". The last 7 days, at most 256 KB; older ones are deleted while Umbrapen runs | Names, addresses, drawings, typing | "Delete log" on the report page |
 
-Helper files ending in `.lock`, `.new` or `.unreadable` can stand beside them; `.unreadable` ones keep old keys or
-settings until you delete them. An old copy of `devices.dat`, put back, lets removed iPads connect again. Developer test
-builds can also save timing files (`delay`) and `umbrapen-lost-strokes.log` in the temporary folder.
+Helper files ending in `.lock`, `.new` or `.unreadable` can stand beside them. `.unreadable` ones keep old keys or
+settings until you delete them; removing an iPad also deletes the one with keys, or tells you if it can't. An old copy of
+`devices.dat`, put back, lets removed iPads connect again. Developer test builds can also save timing files (`delay`) and
+`umbrapen-lost-strokes.log` in the temporary folder.
 
 ## On the iPad
 

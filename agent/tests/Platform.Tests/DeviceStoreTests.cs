@@ -194,6 +194,64 @@ public sealed class DeviceStoreTests : IDisposable
         Assert.False(Restart().WasUnreadable);
     }
 
+    [Fact]
+    public void Only_a_removal_deletes_the_old_list()
+    {
+        var store = WithOldList();
+        Assert.True(Add(store, 1, "first"));
+        Assert.True(Add(store, 2, "second"));
+        store = Restart();
+        Assert.True(File.Exists(OldList));
+
+        Assert.True(store.Remove(Id(1)));
+
+        Assert.False(store.IsOldListLeft);
+        Assert.False(File.Exists(OldList));
+        Assert.Equal("second", Assert.Single(Restart().Devices).Name);
+    }
+
+    [Fact]
+    public void The_old_list_stays_until_the_new_one_is_saved()
+    {
+        var store = WithOldList();
+        Assert.True(Add(store, 1, "iPad"));
+
+        using (Lock())
+            Assert.False(store.Remove(Id(1)));
+        Assert.True(File.Exists(OldList));
+        Assert.False(store.IsOldListLeft);
+
+        Assert.True(store.Remove(Id(1)));
+        Assert.False(File.Exists(OldList));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_device_is_removed_even_when_the_old_list_cannot_be_deleted(bool isReadOnly)
+    {
+        var store = WithOldList();
+        Assert.True(Add(store, 1, "first"));
+        Assert.True(Add(store, 2, "second"));
+
+        using (isReadOnly ? null : new FileStream(OldList, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            File.SetAttributes(OldList, isReadOnly ? FileAttributes.ReadOnly : FileAttributes.Normal);
+            Assert.True(store.Remove(Id(1)));
+        }
+
+        Assert.True(store.IsOldListLeft);
+        Assert.Null(KeyOf(store, 1));
+        store = Restart();
+        Assert.Equal("second", Assert.Single(store.Devices).Name);
+
+        // The next removal tries again.
+        File.SetAttributes(OldList, FileAttributes.Normal);
+        Assert.True(store.Remove(Id(2)));
+        Assert.False(store.IsOldListLeft);
+        Assert.False(File.Exists(OldList));
+    }
+
     [Theory]
     [InlineData("""{"schema":2,"devices":[]}""")]
     [InlineData("""{"schema":1}""")]
@@ -230,6 +288,18 @@ public sealed class DeviceStoreTests : IDisposable
             Assert.ThrowsAny<IOException>(Restart);
 
         Assert.Single(Restart().Devices);
+    }
+
+    private string OldList => _path + ".unreadable";
+
+    /// <summary>A store that found a list it couldn't read.</summary>
+    private DeviceStore WithOldList()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        File.WriteAllText(_path, "damaged");
+        var store = Restart();
+        Assert.True(File.Exists(OldList));
+        return store;
     }
 
     /// <summary>Closes the store, if it is open, and opens it again.</summary>

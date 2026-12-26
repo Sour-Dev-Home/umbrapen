@@ -16,12 +16,20 @@ internal sealed class PageSocket : IPeer
 {
     private static readonly TimeSpan CloseWait = TimeSpan.FromMilliseconds(500);
 
+    // How long a removed device may take to read its goodbye and to answer the close.
+    private static readonly TimeSpan CutWait = TimeSpan.FromSeconds(1);
+
+    // Held only for moments: Close is called under the server's lock.
+    private readonly Lock _ending = new();
+
     private readonly PageListener _listener;
     private readonly IPAddress _remote;
     private readonly Channel<byte[]> _outbox;
     private TokenBucket _messages;
     private TokenBucket _unproven;
     private bool _proven; // Only ever set from inside Receive, on the thread that reads this.
+    private volatile bool _isClosed;
+    private CancellationTokenSource? _cut; // Only while the connection runs, and only under _ending.
 
     public PageSocket(PageListener listener, IPAddress remote)
     {
@@ -45,12 +53,30 @@ internal sealed class PageSocket : IPeer
 
     public void Accepted() => _proven = true;
 
+    public bool IsClosed => _isClosed;
+
+    public void Close()
+    {
+        // SendAsync sends what is queued, then a close.
+        _outbox.Writer.TryComplete();
+        lock (_ending)
+        {
+            _isClosed = true;
+            _cut?.CancelAfter(CutWait);
+        }
+    }
+
     /// <summary>Returns when the connection is over. It doesn't throw.</summary>
     public async Task RunAsync(WebSocket socket, CancellationToken requestAborted)
     {
         using var idle = new CancellationTokenSource(_listener.Limits.IdleTimeout);
         using var proof = new CancellationTokenSource(_listener.Limits.ProofTimeout);
-        using var abort = CancellationTokenSource.CreateLinkedTokenSource(idle.Token, proof.Token, requestAborted);
+        // Of its own, so that a listener that closes meanwhile can't put the cut off.
+        using var cut = new CancellationTokenSource();
+        lock (_ending)
+            _cut = cut;
+        using var abort = CancellationTokenSource.CreateLinkedTokenSource(
+            idle.Token, proof.Token, cut.Token, requestAborted);
         // When the listener closes: send what is queued and a close, and give up shortly after.
         using var stopping = _listener.Stopping.Register(() =>
         {
@@ -71,6 +97,13 @@ internal sealed class PageSocket : IPeer
 
         _outbox.Writer.TryComplete();
         await sending.ConfigureAwait(false);
+        lock (_ending)
+        {
+            _isClosed = true;
+            _cut = null;
+        }
+
+        _listener.Server.Ended(this);
     }
 
     private async Task ReceiveAsync(
@@ -112,6 +145,8 @@ internal sealed class PageSocket : IPeer
     /// </summary>
     private bool MayDeliver(long nowUs)
     {
+        if (_isClosed)
+            return false;
         ref var own = ref (_proven ? ref _messages : ref _unproven);
         if (!own.Has(nowUs) || (!_proven && !_listener.Remotes.TryTakeUnproven(_remote)))
             return false;

@@ -51,7 +51,12 @@ public sealed class SessionLeakTests
         growth.AssertNone(few: 9, _ =>
         {
             using (var refused = growth.Watch(desk.Asks()))
+            {
                 desk.Window.Answer(allow: false);
+                // As the port says of every connection that ends. The others below go with the iPad that is removed.
+                desk.Server.Ended(refused);
+            }
+
             using var pairing = growth.Watch(desk.Asks());
             var key = growth.Watch(desk.Allow(pairing));
             using var first = growth.Watch(desk.Connect(key));

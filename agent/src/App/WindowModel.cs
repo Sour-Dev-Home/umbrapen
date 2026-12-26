@@ -448,6 +448,8 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         EndSession(() => _server.Remove(device.KeyId.Span));
         if (!isSaved)
             Notice = $"{device.Name} is removed, but only until a restart: the list couldn't be saved. Please pair it and remove it again.";
+        else if (_store.IsOldListLeft)
+            Report("The iPad is removed, but an old copy of the list couldn't be deleted.");
         Refresh();
     }
 

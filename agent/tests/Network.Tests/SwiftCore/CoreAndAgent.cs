@@ -66,6 +66,9 @@ internal sealed partial class CoreAndAgent : IDisposable
     /// <summary>The paired devices, without the harness's own.</summary>
     public List<string> KeyIdsOnPC => [.. World.Devices.Skip(1).Select(device => Convert.ToHexString(device.KeyId))];
 
+    /// <summary>How often the PC closed a connection by itself. The iPad is told each time.</summary>
+    public int ClosesFromPC { get; private set; }
+
     /// <summary>What the iPad sends gets lost.</summary>
     public bool LosesFromIPad { get; set; }
 
@@ -284,7 +287,15 @@ internal sealed partial class CoreAndAgent : IDisposable
             while (true)
             {
                 var packet = await Listening.ReceiveAsync(connection.Socket);
-                Assert.True(packet is not null, "The agent closed the connection.");
+                if (packet is null)
+                {
+                    // Behind the goodbye that came before it, and at the same moment, as the app's transport tells it.
+                    connection.IsDead = true;
+                    ClosesFromPC++;
+                    (HoldsFromPC ? _held : _events).Enqueue($"closed {connection.Number}");
+                    break;
+                }
+
                 if (packet.AsSpan().SequenceEqual(MarkerAnswer))
                     break;
                 (HoldsFromPC ? _held : _events).Enqueue(

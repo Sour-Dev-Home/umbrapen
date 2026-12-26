@@ -172,6 +172,29 @@ public sealed class MirrorSocketTests
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
     }
 
+    [Fact]
+    public async Task Removing_the_iPad_closes_the_pictures_and_the_pen_and_frees_both_places()
+    {
+        // No other limit can close them in the time of this test.
+        using var mirror = await Mirror.StartAsync(new ListenerLimits { IdleTimeout = TimeSpan.FromMinutes(5) });
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        var server = mirror.Listening.Server;
+
+        server.Removing(Listening.Id);
+        mirror.Listening.World.Devices.Clear();
+        server.Remove(Listening.Id);
+
+        await mirror.ClosedAsync();
+        var last = (await mirror.RestOfPenAsync())[^1];
+        Assert.Equal((byte)ByeReason.DeviceRemoved, Assert.IsType<Message.Bye>(last).Reason);
+        Assert.Equal(1, mirror.Listening.World.Ends);
+        // Neither path takes it back.
+        Assert.StartsWith("HTTP/1.1 404", (await mirror.Listening.UpgradeAsync(path: "/mirror")).Head);
+        for (var i = 0; i < new ListenerLimits().MaxWebSocketsPerAddress; i++)
+            await Listening.Eventually(() => mirror.Listening.UpgradeAsync().Result.Head.Contains(" 101 "));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1300,6 +1323,14 @@ public sealed class MirrorSocketTests
             Assert.True(_channel.TryOpen(_buffer.AsSpan(0, length), inside, out var insideLength));
             _received++;
             return inside[..insideLength];
+        }
+
+        /// <summary>What the pen's connection still gets until it closes.</summary>
+        public async Task<List<Message>> RestOfPenAsync()
+        {
+            foreach (var packet in await Listening.DrainAsync(_pen))
+                _client.Send(packet);
+            return _client.Messages();
         }
 
         /// <summary>The next picture's header. Keep-alives before it are answered.</summary>

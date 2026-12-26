@@ -485,6 +485,32 @@ public sealed partial class WindowModelTests : IDisposable
         Assert.Contains("restart", _window.Notice, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_old_list_that_cannot_be_deleted_is_reported_and_the_iPad_is_removed(bool penFails)
+    {
+        var old = Path.Combine(_folder, "devices.dat.unreadable");
+        File.WriteAllText(old, "old");
+        Connect();
+        Refresh();
+        _world.PenFails = penFails;
+
+        using (new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.None))
+            _window.Remove(_window.Devices[0]);
+
+        const string words = "The iPad is removed, but an old copy of the list couldn't be deleted.";
+        // Trouble with the pen is still said too.
+        Assert.Equal(
+            penFails
+                ? $"{words}\n\nWindows didn't let go of the pen at once. If the pointer is stuck, restart Umbrapen."
+                : words,
+            _window.Notice);
+        Assert.Empty(_window.Devices);
+        Assert.Empty(_store.Devices);
+        Assert.False(_window.IsConnected);
+    }
+
     [Fact]
     public void An_unreadable_store_is_reported()
     {
