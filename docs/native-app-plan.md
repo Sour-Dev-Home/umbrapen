@@ -255,7 +255,7 @@ check others. So made-up setups come first, and real ones only from testers.
   `[NEEDS VERIFICATION: that the link can have a cap]`. Each step waits for the maintainer's OK, and nobody is invited or written to before that.
 - Proposed: because nobody knows who joins, the text for testers asks for the iPad, the Pencil and the PC's setup. Most wanted is what we lack:
   an iPad with hover, two monitors, Windows 10, left-handed use, a different router.
-- **A public support address of its own** (decided on the same day). The maintainer creates it before the first testers outside.
+- **A public support address of its own** (decided on the same day): umbrapen.support@gmail.com, since 2026-12-26.
 - Feedback, as proposed: three questions after the first week, one private list, and a short answer to everyone. In this order: safety
   and a stuck pen, then lost strokes, then connecting, then wishes. No tracking, and nothing pops up in the app.
 - Each report becomes a test before its fix.
@@ -266,8 +266,8 @@ check others. So made-up setups come first, and real ones only from testers.
   Microsoft Store is the chosen way to PCs (ADR 0004), so everything about installing depends on it.
 - **ADR 0004 changes first:** it asks for an organisation before any paid release. The maintainer decided on 2026-12-24 that releasing as
   an individual is fine. What the EU shows about a trader is still open, and nothing paid is released there before it's decided.
-- A website with a product page, a privacy page and a support page. It begins as a page of the maintainer's portfolio (agreed on
-  2026-12-24).
+- A website of Umbrapen's own, with a product page, a privacy page and a support page, kept apart from the maintainer's portfolio
+  (decided on 2026-12-26). Until it exists, [Privacy](../PRIVACY.md) and [Support](../SUPPORT.md) here are those pages.
 - Store texts, pictures of the app and an icon.
 - Limits for mirroring in a release: it is in the first one (decided on 2026-12-25). It ends 10 minutes after the pause, for everybody (decided the same day;
   [`release-listener-plan.md`](release-listener-plan.md), step 15).

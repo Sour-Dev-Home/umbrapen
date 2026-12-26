@@ -74,7 +74,7 @@ don't. Don't call it small unless you know that. Never blame the reporter or the
 > **Do we know that it was used?** (yes / no sign of it / we can't tell).
 > **What you should do now:** (update to …; remove the iPad on the PC and pair it again; …).
 > **What we did:** (…).
-> **Questions:** (support address: to come).
+> **Questions:** umbrapen.support@gmail.com.
 > Thanks to (name, if they want it) for telling us privately.
 
 If personal data of users may have reached somebody else, laws may require you to tell them or an authority, with time

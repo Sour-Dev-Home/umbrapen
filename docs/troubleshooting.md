@@ -89,7 +89,7 @@ awake and unlocked.
 1. Press "Report a problem".
 2. Write what happened under "What happened?".
 3. Read the text. The PC says "This is everything that gets sent. Nothing you drew is in it."
-4. On the PC press "Copy" and send it to (support address: to come). On the iPad choose "Share". See
+4. On the PC press "Copy", on the iPad "Share". Send it to umbrapen.support@gmail.com. See [Support](../SUPPORT.md) and
    [Privacy](../PRIVACY.md).
 
 Found a security hole? Don't use a report. See [SECURITY.md](../SECURITY.md).

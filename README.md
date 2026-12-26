@@ -26,6 +26,7 @@ missing, or that another rule is in the way, follow [the steps for Windows Firew
 ## Help and privacy
 - Something doesn't work: [troubleshooting](docs/troubleshooting.md).
 - What is stored and sent: [privacy](PRIVACY.md).
+- Help from a person: [support](SUPPORT.md).
 
 ## How this project is built
 Much of the code and documentation is written with AI assistance (Claude), under the maintainer's direction. Each

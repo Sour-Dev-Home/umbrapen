@@ -60,6 +60,8 @@ The App Store and the Microsoft Store collect data of their own, which we don't 
 automatically collects crash logs and usage data and gives them to us, with any feedback you send. You can't turn that off
 while testing.
 
-## Questions
+## If you write to us
 
-(support address: to come)
+Write to umbrapen.support@gmail.com. We then have your email address and what you wrote, and Google, which runs the mailbox,
+stores it. We use it only to answer you and to fix the problem. We delete it at the latest 12 months after the last message,
+or earlier if you ask.
