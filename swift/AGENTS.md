@@ -12,8 +12,8 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
 - **Then the core meets the real agent:** `SwiftCoreTests` in `agent/tests/Network.Tests/SwiftCore` starts
   `Tests/CoreClient` in a container without a network that can change nothing, and carries its datagrams to the agent's
   listener on the loopback address. For that the stage also restores, builds and runs the agent's C# tests on this PC, outside
-  any container and with its network. It needs the .NET SDK. `CoreClient` uses the public API alone. It can stand in for an
-  iPad, so no product names it.
+  any container and with its network. It needs the .NET SDK. `CoreClient` uses the public API alone, but for `AllowedAddresses.all`, which lets it
+  use the loopback address. It can stand in for an iPad, so no product names it.
 - **CI runs the tests on macOS alone** (`.github/workflows/swift.yml`), with CryptoKit as on the iPad. The format, the Linux build
   and the meeting with the agent aren't in CI yet, so run the check before every hand-back.
 - **Fix the format:** by hand the `docker run` line of `swift_in_container` in `scripts/check.sh`, without the two `:ro`
@@ -75,7 +75,13 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
 - **`onMirroring` tells of offers and ends, `sendMirrorSignal` sends a touch or a stop.** `ClientSession` itself repeats a stop
   in each new session with that PC and takes no offer from it for 2 s after it, so the app can't forget it. It doesn't know
   when the user stops mirroring on the PC: that shows only on the picture connection.
-- **`stop()`, `removePC()` and `pair()` while the mirroring PC can't hear a goodbye** owe it a stop, sent in the next session with the
+- **For a scanned code the app calls `scan()`, not `pair()`:** it keeps a stored pairing and takes only the address. At
+  `asksToPairAgain` the yes is `pairWithScannedCode()` and the no is `connect()`. Its `needsUpdate` can be forged: it adds words
+  to the question and decides nothing.
+- **Nothing of a pen session goes out before `PenSession.acknowledged` said yes** (the address rule,
+  [`find-the-pc-again.md`](../docs/find-the-pc-again.md)). A new address goes through `AllowedAddresses`: `package`, so that no
+  app can widen it.
+- **`stop()`, `removePC()`, `scan()` and `pair()` while the mirroring PC can't hear a goodbye** owe it a stop, sent in the next session with the
   same key. After `removePC()`, or once a new pairing has replaced the old one, that key is gone and the stop is never sent; and
   one owed stop replaces another. The PC's minute is the limit then
   ([all cases](../docs/reference/connection-states.md)).
@@ -97,7 +103,7 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
   that says "import" before another word fails.
 - **A value that holds a secret is a `ProtectedKey` or takes `HiddenContent`,** so that no text form or dump shows it.
 - **What the session holds in memory:** the code's secret until the pairing ends, for about 2 minutes plus the wait for the
-  answer on the PC; the device key, or both while two pairings are stored, from `connect()` or its arrival until `stop()`,
+  answer on the PC, and after a scan by a paired iPad until the address is confirmed, for 2 minutes at most; the device key, or both while two pairings are stored, from `connect()` or its arrival until `stop()`,
   `suspend()`, a removal or a new pairing. All are `ProtectedKey`s. A `MirrorOffer` only until the app was told of it. The text of a code and what `PairingStorage` hands over belong to the
   app; the session keeps what it loads, as `SecretKey`s, only during the call.
 - **The app can't pass its own random numbers:** a repeated ephemeral key would break the encryption.

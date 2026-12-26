@@ -26,6 +26,7 @@ public final class ClientSession {
     private let onView: (ShownView?) -> Void
     let onMirroring: (MirrorNotice) -> Void
     private let onCurve: (PCCurve) -> Void
+    let allowed: AllowedAddresses
 
     var state = State.off
     var connection: PCConnection
@@ -33,6 +34,12 @@ public final class ClientSession {
     var code: PairingCode?
     private(set) var codeUntil = Duration.zero
     var codeRetried = false
+    /// While the stored keys are tried at the address of a scanned code.
+    var scan: ScanCourse?
+    /// `asksToPairAgain` is on show, and `code` waits for the yes.
+    var isAsking = false
+    /// Where the PC said that it listens, when that wasn't where the last try went: the next one goes there, once.
+    var detour: PCAddress?
     var devices = DeviceKeys()
     var plan = RetryPlan()
     var mirroring = MirrorCourse()
@@ -65,7 +72,20 @@ public final class ClientSession {
         self.init(
             opener: opener, clock: clock, storage: storage, ephemeralKeys: SystemEphemeralKeys(),
             deviceName: deviceName, capabilities: capabilities, surface: surface, onStatus: onStatus, onView: onView,
-            onMirroring: onMirroring, onCurve: onCurve)
+            onMirroring: onMirroring, onCurve: onCurve, allowed: .home)
+    }
+
+    /// For `CoreClient`, whose PC isn't in a home network. No app can call it.
+    package convenience init(
+        opener: any TransportOpener, clock: any SessionClock, storage: any PairingStorage, deviceName: String,
+        capabilities: Capabilities, surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,
+        onView: @escaping (ShownView?) -> Void, onMirroring: @escaping (MirrorNotice) -> Void,
+        onCurve: @escaping (PCCurve) -> Void, allowed: AllowedAddresses
+    ) {
+        self.init(
+            opener: opener, clock: clock, storage: storage, ephemeralKeys: SystemEphemeralKeys(),
+            deviceName: deviceName, capabilities: capabilities, surface: surface, onStatus: onStatus, onView: onView,
+            onMirroring: onMirroring, onCurve: onCurve, allowed: allowed)
     }
 
     /// Only tests pass their own ephemeral keys.
@@ -74,7 +94,7 @@ public final class ClientSession {
         ephemeralKeys: any EphemeralKeySource, deviceName: String, capabilities: Capabilities,
         surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,
         onView: @escaping (ShownView?) -> Void, onMirroring: @escaping (MirrorNotice) -> Void,
-        onCurve: @escaping (PCCurve) -> Void
+        onCurve: @escaping (PCCurve) -> Void, allowed: AllowedAddresses
     ) {
         connection = PCConnection(opener)
         self.clock = clock
@@ -87,38 +107,57 @@ public final class ClientSession {
         self.onView = onView
         self.onMirroring = onMirroring
         self.onCurve = onCurve
+        self.allowed = allowed
     }
 
     // MARK: What the app asks for
 
-    /// Pairs with a code, in place of whatever is going on. An earlier pairing stays stored until the PC has saved this one.
+    /// Makes a new pairing with a code, in place of whatever is going on. An earlier pairing stays stored until the PC has
+    /// saved this one. **For a code that the user scans, call `scan`:** it keeps an earlier pairing.
     public func pair(with code: PairingCode) {
         run {
             end()
-            self.code = code
-            codeUntil = clock.continuous + Self.codeLifetime
-            codeRetried = false
-            shake(pairing: true)
-            show(.connecting)
+            guard allowed.contains(code.address) else { return showEnd(.codeNotFromHome) }
+            begin(code)
         }
     }
 
+    func begin(_ code: PairingCode) {
+        take(code)
+        shake(pairing: true)
+        showConnecting()
+    }
+
+    func take(_ code: PairingCode) {
+        self.code = code
+        codeUntil = clock.continuous + Self.codeLifetime
+        codeRetried = false
+    }
+
+    /// Unless there was nothing to try, and it has stopped already.
+    func showConnecting() {
+        if case .handshake = state { show(.connecting) }
+    }
+
     /// Connects with the stored pairing, and goes on trying until `stop` or `suspend`. Does nothing when something is
-    /// going on already.
+    /// going on already. It is also the no to `asksToPairAgain`.
     public func connect() {
         run {
             guard case .off = state else { return }
+            (code, isAsking) = (nil, false)
             keeper.pay(clock.continuous)
             do {
-                devices = DeviceKeys(try keeper.load())
+                devices = try storedKeys()
             } catch {
                 goesOnAfterDeletion = keeper.owesDeletion && afterDeletion == .removed
                 return show(keeper.owesDeletion ? .keyNotDeleted : .keyNotReadable)
             }
-            guard devices.current != nil else { return show(keeper.owesDeletion ? .keyNotDeleted : .notPaired) }
+            guard devices.current != nil else {
+                return show(keeper.owesDeletion ? .keyNotDeleted : devices.hasLeftOut ? .scanNeeded : .notPaired)
+            }
             plan = RetryPlan()
             shake(pairing: false)
-            show(.connecting)
+            showConnecting()
         }
     }
 
@@ -214,6 +253,7 @@ public final class ClientSession {
             keeper.tick(now)
             if !keeper.owesDeletion, status == .keyNotDeleted { deletionWorked() }
         }
+        dropOldCode()
         if wakeOwed, let wokenAt, now - wokenAt >= Self.wakeGap {
             wakeOwed = false
             // A try that has reached the PC goes on.
@@ -232,6 +272,7 @@ public final class ClientSession {
             state = .pairing(phase)
         case .pen(var session):
             guard !session.link.isOver else { return lost() }
+            guard !session.isOverdue(now) else { return unconfirmed(session) }
             session.tick(now, surface: surface())
             state = .pen(session)
         }
@@ -241,8 +282,8 @@ public final class ClientSession {
     private func deletionWorked() {
         guard case .off = state, afterDeletion == .removed else { return show(afterDeletion) }
         do {
-            let left = DeviceKeys(try keeper.load())
-            guard left.current != nil else { return show(.removed) }
+            let left = try storedKeys()
+            guard left.current != nil else { return show(left.hasLeftOut ? .scanNeeded : .removed) }
             // The user has left. The next `connect` finds the key.
             guard goesOnAfterDeletion else { return }
             devices = left
@@ -257,9 +298,10 @@ public final class ClientSession {
     func goOn() {
         afterDeletion = .removed
         goesOnAfterDeletion = false
+        detour = nil
         plan = RetryPlan()
         shake(pairing: false)
-        show(.connecting)
+        showConnecting()
     }
 
     private func wakeNow() {
@@ -323,6 +365,9 @@ public final class ClientSession {
         drop()
         state = .off
         code = nil
+        scan = nil
+        isAsking = false
+        detour = nil
         devices = DeviceKeys()
         wakeOwed = false
     }

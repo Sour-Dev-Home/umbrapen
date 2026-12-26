@@ -21,10 +21,18 @@ struct DeviceKeys {
 
     /// The first is the one in use.
     private var devices: [Device]
+    /// Another key is stored, but nothing may be sent to its address.
+    private(set) var hasLeftOut = false
 
     /// The new one first. Empty when nothing usable is stored.
-    init(_ stored: StoredPairings = StoredPairings()) {
-        devices = [(stored.unproven, true), (stored.proven, false)].compactMap { pairing, isUnproven in
+    init(_ stored: StoredPairings = StoredPairings(), at isAllowed: (PCAddress) -> Bool = { _ in true }) {
+        let all = Self.read(stored)
+        devices = all.filter { isAllowed($0.address) }
+        hasLeftOut = devices.count < all.count
+    }
+
+    private static func read(_ stored: StoredPairings) -> [Device] {
+        [(stored.unproven, true), (stored.proven, false)].compactMap { pairing, isUnproven in
             pairing.flatMap { pairing in
                 pairing.keys.map {
                     Device(
@@ -51,6 +59,28 @@ struct DeviceKeys {
         let isNew = devices[0].isUnproven
         for index in devices.indices { devices[index].hasUnconfirmedTry = isNew && index == 0 && attempt.wasSilent }
         devices.append(devices.removeFirst())
+    }
+
+    /// The other one is next, and nothing is noted: this try wasn't made where the key was stored for, or it had an answer.
+    mutating func next() {
+        if devices.count > 1 { devices.append(devices.removeFirst()) }
+    }
+
+    /// The first one that isn't in `tried` is next. False when all are.
+    mutating func next(notIn tried: Set<[UInt8]>) -> Bool {
+        guard let index = devices.firstIndex(where: { !tried.contains($0.keys.keyId) }) else { return false }
+        devices = Array(devices[index...] + devices[..<index])
+        return true
+    }
+
+    /// The PC listens at another address now. The other key moves too if it had the same one: a new key is dropped for its
+    /// silence only where the earlier one is answered (`settledKeyId`). What was silent at the old address wasn't this PC.
+    mutating func moved(to address: PCAddress) {
+        guard let old = current?.address, old != address else { return }
+        for index in devices.indices {
+            if devices[index].address == old { devices[index].address = address }
+            devices[index].hasUnconfirmedTry = false
+        }
     }
 
     /// The PC's `HelloAck` came for the earlier one: a silent try with the new one just before it counts from now on.

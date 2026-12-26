@@ -41,9 +41,11 @@ extension SessionStatus {
     /// back by itself keeps it, and so does one that the PC ended, because the app goes on trying.
     var endsEraser: Bool {
         switch self {
-        case .paused, .refused, .noAnswer, .keyNotStored, .keyNotReadable, .keyNotDeleted, .removed, .notPaired: true
+        case .paused, .refused, .noAnswer, .keyNotStored, .keyNotReadable, .keyNotDeleted, .removed, .notPaired,
+            .asksToPairAgain, .codeExpired, .codeNotFromHome, .scanNeeded:
+            true
         case .connecting, .waitingForApproval, .connected, .lost, .unreachable, .busy, .backSoon, .ended,
-            .updateRequired, .codeAlreadyUsed:
+            .addressNotConfirmed, .updateRequired, .codeAlreadyUsed:
             false
         }
     }

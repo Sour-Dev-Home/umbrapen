@@ -15,9 +15,9 @@ stateDiagram-v2
     [*] --> Stopped
     Stopped --> Connecting: the app opens, or a code is scanned
     Connecting --> Pairing: the PC answers the code
-    Connecting --> Connected: the PC answers the stored key
-    Connecting --> Waiting: no answer for 5 s, or the PC says goodbye
-    Connecting --> Stopped: the user leaves, or the code doesn't work
+    Connecting --> Connected: the PC answers the stored key and confirms its address
+    Connecting --> Waiting: no connection, no answer, no confirmed address, or the PC says goodbye
+    Connecting --> Stopped: the user leaves, the code doesn't work, or the app asks whether to pair again
     Pairing --> Connecting: the PC said yes, and the new key is stored
     Pairing --> Waiting: the connection breaks after the key was stored
     Pairing --> Stopped: the PC said no, or the user leaves
@@ -31,12 +31,16 @@ stateDiagram-v2
 | State | What the user sees | What goes on by itself |
 |---|---|---|
 | Stopped | Why it stopped, such as "removed", and a way on: connect, or scan a code | Nothing, but for deleting a key that must go: tried again every second |
-| Connecting | "Connecting", or why the last try failed | A try lasts 5 s |
+| Connecting | "Connecting", or why the last try failed | 2 s for a connection, then 5 s for the handshake, then 5 s for the PC's address |
 | Pairing | "Waiting for approval" | The PC asks its user |
 | Connected | The tablet works | Without a word from the PC for 3 s it counts as lost |
 | Waiting | Why, such as "lost", "paused" or "busy" | The next try, after 0.5 s at first and 30 s at most |
 
 **The user leaves** also means that the app is hidden or the iPad locked. When the app is back, it connects again.
+
+**A scan by a paired iPad** goes from Connecting to Connected at the new address. When the stored key gets no answer there, it is
+Stopped with a question: a yes goes on to Pairing, a no back to the stored address
+([`spec-v0.md`](../protocol/spec-v0.md) §5, "The PC's address").
 
 ## Mirroring
 

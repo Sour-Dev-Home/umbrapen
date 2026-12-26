@@ -16,6 +16,10 @@ public enum SessionStatus: Sendable, Equatable {
     case backSoon
     /// The PC closed the connection. It is tried again at times.
     case ended
+    /// Something with the stored key answered, but the PC didn't say that it listens at this address. It is tried again.
+    /// Either the PC's program is too old, or a device in between passes everything on. No question about pairing: the PC
+    /// knows this iPad.
+    case addressNotConfirmed
 
     // Going on or stopped. Both are hints: whoever sends them hasn't proven to be the PC.
     case updateRequired
@@ -41,4 +45,17 @@ public enum SessionStatus: Sendable, Equatable {
     case removed
     /// There is no stored pairing.
     case notPaired
+    /// The user scanned a code while a pairing is stored, and what is at the code's address gave the stored key no answer.
+    /// `ClientSession.pairWithScannedCode` is the yes, `connect` the no. **It can be a stranger's code:** a yes gives that
+    /// device the strokes, and the stored pairing goes.
+    ///
+    /// `needsUpdate`: something there said that this app and the PC's program don't fit together, so Umbrapen may need an
+    /// update. A hint like `updateRequired`: anybody can send it, so it may add words to the question and decide nothing.
+    case asksToPairAgain(needsUpdate: Bool)
+    /// The yes came after the code's 2 minutes.
+    case codeExpired
+    /// The code's address or port isn't that of a PC in a home network. Nothing was sent there.
+    case codeNotFromHome
+    /// The same of the stored address. The key is kept: the iPad is still paired, and a scan gives it the new address.
+    case scanNeeded
 }

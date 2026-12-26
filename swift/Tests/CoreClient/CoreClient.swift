@@ -2,7 +2,8 @@ import Foundation
 import Umbrapen
 
 /// The iPad app without its screen, for `SwiftCoreTests` of the agent: it runs the core's public side, as the app will, and has
-/// a line of text for every call and every answer. The test holds the network's and the clock's end.
+/// a line of text for every call and every answer. The test holds the network's and the clock's end. One thing isn't public: the
+/// agent listens on the loopback address here, which an app refuses.
 ///
 /// For tests only: it takes a pairing code from anyone, so no product of the package names it.
 @main
@@ -140,7 +141,7 @@ private final class Pad {
                 pictures.told($0)
                 say("mirror \(text($0))")
             },
-            onCurve: { say("curve \(text($0))") })
+            onCurve: { say("curve \(text($0))") }, allowed: .all)
     }
 
     private static func text(_ curve: PCCurve) -> String {
