@@ -42,6 +42,9 @@ public struct Capabilities: OptionSet, Sendable {
     public static let estimates = Self(rawValue: 1 << 4)
     public static let squeeze = Self(rawValue: 1 << 5)
     public static let doubleTap = Self(rawValue: 1 << 6)
+    /// The app changes the pressure itself, so the PC puts no curve on top (ADR 0017). Only for an app that does: a touch
+    /// with a pressure of 0 then hovers, and any above 0 draws.
+    public static let ownPenFeel = Self(rawValue: 1 << 7)
 }
 
 public struct HelloAck: Sendable, Equatable {
@@ -49,12 +52,17 @@ public struct HelloAck: Sendable, Equatable {
     public var maxRateHz: UInt16
     public var contactTimeoutMs: UInt16
     public var rangeTimeoutMs: UInt16
+    /// Only for an app with `Capabilities.ownPenFeel`. Nil when none was told, or one that isn't valid.
+    public var curve: PCCurve?
 
-    public init(version: UInt8, maxRateHz: UInt16, contactTimeoutMs: UInt16, rangeTimeoutMs: UInt16) {
+    public init(
+        version: UInt8, maxRateHz: UInt16, contactTimeoutMs: UInt16, rangeTimeoutMs: UInt16, curve: PCCurve? = nil
+    ) {
         self.version = version
         self.maxRateHz = maxRateHz
         self.contactTimeoutMs = contactTimeoutMs
         self.rangeTimeoutMs = rangeTimeoutMs
+        self.curve = curve
     }
 }
 

@@ -639,7 +639,7 @@ internal sealed partial class SessionServer(
                 // Before the answer, after which the page sends pen frames: they need the view's number.
                 TellView(active);
                 var ack = active.Link.Send(seq =>
-                    new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs));
+                    new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs, pen.CurveForClient));
                 if (ack is not null)
                     active.Peer.Send(ack);
                 active.SaidHello = true;

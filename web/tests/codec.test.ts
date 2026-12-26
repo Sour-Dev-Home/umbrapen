@@ -22,7 +22,11 @@ interface ValidVector {
   reencodes?: boolean;
 }
 
-const valid = validFile as ValidVector[];
+// The page has no pen feel of its own, so it skips the curve that the PC appends for the app, as any appended bytes.
+const valid = (validFile as ValidVector[]).map((vector) => {
+  const { curve, ...message } = vector.message as { curve?: unknown };
+  return curve === undefined ? vector : { ...vector, message, reencodes: false };
+});
 const invalid = invalidFile as { name: string; hex: string; error: string }[];
 
 const fromHex = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));

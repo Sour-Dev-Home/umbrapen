@@ -52,8 +52,8 @@ Little-endian. Every message starts with an 8-byte header:
 
 | Type | Name | Direction | Body |
 |---|---|---|---|
-| 0x01 | `Hello` | client → agent | `min_ver u8, max_ver u8, client_kind u8 (1 web, 2 native)`, `caps u16` (hover, angles, coalesced, predicted, estimates, squeeze, double-tap), `surface_w_pt f32, surface_h_pt f32` |
-| 0x02 | `HelloAck` | agent → client | `version u8`, `max_rate_hz u16`, `contact_timeout_ms u16`, `range_timeout_ms u16` |
+| 0x01 | `Hello` | client → agent | `min_ver u8, max_ver u8, client_kind u8 (1 web, 2 native)`, `caps u16` (hover, angles, coalesced, predicted, estimates, squeeze, double-tap, own pen feel), `surface_w_pt f32, surface_h_pt f32` |
+| 0x02 | `HelloAck` | agent → client | `version u8`, `max_rate_hz u16`, `contact_timeout_ms u16`, `range_timeout_ms u16`, then for a client with its own pen feel the user's curve: `start f32, end f32, power f32, count u8` (0 to 6) and `count` times `along f32, up f32` (20 to 68 bytes in all) |
 | 0x03 | `PairingKey` | agent → client | `key_id 16 bytes, key 32 bytes`: the new device key. Only in a session opened with a QR secret (§5) |
 | 0x04 | `PairingKeyAck` | client → agent | `key_id 16 bytes`, sent once the client has stored the key |
 | 0x05 | `DeviceName` | client → agent | `len u8` (1 to 64), then that many bytes of UTF-8. Only in a pairing session (§5) |
@@ -75,7 +75,16 @@ Little-endian. Every message starts with an 8-byte header:
 altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 
 **Values:**
-- `caps` bits, from bit 0: hover, angles, coalesced, predicted, estimates, squeeze, double-tap.
+- `caps` bits, from bit 0: hover, angles, coalesced, predicted, estimates, squeeze, double-tap, own pen feel.
+- **`caps` bit 7, own pen feel:** the client changes the pressure itself before it sends it, so the agent puts no curve on
+  top (§4 rule 9, [ADR 0017](../adr/0017-adjustable-pressure-curve.md)). The first `Hello` of a session decides it for all of
+  the session. The web page never sets it. An agent that doesn't know the bit ignores it, puts its curve on top and tells none.
+- **`HelloAck`'s curve** is the one in use on the PC: the user's own with its points, or Soft, Normal or Firm in numbers. The
+  agent sends it only in a session with bit 7, in every `HelloAck`. The limits are those of §6 and §8: `start` 0 to 0.25,
+  `end` 0.35 to 1, `power` 0.25 to 4, points from left to right, and neighbours and the corners (0, 0) and (1, 1) at least 0.04
+  apart in `along` and 0.001 in `up` (less 0.00001 for rounding). **A curve that is cut short, holds a NaN, has more than 6
+  points or breaks a limit is no curve,** and the rest of the message counts: this is the one exception to rules 4 and 5
+  below. The app takes the first `HelloAck`'s of each session. A client that doesn't know the curve skips it by rule 6.
 - `ButtonEvent.phase`: 1 began, 2 ended. Only a squeeze has 1; any other kind with 1 is `OutOfRange`.
 - **A `ButtonEvent` names a gesture, never a key or a command.** The agent decides what a gesture does
   ([ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md)). In a finger tap, `t_us` is when the last finger lifted.
@@ -173,11 +182,13 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
 8. **A `ToolEvent` follows rule 7,** with its own switch on the PC (on by default) in place of the taps' switch. The
    two rate limits are shared by taps and tools, and the `seq` must be newer than that of the last tap or tool
    ([ADR 0014](../adr/0014-tools-on-the-ipad.md)).
-9. **A touch too light to draw hovers.** The iPad sends raw pressure (the native app may have changed
-   it for its user, ADR 0014, and the agent can't tell); the agent applies the user's curve. While a `Down`
-   or `Move` isn't above the curve's `start`, the pen hovers, and a contact is raised where it last was. The stroke stays
-   open for rules 3, 4 and 7, and touches as soon as it is pressed harder
+9. **A touch too light to draw hovers.** In a session without `caps` bit 7 the agent applies the user's curve to the
+   pressure. While a `Down` or `Move` isn't above the curve's `start`, the pen hovers, and a contact is raised where it last
+   was. The stroke stays open for rules 3, 4 and 7, and touches as soon as it is pressed harder
    ([ADR 0017](../adr/0017-adjustable-pressure-curve.md)). With a `start` of 0 every touch draws.
+   **In a session with bit 7** no curve is applied, and a pressure of 0 is what counts as too light. Any pressure above 0
+   touches and reaches Windows as at least 1 of 1024, so the client sends more than 0 for every touch that draws (the
+   app at least 1/8192), also when it can't measure one.
 10. **A frame of another view is dropped.** Its places are other pixels than the user saw there. It moves nothing and
     doesn't count as an accepted frame, so the watchdog (rule 4) lifts a pen that was left touching; for rule 7 its
     touch still counts. A new view lifts the pen, and what the pen does next on the same stroke draws in the new view.
@@ -736,6 +747,11 @@ public enum Codec {
     public static func decode(_ bytes: some Collection<UInt8>) -> Result<Message, DecodeError>
 }
 
+public struct PCCurve: Sendable, Equatable {     // The PC's curve, told to an app with Capabilities.ownPenFeel (§3)
+    public struct Point: Sendable, Equatable { public var along: Float, up: Float }
+    public var start: Float, end: Float, power: Float, points: [Point]
+}                                                // ClientSession's `onCurve`, at most once per session, after `.connected`
+
 public protocol PenCapture: Sendable {           // UIKit view; the only file that imports UIKit for input
     var samples: AsyncStream<PenSample> { get }
     var estimateUpdates: AsyncStream<EstimateUpdate> { get }
@@ -800,6 +816,8 @@ public protocol TransportOpener {                // Opened, received a datagram,
 invalid ones. Every codec implementation runs all of them. Every bug found by fuzzing becomes a new invalid vector.
 - `message` uses this document's field names, with `null` for NaN, hex text for bytes, and decimal text for u64 fields,
   because JavaScript's `JSON.parse` rounds large numbers.
+- A `HelloAck` has a `curve` with `start`, `end`, `power` and `points` (`along`, `up`) when it tells a valid one. The page's
+  tests leave it out, because the page skips it.
 - `"reencodes": false` marks a valid input that an encoder would write differently (extra bytes, another NaN).
 - `pictures.json` holds what the agent's mirroring packets carry (§5, "Mirroring"): `{ "name", "hex", "picture" }`
   (null for a keep-alive, "paused" or an unknown type, with `"paused": true` for the second) or `{ "name", "hex", "error" }`, with `"reencodes": false` as above.

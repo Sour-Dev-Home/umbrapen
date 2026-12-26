@@ -54,6 +54,8 @@ internal sealed partial class PenInput : IPenInput
 
     public PenView? View => _follower.View;
 
+    public PressureCurve? CurveForClient => _follower.CurveForClient;
+
     public bool IsStrokeOpen
     {
         get
@@ -80,7 +82,8 @@ internal sealed partial class PenInput : IPenInput
             switch (message)
             {
                 case Message.Hello hello:
-                    _follower.SetSurface(hello.Seq, hello.SurfaceWidthPt, hello.SurfaceHeightPt);
+                    _follower.SetSurface(
+                        hello.Seq, hello.SurfaceWidthPt, hello.SurfaceHeightPt, hello.HasOwnPenFeel);
                     break;
                 case Message.WantedView wanted:
                     _follower.ShowView(wanted, nowUs);

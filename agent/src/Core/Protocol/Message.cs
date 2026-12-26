@@ -1,3 +1,5 @@
+using Umbrapen.Core.Pen;
+
 namespace Umbrapen.Core.Protocol;
 
 /// <summary>One protocol message (spec-v0 §3). <c>Seq</c> is the sender's counter; see <see cref="SequenceNumber"/>.</summary>
@@ -6,10 +8,21 @@ public abstract record Message(uint Seq)
     /// <summary>The client's versions, capabilities (bits in spec-v0 §3) and surface size in points.</summary>
     public sealed record Hello(
         uint Seq, byte MinVersion, byte MaxVersion, ClientKind ClientKind, ushort Capabilities, float SurfaceWidthPt,
-        float SurfaceHeightPt) : Message(Seq);
+        float SurfaceHeightPt) : Message(Seq)
+    {
+        /// <summary>The bit of <c>Capabilities</c> that says so: the client changes the pressure itself (ADR 0017).</summary>
+        public const ushort OwnPenFeel = 1 << 7;
 
+        public bool HasOwnPenFeel => (Capabilities & OwnPenFeel) != 0;
+    }
+
+    /// <summary>
+    /// The limits, and the user's curve for a client with its own pen feel. <c>Curve</c> is null when none was told or
+    /// when it wasn't a valid one.
+    /// </summary>
     public sealed record HelloAck(
-        uint Seq, byte Version, ushort MaxRateHz, ushort ContactTimeoutMs, ushort RangeTimeoutMs) : Message(Seq);
+        uint Seq, byte Version, ushort MaxRateHz, ushort ContactTimeoutMs, ushort RangeTimeoutMs,
+        PressureCurve? Curve = null) : Message(Seq);
 
     /// <summary>The new device key. <c>ToString</c> doesn't show the bytes, so it is safe in a log by mistake.</summary>
     public sealed record PairingKey(uint Seq, ReadOnlyMemory<byte> KeyId, ReadOnlyMemory<byte> Key) : Message(Seq);

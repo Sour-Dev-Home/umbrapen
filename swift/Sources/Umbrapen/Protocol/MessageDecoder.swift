@@ -26,7 +26,7 @@ enum MessageDecoder {
                 try whole(&r) {
                     HelloAck(
                         version: $0.integer(), maxRateHz: $0.integer(), contactTimeoutMs: $0.integer(),
-                        rangeTimeoutMs: $0.integer())
+                        rangeTimeoutMs: $0.integer(), curve: curve(&$0))
                 })
         case .pairingKey:
             .pairingKey(try whole(&r) { PairingKey(keyId: Array($0.take(WireFormat.keyIdBytes)), key: key(&$0)) })
@@ -80,6 +80,17 @@ enum MessageDecoder {
         return Hello(
             minVersion: minVersion, maxVersion: maxVersion, clientKind: clientKind,
             capabilities: Capabilities(rawValue: capabilities), surfaceWidthPt: width, surfaceHeightPt: height)
+    }
+
+    /// The appended curve, or nil: a curve that is cut short or out of range is none, never an error.
+    private static func curve(_ r: inout BodyReader) -> PCCurve? {
+        guard r.remaining >= WireFormat.curveFixedBytes else { return nil }
+        var curve = PCCurve(start: r.float(), end: r.float(), power: r.float())
+        // Before the points, so that a claimed count never decides how much memory is reserved.
+        let count = Int(r.integer(UInt8.self))
+        guard count <= PCCurve.maxPoints, r.remaining >= count * WireFormat.curvePointBytes else { return nil }
+        for _ in 0..<count { curve.points.append(PCCurve.Point(along: r.float(), up: r.float())) }
+        return curve.isValid ? curve : nil
     }
 
     private static func deviceName(_ r: inout BodyReader) throws(DecodeError) -> DeviceName {

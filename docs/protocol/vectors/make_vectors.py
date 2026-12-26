@@ -92,6 +92,21 @@ def as_f32(value: float) -> float:
     return struct.unpack("<f", struct.pack("<f", value))[0]
 
 
+# A HelloAck without the curve that the PC appends for an app with its own pen feel.
+ACK = struct.pack("<BHHH", 0, 240, 100, 250)
+SIX_POINTS = ((0.125, 0.0625), (0.25, 0.125), (0.375, 0.25), (0.5, 0.5), (0.75, 0.875), (0.875, 0.9375))
+
+
+def curve(start: float | None = 0.125, end: float | None = 0.875, power: float | None = 2.0, points: tuple = (),
+          count: int | None = None) -> bytes:
+    return (f32(start) + f32(end) + f32(power) + bytes([len(points) if count is None else count])
+            + b"".join(f32(along) + f32(up) for along, up in points))
+
+
+def curve_fields(start: float = 0.125, end: float = 0.875, power: float = 2.0, points: tuple = ()) -> dict:
+    return {"start": start, "end": end, "power": power, "points": [{"along": a, "up": u} for a, u in points]}
+
+
 def wanted(left: float | None = 0.25, top: float | None = 0.5, size: float | None = 0.375) -> bytes:
     return struct.pack("<Q", SENT) + f32(left) + f32(top) + f32(size)
 
@@ -151,8 +166,42 @@ def valid() -> list[dict]:
         hello_fields | {"client_kind": 2, "caps": 0x80FF})
     add("hello with bytes appended by a newer minor version", message(0x01, hello() + b"\x01\x02\x03"), hello_fields,
         reencodes=False)
-    add("hello ack", message(0x02, struct.pack("<BHHH", 0, 240, 100, 250)),
-        {"type": "HelloAck", "version": 0, "max_rate_hz": 240, "contact_timeout_ms": 100, "range_timeout_ms": 250})
+    add("hello from an app that applies its own pen feel", message(0x01, hello(kind=2, caps=0x83)),
+        hello_fields | {"client_kind": 2, "caps": 0x83})
+    ack = {"type": "HelloAck", "version": 0, "max_rate_hz": 240, "contact_timeout_ms": 100, "range_timeout_ms": 250}
+    add("hello ack", message(0x02, ACK), ack)
+    for title, change in (("without points", {}), ("with one point", {"points": SIX_POINTS[:1]}),
+                          ("with two points, one close to its start",
+                           {"points": ((as_f32(0.06), as_f32(0.41)), (as_f32(0.65), as_f32(0.79)))}),
+                          ("with six points", {"points": SIX_POINTS}),
+                          # As far as each may go, and the points as near each other.
+                          ("at its limits", {"start": 0.25, "end": as_f32(0.35), "power": 0.25,
+                                             "points": tuple((as_f32(0.04 * i), as_f32(0.001 * i)) for i in (1, 2))}),
+                          ("at its other limits", {"start": 0.0, "end": 1.0, "power": 4.0})):
+        add(f"hello ack with a curve {title}", message(0x02, ACK + curve(**change)),
+            ack | {"curve": curve_fields(**change)})
+    add("hello ack with a curve and bytes appended by a newer minor version", message(0x02, ACK + curve() + b"\x01\x02"),
+        ack | {"curve": curve_fields()}, reencodes=False)
+    # A curve that isn't right is none, and the message still counts.
+    pointed = curve(points=SIX_POINTS)
+    for title, tail in (("one byte", curve()[:1]), ("no count", curve()[:-1]), ("half a point", pointed[:-4]),
+                        ("a byte short", pointed[:-1]),
+                        ("7 points", curve(points=SIX_POINTS + ((0.9375, 0.96875),))),
+                        ("255 points", curve(count=255) + bytes(2040)),
+                        ("a NaN start", curve(start=None)), ("a NaN end", curve(end=None)),
+                        ("a NaN power", curve(power=None)), ("a start below 0", curve(start=-0.125)),
+                        ("a start above 0.25", curve(start=0.375)), ("an end below 0.35", curve(end=0.25)),
+                        ("an end above 1", curve(end=1.5)), ("a power below 0.25", curve(power=0.125)),
+                        ("a power above 4", curve(power=5.0)), ("an infinite power", curve(power=math.inf)),
+                        ("a NaN point", curve(points=((None, 0.5),))), ("a NaN height", curve(points=((0.5, None),))),
+                        ("an infinite point", curve(points=((math.inf, 0.5),))),
+                        ("points that go back", curve(points=((0.75, 0.25), (0.25, 0.75)))),
+                        ("points that fall", curve(points=((0.25, 0.75), (0.75, 0.25)))),
+                        ("points too close sideways", curve(points=((0.25, 0.25), (0.28125, 0.5)))),
+                        ("points too close in height", curve(points=((0.25, 0.25), (0.5, 0.25048828125)))),
+                        ("a point too near its start", curve(points=((0.03125, 0.5),))),
+                        ("a point at its end", curve(points=((1.0, 1.0),)))):
+        add(f"hello ack with a curve that isn't one: {title}", message(0x02, ACK + tail), ack, reencodes=False)
     add("pairing key", message(0x03, KEY_ID + KEY), {"type": "PairingKey", "key_id": KEY_ID.hex(), "key": KEY.hex()})
     add("pairing key ack", message(0x04, KEY_ID), {"type": "PairingKeyAck", "key_id": KEY_ID.hex()})
     add("device name", message(0x05, name(b"iPad")), {"type": "DeviceName", "name": "iPad"})

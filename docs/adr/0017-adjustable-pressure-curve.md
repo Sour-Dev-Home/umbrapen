@@ -34,7 +34,34 @@
   sliders move it at once.
 - **The dot reads one number** that the pen's path leaves in memory: the Pencil's own pressure, or nothing. No lock, no
   queue. The window reads it about 30 times a second while the page is shown. It isn't written to a file or a log.
-- The iPad's web page still sends raw pressure, and nothing in the protocol changes. **Since 2026-12-25 the native app can
+- The iPad's web page still sends raw pressure. **Since 2026-12-25 the native app can
   change the pressure before it sends it,** when its user switches "Light touch" or "Steady hand" on
   (0014, "In the native app"). Both are off at first. The PC's curve then works on what arrives, so the two add up; the PC
-  can't tell.
+  can't tell. **That ends for an app that says it applies its own pen feel** (below).
+
+## Pen feel moves to the iPad (decided by the maintainer on 2026-12-25)
+
+**Pen feel leaves the PC entirely.** It belongs beside Light touch and Steady hand, which change the pressure too: one place
+decides it, and nothing adds up. It goes in two steps, because the app that is out now still needs the PC's curve.
+
+1. **Now: an app can say that it applies its own pen feel** (`spec-v0.md` §3, `caps` bit 7).
+   - The PC then puts no curve on top. A pressure of 0 means "too light to draw", and the pen hovers as it does below `start`.
+     Any other pressure touches.
+   - The PC tells such an app the curve in use, with its points, so that the app can take it over once. A curve that arrives
+     damaged is none, and never costs the session.
+   - Without the bit nothing changes, and that includes the Safari page.
+2. **Later, when the app that has Pen feel is out: the PC's page and its curve go.** From then on a client without the bit,
+   the Safari page, draws with the raw pressure. The stored curve stays readable, so that it can still be handed over.
+
+| Rejected | Why |
+|---|---|
+| Both curves, one after the other | They add up, and nobody can tell which one to change |
+| Sending the app's curve to the PC | The PC would have to take a setting from the iPad, and Light touch and Steady hand work on the iPad anyway |
+
+What we gave up:
+
+- The PC keeps no copy of what is chosen on the iPad.
+- Until step 2, the page on the PC still shows a curve while an iPad with the bit is connected, and changing it does nothing
+  there. Its dot then shows the pressure that the app sent.
+- With an older PC, the new app's feel and the PC's curve still add up. The app does nothing special then, because
+  both are released together.

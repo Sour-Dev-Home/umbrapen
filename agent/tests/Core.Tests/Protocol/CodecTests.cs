@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json.Nodes;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Core.Tests.Protocol;
@@ -72,6 +73,19 @@ public class CodecTests
 
         // A frame's view number is its last byte and may be left out, so without it the frame is still whole.
         var needed = whole.Length - (vector["message"]!["view"] is null ? 0 : 1);
+        // A HelloAck may end before its curve, and with a part of one it has none.
+        if (vector["message"]!["curve"] is not null)
+        {
+            needed = HeaderBytes + 7;
+            for (var length = needed; length < whole.Length; length++)
+            {
+                var cut = whole[..length];
+                BinaryPrimitives.WriteUInt16LittleEndian(cut.AsSpan(LengthOffset), (ushort)length);
+                Assert.True(Codec.TryDecode(cut, out var message, out _));
+                Assert.Null(Assert.IsType<Message.HelloAck>(message).Curve);
+            }
+        }
+
         for (var length = HeaderBytes; length < needed; length++)
         {
             var cut = whole[..length];
@@ -134,6 +148,15 @@ public class CodecTests
     [InlineData("a name whose UTF-8 form is over the 64 bytes that the format allows")]
     public void Encoding_a_device_name_of_a_forbidden_length_throws(string name) =>
         Assert.Throws<ArgumentException>(() => Encode(new Message.DeviceName(1, name)));
+
+    [Fact]
+    public void Encoding_a_curve_with_seven_points_throws()
+    {
+        var curve = PressureCurve.Normal.WithPoints(
+            [.. Enumerable.Range(1, 7).Select(i => new CurvePoint(i / 8f, i / 8f))]);
+
+        Assert.Throws<ArgumentException>(() => Encode(new Message.HelloAck(1, 0, 240, 100, 250, curve)));
+    }
 
     [Fact]
     public void Encoding_a_key_of_the_wrong_size_throws()

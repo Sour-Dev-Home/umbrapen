@@ -51,6 +51,12 @@ internal sealed partial class CoreAndAgent : IDisposable
     /// <summary>The number of the PC's view and its corner, as the app is told of them.</summary>
     public string View { get; private set; } = "none";
 
+    /// <summary>The PC's curves that the app is told: start, end, power, then the points.</summary>
+    public List<string> Curves { get; } = [];
+
+    /// <summary>What the PC's user chooses.</summary>
+    public void Choose(PenSettings settings) => _pen!.Choose(settings);
+
     /// <summary>What the app is told of mirroring: <c>lost</c>, <c>ended</c>, or an offer with all that it holds.</summary>
     public List<string> MirrorNotices { get; } = [];
 
@@ -206,6 +212,9 @@ internal sealed partial class CoreAndAgent : IDisposable
                     break;
                 case "view":
                     View = line["view ".Length..];
+                    break;
+                case "curve":
+                    Curves.Add(line["curve ".Length..]);
                     break;
                 case "mirror":
                     MirrorNotices.Add(line["mirror ".Length..]);

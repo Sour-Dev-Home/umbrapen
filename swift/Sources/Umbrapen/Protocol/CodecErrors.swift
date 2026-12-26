@@ -22,4 +22,6 @@ public enum EncodeError: Error, Equatable {
     case sampleTooFarInTime
     /// A stage doesn't have 24 counts.
     case wrongBucketCount
+    /// A curve has more than 6 points.
+    case wrongPointCount
 }

@@ -74,6 +74,9 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     /// <summary>Null by default, so the server tells nothing of a view. <c>PenInputTests</c> has the real pen's.</summary>
     public PenView? View { get; set; }
 
+    /// <summary>Null by default, as for the web page. <c>PenInputTests</c> has the real pen's.</summary>
+    public PressureCurve? CurveForClient { get; set; }
+
     public long? LastInputUs { get; set; }
 
     public float? Pressing01 { get; set; }

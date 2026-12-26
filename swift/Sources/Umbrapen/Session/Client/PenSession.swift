@@ -25,6 +25,8 @@ struct PenSession {
     private(set) var isReady = false
     /// The last that the PC told in this session.
     var view: ShownView?
+    /// What the first `HelloAck` told, until the app has it.
+    private(set) var untoldCurve: PCCurve?
     private let capabilities: Capabilities
     private var isHelloDue = true
     private var nextHello: Duration
@@ -53,9 +55,16 @@ struct PenSession {
                     capabilities: capabilities, surfaceWidthPt: surface.widthPt, surfaceHeightPt: surface.heightPt)))
     }
 
-    mutating func acknowledged() {
+    mutating func acknowledged(_ ack: HelloAck) {
+        if !isReady { untoldCurve = ack.curve }
         isReady = true
         isHelloDue = false
+    }
+
+    /// The curve that the app must still hear of. Nil from then on.
+    mutating func takeCurve() -> PCCurve? {
+        defer { untoldCurve = nil }
+        return untoldCurve
     }
 
     /// False when it was dropped. The end of a stroke never waits for room: it must arrive, however late.
