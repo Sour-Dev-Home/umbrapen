@@ -143,7 +143,7 @@ public sealed class RemovedDeviceSocketTests
     public async Task A_connection_is_forgotten_when_it_ends_and_not_only_at_the_next_one(string end)
     {
         using var listening = new Listening(
-            Patient with { IdleTimeout = end == "silent" ? TimeSpan.FromSeconds(2) : Never });
+            Patient with { IdleTimeout = end == "silent" ? TimeSpan.FromSeconds(5) : Never });
         // One that a second one with its key replaced, that one, and one that only proved a pairing code.
         var (replaced, _) = await listening.ActivateAsync();
         var (active, _) = await listening.ActivateAsync();

@@ -28,6 +28,7 @@ awake and unlocked.
 | "Another program uses the port that Umbrapen needs (47810). Close it, or restart Windows, and try again." | Restart Windows |
 | "The network changed, so your iPad was disconnected. Connect it again with a new code." | Press "Add iPad" and scan the code |
 | "The network changed, so Umbrapen stopped waiting for your iPad. Choose Connect iPad to wait again." | Choose "Connect iPad" |
+| "Stopped waiting": "No iPad connected within 10 minutes. Click Connect iPad to try again." | Open Umbrapen on your iPad, then choose "Connect iPad" |
 
 ## Pairing is refused or fails
 

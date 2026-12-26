@@ -46,6 +46,7 @@ internal sealed partial class Connection(
         lock (_turn)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            _timeRanOut = false;
             var (isStopAsked, returning) = _pauses.Take();
             // Before anything new, so that a device from before the pause no longer keeps the port open.
             if (isStopAsked)
@@ -78,6 +79,9 @@ internal sealed partial class Connection(
             if (_disposed)
                 return;
             var (isStopAsked, returning) = _pauses.Take();
+            // Pause() takes no lock, so the look before this one may have noted the end of the time after it.
+            if (isStopAsked || returning is not null)
+                _timeRanOut = false;
             if (isStopAsked)
                 Close();
             if (returning is not null)
@@ -92,6 +96,9 @@ internal sealed partial class Connection(
                 return;
             if (!IsNeeded())
             {
+                // Before Close, which forgets the wait. Not for a pause, or when the last iPad was removed.
+                _timeRanOut = _waiting is { UntilUs: { } until } && clock.NowMicros >= until
+                    && !server.Status.IsPaused && Keys().Count > 0;
                 Close();
                 _pauses.Forget();
                 return;
@@ -118,8 +125,11 @@ internal sealed partial class Connection(
 
     /// <summary>Makes the next <see cref="Tick"/> close the port. Never waits. Call it after pausing the server.</summary>
     /// <param name="connectedKeyId">The iPad that was connected just before, which may come back.</param>
-    public void Pause(byte[]? connectedKeyId) =>
+    public void Pause(byte[]? connectedKeyId)
+    {
+        _timeRanOut = false;
         _pauses.Pause(connectedKeyId is null ? null : Convert.ToHexString(connectedKeyId));
+    }
 
     /// <summary>
     /// Makes the next <see cref="Tick"/> open the port again, when a pause sent an iPad away. Never waits. Call it after

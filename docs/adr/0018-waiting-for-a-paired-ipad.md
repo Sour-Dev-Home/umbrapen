@@ -10,6 +10,9 @@
 - Extends: [0012](0012-when-and-where-the-agent-listens.md), whose other conditions all still apply, and
   [0011](0011-security-model-noise-pairing-and-limits.md)
 
+**Note, 2026-12-26:** the maintainer dropped the visible countdown. The window says "Open Umbrapen on your iPad." while it
+waits, and "Stopped waiting" once the 10 minutes are over without an iPad. The 10 minutes themselves are as before.
+
 ## Context
 
 The PC keeps the key of a paired iPad, but only "Add iPad" and resuming after a pause open the port. So after Umbrapen

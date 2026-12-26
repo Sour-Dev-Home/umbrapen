@@ -174,9 +174,9 @@ This shows our code, not Windows. The choice and the change of network (N1 to N7
 **Part B, on Windows, by the maintainer,** from written steps and only on their own network and devices.
 
 1. **First of all, step 0:** install the test package, read the rule that Windows made from the manifest, and compare it with F2. First
-   without administrator rights, and with them only if that gave no rule. Whether a package from loose files gets a rule at all is
-   `[NEEDS VERIFICATION]`; if not, it needs a signed one. Then update the package and read again: one rule, for the new path.
-   Then uninstall it: the rule is gone. **The steps are [below](#step-0-by-hand-what-rule-does-windows-make).**
+   without administrator rights, and with them only if that gave no rule. Then update the package and read again: one rule, for the new
+   path. Then uninstall it: the rule is gone. **Done on 2026-12-26: a package from loose files got that rule without administrator
+   rights. The [steps and the result](#step-0-by-hand-what-rule-does-windows-make) are below.**
 2. The iPad on the same Wi-Fi connects and draws.
 3. A second device that reaches the PC through a router from another subnet, for example by the home router's VPN, asks for the page.
    - The count of refused senders goes up: passed.
@@ -197,7 +197,16 @@ This shows our code, not Windows. The choice and the change of network (N1 to N7
 
 ## Step 0 by hand: what rule does Windows make?
 
-**Not done yet.** About 5 minutes, plus the switch for developer mode.
+**Done on 2026-12-26** by the maintainer, on Windows 11 without administrator rights. **The plan goes on with step 1.**
+
+| When | Result |
+|---|---|
+| Version 1.0.0.0 registered | `RESULT: exactly one rule, in the wanted form.` |
+| After the update to 1.1.0.0 | `RESULT: exactly one rule, in the wanted form.` |
+| After the removal | No rule |
+| Before the test and after it | The total number of rules was the same, and so were the firewall's SSH rules |
+
+The steps stay here to repeat the test: about 5 minutes, plus the switch for developer mode.
 
 **What stays on your PC afterwards: nothing,** when you go on to the last step or take [the way out](#the-way-out). Only ordinary build
 files in the repository's folder and perhaps lines in Windows' own logs remain. Two things could stay against our expectation. For

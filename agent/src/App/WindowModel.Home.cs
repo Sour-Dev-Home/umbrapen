@@ -90,7 +90,10 @@ internal sealed partial class WindowModel
             HomeState.Connected => (
                 PenOffText is null ? "Ready to draw" : "Not ready to draw", $"{connectedName} is connected."),
             HomeState.Waiting => ("Waiting for your iPad", WaitingText!),
-            HomeState.Open => ("Waiting for your iPad", "Go back to Umbrapen on your iPad."),
+            HomeState.Open => ("Waiting for your iPad", OpenOnTheIPad),
+            HomeState.Idle when _connection.TimeRanOut => ("Stopped waiting",
+                $"No iPad connected within {Connection.WaitingUs / (60 * SecondUs)} minutes. "
+                + "Click Connect iPad to try again."),
             HomeState.Idle => ("No iPad is connected", "Connect one that is paired, or add a new one."),
             _ => ("Add your iPad", "Draw in any Windows program with your Pencil."),
         };

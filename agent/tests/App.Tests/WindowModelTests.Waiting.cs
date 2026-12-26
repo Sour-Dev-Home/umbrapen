@@ -22,8 +22,123 @@ public sealed partial class WindowModelTests
         Assert.Empty(_network.Opened);
     }
 
+    // Only a development build serves the Safari page, where reloading loses the key.
+#if DEBUG
+    private const string WaitingWords = "Open Umbrapen on your iPad. On the test page, don't reload it.";
+#else
+    private const string WaitingWords = "Open Umbrapen on your iPad.";
+#endif
+
+    private const string StoppedWords = "No iPad connected within 10 minutes. Click Connect iPad to try again.";
+
     [Fact]
-    public void The_window_says_that_it_waits_for_how_long_and_stops()
+    public void The_window_says_that_it_stopped_waiting_when_the_time_ran_out()
+    {
+        WaitsUntilTheTimeRunsOut();
+
+        Assert.Equal((HomeState.Idle, "Stopped waiting", StoppedWords), Says());
+        Assert.Equal(("Not connected", null, true), (_window.Status, _window.WaitingText, _window.CanConnect));
+        // Until something else happens.
+        _world.NowMicros += Connection.WaitingUs;
+        _connection.Tick();
+        _window.OpenPen();
+        _window.GoHome();
+        Refresh();
+        Assert.Equal((HomeState.Idle, "Stopped waiting", StoppedWords), Says());
+    }
+
+    [Theory]
+    [InlineData("Connect iPad")]
+    [InlineData("Add iPad")]
+    [InlineData("Add iPad without a network")]
+    [InlineData("an iPad connects")]
+    [InlineData("pause")]
+    [InlineData("the last iPad is removed")]
+    public void What_happens_next_takes_the_place_of_stopped_waiting(string what)
+    {
+        WaitsUntilTheTimeRunsOut();
+
+        switch (what)
+        {
+            case "Connect iPad":
+                _window.ConnectDevice();
+                _window.StopWaiting();
+                _world.NowMicros += TooSoonMs * World.Ms;
+                _window.StopWaiting();
+                break;
+            case "Add iPad":
+                _window.AddDevice();
+                _window.GoHome();
+                _connection.Tick();
+                break;
+            case "Add iPad without a network":
+                _network.Network = new HomeNetwork.None();
+                _window.AddDevice();
+                break;
+            case "an iPad connects":
+                _window.ConnectDevice();
+                ConnectPaired();
+                _connection.Tick();
+                break;
+            case "pause":
+                _window.SetPaused(true);
+                _window.SetPaused(false);
+                break;
+            default:
+                Assert.True(_store.Remove([.. Enumerable.Repeat((byte)7, 16)]));
+                break;
+        }
+
+        Refresh();
+        Assert.NotEqual("Stopped waiting", _window.HomeTitle);
+    }
+
+    [Theory]
+    [InlineData("Stop waiting")]
+    [InlineData("a lock")]
+    [InlineData("the network changes")]
+    public void A_wait_that_ends_before_its_time_does_not_say_that_the_time_ran_out(string end)
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        _world.NowMicros += TooSoonMs * World.Ms;
+
+        switch (end)
+        {
+            case "Stop waiting":
+                _window.StopWaiting();
+                break;
+            case "a lock":
+                _world.IsOpen = false;
+                _server.Tick();
+                break;
+            default:
+                _network.Network = new HomeNetwork.None();
+                break;
+        }
+
+        _connection.Tick();
+        _world.NowMicros += Connection.WaitingUs;
+        _connection.Tick();
+        Refresh();
+
+        Assert.False(_connection.IsOpen);
+        Assert.Equal("No iPad is connected", _window.HomeTitle);
+    }
+
+    private (HomeState, string, string) Says() => (_window.Home, _window.HomeTitle, _window.HomeText);
+
+    private void WaitsUntilTheTimeRunsOut()
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        _world.NowMicros += Connection.WaitingUs;
+        _connection.Tick();
+        Refresh();
+    }
+
+    [Fact]
+    public void The_window_says_that_it_waits_and_stops()
     {
         PairWithoutConnecting();
         Assert.True(_window.CanConnect);
@@ -31,11 +146,15 @@ public sealed partial class WindowModelTests
         _window.ConnectDevice();
 
         Assert.Equal((WindowPage.Home, "Waiting for your iPad", false), (_window.Page, _window.Status, _window.CanConnect));
-        Assert.Equal(
-            "On a paired iPad, go back to Umbrapen without reloading its page. 10:00 left", _window.WaitingText);
+        Assert.Equal(WaitingWords, _window.WaitingText);
+        // No countdown: a screen reader would hear every second of it.
+        var changed = new List<string?>();
+        _window.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         _world.NowMicros += 594_500 * World.Ms;
         Refresh();
-        Assert.EndsWith(" 0:06 left", _window.WaitingText, StringComparison.Ordinal);
+        Assert.Equal(WaitingWords, _window.WaitingText);
+        Assert.DoesNotContain(nameof(WindowModel.WaitingText), changed);
+        Assert.DoesNotContain(nameof(WindowModel.HomeText), changed);
 
         _window.StopWaiting();
 

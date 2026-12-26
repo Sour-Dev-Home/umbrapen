@@ -11,6 +11,14 @@ internal sealed partial class Connection
     /// <summary>Until when the port is open for any paired iPad, or null.</summary>
     public long? WaitsUntilUs => _waiting?.UntilUs;
 
+    private volatile bool _timeRanOut;
+
+    /// <summary>
+    /// Whether the last wait closed the port because its time was over, and nothing has happened since: no "Connect
+    /// iPad", no "Add iPad" and no pause. An iPad can't connect without one of those.
+    /// </summary>
+    public bool TimeRanOut => _timeRanOut;
+
     /// <summary>
     /// "Connect iPad": opens the port for 10 minutes for the iPads that are already paired. Nothing happens without
     /// one, while one is connected and while paused.
@@ -21,6 +29,7 @@ internal sealed partial class Connection
         lock (_turn)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            _timeRanOut = false;
             if (server.Status.IsPaused)
                 return null;
             // Now: the next check would close the new wait for a pause that is already over. An iPad that was to come

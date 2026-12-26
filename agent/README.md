@@ -43,7 +43,7 @@ with the iPad's shape and can move to any part of the main monitor: "Checking th
 a new start; the iPad came back without a code within about 17 s, and the pen drew. Build the page (`pnpm build` in `web/`), start a development
 build and pair the iPad with "Add iPad" once. The page keeps its key only while it stays loaded, so never reload it here.
 1. **Away and back.** Press the iPad's side button and wait until the window says "No iPad is connected" (a little over 2
-   minutes). Press "Connect iPad": the window counts down from 10:00. Wake the iPad: it connects without a code.
+   minutes). Press "Connect iPad": the window says "Waiting for your iPad". Wake the iPad: it connects without a code.
 2. **A restart with the iPad asleep.** Let the iPad sleep until the window no longer says "Ready to draw", then quit Umbrapen (tray icon, Quit) and start it again.
    Within about 2 seconds the window says that it waits. Wake the iPad: it connects without a code. If the page asks for
    one, write down how long the iPad slept: Safari may have dropped the page. Do it once more with a restart of the PC.
