@@ -182,12 +182,33 @@ public sealed partial class WindowModelTests
     {
         Connect();
         Assert.NotEmpty(_log.Read()!);
-        using (new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (AloneWith(LogPath))
             _window.OpenReport();
 
         // And nothing of the exception, whose text has the path.
         Assert.EndsWith(
             "100 %\n\nThe log couldn't be read", _window.ProblemReport!.Text, StringComparison.Ordinal);
+    }
+
+    // On a busy PC the log's first trim, on its own thread, may still have the file.
+    private static FileStream AloneWith(string path)
+    {
+        FileStream? file = null;
+        Assert.True(SpinWait.SpinUntil(TryOpen, TimeSpan.FromSeconds(10)));
+        return file!;
+
+        bool TryOpen()
+        {
+            try
+            {
+                file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+        }
     }
 
     /// <summary>On the one thread that has a WPF application (RenderPages).</summary>

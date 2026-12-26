@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace Umbrapen.App;
@@ -105,16 +104,8 @@ internal sealed partial class MainWindow : Window
             return;
         AwaitFrames();
         FitQuestion();
-        if (!IsVisible)
-            return;
-        FocusDeny();
-        if (SystemParameters.ClientAreaAnimation)
-        {
-            Root.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, (Duration)FindResource("PageFade"))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
-            });
-        }
+        if (IsVisible)
+            FocusDeny();
     }
 
     private void FocusDeny()

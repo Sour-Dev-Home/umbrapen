@@ -4,18 +4,27 @@ using System.Windows.Media;
 namespace Umbrapen.App;
 
 /// <summary>
-/// The pencil that comes down from the top of the page, and its shadow. It stays above the words below it: with less room
-/// it is drawn higher, and with too little it isn't drawn. Its numbers are those of the approved picture, 200 wide.
+/// The pencil that comes down from the top of the page, and its shadow. A new pose moves them there from where they are
+/// now. A pose that came while the page was hidden waits until the page is seen again. The numbers are those of the
+/// approved picture, 200 wide.
 /// </summary>
 internal sealed class PencilView : FrameworkElement
 {
-    public static readonly DependencyProperty PoseProperty = Drawn(nameof(Pose), PencilPose.None);
+    public static readonly DependencyProperty PoseProperty = Aim(nameof(Pose), PencilPose.None);
 
-    public static readonly DependencyProperty BodyProperty = Drawn<Brush?>(nameof(Body), null);
+    public static readonly DependencyProperty BodyProperty = DependencyProperty.Register(
+        nameof(Body), typeof(Brush), typeof(PencilView), Redraws(null));
 
-    public static readonly DependencyProperty TipProperty = Drawn<Brush?>(nameof(Tip), null);
+    public static readonly DependencyProperty TipProperty = Aim<Brush?>(nameof(Tip), null);
 
-    public static readonly DependencyProperty ShadowProperty = Drawn<Brush?>(nameof(Shadow), null);
+    public static readonly DependencyProperty ShadowProperty = Aim<Brush?>(nameof(Shadow), null);
+
+    /// <summary>False: a new pose is there at once.</summary>
+    public static readonly DependencyProperty MovesProperty = DependencyProperty.Register(
+        nameof(Moves), typeof(bool), typeof(PencilView), new PropertyMetadata(false));
+
+    private static readonly DependencyProperty PartProperty = DependencyProperty.Register(
+        "Part", typeof(double), typeof(PencilView), Redraws(1.0));
 
     private const double PictureWidth = 200;
     private const double Middle = 80;
@@ -24,15 +33,20 @@ internal sealed class PencilView : FrameworkElement
     private const double TipHeight = 21;
     private const double ConeHeight = 68;
 
-    // How far down the tip reaches: alone, before its shadow, and on it.
-    private const double AloneAt = 204;
-    private const double AboveAt = 154;
-    private const double TouchingAt = 138;
-    private const double ShadowGap = 16;
+    // The way of the shadow, from outside the page.
+    private static readonly Vector Outside = new(130, -62);
 
-    // Free below the tip or the shadow. And some of the pencil's straight part has to be seen, or it is no pencil.
-    private const double Below = 12;
-    private const double LeastTipAt = ConeHeight + 12;
+    private readonly Glide _glide;
+    private Picture _from;
+    private Picture _to;
+    private bool _wasSeen;
+
+    public PencilView()
+    {
+        ClipToBounds = true;
+        _glide = new(this, PartProperty, InvalidateVisual);
+        IsVisibleChanged += (_, _) => Turn();
+    }
 
     /// <summary>What the pencil says.</summary>
     public PencilPose Pose { get => (PencilPose)GetValue(PoseProperty); set => SetValue(PoseProperty, value); }
@@ -43,46 +57,44 @@ internal sealed class PencilView : FrameworkElement
 
     public Brush? Shadow { get => (Brush?)GetValue(ShadowProperty); set => SetValue(ShadowProperty, value); }
 
-    /// <summary>How far down the tip is in a picture of this height, or null when no pencil fits.</summary>
-    internal static double? TipAt(PencilPose pose, double height)
-    {
-        var (wanted, gap) = pose switch
-        {
-            PencilPose.Alone => (AloneAt, 0),
-            PencilPose.AboveShadow => (AboveAt, ShadowGap),
-            PencilPose.Touching => (TouchingAt, 0d),
-            _ => (0, 0),
-        };
-        var at = Math.Min(wanted, height - Below - gap);
-        return pose != PencilPose.None && at >= LeastTipAt ? at : null;
-    }
+    public bool Moves { get => (bool)GetValue(MovesProperty); set => SetValue(MovesProperty, value); }
+
+    /// <summary>Where the pencil is now, on its way or at its end.</summary>
+    internal PencilPlace Now => OnScreen().Place;
 
     protected override void OnRender(DrawingContext drawingContext)
     {
-        if (TipAt(Pose, ActualHeight) is not { } tip)
+        _wasSeen |= IsVisible;
+        // Only between two places with room for a pencil, so that it doesn't come and go on the way.
+        var (place, tipBrush, shadowBrush) = _from.Place.In(ActualHeight) is null ? _to : OnScreen();
+        if (_to.Place.In(ActualHeight) is null || place.In(ActualHeight) is not var (tip, shadowTip, reach))
             return;
+
         var left = ActualWidth - PictureWidth;
-        if (Pose != PencilPose.Alone)
+        if (reach > 0)
         {
             // From its own tip up to the right, and out of the page.
-            var at = tip + (Pose == PencilPose.AboveShadow ? ShadowGap : 0);
-            Fill(Shadow, new(Middle, at), new(138, at - 42), new(200, at - 70), new(200, at - 36), new(154, at - 14));
+            Fill(
+                shadowBrush, new Vector(left, shadowTip) + ((1 - reach) * Outside), new(Middle, 0), new(138, -42),
+                new(340, -133), new(340, -102), new(154, -14));
         }
 
         var shoulder = tip - ConeHeight;
         Fill(
-            Body, new(Middle - HalfWidth, 0), new(Middle + HalfWidth, 0), new(Middle + HalfWidth, shoulder),
-            new(Middle, tip), new(Middle - HalfWidth, shoulder));
-        Fill(Tip, new(Middle - HalfTip, tip - TipHeight), new(Middle + HalfTip, tip - TipHeight), new(Middle, tip));
+            Body, new Vector(left, 0), new(Middle - HalfWidth, 0), new(Middle + HalfWidth, 0),
+            new(Middle + HalfWidth, shoulder), new(Middle, tip), new(Middle - HalfWidth, shoulder));
+        Fill(
+            tipBrush, new Vector(left, tip), new(Middle - HalfTip, -TipHeight), new(Middle + HalfTip, -TipHeight),
+            new(Middle, 0));
 
-        void Fill(Brush? brush, params ReadOnlySpan<Point> corners)
+        void Fill(Brush? brush, Vector at, params ReadOnlySpan<Point> corners)
         {
             var shape = new StreamGeometry();
             using (var pen = shape.Open())
             {
-                pen.BeginFigure(corners[0] + new Vector(left, 0), isFilled: true, isClosed: true);
+                pen.BeginFigure(corners[0] + at, isFilled: true, isClosed: true);
                 foreach (var corner in corners[1..])
-                    pen.LineTo(corner + new Vector(left, 0), isStroked: false, isSmoothJoin: false);
+                    pen.LineTo(corner + at, isStroked: false, isSmoothJoin: false);
             }
 
             shape.Freeze();
@@ -90,7 +102,36 @@ internal sealed class PencilView : FrameworkElement
         }
     }
 
-    private static DependencyProperty Drawn<T>(string name, T unset) => DependencyProperty.Register(
+    private static FrameworkPropertyMetadata Redraws(object? unset) =>
+        new(unset, FrameworkPropertyMetadataOptions.AffectsRender);
+
+    // What a picture is made of: a change of it is a new end of the way.
+    private static DependencyProperty Aim<T>(string name, T unset) => DependencyProperty.Register(
         name, typeof(T), typeof(PencilView),
-        new FrameworkPropertyMetadata(unset, FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(
+            unset, FrameworkPropertyMetadataOptions.AffectsRender, (view, _) => ((PencilView)view).Turn()));
+
+    private void Turn()
+    {
+        if (_wasSeen && !IsVisible)
+            return;
+        var wanted = new Picture(PencilPlace.Of(Pose), Tip, Shadow);
+        if (wanted == _to)
+            return;
+        (_from, _to) = (OnScreen(), wanted);
+        // Into a contrast theme nothing moves: its colours are there at once.
+        _glide.Start(Moves && _wasSeen && !Look.IsContrast);
+    }
+
+    private Picture OnScreen()
+    {
+        var part = _glide.Part;
+        return part >= 1
+            ? _to
+            : new(
+                PencilPlace.Between(_from.Place, _to.Place, part), Glide.Between(_from.Tip, _to.Tip, part),
+                Glide.Between(_from.Shadow, _to.Shadow, part));
+    }
+
+    private readonly record struct Picture(PencilPlace Place, Brush? Tip, Brush? Shadow);
 }

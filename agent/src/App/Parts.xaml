@@ -102,7 +102,8 @@
           <app:FitPanel>
             <app:PencilView x:Name="Pencil" app:FitPanel.Fills="True" Pose="{TemplateBinding Pose}"
                             Body="{DynamicResource PencilBrush}" Tip="{DynamicResource PencilTipBrush}"
-                            Shadow="{DynamicResource PencilShadowBrush}" />
+                            Shadow="{DynamicResource PencilShadowBrush}"
+                            Moves="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}" />
             <ScrollViewer x:Name="PART_Words" VerticalScrollBarVisibility="Auto" Focusable="False"
                           app:FitPanel.Turn="2" app:FitPanel.Least="{StaticResource WordsLeast}">
               <ContentPresenter Margin="{StaticResource WordsEdge}" />
@@ -137,13 +138,14 @@
   </Style>
 
   <!-- What is behind the main window's page: plum, deep plum when paused, or paper. -->
-  <Style x:Key="Ground" TargetType="Border">
-    <Setter Property="Background" Value="{DynamicResource FieldBrush}" />
+  <Style x:Key="Ground" TargetType="{x:Type app:Ground}">
+    <Setter Property="Moves" Value="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}" />
+    <Setter Property="Colour" Value="{DynamicResource FieldBrush}" />
     <Setter Property="TextElement.Foreground" Value="{DynamicResource OnFieldBrush}" />
     <Setter Property="TextElement.FontSize" Value="{DynamicResource TextSize}" />
     <Style.Triggers>
       <DataTrigger Binding="{Binding IsPaperPage}" Value="True">
-        <Setter Property="Background" Value="{DynamicResource PaperBrush}" />
+        <Setter Property="Colour" Value="{DynamicResource PaperBrush}" />
         <Setter Property="TextElement.Foreground" Value="{DynamicResource InkBrush}" />
       </DataTrigger>
       <MultiDataTrigger>
@@ -151,7 +153,7 @@
           <Condition Binding="{Binding IsPaused}" Value="True" />
           <Condition Binding="{Binding IsPaperPage}" Value="False" />
         </MultiDataTrigger.Conditions>
-        <Setter Property="Background" Value="{DynamicResource FieldPausedBrush}" />
+        <Setter Property="Colour" Value="{DynamicResource FieldPausedBrush}" />
       </MultiDataTrigger>
     </Style.Triggers>
   </Style>
