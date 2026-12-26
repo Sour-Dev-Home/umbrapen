@@ -52,11 +52,13 @@ public sealed class PortLeakTests
 
         Assert.Equal(0, port.Listener.Remotes.Remotes);
         Assert.Contains("the page", port.Page(), StringComparison.Ordinal);
-        // A reset leaves no closed connection behind that Windows keeps for minutes, on neither side.
+        // A reset leaves no closed connection behind that Windows keeps for minutes, on neither side. Of this port alone: the
+        // list is the whole PC's, and other tests run at the same time.
+        var here = new IPEndPoint(IPAddress.Loopback, port.Listener.Port);
         Assert.DoesNotContain(
             IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections(),
-            one => one.LocalEndPoint.Address.Equals(LoopbackPort.Outsider)
-                || one.RemoteEndPoint.Address.Equals(LoopbackPort.Outsider));
+            one => (one.RemoteEndPoint.Equals(here) && one.LocalEndPoint.Address.Equals(LoopbackPort.Outsider))
+                || (one.LocalEndPoint.Equals(here) && one.RemoteEndPoint.Address.Equals(LoopbackPort.Outsider)));
     }
 
     [Fact]
