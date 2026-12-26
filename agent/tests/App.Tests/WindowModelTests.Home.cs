@@ -37,6 +37,13 @@ public sealed partial class WindowModelTests
         _window.SetPaused(true);
         Is(HomeState.Paused, "Paused", "The pen does nothing on this PC.");
 
+        // The port is open again for the iPad that the pause sent away.
+        _connection.Tick();
+        _window.SetPaused(false);
+        _connection.Tick();
+        Refresh();
+        Is(HomeState.Open, "Waiting for your iPad", "Open Umbrapen on your iPad.");
+
         void Is(HomeState home, string title, string text) =>
             Assert.Equal((home, title, text), (_window.Home, _window.HomeTitle, _window.HomeText));
     }
