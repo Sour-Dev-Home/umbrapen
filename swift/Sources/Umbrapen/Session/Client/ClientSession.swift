@@ -25,6 +25,7 @@ public final class ClientSession {
     private let onStatus: (SessionStatus) -> Void
     private let onView: (ShownView?) -> Void
     let onMirroring: (MirrorNotice) -> Void
+    private let onCurve: (PCCurve) -> Void
 
     var state = State.off
     var connection: PCConnection
@@ -52,15 +53,19 @@ public final class ClientSession {
     /// `deviceName` is what the PC's user is asked to allow. It is cut to 64 bytes. `surface` is asked at every `tick`, and
     /// `onStatus` told of every change. `onView` gets the part of the PC's monitor to show, and nil once its session is over.
     /// An app without `onMirroring` never shows a picture.
+    ///
+    /// `onCurve` gets the curve that the PC's user chose, at most once in each session and right after `.connected`. Only an
+    /// app with `Capabilities.ownPenFeel` is told one, and never by an older PC, which puts that curve on top.
     public convenience init(
         opener: any TransportOpener, clock: any SessionClock, storage: any PairingStorage, deviceName: String,
         capabilities: Capabilities, surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,
-        onView: @escaping (ShownView?) -> Void, onMirroring: @escaping (MirrorNotice) -> Void = { _ in }
+        onView: @escaping (ShownView?) -> Void, onMirroring: @escaping (MirrorNotice) -> Void = { _ in },
+        onCurve: @escaping (PCCurve) -> Void = { _ in }
     ) {
         self.init(
             opener: opener, clock: clock, storage: storage, ephemeralKeys: SystemEphemeralKeys(),
             deviceName: deviceName, capabilities: capabilities, surface: surface, onStatus: onStatus, onView: onView,
-            onMirroring: onMirroring)
+            onMirroring: onMirroring, onCurve: onCurve)
     }
 
     /// Only tests pass their own ephemeral keys.
@@ -68,7 +73,8 @@ public final class ClientSession {
         opener: any TransportOpener, clock: any SessionClock, storage: any PairingStorage,
         ephemeralKeys: any EphemeralKeySource, deviceName: String, capabilities: Capabilities,
         surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,
-        onView: @escaping (ShownView?) -> Void, onMirroring: @escaping (MirrorNotice) -> Void
+        onView: @escaping (ShownView?) -> Void, onMirroring: @escaping (MirrorNotice) -> Void,
+        onCurve: @escaping (PCCurve) -> Void
     ) {
         connection = PCConnection(opener)
         self.clock = clock
@@ -80,6 +86,7 @@ public final class ClientSession {
         self.onStatus = onStatus
         self.onView = onView
         self.onMirroring = onMirroring
+        self.onCurve = onCurve
     }
 
     // MARK: What the app asks for
@@ -149,7 +156,7 @@ public final class ClientSession {
     /// done: it could change the state under the code that is using it.
     @discardableResult
     func run<T>(_ work: () -> T) -> T {
-        // From inside `onStatus`, `onView` or `onMirroring`.
+        // From inside `onStatus`, `onCurve`, `onView` or `onMirroring`.
         guard !isRunning else { return work() }
         isRunning = true
         defer { isRunning = false }
@@ -164,7 +171,15 @@ public final class ClientSession {
 
     /// Again after each, because the app may have ended the session from inside it.
     private func tell() {
-        while tellView() || tellMirroring() {}
+        while tellCurve() || tellView() || tellMirroring() {}
+    }
+
+    /// False when there was nothing new.
+    private func tellCurve() -> Bool {
+        guard case .pen(var session) = state, let curve = session.takeCurve() else { return false }
+        state = .pen(session)
+        onCurve(curve)
+        return true
     }
 
     func open(_ address: PCAddress) {

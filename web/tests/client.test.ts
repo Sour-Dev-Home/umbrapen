@@ -214,6 +214,8 @@ describe("the pen session", () => {
       minVersion: 0,
       maxVersion: 0,
       clientKind: 1,
+      // Not bit 7: the page has no pen feel of its own.
+      capabilities: 0b11,
       surfaceWidthPt: 1000,
       surfaceHeightPt: 700,
     });

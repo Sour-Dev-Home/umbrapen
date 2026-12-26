@@ -27,6 +27,12 @@ internal interface IPenInput
     PenView? View { get; }
 
     /// <summary>
+    /// The curve the user chose, for an iPad that applies its own pen feel (ADR 0017), or null when the pressure goes
+    /// through it here. It never waits for the pen's lock.
+    /// </summary>
+    PressureCurve? CurveForClient { get; }
+
+    /// <summary>
     /// When the pen last did anything in Windows, or null: a touch, a move, hovering, and being raised or taken away,
     /// because a click counts when the pen rises.
     /// </summary>

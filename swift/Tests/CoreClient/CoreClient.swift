@@ -128,17 +128,24 @@ private final class Pad {
     }
 
     private static func launch(
-        _ clock: Clock, _ network: Network, _ storage: Storage, _ pictures: Pictures
+        _ clock: Clock, _ network: Network, _ storage: Storage, _ pictures: Pictures, hasOwnFeel: Bool = false
     ) -> ClientSession {
         ClientSession(
             opener: network, clock: clock, storage: storage, deviceName: "Test pad",
-            capabilities: [.angles, .coalesced], surface: { SurfaceSize(widthPt: 960, heightPt: 540) },
+            capabilities: hasOwnFeel ? [.angles, .coalesced, .ownPenFeel] : [.angles, .coalesced],
+            surface: { SurfaceSize(widthPt: 960, heightPt: 540) },
             onStatus: { say("status \($0)") },
             onView: { say($0.map { "view \($0.number) \($0.view.left) \($0.view.top)" } ?? "view none") },
             onMirroring: {
                 pictures.told($0)
                 say("mirror \(text($0))")
-            })
+            },
+            onCurve: { say("curve \(text($0))") })
+    }
+
+    private static func text(_ curve: PCCurve) -> String {
+        let points = curve.points.map { " \($0.along) \($0.up)" }.joined()
+        return "\(curve.start) \(curve.end) \(curve.power)\(points)"
     }
 
     /// With the offer's keys, because the test can be the picture connection. They open nothing but the test's own.
@@ -157,6 +164,8 @@ private final class Pad {
         switch words.first {
         // The app was killed: nothing says goodbye.
         case "relaunch": session = Self.launch(clock, network, storage, pictures)
+        // The same with an update that has a pen feel of its own.
+        case "relaunchWithOwnFeel": session = Self.launch(clock, network, storage, pictures, hasOwnFeel: true)
         case "openPictures": pictures.open()
         case "handled": pictures.handled()
         case "connect": session.connect()

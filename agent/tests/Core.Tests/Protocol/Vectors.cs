@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Core.Tests.Protocol;
@@ -20,8 +21,20 @@ internal static class Vectors
         // Written only when there is one, as on the wire.
         if (message is Message.PenFrame { View: not 0 } frame)
             json["view"] = frame.View;
+        if (message is Message.HelloAck { Curve: { } curve })
+            json["curve"] = Curve(curve);
         return json;
     }
+
+    private static JsonObject Curve(in PressureCurve curve) => new()
+    {
+        ["start"] = Number(curve.Start),
+        ["end"] = Number(curve.End),
+        ["power"] = Number(curve.Power),
+        ["points"] = new JsonArray(
+            [.. (curve.Points?.AsSpan().ToArray() ?? []).Select(
+                p => (JsonNode)new JsonObject { ["along"] = Number(p.Along), ["up"] = Number(p.Up) })]),
+    };
 
     private static (string Name, JsonNode? Value)[] Fields(Message message) => message switch
     {

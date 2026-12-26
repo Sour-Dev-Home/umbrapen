@@ -15,6 +15,7 @@ Terms and units used in code and documents.
 |---|---|
 | **Feel** (`PenFeel`) | Soft, Normal, Firm or Custom: the pressure curve the user chose |
 | **Pressure curve** (`PressureCurve`) | Turns the Pencil's pressure into the pen's, 0..1 in and out. Up to its **start** the pen doesn't draw, from its **end** on it gives full pressure, and its **power** bends the line between them (ADR 0017) |
+| **Own pen feel** (`HasOwnPenFeel`) | The iPad app changes the pressure itself, so the PC puts no curve on top and a pressure of 0 hovers (ADR 0017) |
 | **Curve point** (`CurvePoint`) | One of up to 6 points that the user puts on the pressure curve, which goes smoothly through them. **Along** is its place on the way from start to end, **up** the pressure the pen gives there, both 0..1 |
 | **View** (`PenView`) | The part of the main monitor that the iPad covers now. One finger or two move it, up to every edge; the PC decides (ADR 0014). It has a number, which each pen frame names. Older documents also have a "drawing area" that it stayed inside, dropped on 2026-12-23 |
 | **Start** (`PenView.Start`) | The view that each session begins with, and that "Recenter" goes back to: the largest part in the middle with the iPad's shape |

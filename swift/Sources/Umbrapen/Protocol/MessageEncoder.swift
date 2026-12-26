@@ -67,7 +67,9 @@ enum MessageEncoder {
             for sample in m.predicted {
                 try require(isNear(sample.timeUs, m.sentUs), or: .sampleTooFarInTime)
             }
-        case .hello, .helloAck, .estimateUpdate, .buttonEvent, .toolEvent, .wantedView, .shownView, .ping, .pong, .bye,
+        case .helloAck(let m):
+            try require(m.curve.map { $0.points.count <= PCCurve.maxPoints } ?? true, or: .wrongPointCount)
+        case .hello, .estimateUpdate, .buttonEvent, .toolEvent, .wantedView, .shownView, .ping, .pong, .bye,
             .pictureShown, .mirrorSignal:
             break
         }
@@ -97,6 +99,16 @@ enum MessageEncoder {
             buffer.append(m.maxRateHz)
             buffer.append(m.contactTimeoutMs)
             buffer.append(m.rangeTimeoutMs)
+            if let curve = m.curve {
+                buffer.append(curve.start)
+                buffer.append(curve.end)
+                buffer.append(curve.power)
+                buffer.append(UInt8(curve.points.count))
+                for point in curve.points {
+                    buffer.append(point.along)
+                    buffer.append(point.up)
+                }
+            }
         case .pairingKey(let m):
             buffer.append(contentsOf: m.keyId)
             buffer.append(contentsOf: m.key.bytes)

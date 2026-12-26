@@ -17,7 +17,7 @@ public sealed partial class StrokeFollower
     {
         if (Watch is not { } watch)
             return;
-        var draws = _inUse.Curve.Draws(sample.Pressure01);
+        var draws = Draws(sample.Pressure01);
         // Only a Down ends the wait for one, so here it still stands for the samples that were ignored.
         var why = _awaitsDown ? StrokeLoss.AfterInterruption
             : draws && !taken ? StrokeLoss.WindowsRefused

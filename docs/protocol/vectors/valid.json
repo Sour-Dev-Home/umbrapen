@@ -43,6 +43,20 @@
   "reencodes": false
  },
  {
+  "name": "hello from an app that applies its own pen feel",
+  "hex": "000115000100000000000283000080504400008b44",
+  "message": {
+   "seq": 1,
+   "type": "Hello",
+   "min_ver": 0,
+   "max_ver": 0,
+   "client_kind": 2,
+   "caps": 131,
+   "surface_w_pt": 834.0,
+   "surface_h_pt": 1112.0
+  }
+ },
+ {
   "name": "hello ack",
   "hex": "00020f000100000000f0006400fa00",
   "message": {
@@ -53,6 +67,506 @@
    "contact_timeout_ms": 100,
    "range_timeout_ms": 250
   }
+ },
+ {
+  "name": "hello ack with a curve without points",
+  "hex": "00021c000100000000f0006400fa000000003e0000603f0000004000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250,
+   "curve": {
+    "start": 0.125,
+    "end": 0.875,
+    "power": 2.0,
+    "points": []
+   }
+  }
+ },
+ {
+  "name": "hello ack with a curve with one point",
+  "hex": "000224000100000000f0006400fa000000003e0000603f00000040010000003e0000803d",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250,
+   "curve": {
+    "start": 0.125,
+    "end": 0.875,
+    "power": 2.0,
+    "points": [
+     {
+      "along": 0.125,
+      "up": 0.0625
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "hello ack with a curve with two points, one close to its start",
+  "hex": "00022c000100000000f0006400fa000000003e0000603f00000040028fc2753d85ebd13e6666263f713d4a3f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250,
+   "curve": {
+    "start": 0.125,
+    "end": 0.875,
+    "power": 2.0,
+    "points": [
+     {
+      "along": 0.05999999865889549,
+      "up": 0.4099999964237213
+     },
+     {
+      "along": 0.6499999761581421,
+      "up": 0.7900000214576721
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "hello ack with a curve with six points",
+  "hex": "00024c000100000000f0006400fa000000003e0000603f00000040060000003e0000803d0000803e0000003e0000c03e0000803e0000003f0000003f0000403f0000603f0000603f0000703f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250,
+   "curve": {
+    "start": 0.125,
+    "end": 0.875,
+    "power": 2.0,
+    "points": [
+     {
+      "along": 0.125,
+      "up": 0.0625
+     },
+     {
+      "along": 0.25,
+      "up": 0.125
+     },
+     {
+      "along": 0.375,
+      "up": 0.25
+     },
+     {
+      "along": 0.5,
+      "up": 0.5
+     },
+     {
+      "along": 0.75,
+      "up": 0.875
+     },
+     {
+      "along": 0.875,
+      "up": 0.9375
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "hello ack with a curve at its limits",
+  "hex": "00022c000100000000f0006400fa000000803e3333b33e0000803e020ad7233d6f12833a0ad7a33d6f12033b",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250,
+   "curve": {
+    "start": 0.25,
+    "end": 0.3499999940395355,
+    "power": 0.25,
+    "points": [
+     {
+      "along": 0.03999999910593033,
+      "up": 0.0010000000474974513
+     },
+     {
+      "along": 0.07999999821186066,
+      "up": 0.0020000000949949026
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "hello ack with a curve at its other limits",
+  "hex": "00021c000100000000f0006400fa00000000000000803f0000804000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250,
+   "curve": {
+    "start": 0.0,
+    "end": 1.0,
+    "power": 4.0,
+    "points": []
+   }
+  }
+ },
+ {
+  "name": "hello ack with a curve and bytes appended by a newer minor version",
+  "hex": "00021e000100000000f0006400fa000000003e0000603f00000040000102",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250,
+   "curve": {
+    "start": 0.125,
+    "end": 0.875,
+    "power": 2.0,
+    "points": []
+   }
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: one byte",
+  "hex": "000210000100000000f0006400fa0000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: no count",
+  "hex": "00021b000100000000f0006400fa000000003e0000603f00000040",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: half a point",
+  "hex": "000248000100000000f0006400fa000000003e0000603f00000040060000003e0000803d0000803e0000003e0000c03e0000803e0000003f0000003f0000403f0000603f0000603f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a byte short",
+  "hex": "00024b000100000000f0006400fa000000003e0000603f00000040060000003e0000803d0000803e0000003e0000c03e0000803e0000003f0000003f0000403f0000603f0000603f000070",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: 7 points",
+  "hex": "000254000100000000f0006400fa000000003e0000603f00000040070000003e0000803d0000803e0000003e0000c03e0000803e0000003f0000003f0000403f0000603f0000603f0000703f0000703f0000783f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: 255 points",
+  "hex": "000214080100000000f0006400fa000000003e0000603f00000040ff000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a NaN start",
+  "hex": "00021c000100000000f0006400fa000000c07f0000603f0000004000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a NaN end",
+  "hex": "00021c000100000000f0006400fa000000003e0000c07f0000004000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a NaN power",
+  "hex": "00021c000100000000f0006400fa000000003e0000603f0000c07f00",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a start below 0",
+  "hex": "00021c000100000000f0006400fa00000000be0000603f0000004000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a start above 0.25",
+  "hex": "00021c000100000000f0006400fa000000c03e0000603f0000004000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: an end below 0.35",
+  "hex": "00021c000100000000f0006400fa000000003e0000803e0000004000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: an end above 1",
+  "hex": "00021c000100000000f0006400fa000000003e0000c03f0000004000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a power below 0.25",
+  "hex": "00021c000100000000f0006400fa000000003e0000603f0000003e00",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a power above 4",
+  "hex": "00021c000100000000f0006400fa000000003e0000603f0000a04000",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: an infinite power",
+  "hex": "00021c000100000000f0006400fa000000003e0000603f0000807f00",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a NaN point",
+  "hex": "000224000100000000f0006400fa000000003e0000603f00000040010000c07f0000003f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a NaN height",
+  "hex": "000224000100000000f0006400fa000000003e0000603f00000040010000003f0000c07f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: an infinite point",
+  "hex": "000224000100000000f0006400fa000000003e0000603f00000040010000807f0000003f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: points that go back",
+  "hex": "00022c000100000000f0006400fa000000003e0000603f00000040020000403f0000803e0000803e0000403f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: points that fall",
+  "hex": "00022c000100000000f0006400fa000000003e0000603f00000040020000803e0000403f0000403f0000803e",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: points too close sideways",
+  "hex": "00022c000100000000f0006400fa000000003e0000603f00000040020000803e0000803e0000903e0000003f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: points too close in height",
+  "hex": "00022c000100000000f0006400fa000000003e0000603f00000040020000803e0000803e0000003f0040803e",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a point too near its start",
+  "hex": "000224000100000000f0006400fa000000003e0000603f00000040010000003d0000003f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
+ },
+ {
+  "name": "hello ack with a curve that isn't one: a point at its end",
+  "hex": "000224000100000000f0006400fa000000003e0000603f00000040010000803f0000803f",
+  "message": {
+   "seq": 1,
+   "type": "HelloAck",
+   "version": 0,
+   "max_rate_hz": 240,
+   "contact_timeout_ms": 100,
+   "range_timeout_ms": 250
+  },
+  "reencodes": false
  },
  {
   "name": "pairing key",

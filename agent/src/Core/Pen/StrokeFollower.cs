@@ -31,6 +31,9 @@ public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
     private volatile PenView? _view;
     private byte _lastViewNumber;
 
+    // Whether this session's client changes the pressure itself. Volatile, so that the session reads it without a lock.
+    private volatile bool _hasOwnFeel;
+
     private (uint Seq, float Width, float Height)? _surface;
     private uint? _lastSeq;
     private ushort? _stroke;
@@ -40,7 +43,7 @@ public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
     // When the last frame that says so arrived. Not the watchdog's, which only counts frames that are followed.
     private long _tapFrameUs;
 
-    // The Pencil's own pressure while it touches, else NaN. Volatile, so that the window reads it without a lock.
+    // The pressure as it was sent while the Pencil touches, else NaN. Volatile, so that the window reads it without a lock.
     private volatile float _pressing01 = float.NaN;
 
     // The tip or the eraser, as the first contact sample of the stroke under way had it.
@@ -84,6 +87,12 @@ public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
     /// <summary>What the iPad covers now, or null before its surface is known. From any thread.</summary>
     public PenView? View => _view;
 
+    /// <summary>
+    /// The curve the user chose, for a client that applies its own pen feel, or null when the pressure goes through it
+    /// here. From any thread.
+    /// </summary>
+    public PressureCurve? CurveForClient => _hasOwnFeel ? Volatile.Read(ref _chosen).Curve : null;
+
     /// <summary>Moves the view, as near to the wish as the monitor allows.</summary>
     public void ShowView(Message.WantedView wanted, long nowUs)
     {
@@ -103,12 +112,20 @@ public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
     /// The client's surface size, unless a newer one was set before. Nothing moves before it is known, because it
     /// decides the scale.
     /// </summary>
-    public void SetSurface(uint seq, float width, float height)
+    /// <param name="seq">The number of the message that says so.</param>
+    /// <param name="width">The width, in the client's own unit.</param>
+    /// <param name="height">The height, in the same unit.</param>
+    /// <param name="hasOwnFeel">
+    /// Whether the client changes the pressure itself (ADR 0017). The first call of a session decides it.
+    /// </param>
+    public void SetSurface(uint seq, float width, float height, bool hasOwnFeel = false)
     {
         Settle();
         if (_surface is { } last && !SequenceNumber.IsNewer(seq, last.Seq))
             return;
         var before = _surface;
+        if (before is null)
+            _hasOwnFeel = hasOwnFeel;
         _surface = (seq, width, height);
         if (before is { } old && _view is { } view)
         {
@@ -235,6 +252,7 @@ public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
         _mapper = null;
         _view = null;
         _surface = null;
+        _hasOwnFeel = false;
         _lastSeq = null;
         _stroke = null;
         _pressing01 = float.NaN;
@@ -304,9 +322,8 @@ public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
                     return false;
                 _awaitsDown = false;
                 _pressing01 = sample.Pressure01;
-                var curve = _inUse.Curve;
-                var draws = curve.Draws(sample.Pressure01);
-                var state = At(sample, draws ? PenContact.Contact : PenContact.Hover, mapper, curve);
+                var draws = Draws(sample.Pressure01);
+                var state = At(sample, draws ? PenContact.Contact : PenContact.Hover, mapper, Curve);
                 // A stroke keeps the tool it began with (ADR 0014). The barrel stays as each sample says.
                 _tool ??= state.Buttons & PenButtons.Eraser;
                 state = state with { Buttons = (state.Buttons & ~PenButtons.Eraser) | _tool.Value };
@@ -325,7 +342,7 @@ public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
                 return Raise();
             case PenPhase.Hover:
                 _isOpenForTaps = false;
-                return Move(At(sample, PenContact.Hover, mapper, _inUse.Curve));
+                return Move(At(sample, PenContact.Hover, mapper, Curve));
             case PenPhase.Leave:
                 _isOpenForTaps = false;
                 return Leave();
@@ -361,6 +378,12 @@ public sealed partial class StrokeFollower(IPenSink sink, PenRegion screen)
         if (_view is { } view && view.Fingers != chosen.Fingers)
             _view = view with { Fingers = chosen.Fingers };
     }
+
+    // The client's own feel is already in the pressure (ADR 0017).
+    private PressureCurve Curve => _hasOwnFeel ? PressureCurve.Normal : _inUse.Curve;
+
+    // A client with its own feel says "too light to draw" with 0. Without it, 0 is a touch whose pressure is unknown.
+    private bool Draws(float pressure01) => _hasOwnFeel ? pressure01 > 0 : _inUse.Curve.Draws(pressure01);
 
     private static uint Pressure(float pressure01, in PressureCurve curve)
     {

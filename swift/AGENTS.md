@@ -67,6 +67,9 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
 
 - **When the app leaves the front it calls `suspend()`, not `stop()`:** a `Bye` ends mirroring for good. Without a mirroring
   `suspend()` says `Bye` too. `connect()` brings both back.
+- **An app that applies its own pen feel passes `Capabilities.ownPenFeel`** (ADR 0017). It then sends a pressure above 0 for
+  every touch that draws, and 0 for one that is too light. `onCurve` tells it the PC's curve, at most once in each session and
+  right after `.connected`. An older PC tells none and still puts its own curve on top.
 - **`onMirroring` tells of offers and ends, `sendMirrorSignal` sends a touch or a stop.** `ClientSession` itself repeats a stop
   in each new session with that PC and takes no offer from it for 2 s after it, so the app can't forget it. It doesn't know
   when the user stops mirroring on the PC: that shows only on the picture connection.

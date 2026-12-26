@@ -6,6 +6,8 @@ enum WireFormat {
     static let keyBytes = 32
     static let maxNameBytes = 64
     static let sampleBytes = 34
+    static let curveFixedBytes = 13
+    static let curvePointBytes = 8
     static let diagnosticsBodyBytes = 16 + 4 * (4 + 2 * StageCounts.bucketCount)
 
     enum MessageType: UInt8 {

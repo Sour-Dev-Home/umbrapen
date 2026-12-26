@@ -10,6 +10,8 @@ internal static class WireFormat
     public const int MaxNameBytes = 64;
     public const int PenFrameFixedBytes = 12;
     public const int SampleBytes = 34;
+    public const int CurveFixedBytes = 13;
+    public const int CurvePointBytes = 8;
 
     public const byte Hello = 0x01;
     public const byte HelloAck = 0x02;

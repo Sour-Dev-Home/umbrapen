@@ -63,7 +63,7 @@ internal static class AnyMessage
 
     private static Message Message(Random random, uint seq, long nowUs, byte view) => random.Next(20) switch
     {
-        0 => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, Side(random), Side(random)),
+        0 => new Message.Hello(seq, 0, 0, ClientKind.Web, (ushort)random.Next(65_536), Side(random), Side(random)),
         1 => new Message.EstimateUpdate(seq, 1, random.NextSingle(), float.NaN, float.NaN),
         2 or 3 => new Message.ButtonEvent(
             seq, Time(random, nowUs), (ButtonKind)random.Next(1, 5), ButtonPhase.Ended),

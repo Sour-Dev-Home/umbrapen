@@ -49,7 +49,7 @@ extension ClientSession {
             // Only the version that was offered: another one's rules aren't known.
             case .helloAck(let ack) where ack.version == WireFormat.version:
                 let isNew = !session.isReady
-                session.acknowledged()
+                session.acknowledged(ack)
                 state = .pen(session)
                 plan = RetryPlan()
                 settle()
