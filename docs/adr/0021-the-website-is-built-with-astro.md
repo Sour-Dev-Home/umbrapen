@@ -1,8 +1,8 @@
 # 0021. The website is built with Astro, and GitHub Actions publishes it after the maintainer's approval
 
 - Status: **Accepted** by the maintainer on 2026-12-26: Astro, and publishing from GitHub Actions only after they approve each
-  release. The rows marked **P** are how it was carried out, and count with the maintainer's review. Nothing is set up at GitHub or
-  Cloudflare yet
+  release. The rows marked **P** are how it was carried out, and count with the maintainer's review. Set up at GitHub and
+  Cloudflare on 2026-12-26, and the first release went online that day
 - Deciders: the maintainer
 - How to work with it: [`website.md`](../website.md). Sources: [a key for one Worker](../raw-sources/cloudflare-key-for-one-worker.md),
   [approvals at GitHub](../raw-sources/github-environment-approval.md), [Workers Builds](../raw-sources/cloudflare-workers-builds.md),
