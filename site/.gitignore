@@ -1,0 +1,6 @@
+# upload/ is the finished website. The others are left behind by the tools that make and test it.
+/upload/
+/.built/
+/.astro/
+/.tests/
+/.wrangler/

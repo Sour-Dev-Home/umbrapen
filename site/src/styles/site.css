@@ -1,0 +1,11 @@
+/*! Gabarito: SIL Open Font License 1.1. The licence text is in /gabarito-OFL.txt. */
+/* The order counts: a later file may change what an earlier one says. The rules for narrow windows stand in each file. */
+@import "./tokens.css";
+@import "./base.css";
+@import "./header.css";
+@import "./demo.css";
+@import "./steps.css";
+@import "./content.css";
+@import "./text.css";
+@import "./missing.css";
+@import "./footer.css";

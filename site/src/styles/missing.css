@@ -1,0 +1,11 @@
+/* 404: the plum field above runs down into the pencil, beside the words. */
+.missing { min-height: 440px; }
+.missing .pen { left: calc(50% + 10vw); top: 320px; }
+.missing p { margin-top: var(--close); }
+.missing .button { background: var(--deep); color: var(--white); }
+.missing .button:hover { background: var(--plum); }
+
+@media (max-width: 759px) {
+  .missing { padding-top: 200px; }
+  .missing .pen { left: 32%; top: 160px; }
+}

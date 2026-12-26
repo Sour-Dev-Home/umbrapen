@@ -1,0 +1,11 @@
+---
+// The page's two edges: a statement on the left one, and what belongs to it on the inner one.
+interface Props {
+  title: string;
+  /** `head` opens a section; `fact` is one of several under each other. */
+  kind: "head" | "fact";
+}
+const { title, kind } = Astro.props;
+---
+
+<div class:list={["two", kind]}><h2>{title}</h2><slot /></div>

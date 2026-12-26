@@ -1,0 +1,10 @@
+# Wrangler alone, apart from the packages that build the site: this is all that runs beside the key to the Worker
+# (.github/workflows/website-release.yml). The same rules as in site/.
+ignoreScripts: true
+verifyDepsBeforeRun: error
+# Seven days, in minutes, and not one: a bad version here could take the key.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+overrides:
+  # For pictures, which a deploy of finished files doesn't touch. So its native programs stay away.
+  "sharp": "-"

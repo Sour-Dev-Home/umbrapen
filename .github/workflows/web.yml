@@ -1,5 +1,5 @@
-# Checks the web page with the same command people and agents run locally: frozen install without install scripts, type
-# check, tests, build. No secrets, and no path filter: a filtered-out job never reports, which would block a pull
+# Checks the web page and the website with the same command people and agents run locally: frozen install without install
+# scripts, type check, tests, build. Both in the one job that a pull request requires. No secrets, and no path filter: a filtered-out job never reports, which would block a pull
 # request that requires it.
 name: web
 
@@ -37,3 +37,9 @@ jobs:
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
         run: bash scripts/check.sh web
+      # `site/package.json` names the same pnpm. Also after a failure above, so that one run shows both.
+      - name: The website, with the same steps
+        if: ${{ !cancelled() }}
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+        run: bash scripts/check.sh site

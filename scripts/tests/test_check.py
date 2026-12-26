@@ -255,7 +255,7 @@ class CheckCommand(unittest.TestCase):
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         for name in ("tests/test_guards", "tests/test_check", "tests/test_store_package",
-                     "tests/test_firewall_package", "tests/test_site", "guards/check_sources", "guards/check_private", "guards/check_files", "guards/check_release",
+                     "tests/test_firewall_package", "guards/check_sources", "guards/check_private", "guards/check_files", "guards/check_release",
                      "guards/check_capture", "guards/check_crypto_import", "guards/check_ports"):
             self.write(f"scripts/{name}.py", "")
         for name in ("scripts/guards/swift_pins.py", "Package.resolved"):
@@ -269,8 +269,9 @@ class CheckCommand(unittest.TestCase):
         self.write("agent/Umbrapen.slnx", "")
         self.write("agent/src/Core/Core.csproj", "")
         self.write("agent/src/Core/packages.lock.json", "{}")
-        self.write("web/package.json", "{}")
-        self.write("web/pnpm-lock.yaml", "")
+        for folder in ("web", "site", "site/publish"):
+            self.write(f"{folder}/package.json", "{}")
+            self.write(f"{folder}/pnpm-lock.yaml", "")
         self.write("Package.swift", "")
         for hook in ("pre-commit", "commit-msg"):
             self.write(f".git/hooks/{hook}", "")
@@ -445,11 +446,6 @@ class CheckCommand(unittest.TestCase):
                 self.assert_failed_step("public", "protocol vectors")
                 path.write_bytes(original)
 
-    def test_a_website_that_cannot_be_built_fails_the_public_stage(self):
-        self.make_passing_repo()
-        self.write("scripts/tests/test_site.py", "raise SystemExit(1)")
-        self.assert_failed_step("public", "site")
-
     def test_hand_edited_session_vectors_fail_the_public_stage(self):
         self.make_passing_repo()
         folder = "docs/protocol/vectors/noise"
@@ -493,38 +489,55 @@ class CheckCommand(unittest.TestCase):
         self.assertEqual(self.run_check("public")[0], 0)
         self.assertEqual(self.dotnet_calls(), [])
 
-    def test_the_web_stage_installs_frozen_without_scripts_then_checks_types_tests_and_builds(self):
-        self.make_passing_repo()
-        code, out = self.run_check("web")
-        self.assertEqual(code, 0, out)
-        self.assertEqual(self.pnpm_calls(), ["web|install --frozen-lockfile --ignore-scripts", "web|run typecheck",
-                                             "web|run test", "web|run build"])
-        self.assertEqual(self.dotnet_calls(), [])
-
-    def test_each_failing_web_step_fails_the_web_fast_and_full_stages(self):
-        self.make_passing_repo()
-        for command, step in (("install", "web: frozen install"), ("typecheck", "web: type check"),
-                              ("test", "web: tests"), ("build", "web: build")):
-            self.set_pnpm(failing=command)
-            for stage in ("web", "fast", "full"):
-                with self.subTest(command=command, stage=stage):
-                    self.assert_failed_step(stage, step)
-
-    def test_nothing_from_a_web_package_runs_after_a_failed_install(self):
-        self.make_passing_repo()
-        self.set_pnpm(failing="install")
-        self.assertEqual(self.run_check("web")[0], 1)
-        self.assertEqual(len(self.pnpm_calls()), 1)
-
-    def test_a_web_lock_file_that_is_missing_or_untracked_fails_before_any_install(self):
-        lock = "web/pnpm-lock.yaml"
-        for name, break_it in (("deleted", lambda: (self.tmp / lock).unlink()),
-                               ("untracked", lambda: self.git("rm", "-q", "--cached", lock))):
-            with self.subTest(name):
+    def test_the_web_and_site_stages_install_frozen_without_scripts_then_check_types_test_and_build(self):
+        for folder in ("web", "site"):
+            with self.subTest(folder):
                 self.make_passing_repo()
-                break_it()
-                self.assert_failed_step("web", "web: lock file")
-                self.assertEqual(self.pnpm_calls(), [])
+                code, out = self.run_check(folder)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(self.pnpm_calls(), [
+                    f"{folder}|install --frozen-lockfile --ignore-scripts", f"{folder}|run typecheck",
+                    f"{folder}|run test", f"{folder}|run build",
+                    # What publishes the site: only that its lock file fits. Nothing of it runs.
+                    *(["publish|install --frozen-lockfile --ignore-scripts"] if folder == "site" else [])])
+                self.assertEqual(self.dotnet_calls(), [])
+
+    def test_each_failing_web_and_site_step_fails_its_own_and_the_fast_and_full_stages(self):
+        self.make_passing_repo()
+        for command, step in (("install", "frozen install"), ("typecheck", "type check"), ("test", "tests"),
+                              ("build", "build")):
+            self.set_pnpm(failing=command)
+            for folder, stages in (("web", ("web", "fast", "full")), ("site", ("site", "fast", "full"))):
+                for stage in stages:
+                    with self.subTest(folder=folder, command=command, stage=stage):
+                        self.assert_failed_step(stage, f"{folder}: {step}")
+
+    def test_nothing_from_a_web_or_site_package_runs_after_a_failed_install(self):
+        for folder in ("web", "site"):
+            with self.subTest(folder):
+                self.make_passing_repo()
+                self.set_pnpm(failing="install")
+                self.assertEqual(self.run_check(folder)[0], 1)
+                self.assertEqual({call.split("|")[1] for call in self.pnpm_calls()},
+                                 {"install --frozen-lockfile --ignore-scripts"})
+        self.assert_failed_step("site", "site/publish: frozen install")
+
+    def test_what_publishes_the_site_needs_its_tracked_lock_file(self):
+        self.make_passing_repo()
+        self.git("rm", "-q", "--cached", "site/publish/pnpm-lock.yaml")
+        self.assert_failed_step("site", "site/publish: lock file")
+        self.assertNotIn("publish|install --frozen-lockfile --ignore-scripts", self.pnpm_calls())
+
+    def test_a_web_or_site_lock_file_that_is_missing_or_untracked_fails_before_any_install(self):
+        for folder in ("web", "site"):
+            lock = f"{folder}/pnpm-lock.yaml"
+            for name, break_it in (("deleted", lambda: (self.tmp / lock).unlink()),
+                                   ("untracked", lambda: self.git("rm", "-q", "--cached", lock))):
+                with self.subTest(folder=folder, name=name):
+                    self.make_passing_repo()
+                    break_it()
+                    self.assert_failed_step(folder, f"{folder}: lock file")
+                    self.assertEqual([call for call in self.pnpm_calls() if call.startswith(f"{folder}|")], [])
 
     def test_the_public_and_agent_stages_need_no_pnpm(self):
         self.make_passing_repo()
@@ -857,7 +870,7 @@ class CheckCommand(unittest.TestCase):
 
     def test_only_the_swift_and_full_stages_need_docker(self):
         self.make_passing_repo()
-        for stage in ("public", "agent", "web", "fast"):
+        for stage in ("public", "agent", "web", "site", "fast"):
             self.assertEqual(self.run_check(stage)[0], 0)
         self.assertEqual(self.docker_calls(), [])
 

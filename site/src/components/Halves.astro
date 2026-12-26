@@ -1,0 +1,23 @@
+---
+// The two halves to get, for the PC and for the iPad. scripts/halves.ts puts the one first that the visitor is on.
+import type { Release } from "../../lib/release.ts";
+import CodeCard from "./CodeCard.astro";
+
+interface Props {
+  release: Release;
+}
+const { released, testflight, microsoftStore, appStore } = Astro.props.release;
+---
+
+<div class="plum gets"><ol class="two" id="halves">
+<li class="step" data-for="pc"><h3>On your PC</h3><p>The Windows program, for Windows 11.</p>
+<div class="place">{released
+  ? <a class="store" href={microsoftStore}>Get it in the Microsoft Store</a>
+  : <span class="wait">Microsoft Store: not out yet</span>}</div>
+<p class="there">Open this page on your PC: <b>umbrapen.com</b></p></li>
+<li class="step" data-for="ipad"><h3>On your iPad</h3><p>The app that reads your Apple Pencil.</p>
+<div class="place">{released
+  ? <a class="store" href={appStore}>{testflight ? "Get the test version in TestFlight" : "Get it in the App Store"}</a>
+  : <span class="wait">App Store: not out yet</span>}</div>
+<CodeCard /></li>
+</ol></div>

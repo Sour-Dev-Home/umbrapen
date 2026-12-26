@@ -1,0 +1,17 @@
+---
+interface Props {
+  address?: string;
+}
+const { address } = Astro.props;
+const links = [
+  { to: "/#get", words: "Get it" },
+  { to: "/#questions", words: "Questions" },
+  { to: "/privacy", words: "Privacy" },
+  { to: "/support", words: "Support" },
+];
+---
+
+<header class="plum">
+<nav aria-label="Main"><a class="name" href="/"><svg viewBox="26 0 74 88" width="37" height="44" aria-hidden="true"><path class="s" d="M41 88L62 68L100 50V76L68 87Z"/><path class="b" d="M26 0h30v58L41 88 26 58z"/><path class="t" d="M32 70h18l-9 18z"/></svg>Umbrapen</a><div>{links.map(({ to, words }) => <a aria-current={to === address ? "page" : undefined} href={to}>{words}</a>)}</div></nav>
+<slot />
+</header>

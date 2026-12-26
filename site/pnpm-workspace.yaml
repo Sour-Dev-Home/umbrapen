@@ -1,0 +1,16 @@
+# pnpm's settings for this project (pnpm.io/settings), the same rules as in web/. No lifecycle scripts run, neither ours
+# nor a package's.
+ignoreScripts: true
+# `pnpm run` must not install anything by itself: it stops when node_modules doesn't match the lockfile.
+verifyDepsBeforeRun: error
+# No version that is younger than a day (in minutes, pnpm's own default): a bad one is often found by then. Strict: it stops
+# instead of taking a younger one.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+overrides:
+  # Astro would use sharp to change pictures. Ours are finished files, so its native programs stay away.
+  "sharp": "-"
+  # Known weaknesses in what svgo brings, which Astro brings and this site doesn't use (`pnpm audit`, 2026-12-26). Remove
+  # both lines once svgo asks for these versions itself.
+  "css-select": "7.0.0"
+  "css-what": "8.1.0"

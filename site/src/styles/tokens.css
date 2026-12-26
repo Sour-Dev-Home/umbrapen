@@ -1,0 +1,48 @@
+/* Every colour, size and duration that more than one place uses. A test holds the colours to it: each is written once, here.
+   Only the pictures repeat them, because a picture can't read this file. */
+:root {
+  color-scheme: light dark;
+
+  /* The colours themselves, the same by day and by night. */
+  --white: #fff;
+  --paper: #fbfaf7;
+  --black: #1c1b1a;
+  --night: #161514;
+  --plum: #8c2f6b;
+  --deep: #5f1d48;
+  --rose: #e79ac8;
+  --blush: #f3ddea;
+  --ash: #8f8088;
+
+  /* What they are used for: by day, by night. */
+  --bg: light-dark(var(--paper), var(--night));
+  --ink: light-dark(var(--black), var(--paper));
+  --soft: light-dark(#4e4a46, #cfcac4);
+  --pale: light-dark(var(--blush), #35202d);
+  --accent: light-dark(var(--plum), var(--rose));
+  --line: light-dark(#8a7f86, var(--ash));
+  --focus: var(--ink);
+  --ease: .2s ease-in-out;
+
+  /* Three voices, and nothing in between. */
+  --big: clamp(54px, 7.2vw, 96px);
+  --head: clamp(31px, 3.6vw, 40px);
+  --text: clamp(18px, 1.4vw, 19px);
+
+  /* One spacing scale: near and close inside a group, apart between groups, away between sections. */
+  --near: 8px;
+  --close: 20px;
+  --apart: 64px;
+  --away: 96px;
+
+  /* The grid: 12 columns with 24 px between. Text starts at --edge or at the inner edge, 50% + 12px. */
+  --gap: 24px;
+  --edge: max(20px, calc((100vw - 1160px) / 2));
+}
+
+@media (max-width: 999px) {
+  :root { --away: 80px; --apart: 60px; }
+}
+@media (max-width: 759px) {
+  :root { --away: 64px; --apart: 44px; --close: 14px; }
+}

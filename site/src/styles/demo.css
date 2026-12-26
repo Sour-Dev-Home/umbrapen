@@ -1,0 +1,31 @@
+/* The drawing on the start page (Demo.astro). */
+.try { grid-column: 2; grid-row: 1/3; }
+.desk { position: relative; aspect-ratio: 700/480; margin-right: calc(-1*var(--edge)); max-width: 780px; }
+.desk > * { position: absolute; }
+.pc { right: -2%; top: 0; width: 80%; aspect-ratio: 16/10; background: var(--black); border-radius: 12px; padding: 1.6%; }
+.stand { right: 20%; top: 72%; width: 20%; height: 14%; background: var(--black); clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%); }
+.pad { left: 0; bottom: 0; width: 60%; aspect-ratio: 4/3; background: var(--paper); border-radius: 20px; padding: 2.2%; box-shadow: inset 0 0 0 3px var(--deep); }
+canvas { display: block; width: 100%; height: 100%; border-radius: 6px; }
+/* `color` is the line's: scripts/demo.ts asks for it. */
+.pc canvas { background: var(--white); color: var(--plum); }
+.pad canvas { background: var(--night); color: var(--rose); border-radius: 10px; touch-action: none; cursor: crosshair; }
+.desk .pen { left: 0; top: 0; }
+.desk .pen .b { stroke: var(--black); }
+.under { display: flex; flex-wrap: wrap; gap: var(--near) 12px; margin-top: var(--close); }
+.under p { flex-basis: 100%; }
+.under button { font: inherit; font-weight: 600; line-height: 1.2; color: var(--white); background: none; border: 2px solid var(--white); border-radius: 24px; min-height: 48px; padding: 0 22px; cursor: pointer; transition: background-color var(--ease), color var(--ease); }
+.under button:hover { background: var(--white); color: var(--deep); }
+/* Read out by a screen reader, not seen. */
+#said { position: absolute; clip-path: inset(50%); }
+
+@media (max-width: 999px) {
+  .try { grid-column: 1/3; grid-row: auto; }
+  .desk { margin-top: var(--close); }
+}
+@media (max-width: 759px) {
+  .try { grid-column: 1; grid-row: auto; }
+  .desk { aspect-ratio: 1/1.02; }
+  .pc { width: 94%; }
+  .pad { width: 84%; border-radius: 16px; }
+  .stand { display: none; }
+}

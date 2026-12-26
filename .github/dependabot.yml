@@ -1,4 +1,4 @@
-# Keeps the SHA-pinned actions current; each update arrives as a pull request that the guards check.
+# Keeps the SHA-pinned actions and the packages current; each update arrives as a pull request that the guards check.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -11,5 +11,13 @@ updates:
     directory: /agent
     schedule:
       interval: weekly
+    commit-message:
+      prefix: build
+  - package-ecosystem: npm # pnpm has no name of its own here
+    directories: [/web, /site, /site/publish]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7 # site/publish refuses anything younger
     commit-message:
       prefix: build
