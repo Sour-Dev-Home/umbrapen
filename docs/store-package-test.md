@@ -275,7 +275,7 @@ received by processes in the same App Container", which would make it useless fo
 | Pen, `SendInput` | Expected the same. No page says so directly | [trust] |
 | Files in local application data | **Differs.** New files go to a private folder; files that exist already in the usual folder are opened and changed there. Another page says that full-trust programs write to the usual folder | [data] |
 | Key protection (DPAPI) | Expected the same: it depends on the user, and the page names no packages. After uninstalling, the private files are gone, so every iPad pairs again | [data], [trust] |
-| Firewall rule | **Differs, and blocks a release.** An open decision: [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#open-the-firewall-rule-of-a-store-install-2026-12-25-not-decided) | [firewall] |
+| Firewall rule | **Differs, and blocks a release.** A way is chosen and being prepared, not in force: [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install) | [firewall] |
 | Start at login (Umbrapen has none yet) | Differs: a `startupTask` in the manifest, active after the first start. The user can turn it off in Task Manager, and then the program can't turn it on again | [firewall] |
 | A second copy that Umbrapen starts (the crash message, `--after-problem`) | **Unknown.** By default, a process that a packaged program starts runs outside the package. Then it would look for the event log in the usual folder. No page says whether the package's own program is an exception | [data] |
 | Showing the running copy at a second start | Unknown: no page read names events between processes `[NEEDS VERIFICATION]` | - |
