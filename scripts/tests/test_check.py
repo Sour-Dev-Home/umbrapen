@@ -15,10 +15,17 @@ import sys
 import tempfile
 import time
 import unittest
+import zlib
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "guards"))
 import check_sources  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "agent" / "icons"))
+import make_icons  # noqa: E402
+
+ZLIB_COMPRESS = zlib.compress
 
 GOOD = "- URL: https://example.invalid/page\n- Read: 2026-12-21\n- Licence: MIT\n- Commit: n/a\n\nText.\n"
 
@@ -100,6 +107,56 @@ class SourceHeaders(unittest.TestCase):
         with contextlib.chdir(ROOT):
             self.assertEqual(check_sources.main(["docs/raw-sources/README.md"]), 0)
         self.assertEqual(self.check("# Some project\n", name="README.md")[0], 1)
+
+
+class Icons(unittest.TestCase):
+    """What make_icons.py finds in its folders, with two small files instead of all."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        icons, logos = pathlib.Path(folder.name, "Icons"), pathlib.Path(folder.name, "logos")
+        pictures = [make_icons.draw(size, make_icons.app_icon) for size in (16, 64)]
+        self.ico, self.png = icons / "a.ico", logos / "b.png"
+        self.files = {self.ico: make_icons.ico(pictures), self.png: make_icons.png(pictures[0])}
+        for path, data in self.files.items():
+            path.parent.mkdir()
+            path.write_bytes(data)
+        everything = mock.patch.multiple(make_icons, ICONS=icons, LOGOS=logos, everything=lambda: self.files)
+        everything.start()
+        self.addCleanup(everything.stop)
+
+    def check(self) -> tuple[int, str]:
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            return make_icons.main(check=True), out.getvalue()
+
+    def test_other_packing_of_the_same_pixels_passes(self):
+        with mock.patch.object(zlib, "compress", lambda data, _: ZLIB_COMPRESS(data, 0)):
+            packed = make_icons.png(make_icons.draw(16, make_icons.app_icon))
+        self.assertNotEqual(packed, self.files[self.png])
+        self.png.write_bytes(packed)
+        self.assertEqual(self.check(), (0, ""))
+
+    def test_another_picture_a_missing_file_and_one_too_many_fail(self):
+        ico, png = self.files[self.ico], self.files[self.png]
+        # The first picture's place in the file, and then its header of 40 bytes.
+        pixel = int.from_bytes(ico[18:22], "little") + 40
+        for name, path, data in (
+                ("a pixel", self.ico, ico[:pixel] + bytes([ico[pixel] ^ 1]) + ico[pixel + 1:]),
+                ("the packed picture", self.ico, ico[:-20] + bytes([ico[-20] ^ 1]) + ico[-19:]),
+                ("more than the pictures", self.ico, ico + b"x"),
+                ("cut off", self.ico, ico[:-1]),
+                ("another size", self.png, make_icons.png(make_icons.draw(20, make_icons.app_icon))),
+                ("empty", self.png, b""),
+                ("missing", self.png, None),
+                ("too many", self.png.with_name("old.png"), b"")):
+            with self.subTest(name):
+                path.unlink(missing_ok=True) if data is None else path.write_bytes(data)
+                code, out = self.check()
+                self.assertEqual((code, out.count("\n")), (1, 1), out)
+                self.assertTrue(out.startswith(f"{path.name} isn't "), out)
+                path.write_bytes(self.files[path]) if path in self.files else path.unlink()
+        self.assertEqual(self.check(), (0, ""))
 
 
 class CheckCommand(unittest.TestCase):
@@ -208,6 +265,7 @@ class CheckCommand(unittest.TestCase):
         self.write("docs/raw-sources/a.md", GOOD)
         self.write("docs/protocol/vectors/make_vectors.py", "")
         self.write("docs/protocol/vectors/noise/make_session_vectors.py", "")
+        self.write("agent/icons/make_icons.py", "")
         self.write("agent/Umbrapen.slnx", "")
         self.write("agent/src/Core/Core.csproj", "")
         self.write("agent/src/Core/packages.lock.json", "{}")
@@ -405,6 +463,12 @@ class CheckCommand(unittest.TestCase):
                 path.write_bytes(original.replace(b'"name": "', b'"name": "x', 1))
                 self.assert_failed_step("public", "session vectors")
                 path.write_bytes(original)
+
+    def test_icons_that_the_script_does_not_draw_fail_the_public_stage(self):
+        # What the script itself finds: the class Icons.
+        self.make_passing_repo()
+        self.write("agent/icons/make_icons.py", "import sys\nsys.exit(sys.argv[1:] == ['--check'])\n")
+        self.assert_failed_step("public", "icons")
 
     def test_nothing_from_a_package_runs_after_a_failed_restore(self):
         self.make_passing_repo()

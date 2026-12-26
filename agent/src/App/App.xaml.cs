@@ -122,9 +122,15 @@ internal sealed partial class App : Application
             if (model.Tells(e.PropertyName) && !_window.IsOnScreen)
                 _tray.PointToNotice();
         };
-        _refresh = new DispatcherTimer(RefreshPeriod, DispatcherPriority.Normal, (_, _) => model.Refresh(), Dispatcher);
+        _refresh = new DispatcherTimer(RefreshPeriod, DispatcherPriority.Normal, OnTick, Dispatcher);
         _refresh.Start();
         _stopOutline = ViewOutline.Follow(() => agent.View, new SystemClock());
+
+        void OnTick(object? sender, EventArgs e)
+        {
+            model.Refresh();
+            _tray.Refresh();
+        }
     }
 
     // On another thread. One request at a time, however often another program asks.

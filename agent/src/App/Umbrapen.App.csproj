@@ -10,6 +10,9 @@
     <AssemblyName>Umbrapen</AssemblyName>
     <StartupObject>Umbrapen.App.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Of the program, its windows and the taskbar: a WPF window without an icon of its own takes this one
+         (docs/raw-sources/ms-app-icon-files.md). -->
+    <ApplicationIcon>Icons/umbrapen.ico</ApplicationIcon>
     <!-- LibraryImport generates its marshalling code with pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -33,6 +36,10 @@
   <ItemGroup>
     <Resource Include="Fonts/Gabarito-Bold.ttf" />
     <None Include="Fonts/Gabarito-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- The icon near the clock (TrayPicture.cs). agent/icons/make_icons.py draws every file in Icons. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Icons/tray-*.ico" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- The Safari page, when it was built. For development only, never in a release: it travels over plain HTTP, so
        someone on the network could change it on its way. -->

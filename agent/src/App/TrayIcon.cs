@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace Umbrapen.App;
@@ -11,15 +9,12 @@ internal sealed class TrayIcon : IDisposable
 #if DEBUG
     internal const string ShowMyScreen = "Show my screen on the iPad";
 #endif
-    private const int Size = 32;
     private const int MaxTipLength = 63; // What NotifyIcon.Text takes in every version of Windows.
 
     private readonly WindowModel _model;
     private readonly NotifyIcon _icon;
     private readonly ToolStripMenuItem _pause;
-    private readonly Icon _waiting = Draw(Color.Gray);
-    private readonly Icon _connected = Draw(Color.SeaGreen);
-    private readonly Icon _paused = Draw(Color.DarkOrange);
+    private readonly TrayPicture _picture;
 
     private bool _hasExplained;
 
@@ -44,6 +39,7 @@ internal sealed class TrayIcon : IDisposable
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => quit());
         _icon = new NotifyIcon { ContextMenuStrip = menu, Visible = true };
+        _picture = new TrayPicture(picture => _icon.Icon = picture);
         _icon.MouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
@@ -65,15 +61,20 @@ internal sealed class TrayIcon : IDisposable
     /// <summary>Says that the window, which nobody sees now, has something to tell.</summary>
     public void PointToNotice() => Tell("Umbrapen has a message for you. Click its icon here to read it.");
 
+    /// <summary>
+    /// Shows the picture for the state and Windows' scaling as they are now. Called at every tick: nothing promises a
+    /// message when only the scaling changes.
+    /// </summary>
+    public void Refresh() =>
+        _picture.Show(TrayPicture.StateOf(_model), TrayPicture.SizeAt(MonitorSize.MainScalePercent()));
+
     public void Dispose()
     {
         _model.PropertyChanged -= OnModelChanged;
         _icon.Visible = false;
         _icon.ContextMenuStrip?.Dispose();
         _icon.Dispose();
-        _waiting.Dispose();
-        _connected.Dispose();
-        _paused.Dispose();
+        _picture.Dispose();
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -88,7 +89,7 @@ internal sealed class TrayIcon : IDisposable
 
     private void Update()
     {
-        _icon.Icon = _model.IsPaused ? _paused : _model.IsConnected ? _connected : _waiting;
+        Refresh();
         _icon.Text = TipOf($"Umbrapen: {_model.Status}");
         _pause.Text = PauseText(_model.IsPaused);
     }
@@ -100,16 +101,4 @@ internal sealed class TrayIcon : IDisposable
     internal static string TipOf(string tip) =>
         tip.Length <= MaxTipLength ? tip
         : tip[..(char.IsHighSurrogate(tip[MaxTipLength - 1]) ? MaxTipLength - 1 : MaxTipLength)];
-
-    /// <summary>A pen's nib on a round background. The three are made once, so their handles live as long as the app.</summary>
-    private static Icon Draw(Color background)
-    {
-        using var picture = new Bitmap(Size, Size);
-        using var canvas = Graphics.FromImage(picture);
-        canvas.SmoothingMode = SmoothingMode.AntiAlias;
-        using var fill = new SolidBrush(background);
-        canvas.FillEllipse(fill, 0, 0, Size - 1, Size - 1);
-        canvas.FillPolygon(Brushes.White, new Point[] { new(8, 24), new(11, 15), new(20, 6), new(26, 12), new(17, 21) });
-        return Icon.FromHandle(picture.GetHicon());
-    }
 }
