@@ -7,9 +7,8 @@ namespace Umbrapen.Network.Tests;
 /// <summary>Which address the PC states: the one that its listener is bound to (spec-v0 §5, "The PC's address").</summary>
 public sealed class OwnAddressSocketTests
 {
-    // Every loopback address is on this PC, as those of a second adapter or a VPN would be.
+    // Never the same one twice: the PC lets no sender with its own address in, and nothing listens on IPv6 (SenderCheckTests).
     [Theory]
-    [InlineData("127.0.0.1", "127.0.0.1")]
     [InlineData("127.0.0.2", "127.0.0.3")]
     [InlineData("127.0.0.3", "127.0.0.2")]
     public async Task The_PC_states_the_address_that_it_listens_on(string listens, string sender)
@@ -24,19 +23,8 @@ public sealed class OwnAddressSocketTests
         Assert.Single(answers.OfType<Message.OwnAddress>());
     }
 
-    [Fact]
-    public async Task On_IPv6_the_PC_states_nothing_and_the_app_is_answered()
-    {
-        using var listening = new Listening(address: IPAddress.IPv6Loopback);
-
-        var answers = await GreetAsync(listening, from: null);
-
-        Assert.IsType<Message.HelloAck>(answers[^1]);
-        Assert.Empty(answers.OfType<Message.OwnAddress>());
-    }
-
     /// <summary>What the agent says to an app, up to its first acknowledgement.</summary>
-    private static async Task<List<Message>> GreetAsync(Listening listening, IPAddress? from)
+    private static async Task<List<Message>> GreetAsync(Listening listening, IPAddress from)
     {
         var socket = await listening.OpenAsync(from);
         var client = listening.NewClient();

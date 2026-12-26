@@ -196,10 +196,8 @@ public sealed class PageRequestTests
     {
         // Both timeouts are longer than the test's patience, so that neither can be what closes the connection.
         var never = TimeSpan.FromMinutes(1);
-        using var listening = new Listening(
-            new ListenerLimits { HeadersTimeout = never, KeepAliveTimeout = never },
-            new LocalSubnet([(IPAddress.Parse("192.0.2.1"), 24)]));
-        using var tcp = await listening.ConnectAsync();
+        using var listening = new Listening(new ListenerLimits { HeadersTimeout = never, KeepAliveTimeout = never });
+        using var tcp = await listening.ConnectAsync(Listening.Outsider);
 
         // Nothing is sent: the connection closes without a request.
         var response = await Listening.ReadToEndAsync(tcp);
@@ -210,46 +208,18 @@ public sealed class PageRequestTests
     [Theory]
     [InlineData("192.168.1.10", 8080, "192.168.1.10:8080")]
     [InlineData("192.168.1.10", 80, "192.168.1.10")]
-    [InlineData("::1", 80, "[::1]")]
     public void The_host_header_is_the_one_a_browser_sends(string address, int port, string expected) =>
         Assert.Equal(expected, PageListener.HostHeader(IPAddress.Parse(address), port));
-
-    [Fact]
-    public async Task The_ipv6_loopback_address_works_too()
-    {
-        using var listening = new Listening(address: IPAddress.IPv6Loopback);
-
-        var response = await listening.GetAsync("/");
-
-        Assert.Equal($"[::1]:{listening.Listener.Port}", listening.Listener.Host);
-        Assert.Equal(200, Status(response));
-    }
 
     [Fact]
     public void A_folder_without_a_page_is_an_error()
     {
         using var listening = new Listening();
-        var subnet = new LocalSubnet([]);
 
         Assert.Throws<FileNotFoundException>(() => PageListener.Start(
-            IPAddress.Loopback, 0, subnet, Path.Combine(listening.PageFolder, "assets"), listening.Server,
-            listening.World));
+            new IPEndPoint(IPAddress.Loopback, 0), Listening.Check(IPAddress.Loopback),
+            Path.Combine(listening.PageFolder, "assets"), listening.Server, listening.World));
     }
-
-    /// <summary>The check alone: nothing here may try to listen on these.</summary>
-    [Theory]
-    [InlineData("127.0.0.1", true)]
-    [InlineData("::1", true)]
-    [InlineData("192.168.1.10", true)]
-    [InlineData("0.0.0.0", false)]
-    [InlineData("::", false)]
-    [InlineData("::%3", false)]
-    [InlineData("::ffff:0.0.0.0", false)]
-    [InlineData("255.255.255.255", false)]
-    [InlineData("224.0.0.1", false)]
-    [InlineData("ff02::1", false)]
-    public void It_listens_on_one_address_and_never_on_all_of_them(string address, bool allowed) =>
-        Assert.Equal(allowed, PageListener.IsOneAddress(IPAddress.Parse(address)));
 
     [Fact]
     public async Task Nothing_in_the_environment_moves_or_adds_a_port()

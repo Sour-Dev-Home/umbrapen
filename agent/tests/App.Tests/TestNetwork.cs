@@ -26,12 +26,17 @@ internal sealed class TestNetwork
 
     public int OpenPorts { get; private set; }
 
+    /// <summary>The open port takes no connections.</summary>
+    public bool IsBroken { get; set; }
+
     public ConnectionParts Parts(SessionServer server) => new(() => Network, () => Firewall, adapter =>
     {
         OnListen?.Invoke();
         Opened.Add(adapter.Address);
         OpenPorts++;
-        return new OpenPort(new Uri($"http://{adapter.Address}:47810/"), new Listener(this, server));
+        // A new port works.
+        IsBroken = false;
+        return new OpenPort(new Uri($"http://{adapter.Address}:47810/"), new Listener(this, server), () => IsBroken);
     });
 
     /// <summary>Ends what the real one ends.</summary>

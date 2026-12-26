@@ -62,3 +62,9 @@ repos:
         language: system
         types_or: [file, symlink]
         files: ^agent/tests/
+      - id: check-ports
+        name: only one place in the program opens a port
+        entry: python scripts/guards/check_ports.py
+        language: system
+        types_or: [file, symlink]
+        files: ^agent/src/

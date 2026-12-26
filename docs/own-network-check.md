@@ -1,20 +1,21 @@
 # Only the own network: the rules, the plan and the attack test
 
-The decision is in [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install). **Prepared
-only: nothing here is in force** until the ADR's conditions are met. "Outside sender" means a device that isn't on the subnet of
+The decision is in [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install). **Steps 1 and
+2 of [the plan](#the-plan) are built. The wider firewall rule is not in force** until the ADR's conditions are met. "Outside sender" means a device that isn't on the subnet of
 the one adapter Umbrapen listens on.
 
 ## Where the check sits
 
-Today the check is a connection middleware (`agent/src/Network/PageListener.cs:105`). That is before HTTP, and there is no TLS.
-But it isn't first. From [Kestrel's source][kestrel], v10.0.16, before our code looks at the sender:
+**Built (steps 1 and 2 of the plan):** at the accept, in `agent/src/Network/OwnNetworkTransport.cs`. Before that it was only a
+connection middleware. That is before HTTP, and there is no TLS. But it wasn't first. From [Kestrel's source][kestrel], v10.0.16,
+before a middleware looks at the sender:
 
 - Kestrel's transport already reads what the sender sends into memory, 1 MiB at most by default.
 - The connection already takes one of our 32 places (`agent/src/Network/ListenerLimits.cs:10`), until the check has run.
 - Accepted connections wait for a thread in a queue without a limit.
 
 Behind a rule for the local subnet that hardly mattered. Behind a wider rule it lets an outside sender crowd out the iPad. So the
-check moves to **the accept itself: our own `IConnectionListenerFactory`.** It accepts the socket, looks at the sender, and only
+check moved to **the accept itself: our own `IConnectionListenerFactory`.** It accepts the socket, looks at the sender, and only
 then gives the socket to Kestrel's public `SocketConnectionContextFactory`. Not chosen: binding alone, which picks the PC's address
 and not the sender; and refusing before Windows answers, for which no .NET call is known `[NEEDS VERIFICATION]`.
 
@@ -30,27 +31,27 @@ Each is one test or more. "Built" means that the code does it today, in developm
 
 | # | Rule | Today |
 |---|---|---|
-| S1 | A sender outside the adapter's IPv4 subnet is closed before we read a byte of it and before it takes a place | Built later in the path; the position is new |
-| S2 | 200 outside connections at once leave all 32 places free. The limit of 12 for each address is **counted once, at the accept, and given back when the connection ends, whoever ended it,** also Kestrel's own limit of 32. Test: go over 32 from several addresses, close all, then 12 from one address work again | New. Today the middleware counts and gives back (`PageListener.cs:230-243`) |
-| S3a | **All work for one socket is guarded:** reading its address, its settings, handing it to Kestrel. [Each of these can throw][socket]. An error closes that socket, and accepting goes on | New. In Kestrel, an error that leaves the accept [ends it for good][kestrel] |
-| S3b | An error of the accept itself is tried again after 100 ms. After 10 in a row the port closes and the user is told. A connection that its sender reset while it waited ([`ConnectionReset`, 10054][socket]) is no such error: it isn't counted and costs no wait, or a stranger could close the port. Whether Windows reports it with other codes too is `[NEEDS VERIFICATION]`: a test on Windows really connects and resets, many times, and the port stays open | New |
-| S3c | "No more connections" is said to Kestrel only when we close the port ourselves | New |
-| S4 | A sender with **any address of this PC** is closed. Something on the PC passes it on: a port proxy, a container, a VPN program. The iPad never has such an address | New: `LocalSubnet.Contains` says yes to them |
-| S5 | Every build listens on IPv4 only, and an IPv6 address to listen on is refused. A sender written as `::ffff:a.b.c.d` is judged as `a.b.c.d`; every other IPv6 sender is closed | `NetworkReader.cs:28` gives IPv4 only. The refusal is new |
-| S6 | The loopback address is never listened on, and a loopback sender is closed. **One exception:** an internal parameter that only tests pass, because they listen there. A test opens the port the way the app does, on a loopback address, and it must be refused | The app never chooses it. The refusal is new |
-| S7 | The check inside Kestrel stays as well, for the sender only; it counts nothing. It is the same code, so **it isn't a second layer,** and it could hide a missing S1. So S1's test shows that no refused socket is ever handed to Kestrel, and S7's test runs without the check at the accept | Built, with the count |
-| S8 | No other place opens a port. A guard searches `agent/src` for `Socket(` as a whole word, `.Bind(`, `TcpListener`, `HttpListener`, `UdpClient`, `QuicListener`, `KestrelServer(`, `UseKestrel`, `WebApplication` and `SocketTransportFactory`. Its control: it must find our own transport and `PageListener` | New. UDP needs its own decision, because a UDP sender's address can be made up |
-| S9 | A refused socket is closed with [a reset][socket], so that nothing waits for the sender | New |
+| S1 | A sender outside the adapter's IPv4 subnet is closed before we read a byte of it and before it takes a place | Built: `OwnNetworkTransport.Admit` |
+| S2 | 200 outside connections at once leave all 32 places free. The limit of 12 for each address is **counted once, at the accept, and given back when the connection ends, whoever ended it,** also Kestrel's own limit of 32. Test: go over 32 from several addresses, close all, then 12 from one address work again | Built: `CountedConnection` gives the place back |
+| S3a | **All work for one socket is guarded:** reading its address, its settings, handing it to Kestrel. [Each of these can throw][socket]. An error closes that socket, and accepting goes on | Built. In Kestrel, an error that leaves the accept [ends it for good][kestrel] |
+| S3b | An error of the accept itself is tried again after 100 ms. After 10 in a row it is tried once a second, and the listener counts as broken until the next connection comes. **The port never closes because of such errors:** a stranger may be the cause, and an iPad that is drawing goes on. A listening socket that is really dead never recovers, so the next click on "Add iPad" or "Connect iPad" closes a broken port and opens a new one. That click also ends a connection that is still open. A connection that its sender reset while it waited ([`ConnectionReset`, 10054][socket]) is no such error: it isn't counted and costs no wait. A test on Windows 11 really connects and resets, 2,400 times: nearly every one of them came out of the accept as `ConnectionReset`, none with another code, and the port stays open. That was on the loopback address; whether the network gives other codes is `[NEEDS VERIFICATION]` | Built: `PageListener.IsBroken`, which `Connection` asks at such a click. The user isn't told yet: `onBroken`, called once each time it breaks, waits for step 4 |
+| S3c | "No more connections" is said to Kestrel only when we close the port ourselves | Built |
+| S4 | A sender with **any address of this PC** is closed. Something on the PC passes it on: a port proxy, a container, a VPN program. The iPad never has such an address | Built: `PcAddresses`, read with the network once a second (N5), so a new address counts after about 1 s. The address that the port is on always counts, and until the list is known nobody gets in |
+| S5 | Every build listens on IPv4 only, and an IPv6 address to listen on is refused. A sender written as `::ffff:a.b.c.d` is judged as `a.b.c.d`; every other IPv6 sender is closed | Built: `SenderCheck`, and `LocalSubnet` knows IPv4 only |
+| S6 | The loopback address is never listened on, and a loopback sender is closed. **One exception:** an internal parameter that only tests pass, because they listen there. A test opens the port the way the app does, on a loopback address, and it must be refused | Built. S8's guard also refuses the parameter in `agent/src`, and with it nothing but a loopback address opens |
+| S7 | The check inside Kestrel stays as well, for the sender only; it counts nothing. It is the same code, so **it isn't a second layer,** and it could hide a missing S1. So S1's test shows that no refused socket is ever handed to Kestrel, and S7's test gets a sender past the accept: its address becomes one of the PC's between the two checks, because nothing can turn the first one off | Built |
+| S8 | No other place opens a port. A guard searches `agent/src` for `Socket(` as a whole word, `.Bind(`, `TcpListener`, `HttpListener`, `UdpClient`, `QuicListener`, `KestrelServer(`, `UseKestrel`, `WebApplication`, `ConfigureWebHost`, `SocketTransportFactory`, `CreateDefaultBoundListenSocket`, `NamedPipeServerStream`, and `ListeningSocket.Open` outside `PageListener`. Its control: it must find our own transport and `PageListener` | Built: `scripts/guards/check_ports.py`, which also looks for `SocketType` and `ws2_32`. It stops accidents, not somebody who hides a port behind another name. UDP needs its own decision, because a UDP sender's address can be made up |
+| S9 | A refused socket is closed with [a reset][socket], so that nothing waits for the sender | Built |
 
 **The network (before opening, and once a second while open)**
 
 | # | Rule | Today |
 |---|---|---|
 | N1 | One adapter that says it is Ethernet or Wi-Fi, with a router, on a network that Windows marks private. Public, domain and unknown networks stay closed. With several, closed, except N7 | Built: `HomeNetwork.Choose` |
-| N2 | A subnet mask shorter than /16 or longer than /30 is refused: /0 and /8 are no home network, and /31 and /32 have no room for an iPad | Shorter is built (`LocalSubnet.cs:14`). Longer is new |
+| N2 | A subnet mask shorter than /16 or longer than /30 is refused: /0 and /8 are no home network, and /31 and /32 have no room for an iPad | Built: `LocalSubnet`. The subnet's first and last address are no senders either |
 | N3 | The port stays closed when another adapter that is up **has an address whose subnet overlaps** the chosen one, **or a route into it** (the same length as the chosen subnet, or longer). Its senders would look local. The routes by which [a VPN takes all traffic][vpn] (0.0.0.0/0, 0.0.0.0/1, 128.0.0.0/1) are shorter, so a VPN alone doesn't close the port | Two private networks with a router are refused today. The rest is new; Windows' list of routes is [`GetIpForwardTable2`][windows] |
 | N4 | The PC's address must be from 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16. So a PC directly on the internet stays closed, and so does Tailscale's [100.64.0.0/10][tailscale] | New |
-| N5 | A change of address, mask, adapter, category, or of Windows' [id for the network][host], closes the port. It is noticed within about 1 s. **First we stop accepting,** then the pen is lifted and connections end; a client that doesn't answer can stretch that by about 2 s, so about 3 s in all. An error or a delay while we stop accepting never stops or delays the lift of the pen | Built for address, mask and category, but accepting stops last (`PageListener.cs:151-180`). The adapter, the network's id and the order are new |
+| N5 | A change of address, mask, adapter, category, or of Windows' [id for the network][host], closes the port. It is noticed within about 1 s. **First we stop accepting,** then the pen is lifted and connections end; a client that doesn't answer can stretch that by about 2 s, so about 3 s in all. An error or a delay while we stop accepting never stops or delays the lift of the pen | Built for address, mask and category, and the order (`PageListener.Dispose`). The adapter and the network's id are new |
 | N6 | When Windows doesn't answer one of these questions, routes included, the port stays closed | Built: `Connection.Find`; routes are new |
 | N7 | **Cable and Wi-Fi in the same home network** may be used together: chosen, as a later step of its own (below). The ADR's condition 2 leaves it out | Refused today, by N1 |
 

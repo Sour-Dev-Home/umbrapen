@@ -1,4 +1,6 @@
 #if DEBUG
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
@@ -33,6 +35,30 @@ public sealed class PortLeakTests
             port.Later(4_000);
             Assert.Null(port.Server.Status.ConnectedKeyId);
         }, mostTimes: 4);
+    }
+
+    [Fact]
+    public void Senders_that_are_refused_leave_nothing_behind()
+    {
+        // A refused socket is a handle, and an object of some hundred bytes.
+        using var growth = new Growth(bytesEach: 100, nativeBytesEach: 4_000);
+        using var port = new LoopbackPort(Monitor, growth.Deadline);
+
+        growth.AssertNone(few: 200, _ =>
+        {
+            port.Refused(LoopbackPort.Outsider);
+            port.Refused(IPAddress.Loopback);
+        }, mostTimes: 4);
+
+        Assert.Equal(0, port.Listener.Remotes.Remotes);
+        Assert.Contains("the page", port.Page(), StringComparison.Ordinal);
+        // A reset leaves no closed connection behind that Windows keeps for minutes, on neither side. Of this port alone: the
+        // list is the whole PC's, and other tests run at the same time.
+        var here = new IPEndPoint(IPAddress.Loopback, port.Listener.Port);
+        Assert.DoesNotContain(
+            IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpConnections(),
+            one => (one.RemoteEndPoint.Equals(here) && one.LocalEndPoint.Address.Equals(LoopbackPort.Outsider))
+                || (one.LocalEndPoint.Equals(here) && one.RemoteEndPoint.Address.Equals(LoopbackPort.Outsider)));
     }
 
     [Fact]

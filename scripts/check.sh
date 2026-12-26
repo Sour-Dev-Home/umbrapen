@@ -90,6 +90,7 @@ agent_lock_files() {
 # Stops after a failed lock file check or restore: a package that failed its hash check must not run build code.
 # And before anything if a test names the calls that read the screen: it would capture this PC's.
 agent_restore() {
+  step "agent: one open port" guard check_ports.py agent/src
   step "agent: no screen capture in tests" guard check_capture.py agent/tests
   if [ "$last_failed" -eq 0 ]; then step "agent: lock files" agent_lock_files; fi
   if [ "$last_failed" -eq 0 ]; then
@@ -372,6 +373,7 @@ if [ "$stage" = public ] || [ "$local_stage" -eq 1 ]; then
   step "source headers" guard check_sources.py docs/raw-sources
   # The agent's own steps ask it again, because they alone run the tests.
   if [ "$stage" = public ]; then
+    step "agent: one open port" guard check_ports.py agent/src
     step "agent: no screen capture in tests" guard check_capture.py agent/tests
   fi
   step "protocol vectors" "$py" docs/protocol/vectors/make_vectors.py --check

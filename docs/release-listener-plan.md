@@ -55,7 +55,7 @@ app loses nothing: the core only learns that a connection closed or never opened
 [recommends 403][origin]; it doesn't demand it.)
 
 **Two cases get no 404.** A connection too many, over the 32 or over an address's 12, is closed before any request is read
-(`agent/src/Network/PageListener.cs:230-236` for the 12; Kestrel itself for the 32). And Kestrel answers a broken or slow request with a
+(`Admit` in `agent/src/Network/OwnNetworkTransport.cs` for the 12; Kestrel itself for the 32). And Kestrel answers a broken or slow request with a
 code of its own; a test lists those.
 
 ### The second path, `/mirror`
@@ -71,7 +71,7 @@ code of its own; a test lists those.
   and Wi-Fi at once may use another address for each connection. Its `/mirror` then gets 404 and mirroring doesn't start, while the pen goes on.
 - **What a connection there can do:** nothing, until a packet opens with the offer's key. Another packet closes only its own connection, and the offer stays for the iPad.
 - **The budgets hold for it too:** the first packet counts as one of an unproven sender (`agent/src/Network/MirrorSocket.cs:74`), the limit on
-  WebSocket frames covers both paths (`PageListener.cs:250`), and 10 s without a proof close it. After that the iPad may only answer pictures, one answer for each.
+  WebSocket frames covers both paths (`PageListener.cs:247`), and 10 s without a proof close it. After that the iPad may only answer pictures, one answer for each.
 
 **The places: 4 WebSockets per address and 8 in all stay.** An iPad with the picture uses two. After a drop its old pen connection can stay for up to 10 s
 (`ListenerLimits.IdleTimeout`), while the pictures' one is given up after 3 s, so one drop fits. A second drop within those 10 s can find no place, and
@@ -225,7 +225,7 @@ the same search finds those two. Every one is in this table.
 
 | Where | What it is | Sorted | Why |
 |---|---|---|---|
-| `App/ConnectionParts.cs:35-53` | Starting the listener; a release throws | **Moves** | It is the point of this plan. Only the page's folder stays behind |
+| `App/ConnectionParts.cs:54-71` | Starting the listener; a release throws | **Moves** | It is the point of this plan. Only the page's folder stays behind |
 | `Platform/CrashReports.cs`; its call is in `App/Agent.cs:81` | Asks Windows to leave the program's memory out of crash reports | **Moves, now** (step 3) | See "Memory in crash reports" below |
 | `App/Agent.cs:56-61` | Counting delays | **Stays** | Measuring is for us. The release then takes no figures from a client |
 | `App/Agent.cs:70-98` | The start options for mirroring and for lost strokes, and the call that turns mirroring on | **The options stay. The call moves:** a release always makes it, with the real screen as the only source | An option that anyone can add to a shortcut isn't an agreement. The question on the PC is |

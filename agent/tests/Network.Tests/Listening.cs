@@ -15,12 +15,18 @@ internal sealed class Listening : IDisposable
     public static readonly byte[] Id = [.. Enumerable.Repeat((byte)0xA, 16)];
     public static readonly byte[] Key = [.. Enumerable.Repeat((byte)1, 32)];
 
+    /// <summary>Where the iPad is. The PC's own address may not connect (S4).</summary>
+    public static readonly IPAddress IPad = IPAddress.Parse("127.0.0.2");
+
+    /// <summary>A device that is on another network: the PC's is 127.0.0.0/16.</summary>
+    public static readonly IPAddress Outsider = IPAddress.Parse("127.1.0.1");
+
     private readonly List<IDisposable> _owned = [];
 
     public Listening(
-        ListenerLimits? limits = null, LocalSubnet? subnet = null, IPAddress? address = null,
-        Action<Exception>? onError = null, Func<World, IClock>? listenerClock = null,
-        Func<World, IPenInput>? pen = null)
+        ListenerLimits? limits = null, IPAddress? address = null, Action<Exception>? onError = null,
+        Func<World, IClock>? listenerClock = null, Func<World, IPenInput>? pen = null, Action? onBroken = null,
+        Func<IPEndPoint, IListeningSocket>? open = null)
     {
         address ??= IPAddress.Loopback;
         if (!IPAddress.IsLoopback(address))
@@ -37,11 +43,15 @@ internal sealed class Listening : IDisposable
 
         Assert.True(World.TryAdd(Id, Key, "iPad"));
         Server = new SessionServer(World, pen?.Invoke(World) ?? World, World, World, World);
-        subnet ??= new LocalSubnet([(address, address.AddressFamily == AddressFamily.InterNetwork ? 16 : 128)]);
+        Pc.Set([address]);
         Listener = PageListener.Start(
-            address, 0, subnet, PageFolder, Server, listenerClock?.Invoke(World) ?? World, limits, onError);
+            new IPEndPoint(address, 0), Check(address, Pc), PageFolder, Server, listenerClock?.Invoke(World) ?? World,
+            limits, onError, onBroken, open);
         Address = address;
     }
+
+    /// <summary>The PC's addresses, which a test may change.</summary>
+    public PcAddresses Pc { get; } = new();
 
     public World World { get; } = new();
 
@@ -65,18 +75,27 @@ internal sealed class Listening : IDisposable
             await Task.Delay(10, patience);
     }
 
-    public async Task<TcpClient> ConnectAsync()
+    /// <summary>The check of a listener on a loopback address, for the senders from 127.0.0.0/16.</summary>
+    public static SenderCheck Check(IPAddress address, PcAddresses? pc = null)
     {
-        var tcp = new TcpClient(Address.AddressFamily);
+        if (pc is null)
+            (pc = new PcAddresses()).Set([address]);
+        return new SenderCheck(address, new LocalSubnet(address, 16), pc, loopbackForTests: true);
+    }
+
+    /// <param name="from">The loopback address to connect from, the iPad's by default.</param>
+    public async Task<TcpClient> ConnectAsync(IPAddress? from = null)
+    {
+        var tcp = new TcpClient(new IPEndPoint(from ?? IPad, 0));
         _owned.Add(tcp);
         await tcp.ConnectAsync(Address, Listener.Port, Patience());
         return tcp;
     }
 
     /// <summary>Sends bytes and returns everything that comes back until the listener closes the connection.</summary>
-    public async Task<string> ExchangeAsync(string request)
+    public async Task<string> ExchangeAsync(string request, IPAddress? from = null)
     {
-        using var tcp = await ConnectAsync();
+        using var tcp = await ConnectAsync(from);
         var stream = tcp.GetStream(); // Once: after a reset, TcpClient no longer gives it.
         try
         {
@@ -107,8 +126,8 @@ internal sealed class Listening : IDisposable
         return Encoding.ASCII.GetString(received.ToArray());
     }
 
-    public Task<string> GetAsync(string path, string? host = null, string extra = "") =>
-        ExchangeAsync($"GET {path} HTTP/1.1\r\nHost: {host ?? Listener.Host}\r\n{extra}Connection: close\r\n\r\n");
+    public Task<string> GetAsync(string path, string? host = null, string extra = "", IPAddress? from = null) =>
+        ExchangeAsync($"GET {path} HTTP/1.1\r\nHost: {host ?? Listener.Host}\r\n{extra}Connection: close\r\n\r\n", from);
 
     /// <summary>Asks for the WebSocket by hand and returns the response's head. The connection stays open.</summary>
     public async Task<(TcpClient Tcp, string Head)> UpgradeAsync(
@@ -139,9 +158,9 @@ internal sealed class Listening : IDisposable
         return (tcp, head.ToString());
     }
 
-    /// <param name="from">Another loopback address to connect from, so that the sender looks like another device.</param>
+    /// <param name="from">The loopback address to connect from, the iPad's by default.</param>
     /// <param name="path">The WebSocket's path.</param>
-    /// <param name="receiveBytes">How much Windows keeps for a client that doesn't read. Only with an address.</param>
+    /// <param name="receiveBytes">How much Windows keeps for a client that doesn't read.</param>
     public async Task<ClientWebSocket> OpenAsync(
         IPAddress? from = null, string path = "/pen", int? receiveBytes = null)
     {
@@ -149,20 +168,14 @@ internal sealed class Listening : IDisposable
         _owned.Add(socket);
         socket.Options.SetRequestHeader("Origin", Listener.Origin);
         var uri = new Uri($"ws://{Listener.Host}{path}");
-        if (from is null)
-        {
-            await socket.ConnectAsync(uri, Patience());
-            return socket;
-        }
-
         var handler = new SocketsHttpHandler
         {
             ConnectCallback = async (context, cancel) =>
             {
-                var bound = new Socket(from.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+                var bound = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
                 if (receiveBytes is { } bytes)
                     bound.ReceiveBufferSize = bytes;
-                bound.Bind(new IPEndPoint(from, 0));
+                bound.Bind(new IPEndPoint(from ?? IPad, 0));
                 await bound.ConnectAsync(new IPEndPoint(Address, Listener.Port), cancel);
                 return new NetworkStream(bound, ownsSocket: true);
             },

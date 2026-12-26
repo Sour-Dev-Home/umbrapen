@@ -209,7 +209,9 @@ internal sealed partial class Connection(
             return Explain(network);
         if (only is not null && adapter != only)
             return ConnectionProblem.NetworkChanged;
-        if (_port is not null && adapter == _adapter)
+        // A click opens a new port when this one takes no connections: a dead one never recovers by itself. The end of a
+        // pause doesn't, because closing would tell the iPad to forget its key.
+        if (_port is { } port && adapter == _adapter && (only is not null || !port.IsBroken()))
             return null;
 
         Close();

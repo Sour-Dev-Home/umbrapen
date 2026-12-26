@@ -16,6 +16,7 @@
     <!-- The simulated client and pen of the session tests. -->
     <Compile Include="../Session.Tests/Sessions/TestClient.cs;../Session.Tests/Sessions/World.cs" LinkBase="Session" />
     <Compile Include="../Shared/MadeUpScreens.cs" Link="MadeUpScreens.cs" />
+    <Compile Include="../Network.Tests/OrderedPort.cs" Link="OrderedPort.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/App/Umbrapen.App.csproj" />

@@ -101,6 +101,22 @@ public sealed partial class WaitingTests : IDisposable
     }
 
     [Fact]
+    public void Connect_iPad_opens_a_new_port_when_the_open_one_takes_no_connections()
+    {
+        Pair(DeviceId);
+        _connection.StartWaiting();
+        _network.IsBroken = true;
+        // Not by itself: a stranger may be the cause, and it may pass.
+        Later(5);
+        Assert.Single(_network.Opened);
+
+        Assert.Null(_connection.StartWaiting());
+
+        Assert.Equal(2, _network.Opened.Count);
+        IsWaiting();
+    }
+
+    [Fact]
     public void Right_after_unlocking_the_port_waits_for_the_desktop_to_stay_open()
     {
         Pair(DeviceId);

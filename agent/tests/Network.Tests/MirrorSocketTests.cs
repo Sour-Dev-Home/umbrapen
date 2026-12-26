@@ -1284,8 +1284,8 @@ public sealed class MirrorSocketTests
             }
         }
 
-        public async Task OpenSocketAsync(int? receiveBytes = null) => Socket = await Listening.OpenAsync(
-            receiveBytes is null ? null : IPAddress.Loopback, "/mirror", receiveBytes);
+        public async Task OpenSocketAsync(int? receiveBytes = null) =>
+            Socket = await Listening.OpenAsync(path: "/mirror", receiveBytes: receiveBytes);
 
         public async Task OpenAsync()
         {

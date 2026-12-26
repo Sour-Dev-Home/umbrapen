@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "guards"))
 import check_capture  # noqa: E402
 import check_crypto_import  # noqa: E402
 import check_files  # noqa: E402
+import check_ports  # noqa: E402
 import check_private  # noqa: E402
 import check_release  # noqa: E402
 
@@ -105,6 +106,68 @@ class CaptureCase(unittest.TestCase):
             self.assertEqual(check_capture.main([str(source)]), 1)
         for name in self.NAMES:
             self.assertRegex(out.getvalue(), rf"\.cs:\d+: {name}")
+
+
+class PortCase(unittest.TestCase):
+    """The guard that lets one file open a port, on made-up files and on that one."""
+
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def run_on(self, content: bytes, name: str = "One.cs") -> tuple[int, str]:
+        path = self.tmp / name
+        path.write_bytes(content)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = check_ports.main([str(path)])
+        return code, out.getvalue()
+
+    def test_every_way_to_open_a_port_fails_and_is_told_with_its_line(self):
+        for name, text in (
+                ("Socket(", "var one = new Socket(family, kind, protocol);"), ("Socket(", "new System.Net.Sockets.Socket (h)"),
+                (".Bind(", "one.Bind(endPoint);"), ("TcpListener", "new TcpListener(address, 1)"),
+                ("HttpListener", "HttpListener one = new();"), ("UdpClient", "new UdpClient(1)"),
+                ("QuicListener", "await QuicListener.ListenAsync(options)"), ("KestrelServer(", "new KestrelServer(a, b, c)"),
+                ("UseKestrel", "builder.UseKestrel();"), ("WebApplication", "WebApplication.CreateBuilder()"),
+                ("WebApplication", "new WebApplicationBuilder()"),
+                ("SocketTransportFactory", "new SocketTransportFactory(a, b)"),
+                ("ConfigureWebHost", "host.ConfigureWebHostDefaults(web => { });"),
+                ("WebHost", "WebHost.CreateDefaultBuilder(args)"),
+                ("CreateDefaultBoundListenSocket", "SocketTransportOptions.CreateDefaultBoundListenSocket(endPoint)"),
+                ("ListeningSocket.Open", "using var port = ListeningSocket.Open(endPoint);"),
+                ("NamedPipeServerStream", 'new NamedPipeServerStream("umbrapen")'),
+                ("NamedPipeServerStream", "NamedPipeServerStreamAcl.Create(name)"),
+                ("SocketType", "Socket one = new(family, SocketType.Dgram, protocol);"),
+                ("ws2_32", '[LibraryImport("WS2_32.dll")]'),
+                ("loopbackForTests: true", "new SenderCheck(own, subnet, pc, loopbackForTests: true)")):
+            with self.subTest(text):
+                code, out = self.run_on(f"// one\n{text}\n".encode())
+                self.assertEqual(code, 1)
+                self.assertIn(f"One.cs:2: {name} ", out)
+
+    def test_other_sockets_and_a_file_in_another_folder_with_the_right_name(self):
+        self.assertEqual(self.run_on(b"new MirrorSocket(a); new ClientWebSocket(); TryOpenSocket(b); // a socket (one)\n"),
+                         (0, ""))
+        self.assertEqual(self.run_on(b"new Socket(a)", "ListeningSocket.cs")[0], 1)
+        self.assertEqual(self.run_on(b"ListeningSocket.Open(a)", "PageListener.cs")[0], 1)
+
+    def test_a_file_in_utf_16_fails_too(self):
+        self.assertEqual(self.run_on("new UdpClient(1)".encode("utf-16"))[0], 1)
+
+    def test_the_one_place_is_found_and_is_the_only_one(self):
+        # The control: without what is allowed, the guard finds our own port and the server behind it.
+        files = {name: names for name, names in check_ports.ALLOWED.items()}
+        self.assertEqual({pathlib.Path(name).name for name in files}, {"ListeningSocket.cs", "PageListener.cs"})
+        with contextlib.chdir(ROOT):
+            for file, names in files.items():
+                with mock.patch.object(check_ports, "ALLOWED", {}), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(check_ports.main([file]), 1)
+                for name in names:
+                    self.assertIn(f": {name} can open a port", out.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(check_ports.main([p.as_posix() for p in pathlib.Path("agent/src").rglob("*.cs")
+                                                   if not {"bin", "obj"} & set(p.parts)]), 0, out.getvalue())
 
 
 class CryptoImportCase(unittest.TestCase):
