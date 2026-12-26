@@ -32,7 +32,10 @@
 - Windows' category says nothing about which ports the firewall leaves open, so both are checked.
 - Tests listen on the loopback address only.
 
-## Open: the firewall rule of a Store install (2026-12-25, not decided)
+## The firewall rule of a Store install
+
+- Status: **Chosen to be prepared on 2026-12-25 by the maintainer; not in force before the conditions are met** (below).
+  Until then every other part of this ADR holds as it is, and Umbrapen refuses to listen behind a wider rule.
 
 **The problem.** A package's manifest can ask for a firewall rule, but such a rule has no field for who may connect
 ([`ms-msix-firewall-and-startup.md`](../raw-sources/ms-msix-firewall-and-startup.md)). So a Store install would lack the limit
@@ -53,4 +56,31 @@ manifest's rule.**
 | **Ask for administrator rights,** to make the narrow rule | An administrator prompt, and a small program with those rights to secure. Not only once: the Store's folder has the version in its name, so a rule for the program's path stops fitting at each update. The Store doesn't take "apps that require elevation for any part of their functionality" ([`ms-msix-app-data-and-processes.md`](../raw-sources/ms-msix-app-data-and-processes.md)) |
 | **Another way to install:** our own installer, which makes the narrow rule | What ADR 0004 rejected: a paid certificate, warnings at first, and updates of our own to secure |
 
-The first option looks like the one to examine first, because the second may not pass the Store's review.
+### Chosen: the first option
+
+| Decision | Chosen | Rejected | What we gave up | Revisit when |
+|---|---|---|---|---|
+| Who keeps senders from outside away in a Store install | **Umbrapen itself.** It closes every connection from outside the own network, without an administrator prompt | Administrator rights; our own installer (both above) | **One of two layers.** Today Windows Firewall and the program each turn an outside sender away. Then only the program does, and a mistake in its check lets that sender reach the pairing and the encryption. Windows also answers outside senders while the port is open, so they can see it and flood it | Windows lets a package's rule name the local subnet |
+| Where the check sits | **At the accept, before Kestrel gets the connection** | Where it is now: Kestrel has already read from the sender and given it one of our 32 places ([source](../raw-sources/kestrel-accept-path.md)) | A small transport of our own to maintain | Kestrel offers a check there |
+| Which wider rule is accepted | **One form only:** any sender, but our own program, TCP, our one port, the private profile, no edge traversal, and only when Umbrapen runs from a package with the Store's signature. For the attack test, a test package that is never released accepts it too | Every other rule for our program, as now | — | The rule that Windows makes from the manifest looks different `[NEEDS VERIFICATION]` |
+| Other adapters | **The port stays closed when another adapter's subnet overlaps the own one, or has a route into it,** also a VPN's or a virtual one. Cable and Wi-Fi in the same home network may be used together, but as a later step of its own; until then that stays closed too | Counting only private networks with a router, as now | Some PCs with a VPN or virtual machines must switch those off first | People report it |
+
+The rules one by one, the plan and the attack test are in [`own-network-check.md`](../own-network-check.md).
+
+**Decided on 2026-12-25 by the maintainer:** cable and Wi-Fi together, as a later step;
+closed when a VPN or virtual network overlaps; home-type addresses only (10.x, 172.16 to 172.31, 192.168.x); the port may be seen
+from outside, and a flood may slow the iPad within the attack test's limits; a test package that accepts the wider rule, on the
+maintainer's own PC and network, never released. None of this is the yes of condition 6.
+
+**Conditions, all of them and in this order, before a release accepts the wider rule:**
+
+1. The rule that Windows really makes from the manifest has been read, and it has the accepted form.
+2. The check at the accept and its rules are built, and each rule has a test that fails without it. Cable and Wi-Fi together (rule
+   N7) is left out: it comes later, with its own review.
+3. The `security-reviewer` agent finds nothing critical or important in all of it.
+4. After that review, the attack test passes within its limits: part A in containers, and part B by the maintainer with a second real
+   device. It uses the test package with the development listener. A guard on the uploaded package refuses the test package's switch
+   and identity.
+5. The release's own listener, which doesn't exist yet, uses the same check, has its own security review, and passes parts A and B again.
+6. The maintainer has seen the results and says yes. The change that switches the wider rule on has its own security review, and
+   changes this section, ADR 0011 and the threat model too.
