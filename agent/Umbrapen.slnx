@@ -12,6 +12,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/App.Tests/Umbrapen.App.Tests.csproj" />
+    <Project Path="tests/Attack/Umbrapen.Attack.csproj" />
     <Project Path="tests/Core.Tests/Umbrapen.Core.Tests.csproj" />
     <Project Path="tests/CrashChild/Umbrapen.CrashChild.csproj" />
     <Project Path="tests/Injection.Tests/Umbrapen.Injection.Tests.csproj" />
