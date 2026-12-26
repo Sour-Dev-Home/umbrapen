@@ -173,10 +173,10 @@ This shows our code, not Windows. The choice and the change of network (N1 to N7
 
 **Part B, on Windows, by the maintainer,** from written steps and only on their own network and devices.
 
-1. **First of all, step 0:** install the test package, read the rule that Windows made from the manifest, and compare it with F2. Once
-   with and once without administrator rights. Whether a package from loose files gets a rule at all is
+1. **First of all, step 0:** install the test package, read the rule that Windows made from the manifest, and compare it with F2. First
+   without administrator rights, and with them only if that gave no rule. Whether a package from loose files gets a rule at all is
    `[NEEDS VERIFICATION]`; if not, it needs a signed one. Then update the package and read again: one rule, for the new path.
-   Then uninstall it: the rule is gone.
+   Then uninstall it: the rule is gone. **The steps are [below](#step-0-by-hand-what-rule-does-windows-make).**
 2. The iPad on the same Wi-Fi connects and draws.
 3. A second device that reaches the PC through a router from another subnet, for example by the home router's VPN, asks for the page.
    - The count of refused senders goes up: passed.
@@ -195,6 +195,208 @@ This shows our code, not Windows. The choice and the change of network (N1 to N7
    port within about 3 s. With cable and Wi-Fi together, the text shows, or N7 works as written.
 7. With the network set to public, neither device gets in.
 
+## Step 0 by hand: what rule does Windows make?
+
+**Not done yet.** About 5 minutes, plus the switch for developer mode.
+
+**What stays on your PC afterwards: nothing,** when you go on to the last step or take [the way out](#the-way-out). Only ordinary build
+files in the repository's folder and perhaps lines in Windows' own logs remain. Two things could stay against our expectation. For
+both, the steps look and say what to do:
+
+| What it changes | How it goes away |
+|---|---|
+| A test package `UmbrapenFirewallTestPackage`, for your account, and its build | `remove` |
+| Perhaps one firewall rule, which Windows makes for the package | It should go with the package. If it stays, `look` shows how to remove it |
+| Developer mode, if it is off. With it, Windows adds developer features and **firewall rules for SSH**, a way to reach the PC from the network ([source](raw-sources/ms-msix-ways-to-install.md)) | The same switch. Whether the SSH rules go too: `[NEEDS VERIFICATION]`. Step 13 looks |
+
+**Who can connect meanwhile?** To the test program nobody: it opens no port, and nobody starts it. So the rule lets nobody in, if Windows ties
+it to that program. That is one of the things we want to find out, so your own Umbrapen is closed during the test.
+
+### The way out
+
+**You can stop after any step:** also when a window was closed, the PC restarted, or `update` failed. Do this, and only then think
+about the result:
+
+1. Open the same kind of PowerShell window as the one in which you ran `register`: an ordinary one, or "Run as administrator". Go to
+   the repository's folder, as in step 2 of [The steps](#the-steps).
+2. Take the package away. Type `yes`. You should see "Done: the package is gone." or "There is nothing to remove."
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 remove
+   ```
+
+3. Look. You should see "nothing that names this test is in the firewall". If a rule stayed, do what `look` says.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 look
+   ```
+
+4. Do [steps 12 to 14](#the-steps): developer mode off, the second look at SSH, and your own Umbrapen again.
+
+**`remove` fails, also after a restart?** In the same kind of window, this takes away only the package, not its build. No answer
+means that it worked. Its errors can show your name and folders: replace them before you send them to anyone.
+
+```powershell
+powershell -Command "Get-AppxPackage -Name UmbrapenFirewallTestPackage | Remove-AppxPackage"
+```
+
+Then go on with 3 above.
+
+### The steps
+
+Copy one command at a time and wait for its answer. Otherwise the next one lands in the question that waits for your `yes`.
+
+**For your note, copy only the answer, not the line with `PS ...>`. Replace your name and folders before you send it to anyone.** The messages
+of `prepare` and Windows' own errors can show them too.
+
+1. **Quit your own Umbrapen:** right-click its icon near the clock and choose "Quit".
+2. Open PowerShell from the Start menu, the normal way, **not** as administrator. Open the repository's folder in File Explorer, click
+   its address bar and copy the path. In PowerShell type `cd "`, paste the path, type `"` and press Enter. Then check. You should see `True`:
+
+   ```powershell
+   Test-Path agent\packaging\store-test\firewall-test.ps1
+   ```
+
+3. Take the first look at SSH. **Copy the whole answer into a note.** Something may be listed already, such as `sshd`. It was there before
+   this test, so leave it alone.
+
+   ```powershell
+   Get-Service | Where-Object { "$($_.Name) $($_.DisplayName)" -match 'ssh' } | Format-Table Name, DisplayName, Status
+   Get-NetFirewallRule -Direction Inbound | Where-Object { "$($_.Name) $($_.DisplayName)" -match 'ssh' } | Format-Table Name, DisplayName, Enabled
+   ```
+
+4. Open Settings and search for "Developer Mode". **Write down whether it is on or off.** Turn it on; Windows asks for an administrator.
+   Leave "Device discovery" and "Device Portal" off.
+5. Build the package. This takes the longest. You should see "Ready:".
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 prepare
+   ```
+
+6. Look. You should see "nothing that names this test is in the firewall". **From now on, copy every answer of `look` into your note:**
+   only the answer, not the line with `PS ...>`.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 look
+   ```
+
+7. Register the first version. Type `yes`. You should see "Done." If Windows refuses, copy its answer and go to step 10.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 register
+   ```
+
+8. Look. You should see "exactly one rule, in the wanted form". **Anything else? Don't go on with step 9: go to step 10.**
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 look
+   ```
+
+9. Update to the second version. Type `yes`. You should see "Done."
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 update
+   ```
+
+   Look. You should see "exactly one rule, in the wanted form" again, now with "version 1.1.0.0". Whatever you see, go on with step 10.
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 look
+   ```
+
+10. Remove the package. Type `yes`. You should see "Done: the package is gone."
+
+    ```powershell
+    powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 remove
+    ```
+
+    Look. You should see "nothing that names this test is in the firewall", and the same number of rules as in step 6. If a rule stayed,
+    do what `look` says.
+
+    ```powershell
+    powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 look
+    ```
+
+11. **Only if Windows refused in step 7, or step 8 said "Windows made no rule":** do the
+    [round as administrator](#only-if-needed-the-round-as-administrator) now. Otherwise go on.
+12. **If developer mode was off in step 4, turn it off again now:** the same switch.
+13. Take the second look at SSH, with the two commands of step 3, and compare with your note. All the same? Good. If something is new:
+    - Check that "Device discovery" and "Device Portal" are off, restart the PC and look once more.
+    - A rule is still new? Open "Windows Defender Firewall with Advanced Security" as administrator. Under "Inbound Rules", find **each rule
+      that the second look lists and your note doesn't,** and no other. Click it with the right button and choose "Disable Rule". Don't
+      delete it.
+    - A service is still new? Open Settings, **System > Optional features**, and remove "Windows Developer Mode", if it is listed. Don't remove
+      "OpenSSH Server".
+    - Write down what stayed.
+14. Start your own Umbrapen again. Done.
+
+### Only if needed: the round as administrator
+
+It shows whether Windows needs administrator rights for the rule. **Only these commands run as administrator, never `prepare`:** it refuses.
+
+1. In the ordinary window, build again, because `remove` deleted the build. You should see "Ready:".
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\firewall-test.ps1 prepare
+   ```
+
+2. Find PowerShell in the Start menu and choose "Run as administrator". **Does Windows ask for the password of another account? Then
+   choose "No" and leave this round out:** the package would belong to that account. In the new window, go to the repository's folder, as in
+   step 2 of [The steps](#the-steps).
+3. **In this window,** do steps 7 to 10 once more. `look` should now say "This window runs as administrator: yes". Run `remove` in this window
+   too, not in the ordinary one.
+4. Close this window. Go on with step 12.
+
+### What `look` tells
+
+It only reads. It shows the rules of this test, and of all others nothing but their number.
+
+**Whatever it says, clean up first:** step 10, then steps 11 to 14. The decisions in this table can wait until then. Only after "exactly one
+rule, in the wanted form" in step 8 does the test go on with `update`.
+
+| Answer | What it means |
+|---|---|
+| "exactly one rule, in the wanted form", twice, and nothing left at the end | Windows makes the rule of F2. The plan goes on with step 1 |
+| "who may connect: wanted \*, found LocalSubnet", and nothing else differs | **Better than expected:** that is the narrow rule of F1, and no wider one is needed. After cleaning up: decide again |
+| Any other line with "wanted ..., found ..." | Windows' rule isn't what F2 allows. After cleaning up: decide again. **"program: ... found none" is the one to clean up at once:** such a rule could let others reach any program on that port |
+| "program: ... found the test program, version 1.0.0.0" after `update`, or two rules | An update leaves the old rule. Umbrapen would stay closed after each update. After cleaning up: decide again |
+| "Windows made no rule", also as administrator | Windows doesn't make one for loose files, or not on this PC. See the signed way below |
+| "PowerShell's own list has ..." | Two ways of reading disagree. Umbrapen reads the first one. Write both numbers down |
+| "It also has: ..." | A limit that F2 doesn't speak of. It makes the rule narrower. Write it down |
+| "1 rule stayed" | Uninstalling leaves the rule. Remove it as `look` says, as administrator, then `look` again |
+| "nothing that names this test", but more rules on this PC than in step 6 | Usually another program or Windows added one. It could also be a rule of this test without its name. Open "Windows Defender Firewall with Advanced Security" as administrator and sort "Inbound Rules" by "Local Port". For 47810 there should be only your own Umbrapen's, "Umbrapen (iPad connection)". Any other one: "Disable Rule", and write it down |
+| "could not be read" | Says nothing. Look once more. The same again? Take [the way out](#the-way-out) |
+
+### What it can't show
+
+- **Loose files aren't a Store install.** Microsoft's pages don't say whether they get a rule ([what was searched][loose]). Even a full
+  success here has to be seen once more with the package that the Store delivers `[NEEDS VERIFICATION]`.
+- **An ordinary window isn't an ordinary account.** If your account may act as administrator, this doesn't show what happens for somebody
+  whose account can't `[NEEDS VERIFICATION]`.
+
+### If loose files get no rule: the signed way
+
+**Not built: it needs the maintainer's yes first.** The same two versions become package files, signed with a certificate that we make
+ourselves and that this PC trusts ([source][loose]).
+
+- **The risk:** the certificate goes into "Trusted People" of the whole PC. Until it is removed, whoever has its private key can sign a
+  package that this PC accepts, for every account.
+- **So the key goes first.** The certificate is for signing code only and expires after a day. We sign both versions, one after the other,
+  and export the `.cer` file (next point). Then we delete the key at once, before the PC trusts anything:
+  `Remove-Item Cert:\CurrentUser\My\<thumbprint> -DeleteKey`. After that nothing can be exported any more.
+- **Only the public part is exported and trusted:** a `.cer` file, made with `Export-Certificate`, which leaves the private key out. Never a
+  `.pfx`, which Microsoft's own steps use: it holds the private key, and importing it would bring the key into the PC's store.
+- **Administrator rights** are needed to add the certificate and to remove it.
+- **Undo,** after removing the package, with the certificate's own thumbprint:
+  1. As administrator: `Remove-Item Cert:\LocalMachine\TrustedPeople\<thumbprint>`
+  2. Delete the `.cer` file and the two package files.
+  3. Look: `Get-ChildItem Cert:\ -Recurse | Where-Object Thumbprint -eq '<thumbprint>'` should show nothing.
+  4. It still shows one, for example under "CA", the intermediate authorities? Windows may put a copy there when it makes the certificate
+     `[NEEDS VERIFICATION]`. Remove it the same way, with the path that the look shows, then look again.
+
+A Store package for a private audience would answer more, without a certificate, but needs the developer account.
+
+[loose]: raw-sources/ms-msix-firewall-rule-for-loose-files.md
 [kestrel]: raw-sources/kestrel-accept-path.md
 [socket]: raw-sources/dotnet-socket-errors-and-reset.md
 [rule]: raw-sources/ms-firewall-rule-properties.md

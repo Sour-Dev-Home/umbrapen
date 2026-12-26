@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only for step 0 of docs/own-network-check.md, never for a release. It asks Windows for one firewall rule. Its program is
+     the pen test tool, which opens no port. So the rule lets nobody in, if Windows ties it to that program: that is one of the
+     things the test finds out. firewall-test.ps1 puts in the second version. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop2 rescap">
+  <Identity Name="UmbrapenFirewallTestPackage" Publisher="CN=UmbrapenPackageTest" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Umbrapen firewall test package</DisplayName>
+    <PublisherDisplayName>Made up for a test</PublisherDisplayName>
+    <!-- common.ps1 draws the pictures: the repository has none yet. -->
+    <Logo>logos\store.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="FirewallTest" Executable="PenTest.exe" EntryPoint="Windows.FullTrustApplication">
+      <!-- Not in the Start menu, and no command for the terminal: nobody needs to start it. -->
+      <uap:VisualElements DisplayName="Umbrapen firewall test package" Description="An experiment. Not a release."
+                          BackgroundColor="transparent" Square150x150Logo="logos\tile.png" Square44x44Logo="logos\small.png"
+                          AppListEntry="none" />
+    </Application>
+  </Applications>
+  <Extensions>
+    <!-- The rule that a release would ask for. There is no field for who may connect
+         (docs/raw-sources/ms-msix-firewall-and-startup.md). -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="PenTest.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" LocalPortMin="47810" LocalPortMax="47810" Profile="private" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
+  <Capabilities>
+    <!-- The firewall rule needs it, and so does every full-trust program. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -21,6 +21,7 @@ FOLDER = ROOT / "agent" / "packaging" / "store-test"
 PEN = FOLDER / "pen" / "AppxManifest.xml"
 APP = FOLDER / "app" / "AppxManifest.xml"
 SCRIPT = FOLDER / "package-test.ps1"
+COMMON = FOLDER / "common.ps1"
 DOC = ROOT / "docs" / "store-package-test.md"
 
 SCHEMAS = "{http://schemas.microsoft.com/appx/manifest/"
@@ -93,7 +94,7 @@ class ManifestCase(unittest.TestCase):
                 self.assertEqual(set(read(manifest).get("IgnorableNamespaces").split()), declared)
 
     def test_no_file_holds_a_local_path(self):
-        for path in (PEN, APP, SCRIPT, DOC):
+        for path in (PEN, APP, SCRIPT, COMMON, DOC):
             text = path.read_text(encoding="utf-8")
             for pattern, what in check_private.GENERAL:
                 self.assertIsNone(re.search(pattern, text, re.IGNORECASE), f"{path.name}: {what}")
@@ -101,7 +102,8 @@ class ManifestCase(unittest.TestCase):
 
 class ScriptTextCase(unittest.TestCase):
     def test_it_has_no_command_that_changes_the_pc_in_another_way(self):
-        text = SCRIPT.read_text(encoding="ascii")  # Windows PowerShell reads a file without a BOM in the PC's code page.
+        # Windows PowerShell reads a file without a BOM in the PC's code page.
+        text = SCRIPT.read_text(encoding="ascii") + COMMON.read_text(encoding="ascii")
         for command in ("RunAs", "NetFirewallRule -", "New-NetFirewallRule", "netsh", "certutil", "Certificate", "Cert:",
                         "Set-ItemProperty", "New-ItemProperty", "reg add", "Start-Process", "Stop-Process", "AllowUnsigned"):
             pattern = rf"^(?!\s*#).*{re.escape(command)}"
@@ -165,6 +167,7 @@ class ScriptCase(unittest.TestCase):
         self.script = self.tmp / "a" / "b" / "c" / SCRIPT.name  # As deep as in the repository.
         self.script.parent.mkdir(parents=True)
         shutil.copy(SCRIPT, self.script)
+        shutil.copy(COMMON, self.script.parent)
         for kind in NAMES:
             (self.script.parent / kind).mkdir()
             (self.script.parent / kind / "AppxManifest.xml").write_text("made up", encoding="utf-8")

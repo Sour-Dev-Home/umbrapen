@@ -44,6 +44,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^(agent/packaging/store-test/|scripts/tests/test_store_package\.py$|docs/store-package-test\.md$)
+      - id: firewall-package-tests
+        name: firewall test (manifest and script)
+        entry: python scripts/tests/test_firewall_package.py
+        language: system
+        pass_filenames: false
+        files: ^(agent/(packaging/store-test|tools/PenTest)/|scripts/tests/test_firewall_package\.py$|docs/own-network-check\.md$)
       - id: check-sources
         name: saved sources state their URL, date read and licence
         entry: python scripts/guards/check_sources.py

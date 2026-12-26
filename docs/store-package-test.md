@@ -15,6 +15,8 @@ The Microsoft Store delivers Umbrapen as an MSIX package ([ADR 0004](adr/0004-re
 - **[Part 1](#part-1-the-pen-alone), first:** a small tool draws with a made-up pen. About 15 minutes. No iPad, no
   firewall rule for Umbrapen, and your own Umbrapen and its files stay as they are.
 - **[Part 2](#part-2-the-whole-program), later,** and only when part 1 passed: all of Umbrapen, with the iPad.
+- **Another test,** about the firewall rule that Windows makes from a package:
+  [own-network-check.md](own-network-check.md#step-0-by-hand-what-rule-does-windows-make).
 
 **What we expected: it works.** A packaged program can run with the same rights as an ordinary one, and Microsoft's pages for the
 functions that Umbrapen uses name no exception for packages. None of them promises it either. That is why we tested.
