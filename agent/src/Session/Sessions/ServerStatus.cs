@@ -19,7 +19,10 @@ namespace Umbrapen.Session.Sessions;
 /// <param name="Withholdings">
 /// Grows with every lock, sleep, change of user, other desktop or gap in the ticks, also with one that is over again.
 /// </param>
+/// <param name="Sessions">
+/// Grows with every pen session, also when an iPad comes back so fast that it never seems to have been away.
+/// </param>
 internal sealed record ServerStatus(
     bool IsPaused, byte[]? ConnectedKeyId, PairingStep Pairing, long? LastPenInputUs = null,
     bool PairingFailed = false, bool IsDesktopClosed = false, bool IsAwaitingSleep = false, bool IsStalled = false,
-    bool IsWithheld = false, long Withholdings = 0);
+    bool IsWithheld = false, long Withholdings = 0, long Sessions = 0);

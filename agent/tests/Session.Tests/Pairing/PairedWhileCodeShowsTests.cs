@@ -25,6 +25,30 @@ public sealed class PairedWhileCodeShowsTests : IDisposable
     public void Dispose() => _server.Dispose();
 
     [Fact]
+    public void The_status_tells_a_new_session_of_the_same_iPad_from_the_old_one()
+    {
+        using var old = new TestClient(KeyId, new byte[32]);
+        _world.Activate(_server, old);
+        var before = _server.Status;
+
+        using var again = new TestClient(KeyId, new byte[32]);
+        again.Shake(_server);
+        Assert.Equal(before.Sessions, _server.Status.Sessions);
+        again.Send(_server, seq => new Message.Ping(seq, 1));
+
+        Assert.Equal(before.Sessions + 1, _server.Status.Sessions);
+        Assert.Equal(before.ConnectedKeyId, _server.Status.ConnectedKeyId);
+
+        // One that is turned away has no session.
+        byte[] otherId = [.. Enumerable.Repeat((byte)2, 16)];
+        Assert.True(_world.TryAdd(otherId, new byte[32], "Other"));
+        using var other = new TestClient(otherId, new byte[32]);
+        other.Shake(_server);
+        other.Send(_server, seq => new Message.Ping(seq, 1));
+        Assert.Equal(before.Sessions + 1, _server.Status.Sessions);
+    }
+
+    [Fact]
     public void A_paired_iPad_draws_with_its_saved_key_and_the_code_stays_for_another()
     {
         var asked = 0;

@@ -6,8 +6,10 @@
              Focusable="False">
   <UserControl.Resources>
     <app:QrImage x:Key="QrImage" />
+    <!-- What doesn't show keeps its room, so that the code and the button never move. -->
+    <app:ShownIn x:Key="HiddenOutside" Otherwise="Hidden" />
   </UserControl.Resources>
-  <!-- In a small window the code gives up room first, then the words scroll, and Cancel stays. -->
+  <!-- In a small window the code gives up room first, then the words scroll, and the button stays. -->
   <app:FitPanel>
     <Grid app:FitPanel.Fills="True" app:FitPanel.Turn="1" app:FitPanel.Least="{StaticResource CodeLeast}"
           Margin="{StaticResource WordsEdge}">
@@ -18,31 +20,64 @@
                MaxHeight="{StaticResource CodeSize}" AutomationProperties.Name="QR code for pairing" />
       </Border>
     </Grid>
-    <ScrollViewer x:Name="WordsScroll" VerticalScrollBarVisibility="Auto" Focusable="False" app:FitPanel.Turn="2"
-                  app:FitPanel.Least="{StaticResource CodeWordsLeast}" ScrollChanged="OnScrolled">
-      <StackPanel Margin="{StaticResource WordsEdge}">
-        <app:Headline Text="Scan this with your iPad" />
-        <!-- The words of both come from the code behind: a development build says more, and XAML has no such choice. -->
-        <TextBlock x:Name="Words">
-          <TextBlock.Style>
-            <Style TargetType="TextBlock" BasedOn="{StaticResource Words}">
-              <Setter Property="Visibility" Value="Collapsed" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding SeenByOthersText}" Value="{x:Null}">
-                  <Setter Property="Visibility" Value="Visible" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </TextBlock.Style>
-        </TextBlock>
-        <!-- In its place when Windows wouldn't keep the window out of captures. -->
-        <TextBlock x:Name="WordsWhenSeen" Style="{StaticResource Words}" AutomationProperties.LiveSetting="Polite"
-                   Visibility="{Binding SeenByOthersText, Converter={StaticResource ShownIn}}" />
-        <TextBlock Text="{Binding CountdownText}" Style="{StaticResource Words}"
-                   Margin="{StaticResource GapAboveSmall}" />
-      </StackPanel>
-    </ScrollViewer>
-    <Button Content="Cancel" Style="{StaticResource FieldButton}" IsCancel="True" Margin="{StaticResource PageEdge}"
-            Click="OnCancel" />
+    <!-- One of the two shows. The room is the taller one's. -->
+    <Grid app:FitPanel.Turn="2" app:FitPanel.Least="{StaticResource CodeWordsLeast}">
+      <ScrollViewer x:Name="ScanSide" VerticalScrollBarVisibility="Auto" Focusable="False" ScrollChanged="OnScrolled"
+                    TargetUpdated="OnSwitched"
+                    Visibility="{Binding IsBack, NotifyOnTargetUpdated=True, Converter={StaticResource HiddenOutside}, ConverterParameter=False}">
+        <StackPanel Margin="{StaticResource WordsEdge}">
+          <app:Headline x:Name="ScanTitle" Text="Scan this with your iPad" AutomationProperties.LiveSetting="Polite" />
+          <!-- The words of both come from the code behind: a development build says more, and XAML has no such choice. -->
+          <TextBlock x:Name="Words">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource Words}">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding SeenByOthersText}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <!-- In its place when Windows wouldn't keep the window out of captures. -->
+          <TextBlock x:Name="WordsWhenSeen" Style="{StaticResource Words}" AutomationProperties.LiveSetting="Polite"
+                     Visibility="{Binding SeenByOthersText, Converter={StaticResource ShownIn}}" />
+          <TextBlock Text="An iPad that is already paired stays paired." Style="{StaticResource Words}"
+                     Margin="{StaticResource GapAboveSmall}" />
+          <TextBlock Text="{Binding CountdownText}" Style="{StaticResource Words}"
+                     Margin="{StaticResource GapAboveSmall}" />
+        </StackPanel>
+      </ScrollViewer>
+      <!-- Any paired iPad brings this, also one that nobody scanned with. -->
+      <ScrollViewer x:Name="BackSide" VerticalScrollBarVisibility="Auto" Focusable="False" ScrollChanged="OnScrolled"
+                    TargetUpdated="OnSwitched"
+                    Visibility="{Binding IsBack, NotifyOnTargetUpdated=True, Converter={StaticResource HiddenOutside}, ConverterParameter=True}">
+        <StackPanel Margin="{StaticResource WordsEdge}">
+          <app:Headline x:Name="BackTitle" Text="Your iPad is connected" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="WordsWhenBack" Style="{StaticResource Words}" />
+          <TextBlock Text="{Binding CountdownText}" Style="{StaticResource Words}"
+                     Margin="{StaticResource GapAboveSmall}" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+    <Grid HorizontalAlignment="Left" Margin="{StaticResource PageEdge}">
+      <!-- Only for its width, which "Done" doesn't have. -->
+      <Button Content="Cancel" Style="{StaticResource FieldButton}" Margin="0" Visibility="Hidden" />
+      <!-- One button with two names, so that the keyboard stays on it. -->
+      <Button IsCancel="True" Margin="0" HorizontalAlignment="Stretch" Click="OnLeave">
+        <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource FieldButton}">
+            <Setter Property="Content" Value="Cancel" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsBack}" Value="True">
+                <Setter Property="Content" Value="Done" />
+                <Setter Property="app:Round.IsMain" Value="True" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Button.Style>
+      </Button>
+    </Grid>
   </app:FitPanel>
 </UserControl>

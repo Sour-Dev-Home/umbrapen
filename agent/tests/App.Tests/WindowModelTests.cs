@@ -1074,7 +1074,7 @@ public sealed partial class WindowModelTests : IDisposable
         Shows("home-public", _window.Notice!, "Open network settings");
         _network.Network = new HomeNetwork.Found(TestNetwork.Home);
         _window.AddDevice();
-        Shows("code", "Scan this with your iPad", "Works for another 120 seconds", "Cancel");
+        Shows("code", ScanTitle, StaysPaired, "Works for another 120 seconds", "Cancel");
         _world.NowMicros += 121_000 * World.Ms;
         Refresh();
         Shows("expired", "The code has expired", "Show a new code");

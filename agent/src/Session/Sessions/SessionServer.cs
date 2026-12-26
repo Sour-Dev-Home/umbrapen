@@ -50,6 +50,7 @@ internal sealed partial class SessionServer(
     // For how many more ticks the desktop must be open before the pen may draw. The user's pause is separate.
     private int _withheldTurns = desktop.IsOpen ? 0 : WithheldFromTheStart(pen);
     private long _withholdings;
+    private long _sessions;
     private long _lastTickUs = clock.NowMicros;
 
     // How many ticks in a row found the desktop closed, counted up to SettleTurns.
@@ -627,6 +628,7 @@ internal sealed partial class SessionServer(
         {
             (_isAsleep, _hasWoken) = (false, false);
             _active = next;
+            _sessions++;
             SayConnected();
         }
 

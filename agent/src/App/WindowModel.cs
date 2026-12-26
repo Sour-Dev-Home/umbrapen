@@ -315,6 +315,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         {
             case PairingStart.Ready ready:
                 _codeMadeUs = _clock.NowMicros;
+                _sessionsBefore = _server.Status.Sessions;
                 // The page first: it keeps the window out of captures before the code is in the window.
                 Page = WindowPage.Code;
                 CodeText = ready.Link;
@@ -479,9 +480,14 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     /// <summary>A device asks to be paired.</summary>
     public void Ask(PairingRequest request)
     {
-        // The user may have left the code in the meantime. The server has ended the pairing then.
+        // Whoever left the code has ended the pairing. Only its time can have run out while this was on its way, and a
+        // question that nobody sees must not hold the pen. The answer is for this request alone.
         if (Page != WindowPage.Code)
+        {
+            _server.AnswerPairing(request, allow: false);
             return;
+        }
+
         _question = request;
         _askedUs = _clock.NowMicros;
         CodeText = null;
@@ -558,6 +564,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     private void FollowPairing(ServerStatus status, IReadOnlyList<PairedDevice> devices)
     {
         var step = status.Pairing;
+        FollowBack(status);
         if (Page == WindowPage.Code)
         {
             var leftUs = _codeMadeUs + PairingCode.LifetimeUs - _clock.NowMicros;
@@ -566,7 +573,10 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
             if (step == PairingStep.None)
             {
                 CodeText = null;
-                Page = status.PairingFailed ? WindowPage.Failed : WindowPage.Expired;
+                Page = status.PairingFailed ? WindowPage.Failed
+                    // The code has done its work.
+                    : IsBack ? WindowPage.Home
+                    : WindowPage.Expired;
             }
         }
         else if (Page == WindowPage.Saving && step == PairingStep.None)

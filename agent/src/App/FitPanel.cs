@@ -31,10 +31,14 @@ internal sealed class FitPanel : Panel
     public FitPanel() => AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(OnScrolled));
 
     // A part that scrolls keeps the height it was given when its words grow, so WPF doesn't measure this panel again.
+    // Two that share one place stand in a grid there.
     private void OnScrolled(object sender, ScrollChangedEventArgs e)
     {
-        if (e.ExtentHeightChange != 0 && e.OriginalSource is UIElement part && InternalChildren.Contains(part))
+        if (e.ExtentHeightChange != 0 && e.OriginalSource is FrameworkElement part
+            && (InternalChildren.Contains(part) || (part.Parent is Grid shared && InternalChildren.Contains(shared))))
+        {
             InvalidateMeasure();
+        }
     }
 
     /// <summary>

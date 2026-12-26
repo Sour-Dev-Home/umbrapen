@@ -93,7 +93,7 @@ public sealed class PauseTests : IDisposable
 
         Assert.ThrowsAny<Exception>(_server.Pause);
 
-        Assert.Equal(new ServerStatus(true, null, PairingStep.None), _server.Status);
+        Assert.Equal(new ServerStatus(true, null, PairingStep.None, Sessions: 1), _server.Status);
     }
 
     [Fact]
