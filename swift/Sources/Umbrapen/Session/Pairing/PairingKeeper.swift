@@ -61,6 +61,18 @@ struct PairingKeeper {
         }
     }
 
+    /// Stores where the PC with this key listens now. The other pairing moves too if it had the same address. When that fails,
+    /// the old addresses stay, and the next `HelloAck` is another chance.
+    mutating func move(_ keyId: [UInt8], to address: PCAddress) {
+        guard var stored = try? load(),
+            let old = [stored.unproven, stored.proven].compactMap({ $0 }).first(where: { $0.keyId == keyId })?.address,
+            old != address
+        else { return }
+        if stored.unproven?.address == old { stored.unproven?.address = address }
+        if stored.proven?.address == old { stored.proven?.address = address }
+        try? save(stored)
+    }
+
     /// Stores what is known about the unproven pairing. When that fails, the next chance makes up for it.
     mutating func remember(wasAnswered: Bool, silentTries: UInt8, of keyId: [UInt8]) {
         guard var stored = try? load(), stored.unproven?.keyId == keyId else { return }

@@ -46,23 +46,34 @@ extension ClientSession {
             case .shownView(let view):
                 session.view = view
                 state = .pen(session)
+            case .ownAddress(let address):
+                session.listens(at: address)
+                state = .pen(session)
             // Only the version that was offered: another one's rules aren't known.
             case .helloAck(let ack) where ack.version == WireFormat.version:
-                let isNew = !session.isReady
-                session.acknowledged(ack)
-                state = .pen(session)
-                plan = RetryPlan()
-                settle()
-                if isNew { sendOwedStop() }
-                show(.connected)
+                acknowledged(ack, session)
             case .mirrorOffer(let offer) where session.isReady:
                 if let pc = devices.current {
-                    mirroring.offered(offer, by: pc.address, to: pc.keys.keyId, clock.continuous)
+                    mirroring.offered(offer, by: session.address, to: pc.keys.keyId, clock.continuous)
                 }
             default:
                 break
             }
         }
+    }
+
+    /// Everything that the app may do with a PC begins here, so the address rule is asked first, and each time.
+    private func acknowledged(_ ack: HelloAck, _ running: PenSession) {
+        let now = clock.continuous
+        var session = running
+        let isNew = !session.isReady
+        guard !session.isOverdue(now), session.acknowledged(ack) else { return unconfirmed(running) }
+        state = .pen(session)
+        if isNew { plan.worked(now) }
+        confirmed(session.address)
+        settle()
+        if isNew { sendOwedStop() }
+        show(.connected)
     }
 
     private func leaveIfOver(_ link: SessionLink) {
@@ -74,11 +85,15 @@ extension ClientSession {
     func shake(pairing: Bool) {
         let now = clock.continuous
         guard !pairing || now < codeUntil else { return finish(.noAnswer) }
+        if !pairing, let scan, scan.heard != .goodbye, isCodeOver, !isBackFromScan() { return }
         guard let (address, keys) = target(pairing: pairing) else { return }
+        // Whoever gave the address has been asked already. Here no way leads past it.
+        guard allowed.contains(address) else { return finish(pairing ? .codeNotFromHome : .scanNeeded) }
         drop()
         do {
             state = .handshake(
-                try HandshakeAttempt(keys: keys, isPairing: pairing, ephemeral: ephemeralKeys.next(), now: now))
+                try HandshakeAttempt(
+                    keys: keys, address: address, isPairing: pairing, ephemeral: ephemeralKeys.next(), now: now))
         } catch {
             // The crypto library failed.
             return pairing ? finish(.noAnswer) : retry()
@@ -87,7 +102,8 @@ extension ClientSession {
     }
 
     private func target(pairing: Bool) -> (address: PCAddress, keys: PairingKeys)? {
-        pairing ? code.map { ($0.address, $0.keys) } : devices.current.map { ($0.address, $0.keys) }
+        if pairing { return code.map { ($0.address, $0.keys) } }
+        return devices.current.map { (detour ?? scan?.address ?? $0.address, $0.keys) }
     }
 
     func tickHandshake(_ running: HandshakeAttempt, _ now: Duration) {
@@ -98,8 +114,8 @@ extension ClientSession {
         state = .handshake(attempt)
         if let transport = connection.transport {
             if connection.isOpen { transport.send(packet) }
-        } else if let (address, _) = target(pairing: attempt.isPairing) {
-            open(address)
+        } else {
+            open(attempt.address)
         }
     }
 
@@ -116,7 +132,9 @@ extension ClientSession {
         if attempt.isPairing, let code {
             state = .pairing(PairingPhase(link: link, address: code.address, deviceName: deviceName, now: now))
         } else {
-            state = .pen(PenSession(link: link, capabilities: capabilities, now: now))
+            state = .pen(PenSession(link: link, address: attempt.address, capabilities: capabilities, now: now))
+            // An earlier goodbye doesn't count on: this session has to end with one of its own.
+            scan?.heard = .reply
             devices.answered()
             rememberTrial()
         }
@@ -127,10 +145,7 @@ extension ClientSession {
     }
 
     private func unanswered(_ attempt: HandshakeAttempt) {
-        guard attempt.isPairing else {
-            devices.unanswered(attempt)
-            return retry(hint: attempt.hint)
-        }
+        guard attempt.isPairing else { return storedKeyUnanswered(attempt) }
         if let hint = attempt.hint { return finish(hint.status) }
         guard !attempt.hasReachedPC else { return finish(.refused) }
         // `shake` ends it when the code is too old.
@@ -176,7 +191,7 @@ extension ClientSession {
             use(keys)
             settle()
             shake(pairing: false)
-            show(.connecting)
+            showConnecting()
         case .stored(let keys):
             keeper.delete(keys.keyId, clock.continuous)
             finish(.refused)
@@ -185,6 +200,8 @@ extension ClientSession {
 
     private func penSessionEnded(_ reason: ByeReason) {
         if let keyId = devices.current?.keys.keyId { mirroring.ended(by: keyId, clock.continuous) }
+        // A PC that removed the iPad leaves only a new pairing, unless it knows the other of two keys.
+        scan?.heard = reason == .deviceRemoved ? .nothing : .goodbye
         switch reason {
         case .deviceRemoved: removedByPC()
         case .busy: retry(because: .busy)
@@ -200,18 +217,23 @@ extension ClientSession {
         if let removed = devices.current { keeper.delete(removed.keys.keyId, clock.continuous) }
         devices.removeCurrent()
         // Another one may only be missing because the storage couldn't be read before. `load` leaves out the removed one.
-        if devices.current == nil, let stored = try? keeper.load() { devices = DeviceKeys(stored) }
-        if devices.current == nil { finish(.removed) } else { goOn() }
+        if devices.current == nil, let stored = try? storedKeys() { devices = stored }
+        if devices.current == nil { finish(devices.hasLeftOut ? .scanNeeded : .removed) } else { goOn() }
     }
 
-    private func retry(because reason: RetryPlan.Reason? = nil, hint: RefusalReason? = nil) {
+    /// After a wait. `next` is where the PC said that it listens: only the next try goes there.
+    func retry(
+        because reason: RetryPlan.Reason? = nil, hint: RefusalReason? = nil, next: PCAddress? = nil,
+        says status: SessionStatus? = nil
+    ) {
         let now = clock.continuous
         drop()
+        detour = next
         state = .waiting(until: now + plan.wait(because: reason, now: now))
-        show(hint?.status ?? plan.status)
+        show(hint?.status ?? status ?? plan.status)
     }
 
-    private func finish(_ status: SessionStatus) {
+    func finish(_ status: SessionStatus) {
         leave()
         showEnd(status)
     }
@@ -222,7 +244,7 @@ extension ClientSession {
     private func use(_ keys: PairingKeys) {
         guard let address = code?.address else { return }
         do {
-            devices = DeviceKeys(try keeper.load())
+            devices = try storedKeys()
         } catch {
             // The next `connect` reads the earlier one.
             devices = DeviceKeys(new: address, keys)

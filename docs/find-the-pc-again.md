@@ -3,7 +3,7 @@
 The pairing holds the PC's address. When the home network gives the PC another one, the user has to pair again today
 ([ADR 0010](adr/0010-transport-websocket-then-udp-then-usb.md), "Open").
 
-**Decided by the maintainer on 2026-12-26. Nothing is built.** It replaces the row "Another address of the PC" in
+**Decided by the maintainer on 2026-12-26. Steps 1 to 4 are built, and no app uses them yet.** It replaces the row "Another address of the PC" in
 [ADR 0019](adr/0019-native-app-through-testflight.md).
 
 1. **Scan again, stay paired.** The iPad takes the new address from a code and keeps its key. In the first release, built first.
@@ -101,7 +101,8 @@ starts a new pairing (`pair(with:)` in `ClientSession.swift`).
 | No connection opens | "Can't find your PC". No question about pairing |
 | The stored key is answered, but the address rule isn't met | "Your PC didn't confirm its address". No question about pairing, and the stored address stays |
 | The iPad has forgotten the PC | A normal pairing at once, as today |
-| Another iPad has the pen | "Another device has the pen", as today; the iPad goes on trying at the new address |
+| Another iPad has the pen | "Another device has the pen", as today; the iPad goes on trying at the new address, also after the code's 2 minutes, while the PC says so at each try. After a try without that, it goes back to the stored address once the 2 minutes are over: a device in between may have passed on a single "busy" |
+| The stored key gets no answer, and something there said "update required" | The question as in the first row, and the iPad may add that Umbrapen may need an update. Anybody can send that hint, so it decides nothing |
 | The user wants a new key, after a suspected theft | Remove the PC in the app first, then scan, as [the spec says](protocol/spec-v0.md) |
 
 **A stranger's code is the danger that is left.** Their device stays silent on purpose, so the iPad asks whether to pair. **If the
@@ -253,6 +254,17 @@ Tests first; each new test is seen to fail once. Way 1 is steps 1 to 6, way 2 is
 | 8. The app: the knock | Reads its adapter's address and range `[NEEDS VERIFICATION: that iPadOS gives both]`, looks for a VPN, connects tied to the adapter, and closes. The stored and the scanned address are tied to it too | **A device that listens gets not one byte from a knock,** and no `key_id` before it accepts the WebSocket. One that accepts nothing, or never answers, costs no more than the time limits; redirects and proxies as in step 5. On a real iPad: a VPN of each kind is recognised, 32 at a time work, how long a round takes, and **the pen works while the iPad is itself the PC's hotspot** |
 | 9. The PC under knocks | Together with a possible limit on new connections per address ([`release-listener-plan.md`](release-listener-plan.md)). It must leave room for what one iPad needs: a knock and a connection a round, and its usual tries | 254 knocks from one address, one after another and at once. **At once, all above 12 are refused: that is the limit per address at work, not a fault,** and a real search knocks at each PC only once a round. What counts is what follows: the places are free again, no wait has ended, no budget is used up, and the same iPad connects. Again on the release's listener, with the [check at the accept](own-network-check.md) |
 | 10. A security review of its own, then by hand | `PRIVACY.md` says that the app "connects only to the PC whose code you scanned": that becomes untrue and must name the search. A row in `threat-model.md`. The maintainer tries it at home, looks whether the router complains, and turns a VPN on the iPad on: **no search, and the VPN text** | Nothing critical or important, **or way 2 waits for a later release.** The iPad comes back after "Connect iPad" without a scan |
+
+**Step 5 must keep to this** (from the security review of steps 3 and 4):
+
+- A scanned code goes only to `scan()`, never to `pair(with:)`, which would replace the pairing without the question.
+- `isFromHome` is asked first, so a refused code doesn't end a running session.
+- `pairWithScannedCode()` runs only from a tap on "Pair".
+- `suspend()` drops the question and the code. So the app closes the dialog when it leaves the front, and asks for a new scan.
+- No address is shown, and the code's text is never kept.
+- No redirects and no proxy.
+- The question never says that this is surely the person's own PC.
+- `tick()` goes on while the question is open: only it drops the secret when the 2 minutes are over.
 
 A line in the iPad's log, "Connected at a new address", without the address, tells how often this happens, and whether by scan or
 by search.

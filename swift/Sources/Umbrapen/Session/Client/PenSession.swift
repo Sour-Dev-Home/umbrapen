@@ -20,9 +20,18 @@ struct PenSession {
     /// (web/src/session/penPhase.ts has the figures).
     private static let maxBufferedBytes = 1200
 
+    /// How long the PC has for a `HelloAck` that meets the address rule.
+    private static let confirmsWithin = Duration.seconds(5)
+
     let link: SessionLink
-    /// True once the PC has acknowledged a `Hello`: from then on it takes pen input.
+    /// Where this session runs.
+    let address: PCAddress
+    /// True once the PC has acknowledged a `Hello` and said that it listens at `address`: from then on it takes pen input.
     private(set) var isReady = false
+    /// Where the PC said that it listens, until its next `HelloAck`. It names no port, because every PC has the same.
+    private(set) var stated: PCAddress?
+    /// From the first `Hello` until the PC has confirmed its address.
+    private var confirmsUntil: Duration?
     /// The last that the PC told in this session.
     var view: ShownView?
     /// What the first `HelloAck` told, until the app has it.
@@ -32,8 +41,9 @@ struct PenSession {
     private var nextHello: Duration
     private var told: SurfaceSize?
 
-    init(link: SessionLink, capabilities: Capabilities, now: Duration) {
+    init(link: SessionLink, address: PCAddress, capabilities: Capabilities, now: Duration) {
         self.link = link
+        self.address = address
         self.capabilities = capabilities
         nextHello = now
     }
@@ -48,6 +58,7 @@ struct PenSession {
         guard isHelloDue, now >= nextHello else { return }
         nextHello = now + Self.helloEvery
         told = surface
+        if confirmsUntil == nil { confirmsUntil = now + Self.confirmsWithin }
         link.send(
             .hello(
                 Hello(
@@ -55,10 +66,26 @@ struct PenSession {
                     capabilities: capabilities, surfaceWidthPt: surface.widthPt, surfaceHeightPt: surface.heightPt)))
     }
 
-    mutating func acknowledged(_ ack: HelloAck) {
+    /// True when the PC has had its time to confirm its address, and hasn't.
+    func isOverdue(_ now: Duration) -> Bool {
+        guard !isReady, let confirmsUntil else { return false }
+        return now >= confirmsUntil
+    }
+
+    mutating func listens(at own: OwnAddress) {
+        stated = PCAddress(ipv4: own.ipv4, port: address.port)
+    }
+
+    /// The address rule (docs/find-the-pc-again.md): false when the PC didn't say just before that it listens at `address`.
+    /// Then a device in between may be passing everything on, and the session must end. Each `HelloAck` needs its own
+    /// statement.
+    mutating func acknowledged(_ ack: HelloAck) -> Bool {
+        guard stated == address else { return false }
+        stated = nil
         if !isReady { untoldCurve = ack.curve }
         isReady = true
         isHelloDue = false
+        return true
     }
 
     /// The curve that the app must still hear of. Nil from then on.

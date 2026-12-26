@@ -316,6 +316,8 @@ before a release shows it (decided by the maintainer, 2026-12-23). The limits on
   that aren't 0. Of web addresses it takes only `http://`, an IPv4 address, `:`, the port, `/#` and the 66 characters of a
   development build's code, with each number written the shortest way. In both forms it refuses port 0 and an address that
   starts with 0 or with 224 or more. `vectors/pairing-codes.json` has both forms and what must be refused.
+- **Reading isn't connecting:** the app connects to home addresses alone ("The PC's address"). The reader takes the others, so
+  that the app can say what is wrong with the code.
 
 **The Safari page** (development only, ADR 0011) takes the QR secret from the URL fragment, which isn't sent to the
 server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the address bar as soon as its script runs. A new secret in an open page loads the page again first, so that it is the one the agent serves now. It keeps its keys in memory only. `crypto.subtle` is unavailable there
@@ -342,7 +344,8 @@ server `[NEEDS VERIFICATION: cite RFC 3986 or 9110]`, and clears it from the add
 **The native app** (`swift/Sources/Umbrapen/Session`, tested against a fake agent, and its main paths
 against the real one, `SwiftCoreTests`) stores one pairing: the PC's
 address, `key_id` and key. The maintainer decided the points marked **M** on 2026-12-23; the rest is proposed.
-- **It remembers one PC (M),** and asks before a new code replaces it.
+- **It remembers one PC (M),** and asks before a new code replaces it. A code of the same PC only gives it a new address ("The
+  PC's address").
 
 It does as the page does, except:
 - **It stores the key before it sends `PairingKeyAck`.** When storing fails it sends none, and tries again with each copy of
@@ -351,7 +354,9 @@ It does as the page does, except:
   After 5 tries without success it says that it can't find the PC. Known cost: someone who watches another network can
   recognise the iPad there by its constant `key_id`.
 - **While it can't open any connection with a code,** it goes on for 2 minutes, because the user may still be answering
-  iPadOS's question about the local network. Once a connection opened, a handshake has its 5 s.
+  iPadOS's question about the local network.
+- **Each try has 2 s until a connection opens,** and from then on the handshake's 5 s. A connection that closes and opens again
+  doesn't start them over.
 - Its time limits use a clock that goes on while the iPad sleeps, so it doesn't look at the date. The times it sends are of
   the clock of the pen's samples.
 - A reply that comes after a handshake's 5 s isn't taken. When the user leaves, it sends `Bye` (finished), which also closes
@@ -392,6 +397,9 @@ one.
 - **A try is silent** when its handshake was sent for at least 2 s on one open connection, without a valid reply or a
   `Refused`. **It counts only when the next try with the earlier key reaches a `HelloAck`.** When that one gets no valid
   reply either, it is forgotten: the PC answered nobody. So at most one counts for each `HelloAck`.
+- **A try at another address than the stored one never counts as silent,** and the one before an address changes is forgotten.
+- **When the PC has another address, both keys get it if they had the same one before.** Otherwise only the answered one: the rule
+  above needs the same address, so the dead one would stay for ever if it were left behind.
 - That the new key once had a valid reply is stored with it at once, and the number of silent tries at that `HelloAck`, so
   that both hold after a restart.
 - **`Bye` 5 in a pen session deletes that session's key alone,** because the PC sends it for one `key_id`. The app goes on
@@ -449,8 +457,34 @@ which address it listens on, and the app can see that it is using another one
 - **It is the address that the listener is bound to,** also with a second adapter or a VPN, and never one that a request
   named. When the agent doesn't know it, or listens on IPv6, it sends none, and everything else goes on as usual.
 - **It is in no log, event, problem report or error text.**
-- A client that doesn't know the message ignores it (§3, rule 3). **No client acts on it yet:** the app's rule is step 3 of the
-  plan.
+- A client that doesn't know the message ignores it (§3, rule 3). The web page does.
+
+**What the native app does with it** (`ClientSession`, proposed):
+
+- **Each `HelloAck` needs an `OwnAddress` of its own before it, with the address that this session runs at.** Otherwise the app
+  drops the connection without a `Bye`, as when it breaks. Before the first one that has it, the app sends only `Hello`, `Pong`
+  and `Bye`, takes no `MirrorOffer`, doesn't say "connected" and replaces no stored address.
+- **The PC has 5 s for it,** from the first `Hello` on.
+- **It counts as no answer:** the waits between tries go on growing. So they also do when a session breaks this rule within 30 s
+  after it began to work: a connection that is always too slow would otherwise start a session every half second.
+- **When the PC stated another address, the next try goes there, once,** after the usual wait and with the same key. What is
+  stated there leads no further. After it the app is back at the address before, and a new statement there counts again.
+- **An address that met the rule is stored in place of the old one.** When storing fails, the pen works, and the next `HelloAck`
+  tries again.
+- **Only 10.x, 172.16 to 172.31 and 192.168.x with port 47810** (`AllowedAddresses`), checked before each connection. A code with
+  another address starts nothing, and a stated one isn't tried. A stored one keeps its key and asks for a scan.
+
+**A paired iPad scans a code** (`ClientSession.scan`, proposed). It tries its stored key at the code's address. The code's secret
+isn't used, and no `DeviceName` goes out.
+
+- **The rule above is met:** the address is stored and the secret dropped.
+- **No answer to any stored key on an open connection:** the app stops and asks whether to pair. Two keys are tried right after
+  each other. A yes pairs with the same code, unless its 2 minutes, counted from the scan, are over. When a `Refused` said
+  "update required", the question comes all the same and the app is told of the hint. It isn't authenticated, so it only adds words.
+- **No connection opens:** it goes on for the code's 2 minutes, then goes back to the stored address. The same when a key was
+  answered but the address not confirmed. No question in either case.
+- **The PC says goodbye,** such as "busy": it goes on trying there, also after the 2 minutes, for as long as every try ends with a
+  goodbye. After one that doesn't, it is as with no connection: a device in between may have passed on a single "busy".
 
 ### The view
 
