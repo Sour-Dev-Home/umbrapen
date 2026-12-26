@@ -51,10 +51,18 @@ internal sealed partial class WindowModel
         Refresh();
     }
 
+    private static string? WhyStopped(WaitEnd end) => end switch
+    {
+        WaitEnd.TimeOver => $"No iPad connected within {Connection.WaitingUs / (60 * SecondUs)} minutes.",
+        WaitEnd.Interrupted => "The PC was locked, asleep or busy.",
+        WaitEnd.NotReady => "The PC wasn't ready for over a minute.",
+        _ => null,
+    };
+
     private void FollowWaiting()
     {
         // The connection looks only once a second, and a pause or an iPad ends the wait at once.
-        var isWaiting = !IsPaused && !IsConnected && _connection.WaitsUntilUs is not null;
+        var isWaiting = !IsPaused && !IsConnected && _connection.IsWaiting;
         WaitingText = isWaiting ? OpenOnTheIPad + ForTheTestPage : null;
         CanConnect = !IsPaused && !IsConnected && !isWaiting && Devices.Count > 0;
     }

@@ -1,3 +1,5 @@
+using Umbrapen.Core;
+using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
 using Umbrapen.Session.Tests.Sessions;
 
@@ -31,14 +33,41 @@ public sealed class DesktopWatchTests : IDisposable
 
     [Theory]
     [InlineData(DesktopWatch.SessionChange, Lock)]
+    [InlineData(DesktopWatch.SessionChange, DesktopWatch.Unlock)]
     [InlineData(DesktopWatch.PowerChange, DesktopWatch.Suspend)]
-    public void A_lock_or_sleep_takes_the_pen_away(int message, int kind)
+    public void A_lock_an_unlock_or_a_sleep_takes_the_pen_away(int message, int kind)
     {
         Pass(message, kind);
 
         Assert.Equal(1, _world.Interruptions);
         _client.Send(_server, _world.PenFrame);
         Assert.Empty(_world.Input);
+    }
+
+    /// <summary>For the pen and a pairing code, an unlock is as good as a lock. Only nobody leaves with it.</summary>
+    [Theory]
+    [InlineData(Lock, 1)]
+    [InlineData(DesktopWatch.Unlock, 0)]
+    [InlineData(0xFF, 1)]
+    public void Every_change_of_the_session_ends_a_code_and_only_an_unlock_is_no_departure(int kind, int departures)
+    {
+        _server.ShowPairingCode();
+        var said = new List<LogEvent>();
+        _server.Happened += said.Add;
+
+        Pass(DesktopWatch.SessionChange, kind);
+
+        var status = _server.Status;
+        Assert.Equal((PairingStep.None, true, 1), (status.Pairing, status.IsWithheld, status.Withholdings));
+        Assert.Contains(LogEvent.PenOffLocked, said);
+        Assert.Equal(departures, status.Departures);
+        for (var turn = 0; turn < SettleTurns; turn++)
+        {
+            Assert.True(_server.Status.IsWithheld);
+            _server.Tick();
+        }
+
+        Assert.False(_server.Status.IsWithheld);
     }
 
     [Fact]

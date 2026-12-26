@@ -55,7 +55,7 @@ internal sealed partial class Connection(
         lock (_turn)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _timeRanOut = false;
+            _lastEnd = WaitEnd.None;
             var (isStopAsked, returning) = _pauses.Take();
             // Before anything new, so that a device from before the pause no longer keeps the port open.
             if (isStopAsked)
@@ -90,7 +90,7 @@ internal sealed partial class Connection(
             var (isStopAsked, returning) = _pauses.Take();
             // Pause() takes no lock, so the look before this one may have noted the end of the time after it.
             if (isStopAsked || returning is not null)
-                _timeRanOut = false;
+                _lastEnd = WaitEnd.None;
             if (isStopAsked)
                 Close();
             if (returning is not null)
@@ -106,9 +106,17 @@ internal sealed partial class Connection(
             if (!IsNeeded())
             {
                 // Before Close, which forgets the wait. Not for a pause, or when the last iPad was removed.
-                _timeRanOut = _waiting is { UntilUs: { } until } && clock.NowMicros >= until
-                    && !server.Status.IsPaused && Keys().Count > 0;
+                if (_waiting is { UntilUs: { } until } && clock.NowMicros >= until
+                    && !server.Status.IsPaused && Keys().Count > 0)
+                {
+                    _lastEnd = WaitEnd.TimeOver;
+                }
+
+                // Asked for while the pen is off after a lock, so its time hasn't begun: this port was from before the
+                // click, and a later look opens a new one.
+                var asked = _waiting is { UntilUs: null } && !server.Status.IsPaused ? _waiting : null;
                 Close();
+                _waiting = asked;
                 _pauses.Forget();
                 return;
             }
@@ -136,7 +144,7 @@ internal sealed partial class Connection(
     /// <param name="connectedKeyId">The iPad that was connected just before, which may come back.</param>
     public void Pause(byte[]? connectedKeyId)
     {
-        _timeRanOut = false;
+        _lastEnd = WaitEnd.None;
         _pauses.Pause(connectedKeyId is null ? null : Convert.ToHexString(connectedKeyId));
     }
 
@@ -167,7 +175,7 @@ internal sealed partial class Connection(
             return;
         }
 
-        if (Open(_adapter) is { } problem)
+        if (Open(_adapter, keepsBroken: true) is { } problem)
         {
             Close();
             _pauses.Forget();
@@ -211,7 +219,8 @@ internal sealed partial class Connection(
     }
 
     /// <param name="only">The one adapter that will do, or null for any.</param>
-    private ConnectionProblem? Open(NetworkAdapter? only = null)
+    /// <param name="keepsBroken">Whether an open port stays also when it takes no connections.</param>
+    private ConnectionProblem? Open(NetworkAdapter? only = null, bool keepsBroken = false)
     {
         var network = Find();
         if (network is not HomeNetwork.Found { Adapter: var adapter })
@@ -220,7 +229,7 @@ internal sealed partial class Connection(
             return ConnectionProblem.NetworkChanged;
         // A click opens a new port when this one takes no connections: a dead one never recovers by itself. The end of a
         // pause doesn't, because closing would tell the iPad to forget its key.
-        if (Port is { } port && adapter == _adapter && (only is not null || !port.IsBroken()))
+        if (Port is { } port && adapter == _adapter && (keepsBroken || !port.IsBroken()))
             return null;
 
         Close();

@@ -35,6 +35,8 @@ awake and unlocked.
 | "The network changed, so your iPad was disconnected. Connect it again with a new code." | Press "Add iPad" and scan the code |
 | "The network changed, so Umbrapen stopped waiting for your iPad. Choose Connect iPad to wait again." | Choose "Connect iPad" |
 | "Stopped waiting": "No iPad connected within 10 minutes. Click Connect iPad to try again." | Open Umbrapen on your iPad, then choose "Connect iPad" |
+| "Stopped waiting": "The PC was locked, asleep or busy. Click Connect iPad to try again." | Choose "Connect iPad". A Windows prompt that asks for an administrator's permission also causes this: answer it first |
+| "Stopped waiting": "The PC wasn't ready for over a minute. Click Connect iPad to try again." | Choose "Connect iPad". If it stays, restart Umbrapen |
 
 ## Pairing is refused or fails
 

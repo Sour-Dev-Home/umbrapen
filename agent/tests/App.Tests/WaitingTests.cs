@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net;
+using Umbrapen.Core;
 using Umbrapen.Platform;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Pairing;
@@ -129,6 +130,204 @@ public sealed partial class WaitingTests : IDisposable
         Later(1);
 
         IsWaiting();
+    }
+
+    /// <summary>
+    /// The lock ended a code whose port is still open when the user presses "Connect iPad". It closes as always, and the
+    /// wait begins once the desktop has stayed open, as if the port had been closed at the click.
+    /// </summary>
+    [Fact]
+    public void Right_after_unlocking_with_the_port_still_open_the_click_is_not_forgotten()
+    {
+        ClickRightAfterUnlocking();
+
+        _connection.Tick();
+        Closed();
+        Later(1);
+
+        IsWaiting();
+        Assert.Equal(_world.NowMicros + 600_000_000, _connection.WaitsUntilUs);
+        Assert.Equal(2, _network.Opened.Count);
+        Later(TenMinutes - 1);
+        IsWaiting();
+        Later(1);
+        Closed();
+    }
+
+    [Theory]
+    [InlineData("pause", false)]
+    [InlineData("pause", true)]
+    [InlineData("last iPad removed", false)]
+    [InlineData("last iPad removed", true)]
+    [InlineData("stop", false)]
+    [InlineData("stop", true)]
+    [InlineData("lock", false)]
+    [InlineData("lock", true)]
+    public void What_ends_a_wait_ends_one_that_has_not_begun(string what, bool isPortClosed)
+    {
+        ClickRightAfterUnlocking();
+        if (isPortClosed)
+            _connection.Tick();
+
+        switch (what)
+        {
+            case "pause":
+                Pause();
+                Later(1);
+                Resume();
+                break;
+            case "last iPad removed":
+                Assert.True(_store.Remove(DeviceId));
+                Later(2);
+                // The wait was for the one that was there.
+                Pair(DeviceId);
+                break;
+            case "stop":
+                _connection.StopWaiting();
+                break;
+            default:
+                _server.SessionChanged();
+                break;
+        }
+
+        Later(5);
+
+        Closed();
+        Assert.Single(_network.Opened);
+    }
+
+    /// <summary>The PC was back before the click, and only the word of it came later.</summary>
+    [Theory]
+    [InlineData("a stall", false)]
+    [InlineData("a stall", true)]
+    [InlineData("the message that the PC woke up", false)]
+    [InlineData("the message that the PC woke up", true)]
+    public void News_of_a_sleep_that_was_over_does_not_take_the_click_away(string news, bool isAtOnce)
+    {
+        Pair(DeviceId);
+        _world.NowMicros += 3_000 * World.Ms;
+        if (news != "a stall")
+            _server.Tick();
+        Assert.Null(_connection.StartWaiting());
+        if (!isAtOnce)
+            _world.NowMicros += 900 * World.Ms;
+
+        if (news == "a stall")
+            _server.Tick();
+        else
+            _server.Resumed();
+        _connection.Tick();
+
+        // As after every sleep: closed until the pen is free again.
+        Closed();
+        Later(2);
+        IsWaiting();
+        Later(TenMinutes - 2);
+        IsWaiting();
+        Later(3);
+        Closed();
+    }
+
+    [Fact]
+    public void The_message_that_the_PC_woke_up_ends_a_wait_that_has_long_begun()
+    {
+        Pair(DeviceId);
+        _connection.StartWaiting();
+        Later(71);
+
+        _server.Resumed();
+        _connection.Tick();
+        Closed();
+        Later(5);
+
+        Closed();
+        Assert.Equal(WaitEnd.Interrupted, _connection.LastEnd);
+    }
+
+    /// <summary>
+    /// Nobody can tell whether this stall was over at the click or whether the PC fell asleep right after it.
+    /// </summary>
+    [Fact]
+    public void A_stall_that_goes_on_for_over_a_second_after_the_click_ends_it()
+    {
+        Pair(DeviceId);
+        _world.NowMicros += 3_000 * World.Ms;
+        Assert.Null(_connection.StartWaiting());
+        _world.NowMicros += 1_001 * World.Ms;
+
+        Later(5);
+
+        Closed();
+        Assert.Equal(WaitEnd.Interrupted, _connection.LastEnd);
+        Assert.Empty(_network.Opened);
+    }
+
+    /// <summary>The server ticks on, and only the connection hangs, before or while it opens the port.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_click_opens_nothing_much_later(bool isWhileOpening)
+    {
+        ClickRightAfterUnlocking();
+        _connection.Tick();
+        Closed();
+        if (isWhileOpening)
+            _network.OnListen = () => _world.NowMicros += 71_000 * World.Ms;
+
+        for (var turn = 0; turn < (isWhileOpening ? 10 : 710); turn++)
+        {
+            _world.NowMicros += 100 * World.Ms;
+            _server.Tick();
+        }
+
+        _connection.Tick();
+
+        Closed();
+        Assert.Equal(WaitEnd.NotReady, _connection.LastEnd);
+        Later(5);
+        Closed();
+    }
+
+    /// <summary>The click has to wait because the connection hangs in a call of Windows.</summary>
+    [Fact]
+    public void A_lock_while_the_click_waits_for_the_connection_ends_it()
+    {
+        Pair(DeviceId);
+        using var isAsked = new ManualResetEventSlim();
+        var clock = new HeardClock(_world);
+        using var connection = new Connection(_server, _store, clock, _network.Parts(_server), _lost.Add);
+        var click = new Thread(() => connection.StartWaiting());
+        _network.OnListen = () =>
+        {
+            _network.OnListen = null;
+            clock.OnAsked = isAsked.Set;
+            click.Start();
+            isAsked.Wait(TimeSpan.FromSeconds(2));
+            _server.SessionChanged();
+            for (var turn = 0; turn < 10; turn++)
+                _server.Tick();
+        };
+
+        connection.StartPairing();
+        Assert.True(click.Join(TimeSpan.FromSeconds(10)));
+
+        Assert.Equal((WaitEnd.Interrupted, false), (connection.LastEnd, connection.IsWaiting));
+        Assert.Equal(0, _network.OpenPorts);
+    }
+
+    private sealed class HeardClock(IClock clock) : IClock
+    {
+        public Action? OnAsked { get; set; }
+
+        public long NowMicros
+        {
+            get
+            {
+                var now = clock.NowMicros;
+                OnAsked?.Invoke();
+                return now;
+            }
+        }
     }
 
     [Fact]
@@ -546,6 +745,22 @@ public sealed partial class WaitingTests : IDisposable
         Closed();
     }
 
+    /// <summary>The wait was over when the iPad came, so nothing says later that the lock ended it.</summary>
+    [Fact]
+    public void A_lock_right_after_an_iPad_has_connected_leaves_it_alone()
+    {
+        Pair(DeviceId);
+        _connection.StartWaiting();
+        Connect(DeviceId);
+
+        _server.SessionChanged();
+        _connection.Tick();
+
+        Assert.True(_connection.IsOpen);
+        Assert.NotNull(_server.Status.ConnectedKeyId);
+        Assert.Equal((WaitEnd.None, false), (_connection.LastEnd, _connection.IsWaiting));
+    }
+
     [Fact]
     public void Stop_leaves_an_iPad_that_has_just_connected_alone()
     {
@@ -585,6 +800,18 @@ public sealed partial class WaitingTests : IDisposable
 
         Closed();
         Assert.Throws<ObjectDisposedException>(() => _connection.StartWaiting());
+    }
+
+    private void ClickRightAfterUnlocking()
+    {
+        Pair(DeviceId);
+        Assert.IsType<PairingStart.Ready>(_connection.StartPairing());
+        Later(1);
+        _server.SessionChanged();
+
+        Assert.Null(_connection.StartWaiting());
+        Assert.True(_connection.IsOpen);
+        Assert.Null(_connection.WaitsUntilUs);
     }
 
     /// <summary>Time goes by with the app's own ticks: 10 a second for the server, one for the connection.</summary>

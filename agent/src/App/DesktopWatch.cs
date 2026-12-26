@@ -11,6 +11,7 @@ namespace Umbrapen.App;
 internal sealed partial class DesktopWatch : IDisposable
 {
     internal const int SessionChange = 0x02B1; // WM_WTSSESSION_CHANGE, winuser.h
+    internal const int Unlock = 0x8; // WTS_SESSION_UNLOCK, winuser.h
     internal const int PowerChange = 0x0218; // WM_POWERBROADCAST, winuser.h
     internal const int Suspend = 0x4; // PBT_APMSUSPEND, winuser.h
     internal const int ResumeAutomatic = 0x12; // PBT_APMRESUMEAUTOMATIC, winuser.h
@@ -74,7 +75,9 @@ internal sealed partial class DesktopWatch : IDisposable
     {
         try
         {
-            if (message == SessionChange)
+            if (message == SessionChange && kind == Unlock)
+                server.Unlocked();
+            else if (message == SessionChange)
                 server.SessionChanged();
             else if (message == PowerChange && kind == Suspend)
                 server.Suspending();

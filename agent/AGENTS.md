@@ -2,6 +2,9 @@
 
 - **Check:** `bash scripts/check.sh agent` from the repository root: locked restore, format, build, tests.
 - **Random input:** those tests run a few fixed seeds. `UMBRAPEN_LONG_TESTS=30` runs 30 times as many, by hand only.
+- **A day in the life:** `tests/Day.Tests` runs the real server, stores, connection and window model through hours of use
+  in random order, on a made-up clock, and checks the rules in `Rule.cs` after every step. The check runs a few
+  fixed days. New ones, only by hand, or a failed one again: `bash scripts/dev/day.sh`, which says how to keep a finding.
 - **Leaks:** `tests/Leak.Tests` repeats what the program does for days and fails when memory, handles, windows, timers or
   listeners grow with the count. The check runs its short version. The long one, about 6 minutes, by hand:
   `UMBRAPEN_LONG_TESTS=16 dotnet run --project tests/Leak.Tests` in this folder. For the real program,

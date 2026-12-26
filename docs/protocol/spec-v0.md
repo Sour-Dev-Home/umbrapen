@@ -744,7 +744,8 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   and on "Connect iPad" the port opens after the same checks for 10 minutes, when a device is paired. The pairing code is
   deleted first, also a used one, so only a saved key gets an answer. It ends when a device connects (the 2 minutes above
   then apply), and for good with a pause, a lock, a sleep, a gap in the server's ticks, "Add iPad", "Stop waiting" or the
-  removal of the last device. While the PC is locked it doesn't start. A move to another private network that gives the PC the same address and mask
+  removal of the last device. While the PC is locked it doesn't start. The exceptions, a click while the pen is off and
+  news of a sleep or an unlock that was over at the click, are in ADR 0018's rows of 2026-12-26. A move to another private network that gives the PC the same address and mask
   is noticed when Windows gives it another id `[NEEDS VERIFICATION: when Windows does, and how soon]`. Not noticed: such a
   network that Windows takes for the same one, and firewall rules for all programs. The listener's own subnet check holds
   in both cases.

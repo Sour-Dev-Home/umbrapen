@@ -103,7 +103,7 @@ internal sealed partial class WindowModel
             }
 
             // When nobody came in time, this may be why.
-            var stays = Page == WindowPage.Expired || (Home == HomeState.Idle && _connection.TimeRanOut);
+            var stays = Page == WindowPage.Expired || (Home == HomeState.Idle && _connection.LastEnd == WaitEnd.TimeOver);
             Say(stays ? _keptOut : KeptOut.None);
             return;
         }

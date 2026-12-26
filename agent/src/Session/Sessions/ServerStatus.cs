@@ -15,14 +15,25 @@ namespace Umbrapen.Session.Sessions;
 /// Whether the pen is still held off for a sleep, longer than the usual second. True for a sleep Windows gave up.
 /// </param>
 /// <param name="IsStalled">Whether the ticks have stopped coming, so that all input is dropped.</param>
-/// <param name="IsWithheld">Whether the desktop hasn't been open for long enough for the pen.</param>
+/// <param name="IsWithheld">
+/// Whether the desktop hasn't been open for long enough for the pen, or the ticks are missing and nobody knows.
+/// </param>
 /// <param name="Withholdings">
 /// Grows with every lock, sleep, change of user, other desktop or gap in the ticks, also with one that is over again.
 /// </param>
 /// <param name="Sessions">
 /// Grows with every pen session, also when an iPad comes back so fast that it never seems to have been away.
 /// </param>
+/// <param name="Departures">
+/// Grows with those withholdings after which the user may have left just now: all but a gap in the ticks, waking up and
+/// the message of an unlock.
+/// </param>
+/// <param name="InDoubtBeforeUs">
+/// A user who did something before this may have left since: it is a second before the end of the latest gap in the ticks,
+/// and nobody knows where in the gap the PC slept.
+/// </param>
 internal sealed record ServerStatus(
     bool IsPaused, byte[]? ConnectedKeyId, PairingStep Pairing, long? LastPenInputUs = null,
     bool PairingFailed = false, bool IsDesktopClosed = false, bool IsAwaitingSleep = false, bool IsStalled = false,
-    bool IsWithheld = false, long Withholdings = 0, long Sessions = 0);
+    bool IsWithheld = false, long Withholdings = 0, long Sessions = 0, long Departures = 0,
+    long InDoubtBeforeUs = long.MinValue);

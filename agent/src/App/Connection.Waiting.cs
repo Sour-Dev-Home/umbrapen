@@ -1,3 +1,5 @@
+using Umbrapen.Platform;
+
 namespace Umbrapen.App;
 
 /// <summary>The time in which an iPad that is already paired can connect without a new code (ADR 0018).</summary>
@@ -6,18 +8,30 @@ internal sealed partial class Connection
     /// <summary>How long the port stays open for a paired iPad that doesn't come.</summary>
     internal const long WaitingUs = 600_000_000;
 
+    /// <summary>
+    /// How long a click may wait for the port to open. The pen is off for up to 60 s after a sleep that Windows gave up.
+    /// </summary>
+    internal const long ReadyWithinUs = 70_000_000;
+
     private volatile Waiting? _waiting;
+
+    /// <summary>
+    /// Whether somebody asked for a paired iPad, also while the port can't open yet because the pen is off.
+    /// </summary>
+    public bool IsWaiting => _waiting is not null;
 
     /// <summary>Until when the port is open for any paired iPad, or null.</summary>
     public long? WaitsUntilUs => _waiting?.UntilUs;
 
-    private volatile bool _timeRanOut;
+    private volatile WaitEnd _lastEnd;
+    private long _sessionsAtClick;
 
     /// <summary>
-    /// Whether the last wait closed the port because its time was over, and nothing has happened since: no "Connect
-    /// iPad", no "Add iPad" and no pause. An iPad can't connect without one of those.
+    /// Why the last wait ended by itself, as long as nothing has happened since: no "Connect iPad", no "Add iPad", no
+    /// pause and no iPad since the click, however short its visit. One can come without the others in the 2 minutes after
+    /// a lost connection.
     /// </summary>
-    public bool TimeRanOut => _timeRanOut;
+    public WaitEnd LastEnd => server.Status.Sessions == Volatile.Read(ref _sessionsAtClick) ? _lastEnd : WaitEnd.None;
 
     /// <summary>
     /// "Connect iPad": opens the port for 10 minutes for the iPads that are already paired. Nothing happens without
@@ -26,17 +40,19 @@ internal sealed partial class Connection
     /// <returns>Why the port can't open, or null.</returns>
     public ConnectionProblem? StartWaiting()
     {
+        var asked = Asked();
         lock (_turn)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            _timeRanOut = false;
+            _lastEnd = WaitEnd.None;
             if (server.Status.IsPaused)
                 return null;
             // Now: the next check would close the new wait for a pause that is already over. An iPad that was to come
             // back after it is one of those that are waited for.
             if (_pauses.Take().Stop)
                 Close();
-            AskToWait();
+            // Without a usable network, as the Wi-Fi right after a sleep, the one that is there at the opening counts.
+            AskToWait(asked with { Network = (Find() as HomeNetwork.Found)?.Adapter });
             return OpenWhenAllowed();
         }
     }
@@ -50,8 +66,9 @@ internal sealed partial class Connection
     {
         if (!parts.HasListener)
             return;
+        var asked = Asked();
         lock (_turn)
-            AskToWait();
+            AskToWait(asked);
     }
 
     /// <summary>"Stop waiting": closes the port, unless an iPad has connected in the meantime.</summary>
@@ -71,11 +88,40 @@ internal sealed partial class Connection
         }
     }
 
-    private void AskToWait()
+    /// <summary>
+    /// The click as it was made: read it before taking the lock, which another thread can hold for long. The user may
+    /// be gone when it lets go.
+    /// </summary>
+    private Waiting Asked()
     {
         var status = server.Status;
-        if (status.ConnectedKeyId is null && Keys().Count > 0)
-            _waiting = new Waiting(status.Withholdings, UntilUs: null);
+        return new Waiting(clock.NowMicros, status.Departures, status.Withholdings, status.Sessions);
+    }
+
+    private void AskToWait(Waiting asked)
+    {
+        if (server.Status.ConnectedKeyId is not null || Keys().Count == 0)
+            return;
+        Volatile.Write(ref _sessionsAtClick, asked.Sessions);
+        _waiting = asked;
+    }
+
+    /// <summary>Why this wait can't go on, or None.</summary>
+    private WaitEnd WhyOver(Waiting waiting)
+    {
+        var status = server.Status;
+        var isOld = clock.NowMicros - waiting.AskedUs > ReadyWithinUs;
+        if (status.Departures != waiting.Departures || waiting.AskedUs < status.InDoubtBeforeUs
+            // News of a sleep that comes so long after the click is about a later one.
+            || (waiting.UntilUs is not null && isOld && status.Withholdings != waiting.Withholdings))
+        {
+            return WaitEnd.Interrupted;
+        }
+
+        if (waiting.UntilUs is not null || !isOld)
+            return WaitEnd.None;
+        // The PC was ready once, and then something put the wait off.
+        return waiting.HasBegun ? WaitEnd.Interrupted : WaitEnd.NotReady;
     }
 
     /// <summary>Opens the port that was asked for. After a lock that is only just over, a later check does it.</summary>
@@ -85,19 +131,42 @@ internal sealed partial class Connection
         if (_waiting is not { UntilUs: null } asked || server.Status is { IsPaused: true } or { IsWithheld: true })
             return null;
         var isWaiting = false;
+        var before = Port;
         try
         {
+            // The click may have waited for this connection's lock.
+            _lastEnd = WhyOver(asked);
+            if (_lastEnd != WaitEnd.None)
+                return null;
             // Before the port is open: from then on only a saved key ID gets an answer.
             server.ForgetPairingCode();
-            if (Open() is { } problem)
+            if (Open(asked.Network) is { } problem)
             {
                 return problem == ConnectionProblem.NetworkChanged
                     ? ConnectionProblem.NetworkChangedWhileWaiting
                     : problem;
             }
 
+            // Again, because Windows can take long to answer and the user may be gone by now.
+            _lastEnd = WhyOver(asked);
+            if (_lastEnd != WaitEnd.None)
+                return null;
+            var status = server.Status;
+            if (status.IsPaused)
+                return null;
+            if (status.IsWithheld)
+            {
+                // The click stays, for a later check. A port from before it may still be there for an iPad that lost its
+                // connection, and one that has just connected would forget its key.
+                if (Port != before && server.Status.ConnectedKeyId is null)
+                    Close();
+                _waiting = asked with { Withholdings = status.Withholdings };
+                isWaiting = true;
+                return null;
+            }
+
             _knownKeys = Keys();
-            _waiting = asked with { UntilUs = clock.NowMicros + WaitingUs };
+            _waiting = asked with { UntilUs = clock.NowMicros + WaitingUs, Network = _adapter, HasBegun = true };
             isWaiting = true;
             return null;
         }
@@ -113,24 +182,46 @@ internal sealed partial class Connection
     }
 
     /// <summary>
-    /// Ends the wait after a lock or a sleep, as those end a pairing code (threat 30), and opens the port that the start
-    /// asked for.
+    /// Ends the wait after a lock or a sleep, as those end a pairing code (threat 30), and opens the port that was asked
+    /// for. News of a sleep or a lock that was over before the click only puts the wait off until the pen is free again.
     /// </summary>
     private void FollowWaiting()
     {
-        if (_waiting is { } waiting && waiting.Withholdings != server.Status.Withholdings)
-        {
+        // An iPad came, so nothing that happens now ends the wait for it.
+        if (server.Status.ConnectedKeyId is not null)
             _waiting = null;
-            // With an open port, the 2 minutes of an iPad from an earlier pause go on.
-            if (Port is null)
-                _pauses.Forget();
+        if (_waiting is { } waiting)
+        {
+            // Before the port opens for nobody: the last iPad may be gone since the click.
+            var isForNobody = Keys().Count == 0;
+            var (why, withholdings) = (WhyOver(waiting), server.Status.Withholdings);
+            if (isForNobody || why != WaitEnd.None)
+            {
+                _waiting = null;
+                if (!isForNobody && !server.Status.IsPaused)
+                    _lastEnd = why;
+                // With an open port, the 2 minutes of an iPad from an earlier pause go on.
+                if (Port is null)
+                    _pauses.Forget();
+            }
+            else if (withholdings != waiting.Withholdings)
+            {
+                _waiting = waiting with { Withholdings = withholdings, UntilUs = null };
+            }
         }
 
         if (OpenWhenAllowed() is { } problem)
             onLost(problem);
     }
 
-    /// <param name="Withholdings">What the server had counted when the user, or the start, asked.</param>
+    /// <param name="AskedUs">When the user, or the start, asked.</param>
+    /// <param name="Departures">What the server had counted then.</param>
+    /// <param name="Withholdings">What it had counted at the last look.</param>
+    /// <param name="Sessions">How many pen sessions there had been then.</param>
     /// <param name="UntilUs">Null until the port is open.</param>
-    private sealed record Waiting(long Withholdings, long? UntilUs);
+    /// <param name="Network">The only one that will do: that of the click, or where the port was open. Null for any.</param>
+    /// <param name="HasBegun">Whether the port was open for it once.</param>
+    private sealed record Waiting(
+        long AskedUs, long Departures, long Withholdings, long Sessions, long? UntilUs = null,
+        NetworkAdapter? Network = null, bool HasBegun = false);
 }
