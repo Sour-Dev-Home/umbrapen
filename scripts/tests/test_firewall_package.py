@@ -257,7 +257,7 @@ function global:dotnet { Note 'dotnet' }
 exit $LASTEXITCODE
 """
 
-SECRET = "SomebodysOwnProgram"
+STRANGER = "SomebodysOwnProgram"
 WAY_OUT = 'Do not go on with "update". Clean up now'
 
 
@@ -307,13 +307,13 @@ class ScriptCase(unittest.TestCase):
                 "Profiles": 2, "EdgeTraversalOptions": 0, "InterfaceTypes": "All", "LocalUserOwner": "", **changes}
 
     def set_rules(self, rules: list[dict] | None, names: list[str] | None = None) -> None:
-        others = [self.rule(Name=SECRET, ApplicationName=f"X:\\{SECRET}\\PenTest.exe", RemoteAddresses="192.0.2.7"),
-                  self.rule(Name=SECRET, ApplicationName=None, Protocol=256, LocalPorts=None)]
+        others = [self.rule(Name=STRANGER, ApplicationName=f"X:\\{STRANGER}\\PenTest.exe", RemoteAddresses="192.0.2.7"),
+                  self.rule(Name=STRANGER, ApplicationName=None, Protocol=256, LocalPorts=None)]
         named = [{"Name": f"{{A-RULE-{number}}}", "Program": rule["ApplicationName"], "DisplayName": rule["Name"],
                   "Description": "", "Group": ""} for number, rule in enumerate(rules or [])]
         for entry, name in zip(named, names or []):
             entry["Name"] = name
-        named.append({"Name": SECRET, "Program": f"X:\\{SECRET}\\PenTest.exe", "DisplayName": SECRET, "Description": "",
+        named.append({"Name": STRANGER, "Program": f"X:\\{STRANGER}\\PenTest.exe", "DisplayName": STRANGER, "Description": "",
                       "Group": ""})
         text = json.dumps({"rules": None if rules is None else others + rules, "names": named})
         self.firewall.write_text(text, encoding="ascii")
@@ -342,7 +342,7 @@ class ScriptCase(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.calls(), [])
         self.assertEqual(self.files(), before)
-        for private in (SECRET, "192.0.2.7", str(self.tmp), self.tmp.name):
+        for private in (STRANGER, "192.0.2.7", str(self.tmp), self.tmp.name):
             self.assertNotIn(private, out)
         return out
 
@@ -418,7 +418,7 @@ class ScriptCase(unittest.TestCase):
         self.register()
         self.set_rules([self.rule()])
         text = json.loads(self.firewall.read_text(encoding="ascii"))
-        text["names"] = [entry for entry in text["names"] if entry["Name"] == SECRET]
+        text["names"] = [entry for entry in text["names"] if entry["Name"] == STRANGER]
         self.firewall.write_text(json.dumps(text), encoding="ascii")
         self.assertIn("PowerShell's own list has 0", self.look())
 
