@@ -31,6 +31,23 @@ packet is worse than skipping it. `spec-v0.md` §4 already assumes a channel tha
 - **Apple's device service on Windows:** what must be installed, and under which terms `[NEEDS VERIFICATION]`, before
   the USB work.
 
+## What UDP would cost (note of 2026-12-26)
+
+Collected with the measurement in [`tcp-and-udp-for-the-pen.md`](../reference/tcp-and-udp-for-the-pen.md), which advises not to
+build UDP before real loss on Wi-Fi is measured. It decides nothing.
+
+- **Strangers reach our code sooner.** TCP's own handshake shows that a sender's address is real; with UDP it can be forged. The
+  own-network check ([0012](0012-when-and-where-the-agent-listens.md)) would run on each packet and could believe a forged address.
+- **Answers bigger than questions.** A `HandshakeInit` has 66 bytes and its reply 69 (`spec-v0.md` §5). Someone who recorded one
+  could have replies sent to a forged address. QUIC allows three times the bytes received
+  ([source](../raw-sources/rfc-9000-amplification-limit.md)), so this is small, but it needs a limit and a test.
+- **A second firewall rule,** for UDP, in the scripts and the Store package, with the same open question about outside senders.
+- **Pictures stay on TCP,** so there are two kinds of connection to open, lose and find again.
+- **The Safari page stays on WebSocket:** two ways to maintain and test.
+- **Repeated frames** need a rule in the protocol for several frames in one packet.
+- **Tests and review:** loss, reordering and copies through the whole agent, a fuzz target for the new entrance, and a security
+  review under [0011](0011-security-model-noise-pairing-and-limits.md).
+
 ## Consequences
 
 - Latency numbers from the Safari page are reported as the prototype's, never the product's.

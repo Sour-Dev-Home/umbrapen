@@ -10,7 +10,9 @@ Paths under `apple:` belong to `https://developer.apple.com/documentation/`, tho
 2. **The pen in the app:** `touches…` methods with coalesced and predicted touches, `UIUpdateLink` for early delivery, our own
    ink with Metal, and the present encrypted connection. Film with each option on and off.
 3. **Pictures stay JPEG:** send only changed rectangles, then a sharper picture once the screen is still.
-4. **Transport stays TCP** with `noDelay`, and only the latest picture counts. UDP only if the slowest 5% stay bad.
+4. **Transport stays TCP** with `noDelay`, and only the latest picture counts. UDP only by the proposed limits (not
+   yet decided) in [`tcp-and-udp-for-the-pen.md`](tcp-and-udp-for-the-pen.md), "What would decide it" (until 2026-12-26: "if the slowest 5% stay
+   bad", which doesn't show the harm of 1% loss).
 5. **Video only if JPEG fails** on bandwidth or on the slowest 5%. A cable comes last.
 
 ## The pen and its ink

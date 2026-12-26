@@ -1,0 +1,106 @@
+Docker 29.9.3
+Linux 6.6.114.1-microsoft-standard-WSL2; tc utility, iproute2-6.15.0, libbpf 1.5.0; Python 3.12.16; congestion control cubic
+wires, seed 1: sent 183912 frames, at most 8.0 ms late, 0 refused
+  ss -ti, nothing changed: rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10
+  ss -ti, good: rto:204 cwnd:10 | rto:208 cwnd:10 | rto:204 cwnd:10 | rto:208 cwnd:10
+  ss -ti, busy: delay varies: rto:216 cwnd:10 retrans:0/1 | rto:216 cwnd:10 | rto:220 cwnd:10 | rto:220 cwnd:10
+  ss -ti, stops 30-50 ms each second: rto:208 cwnd:10 retrans:0/1 | rto:208 cwnd:10 retrans:0/2 | rto:208 cwnd:10 retrans:0/1 | rto:208 cwnd:10
+  ss -ti, 0.5 % lost: rto:208 cwnd:3 ssthresh:2 retrans:0/7 | rto:208 cwnd:3 ssthresh:2 retrans:0/5 | rto:208 cwnd:2 ssthresh:2 retrans:0/7 | rto:208 cwnd:4 ssthresh:4 retrans:0/2
+  ss -ti, 1 % lost: rto:208 cwnd:4 ssthresh:3 retrans:0/11 | rto:208 cwnd:2 ssthresh:2 retrans:0/22 | rto:204 cwnd:4 ssthresh:2 retrans:0/12 | rto:208 cwnd:2 ssthresh:2 retrans:0/21
+  ss -ti, 3 % lost: rto:208 cwnd:3 ssthresh:2 retrans:0/41 | rto:208 cwnd:4 ssthresh:2 retrans:0/47 | rto:208 cwnd:2 ssthresh:2 retrans:0/43 | rto:208 cwnd:2 ssthresh:2 retrans:0/39
+  ss -ti, all lost 20-80 ms every 3 s: rto:208 cwnd:2 ssthresh:2 retrans:0/10 | rto:208 cwnd:2 ssthresh:2 retrans:0/15 | rto:208 cwnd:2 ssthresh:2 retrans:0/10 | rto:208 cwnd:2 ssthresh:2 retrans:0/16
+pictures, seed 1: sent 45978 frames, at most 6.1 ms late, 0 refused
+  ss -ti, pictures: rto:220 cwnd:10 | rto:208 cwnd:10 | rto:216 cwnd:10 | rto:212 cwnd:10
+  ss -ti, pictures, 1 % lost: rto:208 cwnd:3 ssthresh:2 retrans:0/11 | rto:208 cwnd:2 ssthresh:2 retrans:0/14 | rto:208 cwnd:2 ssthresh:2 retrans:0/15 | rto:208 cwnd:2 ssthresh:2 retrans:0/18
+pictures, 1 % lost: 22 pictures a second
+pictures: 60 pictures a second
+wires, seed 2: sent 183504 frames, at most 16.9 ms late, 0 refused
+  ss -ti, nothing changed: rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10
+  ss -ti, good: rto:208 cwnd:10 | rto:208 cwnd:10 | rto:204 cwnd:10 | rto:208 cwnd:10
+  ss -ti, busy: delay varies: rto:220 cwnd:10 retrans:0/1 | rto:216 cwnd:10 retrans:0/1 | rto:216 cwnd:10 | rto:216 cwnd:10
+  ss -ti, stops 30-50 ms each second: rto:208 cwnd:10 retrans:0/4 | rto:208 cwnd:10 retrans:0/1 | rto:208 cwnd:10 retrans:0/4 | rto:208 cwnd:10 retrans:0/3
+  ss -ti, 0.5 % lost: rto:208 cwnd:4 ssthresh:3 retrans:0/7 | rto:208 cwnd:2 ssthresh:2 retrans:0/10 | rto:208 cwnd:4 ssthresh:4 retrans:0/2 | rto:208 cwnd:2 ssthresh:2 retrans:0/7
+  ss -ti, 1 % lost: rto:204 cwnd:2 ssthresh:2 retrans:0/13 | rto:208 cwnd:3 ssthresh:2 retrans:0/13 | rto:208 cwnd:2 ssthresh:2 retrans:0/7 | rto:208 cwnd:2 ssthresh:2 retrans:0/23
+  ss -ti, 3 % lost: rto:208 cwnd:3 ssthresh:2 retrans:0/36 | rto:208 cwnd:2 ssthresh:2 retrans:0/53 | rto:208 cwnd:4 ssthresh:2 retrans:0/39 | rto:208 cwnd:2 ssthresh:2 retrans:0/38
+  ss -ti, all lost 20-80 ms every 3 s: rto:208 cwnd:2 ssthresh:2 retrans:0/14 | rto:208 cwnd:2 ssthresh:2 retrans:0/8 | rto:208 cwnd:2 ssthresh:2 retrans:0/15 | rto:208 cwnd:2 ssthresh:2 retrans:0/14
+pictures, seed 2: sent 45876 frames, at most 13.8 ms late, 0 refused
+  ss -ti, pictures: rto:212 cwnd:10 | rto:208 cwnd:10 | rto:208 cwnd:10 | rto:212 cwnd:10
+  ss -ti, pictures, 1 % lost: rto:208 cwnd:2 ssthresh:2 retrans:0/9 | rto:208 cwnd:4 ssthresh:2 retrans:0/14 | rto:208 cwnd:4 ssthresh:2 retrans:0/15 | rto:208 cwnd:4 ssthresh:3 retrans:0/15
+pictures, 1 % lost: 22 pictures a second
+pictures: 60 pictures a second
+wires, seed 3: sent 185496 frames, at most 36.6 ms late, 0 refused
+  ss -ti, nothing changed: rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10
+  ss -ti, good: rto:208 cwnd:10 | rto:208 cwnd:10 | rto:208 cwnd:10 | rto:208 cwnd:10
+  ss -ti, busy: delay varies: rto:216 cwnd:10 | rto:216 cwnd:10 | rto:216 cwnd:10 retrans:0/1 | rto:216 cwnd:10
+  ss -ti, stops 30-50 ms each second: rto:208 cwnd:10 retrans:0/1 | rto:208 cwnd:10 retrans:0/1 | rto:208 cwnd:10 retrans:0/3 | rto:208 cwnd:10 retrans:0/2
+  ss -ti, 0.5 % lost: rto:208 cwnd:2 ssthresh:2 retrans:0/10 | rto:204 cwnd:2 ssthresh:2 retrans:0/6 | rto:208 cwnd:2 ssthresh:2 retrans:0/11 | rto:208 cwnd:4 ssthresh:3 retrans:0/11
+  ss -ti, 1 % lost: rto:208 cwnd:2 ssthresh:2 retrans:0/14 | rto:208 cwnd:2 ssthresh:2 retrans:0/13 | rto:208 cwnd:2 ssthresh:2 retrans:0/12 | rto:208 cwnd:3 ssthresh:2 retrans:0/7
+  ss -ti, 3 % lost: rto:208 cwnd:4 ssthresh:2 retrans:0/43 | rto:208 cwnd:2 ssthresh:2 retrans:0/47 | rto:208 cwnd:2 ssthresh:2 retrans:0/45 | rto:208 cwnd:4 ssthresh:2 retrans:0/43
+  ss -ti, all lost 20-80 ms every 3 s: rto:208 cwnd:2 ssthresh:2 retrans:0/14 | rto:208 cwnd:2 ssthresh:2 retrans:0/13 | rto:208 cwnd:2 ssthresh:2 retrans:0/12 | rto:208 cwnd:2 ssthresh:2 retrans:0/17
+pictures, seed 3: sent 46374 frames, at most 2.7 ms late, 0 refused
+  ss -ti, pictures: rto:216 cwnd:10 | rto:212 cwnd:10 | rto:208 cwnd:10 | rto:212 cwnd:10
+  ss -ti, pictures, 1 % lost: rto:208 cwnd:2 ssthresh:2 retrans:0/16 | rto:208 cwnd:3 ssthresh:2 retrans:0/8 | rto:208 cwnd:2 ssthresh:2 retrans:0/19 | rto:208 cwnd:2 ssthresh:2 retrans:0/20
+pictures, 1 % lost: 26 pictures a second
+pictures: 60 pictures a second
+wires, seed 4: sent 185448 frames, at most 16.0 ms late, 0 refused
+  ss -ti, nothing changed: rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10
+  ss -ti, good: rto:208 cwnd:10 | rto:208 cwnd:10 | rto:204 cwnd:10 | rto:208 cwnd:10
+  ss -ti, busy: delay varies: rto:224 cwnd:10 | rto:220 cwnd:10 | rto:216 cwnd:10 | rto:220 cwnd:10
+  ss -ti, stops 30-50 ms each second: rto:208 cwnd:10 retrans:0/1 | rto:208 cwnd:10 retrans:0/2 | rto:208 cwnd:10 | rto:208 cwnd:10
+  ss -ti, 0.5 % lost: rto:208 cwnd:2 ssthresh:2 retrans:0/10 | rto:208 cwnd:3 ssthresh:2 retrans:0/6 | rto:208 cwnd:2 ssthresh:2 retrans:0/4 | rto:208 cwnd:2 ssthresh:2 retrans:0/6
+  ss -ti, 1 % lost: rto:208 cwnd:2 ssthresh:2 retrans:0/11 | rto:208 cwnd:3 ssthresh:2 retrans:0/9 | rto:208 cwnd:3 ssthresh:2 retrans:0/12 | rto:208 cwnd:1 ssthresh:2 retrans:1/18
+  ss -ti, 3 % lost: rto:204 cwnd:2 ssthresh:2 retrans:0/46 | rto:208 cwnd:2 ssthresh:2 retrans:0/43 | rto:208 cwnd:2 ssthresh:2 retrans:0/43 | rto:220 cwnd:2 ssthresh:2 retrans:0/46
+  ss -ti, all lost 20-80 ms every 3 s: rto:208 cwnd:2 ssthresh:2 retrans:0/17 | rto:208 cwnd:2 ssthresh:2 retrans:0/12 | rto:208 cwnd:2 ssthresh:2 retrans:0/12 | rto:208 cwnd:2 ssthresh:2 retrans:0/19
+pictures, seed 4: sent 46362 frames, at most 5.5 ms late, 0 refused
+  ss -ti, pictures: rto:212 cwnd:10 | rto:212 cwnd:10 | rto:216 cwnd:10 | rto:212 cwnd:10
+  ss -ti, pictures, 1 % lost: rto:208 cwnd:2 ssthresh:2 retrans:0/10 | rto:236 cwnd:2 ssthresh:2 retrans:0/12 | rto:208 cwnd:4 ssthresh:2 retrans:0/8 | rto:208 cwnd:3 ssthresh:2 retrans:0/19
+pictures, 1 % lost: 24 pictures a second
+pictures: 60 pictures a second
+wires, seed 5: sent 181440 frames, at most 17.6 ms late, 0 refused
+  ss -ti, nothing changed: rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10 | rto:204 cwnd:10
+  ss -ti, good: rto:208 cwnd:10 | rto:204 cwnd:10 retrans:0/1 | rto:208 cwnd:10 | rto:208 cwnd:10
+  ss -ti, busy: delay varies: rto:220 cwnd:10 | rto:220 cwnd:10 retrans:0/1 | rto:220 cwnd:10 retrans:0/1 | rto:220 cwnd:10
+  ss -ti, stops 30-50 ms each second: rto:208 cwnd:10 retrans:0/2 | rto:208 cwnd:10 retrans:0/1 | rto:208 cwnd:10 retrans:0/1 | rto:208 cwnd:10 retrans:0/3
+  ss -ti, 0.5 % lost: rto:208 cwnd:3 ssthresh:2 retrans:0/4 | rto:204 cwnd:2 ssthresh:2 retrans:0/13 | rto:204 cwnd:3 ssthresh:2 retrans:0/5 | rto:204 cwnd:3 ssthresh:2 retrans:0/4
+  ss -ti, 1 % lost: rto:208 cwnd:3 ssthresh:2 retrans:0/17 | rto:204 cwnd:2 ssthresh:2 retrans:0/9 | rto:208 cwnd:2 ssthresh:2 retrans:0/18 | rto:204 cwnd:2 ssthresh:2 retrans:0/13
+  ss -ti, 3 % lost: rto:208 cwnd:4 ssthresh:2 retrans:0/36 | rto:208 cwnd:2 ssthresh:2 retrans:0/37 | rto:208 cwnd:4 ssthresh:2 retrans:0/42 | rto:208 cwnd:2 ssthresh:2 retrans:0/42
+  ss -ti, all lost 20-80 ms every 3 s: rto:208 cwnd:4 ssthresh:2 retrans:0/12 | rto:208 cwnd:2 ssthresh:2 retrans:0/13 | rto:208 cwnd:4 ssthresh:2 retrans:0/15 | rto:208 cwnd:2 ssthresh:2 retrans:0/14
+pictures, seed 5: sent 45360 frames, at most 1.9 ms late, 0 refused
+  ss -ti, pictures: rto:208 cwnd:10 | rto:216 cwnd:10 | rto:212 cwnd:10 | rto:212 cwnd:10
+  ss -ti, pictures, 1 % lost: rto:208 cwnd:2 ssthresh:2 retrans:0/14 | rto:208 cwnd:2 ssthresh:2 retrans:0/15 | rto:208 cwnd:3 ssthresh:2 retrans:0/17 | rto:208 cwnd:2 ssthresh:2 retrans:0/12
+pictures: 60 pictures a second
+pictures, 1 % lost: 22 pictures a second
+| Link | Sent by | p50 | p95 | p99 | p99 by run | p99.5 | Worst | Lost | Of these overtaken (frames) | Over 250 ms | Longest gap | Breaks a minute | Lag p99 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| nothing changed | TCP | 0.0 | 0.1 | 0.1 | 0.1-0.4 | 0.3 | 20 | 0.00 % | 0 | 0.00 % | 49 | 0.0 | 15 |
+| nothing changed | UDP, once | 0.0 | 0.0 | 0.1 | 0.0-0.4 | 0.2 | 19 | 0.00 % | 0 | 0.00 % | 49 | 0.0 | 15 |
+| nothing changed | UDP, last 2 again | 0.0 | 0.0 | 0.1 | 0.1-0.4 | 0.3 | 19 | 0.00 % | 0 | 0.00 % | 49 | 0.0 | 15 |
+| good | TCP | 2.0 | 3.0 | 3.0 | 3.0-4.9 | 3.4 | 21 | 0.00 % | 0 | 0.00 % | 49 | 0.0 | 18 |
+| good | UDP, once | 2.0 | 3.0 | 3.0 | 3.0-4.5 | 3.4 | 22 | 0.00 % | 0 | 0.00 % | 47 | 0.0 | 18 |
+| good | UDP, last 2 again | 2.0 | 3.0 | 3.0 | 3.0-4.7 | 3.3 | 22 | 0.00 % | 0 | 0.00 % | 45 | 0.0 | 18 |
+| busy: delay varies | TCP | 6.3 | 18.0 | 32.0 | 32.0-32.0 | 32.1 | 43 | 0.00 % | 0 | 0.00 % | 53 | 0.0 | 39 |
+| busy: delay varies | UDP, once | 6.3 | 18.0 | 32.0 | 32.0-32.0 | 32.0 | 43 | 0.00 % | 0 | 0.00 % | 53 | 0.0 | 39 |
+| busy: delay varies | UDP, last 2 again | 6.3 | 18.0 | 32.0 | 32.0-32.0 | 32.0 | 43 | 0.00 % | 0 | 0.00 % | 52 | 0.0 | 39 |
+| stops 30-50 ms each second | TCP | 2.0 | 2.4 | 34.2 | 33.1-36.5 | 39.2 | 52 | 0.00 % | 0 | 0.00 % | 72 | 0.0 | 42 |
+| stops 30-50 ms each second | UDP, once | 2.0 | 2.3 | 34.5 | 33.0-36.7 | 39.8 | 52 | 0.03 % | 12 | 0.00 % | 71 | 0.0 | 42 |
+| stops 30-50 ms each second | UDP, last 2 again | 2.0 | 2.4 | 34.4 | 33.0-36.2 | 40.0 | 52 | 0.00 % | 0 | 0.00 % | 73 | 0.0 | 42 |
+| 0.5 % lost | TCP | 2.1 | 3.0 | 5.7 | 3.1-9.0 | 20.5 | 39 | 0.00 % | 0 | 0.00 % | 55 | 0.0 | 18 |
+| 0.5 % lost | UDP, once | 2.0 | 3.0 | 3.0 | 3.0-3.8 | 3.2 | 35 | 0.47 % | 0 | 0.00 % | 51 | 0.0 | 18 |
+| 0.5 % lost | UDP, last 2 again | 2.1 | 3.0 | 3.1 | 3.0-7.1 | 14.9 | 38 | 0.00 % | 0 | 0.00 % | 51 | 0.0 | 18 |
+| 1 % lost | TCP | 2.1 | 3.0 | 22.2 | 21.4-23.6 | 23.9 | 653 | 0.00 % | 0 | 0.07 % | 672 | 0.8 | 28 |
+| 1 % lost | UDP, once | 2.0 | 2.9 | 3.0 | 3.0-5.5 | 3.5 | 36 | 0.99 % | 0 | 0.00 % | 50 | 0.0 | 20 |
+| 1 % lost | UDP, last 2 again | 2.1 | 3.0 | 13.2 | 3.1-17.9 | 18.7 | 36 | 0.00 % | 0 | 0.00 % | 50 | 0.0 | 20 |
+| 3 % lost | TCP | 2.1 | 21.1 | 158.2 | 89.7-213.9 | 205.3 | 643 | 0.00 % | 0 | 0.22 % | 663 | 6.7 | 166 |
+| 3 % lost | UDP, once | 2.0 | 2.9 | 3.0 | 3.0-3.7 | 3.2 | 25 | 2.88 % | 0 | 0.00 % | 52 | 0.0 | 29 |
+| 3 % lost | UDP, last 2 again | 2.1 | 3.0 | 19.0 | 18.9-19.2 | 19.4 | 36 | 0.00 % | 0 | 0.00 % | 52 | 0.0 | 29 |
+| all lost 20-80 ms every 3 s | TCP | 2.0 | 8.9 | 200.1 | 183.7-215.2 | 227.0 | 254 | 0.00 % | 0 | 0.03 % | 268 | 11.9 | 210 |
+| all lost 20-80 ms every 3 s | UDP, once | 2.0 | 2.1 | 2.2 | 2.1-3.4 | 3.0 | 35 | 1.75 % | 1 | 0.00 % | 100 | 1.1 | 42 |
+| all lost 20-80 ms every 3 s | UDP, last 2 again | 2.0 | 2.1 | 18.7 | 12.8-18.7 | 33.9 | 38 | 0.69 % | 0 | 0.00 % | 100 | 1.4 | 42 |
+| pictures | TCP | 2.3 | 3.0 | 3.1 | 3.0-4.7 | 3.2 | 15 | 0.00 % | 0 | 0.00 % | 30 | 0.0 | 18 |
+| pictures | UDP, once | 2.4 | 3.0 | 3.1 | 3.0-4.8 | 3.3 | 14 | 0.00 % | 0 | 0.00 % | 30 | 0.0 | 18 |
+| pictures | UDP, last 2 again | 2.3 | 3.0 | 3.1 | 3.0-4.4 | 3.3 | 14 | 0.00 % | 0 | 0.00 % | 29 | 0.0 | 18 |
+| pictures, 1 % lost | TCP | 2.3 | 3.0 | 22.7 | 8.7-23.1 | 24.1 | 234 | 0.00 % | 0 | 0.00 % | 247 | 0.7 | 27 |
+| pictures, 1 % lost | UDP, once | 2.3 | 3.0 | 3.0 | 3.0-3.8 | 3.2 | 13 | 1.00 % | 0 | 0.00 % | 51 | 0.0 | 20 |
+| pictures, 1 % lost | UDP, last 2 again | 2.4 | 3.0 | 10.9 | 3.2-18.4 | 19.0 | 36 | 0.00 % | 0 | 0.00 % | 50 | 0.0 | 20 |
+
+5 runs, 37479 frames in each row, 10 minutes of drawing. Times in ms.
