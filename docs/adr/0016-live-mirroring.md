@@ -23,6 +23,15 @@
   key after a real drop, both under "States"; the steps by hand
 - **Amended on 2026-12-25, decided by the maintainer: the sign is kept out of captures,** the iPad's pictures and screen
   sharing alike. See the note under "Chosen"
+- **Added on 2026-12-25, decided by the maintainer: the first release for other people has mirroring** ([0020](0020-what-a-release-listens-for.md)).
+  Nothing of it is built: today's release still has none. "Debug builds only, behind a start option" under "Security" was for
+  the Safari page, which a release doesn't have. What this record still demands before that is in
+  [`release-listener-plan.md`](../release-listener-plan.md), part 3
+- **Amended on 2026-12-25, decided by the maintainer, not built yet: mirroring ends 10 minutes after the pause, not 60,** so 20
+  minutes after the last touch at the latest, in every build and for everybody. This replaces the hour in "Chosen", "States" and the question's words
+  below, and the "70 minutes". On the same day: Umbrapen's window will be kept out of captures from the mirroring question until mirroring is over, besides the code and
+  "Allow", which replaces the decision of 2026-12-23 ("Our own windows"); and the first release may go out without step 7 (lower quality), unless
+  the pen's network time (p95) on weak Wi-Fi rises by over 5 ms
 - Facts: [capture](../raw-sources/ms-screen-capture-apis.md),
   [encoders and crash reports](../raw-sources/ms-video-encoders-and-crash-dumps.md),
   [Safari and noble](../raw-sources/safari-video-decoder-canvas-and-noble-speed.md),

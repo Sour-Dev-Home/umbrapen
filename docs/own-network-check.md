@@ -163,9 +163,11 @@ targets plain .NET, so its listener should run there. There is no Windows Firewa
 | Outside, **with the outside device's subnet given to the listener** as the own one (control 2; there is no switch that turns the check off) | A page request | It gets the page. Otherwise the outside device never reached the PC, and no refusal below proves anything |
 | Outside | A connection that says nothing; one page request; 1 MiB at once | Reset, no answer, no byte read by us, and the count of refused senders goes up |
 | Outside | 200 connections at once, then both floods | No place taken; the limits above; the port stays open |
+| **A stranger on the iPad's own network,** with an address of its own | Two floods of 60 s that pass the check and reach Kestrel: a request for a page that isn't there, again and again; and `/pen` opened and closed at once | The limits above, for a new iPad and for one that is drawing; the port stays open. Each flood reaches the 1,000 a second above, or all places it may have are taken the whole time. A miss here says nothing about the wider rule, but **no release goes to others until a limit on new connections per address is built** and this passes |
 | Outside, the router putting its own address | A page request, then packets without a key | It passes the check, as written above, and no pen input results |
 | A second adapter of the PC, with an address outside the subnet | The same requests | Refused by S1 |
 | The PC itself | A page request to its own address | Reset (S4) |
+| **On the whole release only: `/mirror`,** with made-up pictures | [Its own table](release-listener-plan.md#5-the-order-with-the-other-parts): a stranger, a paired iPad without an offer, a flood on both paths, an iPad removed while pictures run | As written there |
 
 This shows our code, not Windows. The choice and the change of network (N1 to N7) can't run there, because that code is for Windows only.
 
@@ -182,7 +184,11 @@ This shows our code, not Windows. The choice and the change of network (N1 to N7
    - **The page loads: stop.** Either the router hid the sender behind its own address, or the check failed. Umbrapen's test
      build shows which address it saw, on the screen only. The router's own address means a hidden sender, so test again in another way.
 4. The same device floods the port in both ways, with nobody connected and while the iPad draws. The limits above hold, and the
-   port stays open.
+   port stays open. **Then the same device joins the iPad's own Wi-Fi** and sends the two floods of part A's stranger: a request for a
+   page that isn't there, and `/pen` opened and closed at once. The same limits, again with nobody connected and while the iPad draws.
+   The Wi-Fi itself can become the narrow point: compare with a flood of the same size to another device at home.
+   **On the whole release** also while the iPad shows the PC's screen, on `/pen` and `/mirror` at once, and remove the iPad once while it does. It is the
+   real screen, so close everything but an empty drawing first.
 5. From a virtual network of the PC, such as WSL: a request with its own address is refused. One with a made-up address of the
    home network gets no connection. If it does, the claim about the wrong adapter is false, and N3 has to change.
 6. While the iPad is connected: switch to another network, set the network to public, start a VPN that overlaps. Each closes the

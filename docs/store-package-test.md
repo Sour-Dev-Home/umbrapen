@@ -221,7 +221,7 @@ Write down **yes**, **no** or what you saw, for each number. If the pen doesn't 
 | The iPad doesn't find the PC | Check the rule (step 10) and try again |
 | The iPad needs a new code after step 11 | The list of iPads or its key isn't kept. That must be solved before a release |
 | Ctrl+Alt+P fails | Pausing by key is a safety feature. That must be solved before a release |
-| Mirroring fails | Not a reason to stop: a release has no mirroring yet (ADR 0016) |
+| Mirroring fails | It must be solved before the first release, which has mirroring (decided on 2026-12-25, [ADR 0020](adr/0020-what-a-release-listens-for.md)). It doesn't stop the work on the pen's part |
 | The test's files were in the usual folder | Removing the program from Windows leaves files behind. We would have to tell people how to delete them |
 
 ## What may stay after either part

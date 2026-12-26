@@ -3,7 +3,9 @@
 - Status: **Proposed** (2026-12-22). The maintainer decided the goal the same day: Umbrapen may open its port for 10
   minutes at the start, or on "Connect iPad", without a new code, for paired iPads only; and it says "back soon" when it
   quits, so that the iPad's page keeps its key for up to 10 more minutes. The details below are the implementation's, and
-  they need a security review
+  they need a security review. **On 2026-12-25 the maintainer said yes to them, to count once that review has passed** (step 8b of
+  [`release-listener-plan.md`](../release-listener-plan.md)), and decided that a release doesn't wait at the start, only after "Connect iPad"
+  ([0020](0020-what-a-release-listens-for.md))
 - Deciders: the maintainer
 - Extends: [0012](0012-when-and-where-the-agent-listens.md), whose other conditions all still apply, and
   [0011](0011-security-model-noise-pairing-and-limits.md)

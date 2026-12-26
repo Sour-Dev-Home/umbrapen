@@ -33,8 +33,9 @@ holds, are in [ADR 0019](adr/0019-native-app-through-testflight.md) (Proposed). 
 
 **After step 12 comes step 14** (decided by the maintainer on 2026-12-24), before anything else that the first version leaves
 out. Steps 14 and 15 get their details when step 12 is done. **Step 14 uses a development build of the PC program: a release
-still has no `/mirror`** (ADR 0019). Before it begins, the maintainer decides on the connection for the pictures, on the
-agreement on the PC (ADR 0016) and on mirroring in a release.
+still has no `/mirror`** (ADR 0019). Before it begins, the maintainer decides on the connection for the pictures and on the
+agreement on the PC (ADR 0016). **Mirroring in a release is decided (2026-12-25): it belongs in the first one,** after the pen's part and with its own
+security review ([ADR 0020](adr/0020-what-a-release-listens-for.md)).
 
 **Fewer signed builds, each with more in it** (decided by the maintainer on 2026-12-24). The first one of the real app holds steps
 9, 10 and 14, so steps 11 and 12 come with it. The second one holds steps 15 and 16, among others.
@@ -206,12 +207,14 @@ With a development build of the PC program. The maintainer's list, results in th
 
 ### 13. A listener in the PC's release
 
-- **Builds:** items 1 to 3 of "What a release of the PC program must gain" in ADR 0019. The threat model changes with it
-  (rows 10, 14 and 20).
-- **Proven by:** the listener's tests, run against a listener without a page: every path but `/pen` answers 404. The guard in
+The plan in detail: [`release-listener-plan.md`](release-listener-plan.md).
+
+- **Builds:** items 1 to 3 of "What a release of the PC program must gain" in ADR 0019, and after them mirroring. The threat model changes with it
+  (rows 10, 14, 20 and 31 to 38).
+- **Proven by:** the listener's tests, run against a listener without a page: every path but `/pen` answers 404, and `/mirror` too unless an offer waits. The guard in
   CI finds the page's marks in the development build and none in the release. A release's pairing code is in the form from
   step 3 and holds no web address. **Before any release shows a code,** the maintainer scans a made-up one with the Camera
-  app, which must offer nothing to open, a web search included `[NEEDS VERIFICATION: what it does with plain text]`.
+  app, once, and what it offers is noted `[NEEDS VERIFICATION: what it does with plain text]`. The code stays plain text either way (decided on 2026-12-25).
 
 ## Edge cases before others use it
 
@@ -266,7 +269,8 @@ check others. So made-up setups come first, and real ones only from testers.
 - A website with a product page, a privacy page and a support page. It begins as a page of the maintainer's portfolio (agreed on
   2026-12-24).
 - Store texts, pictures of the app and an icon.
-- Limits for mirroring in a release: ADR 0019 leaves it out of one today, so that needs a decision first.
+- Limits for mirroring in a release: it is in the first one (decided on 2026-12-25). It ends 10 minutes after the pause, for everybody (decided the same day;
+  [`release-listener-plan.md`](release-listener-plan.md), step 15).
 - **By February 1, 2027:** find out whether the yearly report to the US about encryption is due
   ([source](raw-sources/apple-export-compliance.md)).
 
