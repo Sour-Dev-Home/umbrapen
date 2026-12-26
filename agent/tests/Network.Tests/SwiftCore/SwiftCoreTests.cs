@@ -48,11 +48,15 @@ public sealed partial class SwiftCoreTests(CoreProcess core) : IClassFixture<Cor
         Assert.Equal(WholeStroke, both.Pen.Strokes[2]);
 
         Assert.True(await both.DrawAsync(PenPhase.Down, 0.25, 0.25));
+        Assert.Equal(0, both.ClosesFromPC);
+        both.Statuses.Clear();
         both.World.Devices.RemoveAt(1);
         both.Server.Remove(Convert.FromHexString(keyId));
         Assert.True(both.Pen.IsLifted);
         await both.PassAsync(50);
-        Assert.Equal("removed", both.Status);
+        // The goodbye, and right behind it the close, which must not make it "lost".
+        Assert.Equal(1, both.ClosesFromPC);
+        Assert.Equal(["removed"], both.Statuses);
         Assert.Equal("none none", await both.StoredAsync());
         var tried = both.Tried.Count;
         await both.TellAsync("connect");

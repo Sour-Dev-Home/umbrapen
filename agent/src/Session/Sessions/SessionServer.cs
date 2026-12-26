@@ -41,6 +41,7 @@ internal sealed partial class SessionServer(
     private readonly Lock _turn = new();
     private readonly HalfOpenHandshakes _halfOpen = new();
     private readonly KeyExchangeLimiter _exchanges = new(clock.NowMicros);
+    private readonly ProvenPeers _proven = new();
     private Active? _active;
     private PairingCode? _code;
     private PairingSession? _pairing;
@@ -77,7 +78,8 @@ internal sealed partial class SessionServer(
         var queuedUs = clock.NowMicros;
         using (TakeTurn())
         {
-            if (_disposed || _paused)
+            // A packet can have waited here while its connection was closed: no session may begin on that one.
+            if (_disposed || _paused || from.IsClosed)
                 return;
             // Read inside the lock: a packet that waited for its turn is that much older.
             var nowUs = clock.NowMicros;
@@ -306,7 +308,8 @@ internal sealed partial class SessionServer(
     public void ScreenChanged() => LookAtScreen();
 
     /// <summary>
-    /// Ends whatever a removed device has open. The caller deletes its key first, so that it can't come back.
+    /// Ends whatever a removed device has open, and closes every connection that has proven to hold its key. The caller
+    /// deletes the key first, so that it can't come back.
     /// </summary>
     public void Remove(ReadOnlySpan<byte> keyId)
     {
@@ -315,10 +318,27 @@ internal sealed partial class SessionServer(
         {
             Happened?.Invoke(LogEvent.Removed);
             _halfOpen.Discard(keyId);
-            if (_active is { } active && keyId.SequenceEqual(active.KeyId))
-                End(ByeReason.DeviceRemoved);
+            try
+            {
+                if (_active is { } active && keyId.SequenceEqual(active.KeyId))
+                    End(ByeReason.DeviceRemoved);
+            }
+            finally
+            {
+                // After the goodbye, and also when the pen couldn't be lifted.
+                _proven.Close(keyId);
+            }
         }
     }
+
+    /// <summary>
+    /// The transport's word that a connection is over and brings no packet any more. Every connection needs it, or it is
+    /// remembered for good. It never waits for the server, and a session that ran there may go on over another one.
+    /// </summary>
+    public void Ended(IPeer connection) => _proven.Forget(connection);
+
+    /// <summary>How many proofs of open connections are remembered, for tests.</summary>
+    internal int Proofs => _proven.Count;
 
     /// <summary>
     /// The program quits. A connected device hears that the PC is back soon, so that it keeps its key for a while; a
@@ -490,6 +510,8 @@ internal sealed partial class SessionServer(
             if (!active.Link.TryReceive(datagram, nowUs, out var message, out var reply))
                 return false;
             from.Accepted();
+            if (active.Peer != from)
+                _proven.Add(active.KeyId, from);
             active.Peer = from;
             HearAfterSleep();
             Handle(active, message, reply, nowUs);
@@ -501,6 +523,9 @@ internal sealed partial class SessionServer(
             if (!pairing.Link.TryReceive(datagram, nowUs, out var message, out var reply))
                 return false;
             from.Accepted();
+            // The code goes only after its pairing (DropCode).
+            if (pairing.Peer != from)
+                _proven.Add(_code!.KeyId.ToArray(), from);
             pairing.Peer = from;
             HandlePairing(pairing, message, reply);
             return true;
@@ -520,6 +545,8 @@ internal sealed partial class SessionServer(
 
         from.Accepted();
         var keyId = _halfOpen.KeyIdOf(channel);
+        // Before anything that can fail or refuse it, such as "busy". It can be a code's too.
+        _proven.Add(keyId, from);
         if (_code is { } code && code.KeyId.SequenceEqual(keyId))
         {
             // Only a name makes a pairing session active. Until then the handshake stays half-open.
@@ -574,6 +601,9 @@ internal sealed partial class SessionServer(
         {
             var (keyId, key) = pairing.Allowed!.Value;
             var saved = devices.TryAdd(keyId, key, pairing.Request.DeviceName);
+            // Whoever had the code belongs to this device from now on, and goes with it.
+            if (saved)
+                _proven.Rename(_code!.KeyId, keyId);
             EndPairing(saved ? ByeReason.Finished : ByeReason.PairingDenied);
         }
     }
