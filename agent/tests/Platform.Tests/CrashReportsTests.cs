@@ -9,7 +9,7 @@ public sealed partial class CrashReportsTests
     [Fact]
     public void Windows_is_asked_to_leave_the_heap_out()
     {
-        Assert.True(CrashReports.LeaveOutHeap());
+        Assert.True(CrashReports.LeaveOutHeap().IsHeapLeftOut);
 
         Assert.True(WerGetFlags(GetCurrentProcess(), out var flags) >= 0);
         Assert.Equal(CrashReports.NoHeap, flags & CrashReports.NoHeap);

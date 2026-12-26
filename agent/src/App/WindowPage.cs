@@ -39,8 +39,10 @@ internal enum WindowPage
     /// <summary>How fingers move the part of the screen that the iPad covers.</summary>
     PenView,
 
+#if DEBUG
     /// <summary>The delay table of a development build.</summary>
     Measurements,
+#endif
 
     /// <summary>"Report a problem": the whole text, and what can be done with it.</summary>
     Report,

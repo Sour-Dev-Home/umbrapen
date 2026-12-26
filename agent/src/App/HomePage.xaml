@@ -80,14 +80,12 @@
     </app:Sheet.Foot>
 
     <app:Sheet.Rows>
-      <StackPanel>
+      <StackPanel x:Name="Rows">
         <Button Content="Pen feel" Style="{StaticResource Row}" app:Round.Now="{Binding Pen.Feel}" Click="OnPen"
                 AutomationProperties.Name="{Binding Pen.Feel, StringFormat='Pen feel, {0}'}" />
         <Button Content="iPads" Style="{StaticResource Row}" app:Round.Now="{Binding Devices.Count}" Click="OnDevices"
                 AutomationProperties.Name="{Binding Devices.Count, StringFormat='iPads, {0}'}" />
-        <!-- Development builds only: a release has no figures. -->
-        <Button Content="Measurements" Style="{StaticResource Row}" Click="OnMeasurements"
-                Visibility="{Binding Delay, Converter={StaticResource ShownIn}}" />
+        <!-- A development build adds one here (HomePage.Measurements.cs). -->
         <Button Content="Report a problem" Style="{StaticResource Row}" BorderThickness="0" Click="OnReport" />
       </StackPanel>
     </app:Sheet.Rows>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Umbrapen.Platform;
 
 namespace Umbrapen.App;
 
@@ -7,7 +8,11 @@ internal static class Program
     // Here and not in App: WPF starts an application by itself as soon as its thread handles messages, even in a test
     // that only wants the theme.
     [STAThread]
-    private static int Main(string[] arguments)
+    private static int Main(string[] arguments) =>
+        // Before anything else: from the first moment on, a crash report leaves the memory out.
+        Run(CrashReports.LeaveOutHeap(), arguments);
+
+    private static int Run(CrashReports crashReports, string[] arguments)
     {
         App? app = null;
         var after = AfterProblem.From(arguments);
@@ -18,7 +23,7 @@ internal static class Program
         app = new App();
         app.InitializeComponent();
         app.Startup += (_, _) => Begin(
-            Environment.IsPrivilegedProcess, after, app.Refuse, app.ShowCrash, () => app.StartAgent(crash));
+            Environment.IsPrivilegedProcess, after, app.Refuse, app.ShowCrash, () => app.StartAgent(crash, crashReports));
         return app.Run();
     }
 

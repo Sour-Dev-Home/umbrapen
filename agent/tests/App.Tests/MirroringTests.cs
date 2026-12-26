@@ -4,6 +4,7 @@ using System.Windows.Media.Imaging;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
+using Umbrapen.Platform;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App.Tests;
@@ -167,7 +168,11 @@ public sealed class MirroringTests
     {
         var (isOn, told) = (false, new List<string>());
 
-        AgentWiring.TurnOnMirroring(() => isLeftOut, () => isOn = true, told.Add);
+        // Only Windows makes a yes; the default is a refusal.
+        var answer = isLeftOut ? CrashReports.LeaveOutHeap() : default;
+        Assert.Equal(isLeftOut, answer.IsHeapLeftOut);
+
+        AgentWiring.TurnOnMirroring(answer, () => isOn = true, told.Add);
 
         Assert.Equal(isLeftOut, isOn);
         Assert.Equal(isLeftOut ? [] : [AgentWiring.NoMirroring], told);

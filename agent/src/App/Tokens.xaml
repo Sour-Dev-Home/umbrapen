@@ -79,14 +79,6 @@
   <!-- Three lines for the person's own words about a problem. -->
   <sys:Double x:Key="WordsHeight">72</sys:Double>
 
-  <!-- The delay table of development builds. -->
-  <sys:Double x:Key="DelayFontSize">12</sys:Double>
-  <GridLength x:Key="DelayTimeColumn">47</GridLength>
-  <GridLength x:Key="DelayCountColumn">40</GridLength>
-  <sys:Double x:Key="DelayMarkWidth">3</sys:Double>
-  <Thickness x:Key="DelayRowPadding">8,2,0,2</Thickness>
-  <Thickness x:Key="DelayHeadPadding">8,0,0,0</Thickness>
-
   <!-- The sign and the outline on the monitor. -->
   <Thickness x:Key="SignEdge">2</Thickness>
   <Thickness x:Key="OutlineEdge">3</Thickness>

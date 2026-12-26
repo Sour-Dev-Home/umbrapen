@@ -22,7 +22,8 @@
                   app:FitPanel.Least="{StaticResource CodeWordsLeast}" ScrollChanged="OnScrolled">
       <StackPanel Margin="{StaticResource WordsEdge}">
         <app:Headline Text="Scan this with your iPad" />
-        <TextBlock Text="Point its Camera app at the code. Don't let anyone else scan it, and stop sharing your screen first.">
+        <!-- The words of both come from the code behind: a development build says more, and XAML has no such choice. -->
+        <TextBlock x:Name="Words">
           <TextBlock.Style>
             <Style TargetType="TextBlock" BasedOn="{StaticResource Words}">
               <Setter Property="Visibility" Value="Collapsed" />
@@ -35,8 +36,7 @@
           </TextBlock.Style>
         </TextBlock>
         <!-- In its place when Windows wouldn't keep the window out of captures. -->
-        <TextBlock Text="{Binding SeenByOthersText, StringFormat='Point its Camera app at the code. {0}'}"
-                   Style="{StaticResource Words}" AutomationProperties.LiveSetting="Polite"
+        <TextBlock x:Name="WordsWhenSeen" Style="{StaticResource Words}" AutomationProperties.LiveSetting="Polite"
                    Visibility="{Binding SeenByOthersText, Converter={StaticResource ShownIn}}" />
         <TextBlock Text="{Binding CountdownText}" Style="{StaticResource Words}"
                    Margin="{StaticResource GapAboveSmall}" />

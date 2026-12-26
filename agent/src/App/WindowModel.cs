@@ -41,10 +41,16 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     /// <param name="problemReport">The report about a problem. Null only in tests, where its button does nothing then.</param>
     public WindowModel(
         SessionServer server, DeviceStore store, IClock clock, Connection connection, PenModel pen,
-        DelayModel? delay = null, ReportModel? problemReport = null)
+#if DEBUG
+        DelayModel? delay = null,
+#endif
+        ReportModel? problemReport = null)
     {
         (_server, _store, _clock, _connection, Pen) = (server, store, clock, connection, pen);
-        (Delay, ProblemReport) = (delay, problemReport);
+#if DEBUG
+        Delay = delay;
+#endif
+        ProblemReport = problemReport;
         Captures = new CaptureRule(clock);
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
@@ -223,7 +229,8 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
 
     public IReadOnlyList<DeviceRow> Devices { get; private set => Set(ref field, value); } = [];
 
-    /// <summary>The delay table. Null in a release, which measures nothing.</summary>
+#if DEBUG
+    /// <summary>The delay table. A release measures nothing and has none.</summary>
     public DelayModel? Delay { get; }
 
     /// <summary>Saves the delay table in the app's own folder, unless the click may be the pen's.</summary>
@@ -247,6 +254,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
             Pen.Guard.WasBusy(fromUs);
         }
     }
+#endif
 
     /// <summary>Catches up with the server and the clock. Called a few times a second.</summary>
     public void Refresh()
@@ -277,7 +285,9 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         FollowPairing(status, devices);
         FollowMirroring();
         Captures.Tick();
+#if DEBUG
         Delay?.Refresh();
+#endif
         // Not another iPad: while that one has the pen, the new one is turned away, and the user should see this page.
         if (Page == WindowPage.Paired && _newDevice!.KeyId.Span.SequenceEqual(status.ConnectedKeyId))
             Page = WindowPage.Home;

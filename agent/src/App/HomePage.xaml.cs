@@ -13,7 +13,11 @@ internal sealed partial class HomePage : UserControl
         InitializeComponent();
         foreach (var button in Buttons.Children.OfType<Button>())
             button.IsVisibleChanged += OnButtonShownOrHidden;
+        AddMeasurements();
     }
+
+    // Development builds only (HomePage.Measurements.cs): a release has no figures.
+    partial void AddMeasurements();
 
     private WindowModel Model => (WindowModel)DataContext;
 
@@ -42,8 +46,6 @@ internal sealed partial class HomePage : UserControl
     private void OnPen(object sender, RoutedEventArgs e) => Model.OpenPen();
 
     private void OnDevices(object sender, RoutedEventArgs e) => Model.OpenDevices();
-
-    private void OnMeasurements(object sender, RoutedEventArgs e) => Model.OpenMeasurements();
 
     private void OnReport(object sender, RoutedEventArgs e) => Model.OpenReport();
 }
