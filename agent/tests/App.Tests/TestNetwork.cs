@@ -34,6 +34,18 @@ internal sealed class TestNetwork
     /// <summary>The open port takes no connections.</summary>
     public bool IsBroken { get; set; }
 
+    /// <summary>Whom the open port has refused.</summary>
+    public RefusedSenders Refused { get => _count.Refused; set => _count.Refused = value; }
+
+    // Each port has its own, also when it is asked after the next one has opened.
+    private Count _count = new();
+
+    /// <summary>The open port refuses so many from another network.</summary>
+    public void RefuseFromOutside(int count = 1) => Refused += new RefusedSenders(count, count);
+
+    /// <summary>The same for something on the PC itself (S4).</summary>
+    public void RefuseFromThePc() => Refused += new RefusedSenders(1, 0);
+
     public ConnectionParts Parts(SessionServer server) => new(() => Network, () => Firewall, adapter =>
     {
         OnListen?.Invoke();
@@ -41,8 +53,17 @@ internal sealed class TestNetwork
         OpenPorts++;
         // A new port works.
         IsBroken = false;
-        return new OpenPort(new Uri($"http://{adapter.Address}:47810/"), new Listener(this, server), () => IsBroken);
+        var count = _count = new Count();
+        return new OpenPort(
+            new Uri($"http://{adapter.Address}:47810/"), new Listener(this, server), () => IsBroken, () => count.Refused);
     });
+
+    private sealed class Count
+    {
+        private volatile RefusedSenders _refused = new(0, 0);
+
+        public RefusedSenders Refused { get => _refused; set => _refused = value; }
+    }
 
     /// <summary>Ends what the real one ends.</summary>
     private sealed class Listener(TestNetwork network, SessionServer server) : IDisposable

@@ -122,7 +122,7 @@ internal sealed class Agent : IDisposable
 #endif
             new ReportModel(
                 events.Read, events.TryDelete, MonitorSize.ReadAll, System.Windows.Clipboard.SetText,
-                System.Windows.Clipboard.GetText, TimeProvider.System));
+                System.Windows.Clipboard.GetText, TimeProvider.System, () => _connection.Refused.All));
         prompt.Window = Window;
         // A notice of its own, so that it doesn't use up the one report of a later error.
         _desktopWatch = _messages.Run(

@@ -7,6 +7,9 @@ internal static class ReportText
 {
     public const string WordsTitle = "What happened?";
 
+    /// <summary>From here on the exact number says nothing more about the problem.</summary>
+    internal const int MostRefused = 100;
+
     private const int FirstBuildOf11 = 22000;
 
     /// <summary>What Umbrapen itself writes: versions, monitors and events.</summary>
@@ -16,9 +19,12 @@ internal static class ReportText
     /// <param name="events">The events, the oldest first, or null when they couldn't be read.</param>
     /// <param name="now">Now, in the PC's time zone.</param>
     /// <param name="zone">That time zone.</param>
+    /// <param name="refused">
+    /// How many connections were refused because of their sender since Umbrapen started, or null when nobody knows.
+    /// </param>
     public static string Of(
         Version umbrapen, Version windows, IReadOnlyList<MonitorSize> monitors, IReadOnlyList<EventLine>? events,
-        DateTimeOffset now, TimeZoneInfo zone)
+        DateTimeOffset now, TimeZoneInfo zone, long? refused)
     {
         var name = windows.Major == 10 && windows.Build >= FirstBuildOf11 ? 11 : windows.Major;
         var text = new StringBuilder();
@@ -31,6 +37,12 @@ internal static class ReportText
                 ? FormattableString.Invariant($"scaling {monitor.ScalePercent} %")
                 : "scaling unknown";
             Line($"{monitor.Width} x {monitor.Height}, {scaling}");
+        }
+
+        if (refused is { } count)
+        {
+            var number = FormattableString.Invariant($"{Math.Min(count, MostRefused)}");
+            Line($"Connections turned away since Umbrapen started: {number}{(count < MostRefused ? "" : " or more")}");
         }
 
         if (events is null)

@@ -84,7 +84,8 @@ public sealed partial class WindowModelTests
     /// <summary>
     /// Draws a page in every look and in little room, and checks what holds for all pages. Gives its texts in light.
     /// </summary>
-    private static IReadOnlyList<string> DrawEverywhere(string name, Func<int, int, PageRenderer> page)
+    private static IReadOnlyList<string> DrawEverywhere(
+        string name, Func<int, int, PageRenderer> page, bool hasHeadline = true)
     {
         IReadOnlyList<string> texts = [];
         foreach (var theme in new[] { "dark", "night", "desert", "light" })
@@ -94,7 +95,7 @@ public sealed partial class WindowModelTests
             texts = renderer.Render($"{name}-{theme}");
             Assert.Equal(theme is "dark" or "night", renderer.IsDark);
             // One page at a time, with its one headline.
-            _ = Assert.Single(renderer.All<Headline>());
+            Assert.Equal(hasHeadline ? 1 : 0, renderer.All<Headline>().Count());
             Fine(renderer, $"{name}, {theme}");
         }
 

@@ -38,4 +38,7 @@ internal enum ConnectionProblem
 
     /// <summary>The network changed while the agent waited for a paired iPad.</summary>
     NetworkChangedWhileWaiting,
+
+    /// <summary>The port is open, and Windows keeps failing to give connections. It stays open (S3b).</summary>
+    NotAccepting,
 }

@@ -21,6 +21,13 @@ internal sealed partial class HomePage : UserControl
 
     private WindowModel Model => (WindowModel)DataContext;
 
+    // The page may be scrolled far down. A notice says more, so it stays in view. Later, when the card has its place.
+    private void OnKeptOutTold(object? sender, EventArgs e) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+    {
+        if (Model.Notice is null)
+            KeptOutCard.BringIntoView(new Rect(0, 0, 1, 1));
+    });
+
     // "Pause" turns into "Go on", and "Connect iPad" into "Stop waiting". Who used the keyboard goes on from there.
     private void OnButtonShownOrHidden(object sender, DependencyPropertyChangedEventArgs e)
     {

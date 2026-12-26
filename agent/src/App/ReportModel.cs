@@ -14,9 +14,12 @@ namespace Umbrapen.App;
 /// <param name="copy">Puts a text on the clipboard, or throws <see cref="ExternalException"/>.</param>
 /// <param name="paste">Gives the clipboard's text, or "", or throws <see cref="ExternalException"/>.</param>
 /// <param name="time">The PC's time.</param>
+/// <param name="refused">
+/// How many connections were refused because of their sender. Null after a crash, when nobody knows it any more.
+/// </param>
 internal sealed class ReportModel(
     Func<IReadOnlyList<EventLine>?> events, Func<bool> deleteLog, Func<IReadOnlyList<MonitorSize>> monitors,
-    Action<string> copy, Func<string> paste, TimeProvider time) : INotifyPropertyChanged
+    Action<string> copy, Func<string> paste, TimeProvider time, Func<long>? refused) : INotifyPropertyChanged
 {
     public const string Copied = "Copied.";
     public const string NotCopied = "Windows didn't let Umbrapen copy it. Please try again.";
@@ -40,7 +43,7 @@ internal sealed class ReportModel(
         Result = null;
         Text = ReportText.Of(
             typeof(ReportModel).Assembly.GetName().Version!, Environment.OSVersion.Version, monitors(), events(),
-            time.GetLocalNow(), time.LocalTimeZone);
+            time.GetLocalNow(), time.LocalTimeZone, refused?.Invoke());
     }
 
     /// <summary>Copies exactly what the page shows, or only a part of it. False when that didn't work.</summary>

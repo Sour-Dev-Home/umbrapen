@@ -5,6 +5,22 @@ namespace Umbrapen.App;
 /// <summary>What the window says when no iPad can connect: the reason, then what the user can do.</summary>
 internal static class ProblemTexts
 {
+    /// <summary>A sender from another network was refused, while a code shows or the PC waits.</summary>
+    public const string FromOutside =
+        "A device on another network tried to connect and was turned away. If it was your iPad, connect it to the same Wi-Fi as this PC and turn off the iPad's VPN.";
+
+    /// <summary><see cref="ConnectionProblem.NotAccepting"/> beside the code, where there is no "Add iPad".</summary>
+    public const string NotAcceptingTheCode =
+        "Umbrapen can't take connections right now. Choose Cancel, then ask for a new code. If that doesn't help, restart Windows.";
+
+    /// <summary>The same when the code has expired.</summary>
+    public const string NotAcceptingAfterTheCode =
+        "Umbrapen can't take connections right now. Choose Show a new code to try again. If that doesn't help, restart Windows.";
+
+    /// <summary>The same on the list of iPads while one is connected: a new code opens a new port, which ends that.</summary>
+    public const string AddingDisconnects =
+        "Umbrapen can't take new connections right now. Add iPad would disconnect the iPad that is connected.";
+
     /// <summary>The same for the event log.</summary>
     public static LogEvent EventOf(ConnectionProblem problem) => problem switch
     {
@@ -19,6 +35,7 @@ internal static class ProblemTexts
         ConnectionProblem.PortTaken => LogEvent.PortTaken,
         ConnectionProblem.NoPage => LogEvent.NoPage,
         ConnectionProblem.NetworkChanged or ConnectionProblem.NetworkChangedWhileWaiting => LogEvent.NetworkChanged,
+        ConnectionProblem.NotAccepting => LogEvent.NotAccepting,
         _ => throw new ArgumentOutOfRangeException(nameof(problem)),
     };
 
@@ -29,7 +46,7 @@ internal static class ProblemTexts
         ConnectionProblem.NotPrivate =>
             "Windows treats this network as public, so Umbrapen doesn't connect here. If it is your own network, set it to private and try again.",
         ConnectionProblem.SeveralNetworks =>
-            "This PC is on several private networks. Disconnect the others, such as a VPN, and try again.",
+            "This PC has more than one connection, such as cable and Wi-Fi, or a VPN. Keep only the one that your iPad uses, and try again.",
         ConnectionProblem.OtherNetworkInTheWay =>
             "Another connection on this PC, such as a VPN, a virtual machine or Wi-Fi beside a cable, gets in the way of your home network. Switch it off and try again.",
         ConnectionProblem.NotHomeNetwork =>
@@ -48,6 +65,8 @@ internal static class ProblemTexts
             "The network changed, so your iPad was disconnected. Connect it again with a new code.",
         ConnectionProblem.NetworkChangedWhileWaiting =>
             "The network changed, so Umbrapen stopped waiting for your iPad. Choose Connect iPad to wait again.",
+        ConnectionProblem.NotAccepting =>
+            "Umbrapen can't take connections right now. Choose Add iPad to try again. If that doesn't help, restart Windows.",
         _ => throw new ArgumentOutOfRangeException(nameof(problem)),
     };
 }

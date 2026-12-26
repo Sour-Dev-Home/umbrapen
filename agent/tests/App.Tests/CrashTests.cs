@@ -373,7 +373,8 @@ public sealed class CrashTests : IDisposable
 
     internal static ReportModel Report() => new(
         () => [new EventLine(new DateTime(2026, 12, 24, 11, 58, 0, DateTimeKind.Utc), LogEvent.CrashedPen, StrokeLoss.None)],
-        () => true, () => [new MonitorSize(1920, 1080, 100)], _ => { }, () => "", new TestTime());
+        () => true, () => [new MonitorSize(1920, 1080, 100)], _ => { }, () => "", new TestTime(),
+        refused: null);
 
     /// <summary>For a test in which nothing crashes.</summary>
     internal static CrashHandler NoCrash() => new(new CrashSteps

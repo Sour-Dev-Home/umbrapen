@@ -9,6 +9,10 @@
     <app:Sheet Pose="Alone"
                Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Expired}">
       <StackPanel>
+        <!-- Why it may have. It stood beside the code already, so no screen reader has to hear it again. -->
+        <Border Style="{StaticResource Card}" Visibility="{Binding KeptOutText, Converter={StaticResource ShownIn}}">
+          <TextBlock Text="{Binding KeptOutText}" Style="{StaticResource Words}" />
+        </Border>
         <app:Headline Text="The code has expired" />
         <TextBlock Text="A code works for 2 minutes, so that nobody can use it later." Style="{StaticResource Words}" />
       </StackPanel>

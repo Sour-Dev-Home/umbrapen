@@ -86,18 +86,35 @@ public sealed class ConnectionPartsTests : IDisposable
         using var connection = new Connection(server, store, world, parts, _ => { });
         Assert.StartsWith("HTTP/1.1 200", await AskAsync(connection.StartPairing()), StringComparison.Ordinal);
 
+        // The PC itself and a device on another network, both refused.
+        await RefusedAsync(ports[0], IPAddress.Loopback);
+        await RefusedAsync(ports[0], IPAddress.Parse("127.1.0.1"));
+        Assert.Equal(new RefusedSenders(2, 1), connection.Refused);
+        Assert.False(connection.IsBroken);
+
         ports[0].Die();
         // Ten tries: about a second.
         var patience = Patience();
-        while (ports[0].Accepts < 12)
+        while (!connection.IsBroken)
             await Task.Delay(10, patience);
 
         Assert.StartsWith("HTTP/1.1 200", await AskAsync(connection.StartPairing()), StringComparison.Ordinal);
+        Assert.False(connection.IsBroken);
+        Assert.Equal(new RefusedSenders(2, 1), connection.Refused);
         Assert.Equal(2, ports.Count);
         Assert.True(ports[0].IsClosed);
     }
 
     private static CancellationToken Patience() => new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token;
+
+    /// <summary>Connects from there, and waits until the listener has reset it.</summary>
+    private static async Task RefusedAsync(OrderedPort port, IPAddress from)
+    {
+        using var tcp = new TcpClient(new IPEndPoint(from, 0));
+        await tcp.ConnectAsync((IPEndPoint)port.EndPoint, Patience());
+        await Assert.ThrowsAsync<IOException>(
+            async () => await tcp.GetStream().ReadExactlyAsync(new byte[1], Patience()));
+    }
 
     /// <summary>Asks for the page at the code's address, as an iPad.</summary>
     private static async Task<string> AskAsync(PairingStart start)

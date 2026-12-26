@@ -57,6 +57,9 @@ internal sealed partial class CodePage : UserControl
         Announce(side == BackSide ? BackTitle : ScanTitle);
     }
 
+    // They stand first.
+    private void OnKeptOutTold(object? sender, EventArgs e) => ScanSide.ScrollToTop();
+
     // As in Sheet: the keyboard can scroll words that don't fit. Where it already is, it stays.
     private void OnScrolled(object sender, ScrollChangedEventArgs e)
     {

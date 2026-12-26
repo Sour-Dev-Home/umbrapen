@@ -26,6 +26,11 @@ public sealed class SenderCheckTests
     [InlineData("192.168.2.20", false)]
     [InlineData("8.8.8.8", false)]
     [InlineData("192.168.1.255", false)]
+    // No device has one of these: the network itself, no address, everybody, and multicast.
+    [InlineData("192.168.1.0", false)]
+    [InlineData("0.0.0.0", false)]
+    [InlineData("255.255.255.255", false)]
+    [InlineData("224.0.0.251", false)]
     // S5: written as IPv6, judged as IPv4. Every other IPv6 sender is outside.
     [InlineData("::ffff:192.168.1.20", true)]
     [InlineData("::ffff:192.168.2.20", false)]
@@ -43,6 +48,31 @@ public sealed class SenderCheckTests
     [InlineData("::ffff:127.0.0.1", false)]
     public void Says_who_may_connect(string sender, bool expected) =>
         Assert.Equal(expected, Allows(Check(Pc(Own, OnAnotherAdapter)), sender));
+
+    /// <summary>What the window may say about somebody who was turned away. Something on the PC is never a "device".</summary>
+    [Theory]
+    [InlineData("192.168.2.20", true)]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("::ffff:192.168.2.20", true)]
+    [InlineData("192.168.1.20", false)]
+    [InlineData("::ffff:192.168.1.20", false)]
+    // S4, also on another adapter whose subnet isn't ours.
+    [InlineData(Own, false)]
+    [InlineData("172.20.0.1", false)]
+    [InlineData("::ffff:172.20.0.1", false)]
+    [InlineData("127.0.0.1", false)]
+    // The port is IPv4 only, so nobody can come from there.
+    [InlineData("2001:db8::1", false)]
+    public void Says_who_is_a_device_on_another_network(string sender, bool expected)
+    {
+        var check = Check(Pc(Own, "172.20.0.1"));
+
+        Assert.Equal(expected, check.IsOutside(new IPEndPoint(IPAddress.Parse(sender), 50_000)));
+        Assert.False(expected && Allows(check, sender));
+        Assert.False(check.IsOutside(null));
+        // Nothing is said while the PC's own addresses aren't known.
+        Assert.False(Check(new PcAddresses()).IsOutside(new IPEndPoint(IPAddress.Parse(sender), 50_000)));
+    }
 
     [Fact]
     public void A_sender_without_an_ip_address_may_not()

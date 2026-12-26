@@ -25,7 +25,7 @@ internal sealed class Listening : IDisposable
 
     public Listening(
         ListenerLimits? limits = null, IPAddress? address = null, Action<Exception>? onError = null,
-        Func<World, IClock>? listenerClock = null, Func<World, IPenInput>? pen = null, Action? onBroken = null,
+        Func<World, IClock>? listenerClock = null, Func<World, IPenInput>? pen = null,
         Func<IPEndPoint, IListeningSocket>? open = null)
     {
         address ??= IPAddress.Loopback;
@@ -46,7 +46,7 @@ internal sealed class Listening : IDisposable
         Pc.Set([address]);
         Listener = PageListener.Start(
             new IPEndPoint(address, 0), Check(address, Pc), PageFolder, Server, listenerClock?.Invoke(World) ?? World,
-            limits, onError, onBroken, open);
+            limits, onError, open);
         Address = address;
     }
 

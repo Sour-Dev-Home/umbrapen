@@ -13,14 +13,10 @@ namespace Umbrapen.Network;
 /// </summary>
 /// <param name="check">Who may connect.</param>
 /// <param name="remotes">Counts the connections of each address, from the accept until each has ended.</param>
-/// <param name="onBroken">
-/// Told on a thread of its own each time <see cref="IsBroken"/> becomes true.
-/// </param>
 /// <param name="open">Opens the port.</param>
 /// <param name="time">Times the waits between failures.</param>
 internal sealed class OwnNetworkTransport(
-    SenderCheck check, RemoteBudgets remotes, Action? onBroken, Func<IPEndPoint, IListeningSocket> open,
-    TimeProvider time)
+    SenderCheck check, RemoteBudgets remotes, Func<IPEndPoint, IListeningSocket> open, TimeProvider time)
     : IConnectionListenerFactory, IConnectionListener
 {
     private const int BrokenAfter = 10;
@@ -38,11 +34,15 @@ internal sealed class OwnNetworkTransport(
     private IListeningSocket? _port;
     private SocketConnectionContextFactory? _connections;
     private long _turnedAway;
+    private long _turnedAwayFromOutside;
 
     public EndPoint EndPoint => _port!.EndPoint;
 
     /// <summary>How many connections the check has refused.</summary>
     public long TurnedAway => Interlocked.Read(ref _turnedAway);
+
+    /// <summary>How many of <see cref="TurnedAway"/> came from another network.</summary>
+    public long TurnedAwayFromOutside => Interlocked.Read(ref _turnedAwayFromOutside);
 
     /// <summary>
     /// Whether the last ten accepts or more failed. The port stays open and goes on trying, because a stranger may be the
@@ -184,11 +184,7 @@ internal sealed class OwnNetworkTransport(
     private async Task FailedAsync(int inARow)
     {
         if (inARow == BrokenAfter)
-        {
             _isBroken = true;
-            if (onBroken is not null)
-                _ = Task.Run(onBroken); // Not here: whoever hears it may close the listener, which waits for this loop.
-        }
 
         try
         {
@@ -211,6 +207,8 @@ internal sealed class OwnNetworkTransport(
             if (!check.Allows(remote))
             {
                 Interlocked.Increment(ref _turnedAway);
+                if (check.IsOutside(remote))
+                    Interlocked.Increment(ref _turnedAwayFromOutside);
             }
             else if (!IsStopping && remote is IPEndPoint { Address: var sender } && remotes.TryConnect(sender))
             {

@@ -94,7 +94,7 @@ internal sealed partial class MainWindow : Window
             return;
         e.Cancel = true;
         // A code that nobody sees any more must not work.
-        _model.GoHome();
+        _model.CloseWindow();
         Hide();
         Hidden?.Invoke();
     }

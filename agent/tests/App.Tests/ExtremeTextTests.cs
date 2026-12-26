@@ -55,7 +55,7 @@ public sealed class ExtremeTextTests
 
         var report = ReportText.Of(
             new Version(1, 0, 0), new Version(10, 0, 26300), [], [line],
-            TimeZoneInfo.ConvertTime(new DateTimeOffset(Utc(now)), zone), zone);
+            TimeZoneInfo.ConvertTime(new DateTimeOffset(Utc(now)), zone), zone, refused: null);
 
         Assert.EndsWith($"{said}  Connected", report, StringComparison.Ordinal);
     }

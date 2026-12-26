@@ -73,7 +73,7 @@ internal sealed partial class App : Application
     {
         var report = new ReportModel(
             AfterCrash.Read, AfterCrash.TryDelete, MonitorSize.ReadAll, Clipboard.SetText, Clipboard.GetText,
-            TimeProvider.System);
+            TimeProvider.System, refused: null);
         var window = new CrashWindow(new CrashModel(
             after.IsPenUp, () => Task.Run(() => after.Crashed?.WaitForEnd(EndLimit) ?? true), CrashMessage.StartAgain,
             report));

@@ -1,7 +1,7 @@
 # Only the own network: the rules, the plan and the attack test
 
 The decision is in [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install). **Steps 1 to
-3 of [the plan](#the-plan) are built. The wider firewall rule is not in force** until the ADR's conditions are met. "Outside sender" means a device that isn't on the subnet of
+4 of [the plan](#the-plan) are built. The wider firewall rule is not in force** until the ADR's conditions are met. "Outside sender" means a device that isn't on the subnet of
 the one adapter Umbrapen listens on.
 
 ## Where the check sits
@@ -34,7 +34,7 @@ Each is one test or more. "Built" means that the code does it today, in developm
 | S1 | A sender outside the adapter's IPv4 subnet is closed before we read a byte of it and before it takes a place | Built: `OwnNetworkTransport.Admit` |
 | S2 | 200 outside connections at once leave all 32 places free. The limit of 12 for each address is **counted once, at the accept, and given back when the connection ends, whoever ended it,** also Kestrel's own limit of 32. Test: go over 32 from several addresses, close all, then 12 from one address work again | Built: `CountedConnection` gives the place back |
 | S3a | **All work for one socket is guarded:** reading its address, its settings, handing it to Kestrel. [Each of these can throw][socket]. An error closes that socket, and accepting goes on | Built. In Kestrel, an error that leaves the accept [ends it for good][kestrel] |
-| S3b | An error of the accept itself is tried again after 100 ms. After 10 in a row it is tried once a second, and the listener counts as broken until the next connection comes. **The port never closes because of such errors:** a stranger may be the cause, and an iPad that is drawing goes on. A listening socket that is really dead never recovers, so the next click on "Add iPad" or "Connect iPad" closes a broken port and opens a new one. That click also ends a connection that is still open. A connection that its sender reset while it waited ([`ConnectionReset`, 10054][socket]) is no such error: it isn't counted and costs no wait. A test on Windows 11 really connects and resets, 2,400 times: nearly every one of them came out of the accept as `ConnectionReset`, none with another code, and the port stays open. That was on the loopback address; whether the network gives other codes is `[NEEDS VERIFICATION]` | Built: `PageListener.IsBroken`, which `Connection` asks at such a click. The user isn't told yet: `onBroken`, called once each time it breaks, waits for step 4 |
+| S3b | An error of the accept itself is tried again after 100 ms. After 10 in a row it is tried once a second, and the listener counts as broken until the next connection comes. **The port never closes because of such errors:** a stranger may be the cause, and an iPad that is drawing goes on. A listening socket that is really dead never recovers, so the next click on "Add iPad" or "Connect iPad" closes a broken port and opens a new one. That click also ends a connection that is still open. A connection that its sender reset while it waited ([`ConnectionReset`, 10054][socket]) is no such error: it isn't counted and costs no wait. A test on Windows 11 really connects and resets, 2,400 times: nearly every one of them came out of the accept as `ConnectionReset`, none with another code, and the port stays open. That was on the loopback address; whether the network gives other codes is `[NEEDS VERIFICATION]` | Built: `PageListener.IsBroken`, which `Connection` asks at such a click, and the window four times a second (step 4) |
 | S3c | "No more connections" is said to Kestrel only when we close the port ourselves | Built |
 | S4 | A sender with **any address of this PC** is closed. Something on the PC passes it on: a port proxy, a container, a VPN program. The iPad never has such an address | Built: `PcAddresses`, read with the network once a second (N5), so a new address counts after about 1 s. The address that the port is on always counts, and until the list is known nobody gets in |
 | S5 | Every build listens on IPv4 only, and an IPv6 address to listen on is refused. A sender written as `::ffff:a.b.c.d` is judged as `a.b.c.d`; every other IPv6 sender is closed | Built: `SenderCheck`, and `LocalSubnet` knows IPv4 only |
@@ -159,16 +159,37 @@ PC, encryption, the limits per address, and a port that is open only when needed
 | Another network uses the same addresses (N3) | "Another connection on this PC, such as a VPN, a virtual machine or Wi-Fi beside a cable, gets in the way of your home network. Switch it off and try again." |
 | Not a home network (N2, N4) | "Umbrapen only works on a home network, and this one's addresses look different. If this is your home network, Umbrapen can't use it yet." |
 | Windows didn't answer, or its answers don't fit together (N6) | "Windows didn't say clearly which network this PC is on. Try again, or restart Windows." |
-| Accepting keeps failing (S3b) | "Umbrapen can't take connections right now. Choose Add iPad to try again. If that doesn't help, restart Windows." |
+| Accepting keeps failing (S3b), on the first page while it waits for an iPad | "Umbrapen can't take connections right now. Choose Add iPad to try again. If that doesn't help, restart Windows." |
+| The same beside the code, where there is no "Add iPad" | "Umbrapen can't take connections right now. Choose Cancel, then ask for a new code. If that doesn't help, restart Windows." |
+| The same when the code has expired | "Umbrapen can't take connections right now. Choose Show a new code to try again. If that doesn't help, restart Windows." |
+| The same while an iPad is connected: only in the list of iPads, where "Add iPad" would end that connection | "Umbrapen can't take new connections right now. Add iPad would disconnect the iPad that is connected." |
 | Another firewall rule (F3) | Today's text |
 | No rule, in a Store install | "Windows Firewall doesn't let your iPad in yet. Install Umbrapen again from the Microsoft Store and try again." `[NEEDS VERIFICATION: that this makes the rule]` |
-| An outside sender was turned away, **while a code shows or Umbrapen waits,** once each time | "A device on another network tried to connect and was turned away. If it was your iPad, connect it to the same Wi-Fi as this PC and turn off its VPN." |
+| An outside sender was turned away, **while a code shows or Umbrapen waits,** once each time | "A device on another network tried to connect and was turned away. If it was your iPad, connect it to the same Wi-Fi as this PC and turn off the iPad's VPN." Beside the code, below this and the two texts about accepting there: "Scan it inside the Umbrapen app, and don't let anyone else scan it." |
 
-The texts for N3, for N2 and N4, and for N6 are built; for several networks the window still shows an older one. When one of these cases begins
-**while the port is open,** the window first says that the network changed, and the next click on "Add iPad" or "Connect iPad" gives the reason.
+All of them are built, except the one for a Store install: the program can't tell yet that it is one. That comes with F2 (step 6). When a case of
+N1 to N6 begins **while the port is open,** the window first says that the network changed, and the next click on "Add iPad" or "Connect iPad"
+gives the reason.
 
 At any other time a refused sender shows nothing, so that a stranger can't make messages appear. S4's senders never do. The problem
-report gets the number of refused senders, up to a limit, and never an address.
+report gets the number of refused connections since Umbrapen started, S4's too, as "100 or more" from there on, and never an address.
+
+**Where and how long** (`WindowModel.KeptOut.cs`). The last two cases stand below the code, which stays, or above the headline of the first page:
+
+- "Waits" is whenever the first page says "Waiting for your iPad", so also for the 2 minutes after an iPad left.
+- The one about a stranger is said once for each code and each wait. The one about accepting is said at once the first time, and a second time only
+  when a later fault has lasted 10 s without a break. There is no third time, so nobody can make it come and go.
+- The one about accepting takes the place of the other. When the port has worked for 10 s, it goes, and the other one comes back, or comes now if
+  the stranger was turned away meanwhile.
+- Both go when an iPad connects, with the next "Add iPad" or "Connect iPad", and with the code's page. A fault that lasts is said again on the
+  first page about 2 s later, if the port is still open. Closing the window also ends the one about a stranger. After "Stopped waiting" and "The
+  code has expired" it stays, because it may be the reason.
+- **Beside the code while another iPad has the pen,** only the one about a stranger is said: the advice of the other one would disconnect that iPad.
+- The one in the list of iPads stays until the user leaves the list, so that it comes once at most while they look.
+- With the window closed, only the one about accepting shows a message near the clock. It is also a line in the event log. A stranger who can make
+  accepting fail can cause those two at most twice per code or wait, and once more on the first page after a code. The other words on the page of
+  an expired code are no news: they cause neither. A stranger who is turned away causes neither.
+- **A virtual machine or a WSL guest on this PC with an address of its own** counts as a device on another network. The PC's own addresses don't (S4).
 
 ## The plan
 
@@ -180,7 +201,7 @@ Tests first in every step; each new test is seen to fail once.
 | 1. The sender's rules | `agent/src/Network/LocalSubnet.cs`; new `SenderCheck.cs` there | S4, S5, S6, N2: a table of senders, masks and answers |
 | 2. The accept | New `agent/src/Network/OwnNetworkTransport.cs`; `PageListener.cs`, `RemoteBudgets.cs`; a new guard | S1, S2, S7 to S9; one test each for S3a, b and c, with a listener that fails on order. On loopback, with S6's parameter: subnet 127.0.0.0/16, the PC as 127.0.0.1, the iPad as 127.0.0.2, an outside sender as 127.1.0.1. Existing tests change to 127.0.0.2. Dropped, by S5: `The_ipv6_loopback_address_works_too` (`PageRequestTests.cs:218`); the `::1` case at line 242 there changes to "refused". For N5's order: a listener that fails or hangs when it closes, and the pen is lifted all the same. `PageCloseTests` must still pass: closing has a workaround for .NET (`PageListener.cs:173`) |
 | 3. The network. **Built, with its two texts and their events** | `agent/src/Platform/HomeNetwork.cs`, `NetworkAdapter.cs`, `NetworkReader.cs`, `NetworkListManager.cs`, a new reader of routes | N3 to N6 with made-up adapters and routes (`HomeNetworkTests`, `ConnectionTests`), the VPN's three routes among them |
-| 4. The other texts and the count | `agent/src/App/ProblemTexts.cs`, `ConnectionProblem.cs`, `LogEvent` | Each text without an address; at most one notice for each opening |
+| 4. The other texts and the count. **Built, except the text for a Store install** | `agent/src/App/ProblemTexts.cs`, `ConnectionProblem.cs`, `WindowModel.KeptOut.cs`, `ReportText.cs`, `LogEvent`; `SenderCheck.IsOutside`, which only counts | Each text without an address; at most one notice for each opening; 10 million refused connections change the window once and write no line (`WindowModelTests.KeptOut.cs`) |
 | 5. The attack test, part A | New `agent/tests/Attack/`, run by hand | Below |
 | 6. The firewall rule | `agent/src/Platform/Firewall.cs`, `FirewallRule.cs`, a guard for the package that is uploaded | F2 to F6: every case of `TooWide` stays refused, in every kind of package. **Only the test package accepts F2 now** |
 | 7. A security review, then part A again and part B, on the test package | - | Below. A run before the review doesn't count |

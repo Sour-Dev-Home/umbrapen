@@ -39,6 +39,10 @@
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
+      <!-- Below the list, so that no "Remove" moves under the mouse. -->
+      <app:NewsText x:Name="AddingWords" Text="{Binding AddingText}" Style="{StaticResource Words}"
+                    Margin="{StaticResource GapAbove}"
+                    Visibility="{Binding AddingText, Converter={StaticResource ShownIn}}" />
     </StackPanel>
     <app:Sheet.Foot>
       <StackPanel>

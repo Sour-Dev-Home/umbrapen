@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using Microsoft.AspNetCore.Connections;
 using Umbrapen.Session.Tests.Sessions;
 
@@ -15,13 +16,29 @@ public sealed partial class OwnNetworkTransportTests
     private sealed class Accepting : IAsyncDisposable
     {
         private int _broken;
+        private bool _wasBroken;
 
         private Accepting(ListenerLimits limits, Func<IPEndPoint, OrderedPort> open, TimeProvider time)
         {
             Remotes = new RemoteBudgets(new World(), limits);
+            Pc.Set([IPAddress.Loopback]);
             Transport = new OwnNetworkTransport(
-                Listening.Check(IPAddress.Loopback), Remotes, () => Interlocked.Increment(ref _broken),
-                at => Port = open(at), time);
+                Listening.Check(IPAddress.Loopback, Pc), Remotes,
+                at =>
+                {
+                    Port = open(at);
+                    Port.OnAccept = Look;
+                    return Port;
+                },
+                time);
+        }
+
+        // At each try, one after another: after a failure there is always one more.
+        private void Look()
+        {
+            if (Transport.IsBroken && !_wasBroken)
+                Interlocked.Increment(ref _broken);
+            _wasBroken = Transport.IsBroken;
         }
 
         public OwnNetworkTransport Transport { get; }
@@ -30,6 +47,9 @@ public sealed partial class OwnNetworkTransportTests
 
         public RemoteBudgets Remotes { get; }
 
+        public PcAddresses Pc { get; } = new();
+
+        /// <summary>How often the port became broken.</summary>
         public int Broken => Volatile.Read(ref _broken);
 
         public static async Task<Accepting> StartAsync(
@@ -83,6 +103,8 @@ public sealed partial class OwnNetworkTransportTests
         Assert.False(next.IsCompleted);
         Assert.Equal(0, accepting.Remotes.Remotes);
         Assert.Equal(2, accepting.Transport.TurnedAway);
+        // The other one is on this PC (S4).
+        Assert.Equal(1, accepting.Transport.TurnedAwayFromOutside);
 
         using var iPad = await accepting.ConnectAsync(Listening.IPad);
 
@@ -140,6 +162,32 @@ public sealed partial class OwnNetworkTransportTests
         Assert.Equal(Listening.IPad, From(connection));
         Assert.Empty(accepting.Port.Instead);
         Assert.All(bad, socket => Assert.True(socket.SafeHandle.IsClosed));
+        Assert.Equal(0, accepting.Broken);
+    }
+
+    [Fact]
+    public async Task A_check_that_throws_refuses_that_socket_and_accepting_goes_on()
+    {
+        await using var accepting = await Accepting.StartAsync();
+        // The check has no way to fail that a test could order, so its list is gone for a while.
+        var all = typeof(PcAddresses).GetField("_all", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(all);
+        all.SetValue(accepting.Pc, null);
+        Assert.Throws<NullReferenceException>(() => accepting.Pc.Contains(Listening.IPad));
+        var next = accepting.NextAsync();
+
+        using (var refused = await accepting.ConnectAsync(Listening.IPad))
+        {
+            var error = await Assert.ThrowsAsync<SocketException>(
+                () => refused.ReceiveAsync(new byte[1]).WaitAsync(Listening.Patience()));
+            Assert.Equal(SocketError.ConnectionReset, error.SocketErrorCode);
+        }
+
+        Assert.False(next.IsCompleted);
+        accepting.Pc.Set([IPAddress.Loopback]);
+        using var iPad = await accepting.ConnectAsync(Listening.IPad);
+        await using var connection = await next;
+        Assert.Equal(Listening.IPad, From(connection));
         Assert.Equal(0, accepting.Broken);
     }
 

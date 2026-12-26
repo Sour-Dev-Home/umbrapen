@@ -66,6 +66,9 @@ internal sealed class PageListener : IDisposable
     /// <summary>Connections that were refused because of their sender, for diagnostics. Never who it was.</summary>
     public long TurnedAway => _transport.TurnedAway;
 
+    /// <summary>Those of them that came from another network, and not from something on this PC.</summary>
+    public long TurnedAwayFromOutside => _transport.TurnedAwayFromOutside;
+
     /// <summary>
     /// Whether Windows keeps failing to give connections. The listener goes on trying and the open connections stay; only a
     /// new listener helps when the port is really dead.
@@ -91,17 +94,13 @@ internal sealed class PageListener : IDisposable
     /// Told when handling a packet threw, such as a pen that couldn't be lifted: at most once a second, on a thread of
     /// the listener's. That connection closes; the listener goes on.
     /// </param>
-    /// <param name="onBroken">
-    /// Told on a thread of its own each time <see cref="IsBroken"/> becomes true. Nothing closes because of it.
-    /// </param>
     /// <exception cref="ArgumentException">Nothing may listen on that address.</exception>
     /// <exception cref="IOException">The port is taken.</exception>
     public static PageListener Start(
         IPAddress address, int port, LocalSubnet subnet, PcAddresses pc, string pageFolder, SessionServer server,
-        IClock clock, ListenerLimits? limits = null, Action<Exception>? onError = null, Action? onBroken = null) =>
+        IClock clock, ListenerLimits? limits = null, Action<Exception>? onError = null) =>
         Start(
-            new IPEndPoint(address, port), new SenderCheck(address, subnet, pc), pageFolder, server, clock, limits, onError,
-            onBroken);
+            new IPEndPoint(address, port), new SenderCheck(address, subnet, pc), pageFolder, server, clock, limits, onError);
 
     /// <summary>
     /// The same, with parts of a test's own: an end point that holds up an accept, a check for the loopback address, or a
@@ -109,7 +108,7 @@ internal sealed class PageListener : IDisposable
     /// </summary>
     internal static PageListener Start(
         IPEndPoint endPoint, SenderCheck check, string pageFolder, SessionServer server, IClock clock,
-        ListenerLimits? limits = null, Action<Exception>? onError = null, Action? onBroken = null,
+        ListenerLimits? limits = null, Action<Exception>? onError = null,
         Func<IPEndPoint, IListeningSocket>? open = null)
     {
         var address = endPoint.Address;
@@ -126,7 +125,7 @@ internal sealed class PageListener : IDisposable
             listen.Use(next => connection => CheckAgainAsync(connection, next, check));
         });
 
-        var transport = new OwnNetworkTransport(check, remotes, onBroken, open ?? ListeningSocket.Open, TimeProvider.System);
+        var transport = new OwnNetworkTransport(check, remotes, open ?? ListeningSocket.Open, TimeProvider.System);
         var kestrel = new KestrelServer(Options.Create(options), transport, NullLoggerFactory.Instance);
         var listener = new PageListener(server, clock, limits, remotes, transport, kestrel, onError);
         try

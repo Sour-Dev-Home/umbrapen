@@ -51,7 +51,8 @@ Deleting the app may leave the key until you install and open it again.
 
 Umbrapen never sends a report by itself; you read it first and send it yourself ("Copy" on the PC, "Share" on the iPad).
 It holds versions, the last 7 days of events (times, no dates, so it shows when you used Umbrapen) and what you write. The
-PC adds your monitors' number, size and scaling; the iPad adds its model and whether the Pencil showed pressure. Copied
+PC adds your monitors' number, size and scaling, and how many connections it turned away since Umbrapen started, never
+from where; the iPad adds its model and whether the Pencil showed pressure. Copied
 text follows your clipboard settings; so do the figures from "Copy measurements" on the iPad.
 
 ## Apple and Microsoft

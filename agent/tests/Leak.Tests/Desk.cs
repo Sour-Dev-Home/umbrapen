@@ -56,7 +56,8 @@ internal sealed class Desk : IDisposable
                 new PenGuard(World, () => Server.Status.LastPenInputUs), pressing: () => _pen.Pressing01),
             new DelayModel(Delay, new DelayFiles(Path.Combine(Folder, "delay"), LogTime, _ => { })),
             new ReportModel(
-                Log.Read, Log.TryDelete, () => [new MonitorSize(1920, 1080, 100)], _ => { }, () => "", LogTime));
+                Log.Read, Log.TryDelete, () => [new MonitorSize(1920, 1080, 100)], _ => { }, () => "", LogTime,
+                () => _connection.Refused.All));
         prompt.Window = Window;
         Window.SetPauseShortcut(works: true);
         // The first second, in which the pen is withheld.
