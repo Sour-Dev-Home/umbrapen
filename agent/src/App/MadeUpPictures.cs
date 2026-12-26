@@ -47,6 +47,8 @@ internal sealed class MadeUpPictures : INamedPictureSource
 
     public static string WhatItShows => "This test version sends only made-up pictures, not your screen.";
 
+    public static void EndThread() => WpfThread.End();
+
     /// <param name="agreed">What the user agreed to show. The pictures say that they are of that part.</param>
     /// <param name="view">What the iPad covers now, or null when nobody knows.</param>
     public MadeUpPictures(MirrorScope agreed, Func<PenView?> view)
