@@ -20,9 +20,13 @@ internal readonly partial record struct MonitorSize(int Width, int Height, int S
             .Select(screen => new MonitorSize(screen.Bounds.Width, screen.Bounds.Height, ScaleOf(screen))),
     ];
 
-    private static int ScaleOf(Screen screen)
+    /// <summary>The scaling of the main monitor now, or 0. Cheap enough for every tick.</summary>
+    public static int MainScalePercent() => ScaleAt(default); // The main monitor begins at 0, 0.
+
+    private static int ScaleOf(Screen screen) => ScaleAt(new(screen.Bounds.Left, screen.Bounds.Top));
+
+    private static int ScaleAt(PixelPoint place)
     {
-        var place = new PixelPoint(screen.Bounds.Left, screen.Bounds.Top);
         return GetDpiForMonitor(MonitorFromPoint(place, Nearest), EffectiveDpi, out var dpi, out _) == 0
             ? (int)Math.Round(dpi * 100.0 / FullSizeDpi)
             : 0;

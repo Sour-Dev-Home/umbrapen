@@ -48,6 +48,24 @@ public sealed partial class WindowModelTests
             Assert.Equal((home, title, text), (_window.Home, _window.HomeTitle, _window.HomeText));
     }
 
+    /// <summary>Threat 12. TrayIcon shows this state; a test of the icon itself would put one on the screen.</summary>
+    [Fact]
+    public void The_tray_icon_says_who_controls_the_pen()
+    {
+        Is(isPaused: false, isConnected: false, TrayState.Waiting);
+
+        Connect();
+        Refresh();
+        Is(isPaused: false, isConnected: true, TrayState.Connected);
+
+        // A pause sends the iPad away at once.
+        _window.SetPaused(true);
+        Is(isPaused: true, isConnected: false, TrayState.Paused);
+
+        void Is(bool isPaused, bool isConnected, TrayState state) => Assert.Equal(
+            (isPaused, isConnected, state), (_window.IsPaused, _window.IsConnected, TrayPicture.StateOf(_window)));
+    }
+
     [Fact]
     public void The_pens_pages_lead_back_and_give_up_a_drag()
     {

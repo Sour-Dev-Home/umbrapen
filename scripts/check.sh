@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The one check command, for people, agents and CI (harness plan, item 1).
-#   public  needs no secrets: script tests, the website, source headers and protocol vectors. CI's `tests` job runs this.
+#   public  needs no secrets: script tests, the website, source headers, protocol vectors and icons. CI's `tests` job runs
+#           this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
 #   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
 #           CI's `web` job runs this.
@@ -379,6 +380,7 @@ if [ "$stage" = public ] || [ "$local_stage" -eq 1 ]; then
   fi
   step "protocol vectors" "$py" docs/protocol/vectors/make_vectors.py --check
   step "session vectors" "$py" docs/protocol/vectors/noise/make_session_vectors.py --check
+  step "icons" "$py" agent/icons/make_icons.py --check
 fi
 if [ "$stage" = public ] || [ "$stage" = swift ] || [ "$local_stage" -eq 1 ]; then
   step "swift: one file imports the crypto library" guard check_crypto_import.py Package.swift \
