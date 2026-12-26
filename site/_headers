@@ -1,4 +1,4 @@
-# Cloudflare Pages reads this file and doesn't serve it (docs/raw-sources/cloudflare-pages-headers.md).
+# Cloudflare reads this file and doesn't serve it (docs/raw-sources/cloudflare-workers-static-assets.md).
 # The script is in the page and allowed by its hash alone, so a script that somebody adds on the way doesn't run.
 # no-transform: Cloudflare then adds no script for counting or for hiding email addresses, and doesn't compress.
 /*
@@ -9,7 +9,11 @@
   Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), screen-wake-lock=(), usb=(), xr-spatial-tracking=()
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 
-# Search engines should show umbrapen.com, not the address that Cloudflare gives the project.
+# Search engines should show umbrapen.com, not an address that Cloudflare gives: workers.dev for a Worker (the site is one),
+# pages.dev for a Pages project.
+https://:version.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex
+
 https://:project.pages.dev/*
   X-Robots-Tag: noindex
 
