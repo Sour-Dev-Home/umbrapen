@@ -17,6 +17,9 @@ durations are in `src/App/Tokens.xaml` only, once for each of light, dark and co
    scroll, and the buttons stay.
 3. Snap the window to half the screen, maximise it, and make it as small as it goes.
 4. Go through every page with Tab, Enter and Escape, and once with Narrator: each page says its headline and its buttons.
+5. Connect an iPad, press "Pause" and "Go on", the last two quickly one after the other: the pencil moves to each state
+   without a jump, and the title bar darkens with the page. Then once more with Windows' "Animation effects" off: everything
+   is there at once.
 
 **After an error that nothing caught,** on any thread, Umbrapen lets go of the pen, writes one entry into the event log,
 starts a second copy that shows only the message (`--after-problem`), and ends. A crash of that copy shows a plain Windows box.

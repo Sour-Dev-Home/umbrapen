@@ -51,7 +51,9 @@
 
   <CornerRadius x:Key="CardRadius">16</CornerRadius>
   <Thickness x:Key="CardEdge">1.5</Thickness>
-  <Duration x:Key="PageFade">0:0:0.2</Duration>
+  <Duration x:Key="MarkFade">0:0:0.2</Duration>
+  <!-- From one state of the connection to the next. -->
+  <Duration x:Key="StateGlide">0:0:0.35</Duration>
 
   <!-- The pairing code: its picture brings its own white edge. -->
   <sys:Double x:Key="CodeSize">248</sys:Double>

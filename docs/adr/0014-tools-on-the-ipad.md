@@ -242,6 +242,10 @@ tip when an iPad is connected.
 - **Windows' own title bar stays,** in the page's colour from Windows 11 on
   ([source](../raw-sources/windows-caption-colour-and-contrast.md)). One of our own could break snapping, contrast
   themes and access by keyboard.
+- **Pages don't fade in** (the maintainer, 2026-12-25). What moves shows the connection: in 0.35 s the pencil goes from where
+  it is to its new place. Its shadow comes in when Umbrapen waits, the tip comes down to it when an iPad connects, and a
+  pause lifts the pencil and darkens the plum. Words and buttons change at once. What happened behind another page is
+  shown when the first page is seen again. Nothing moves when Windows' "Animation effects" are off.
 
 ## Consequences
 

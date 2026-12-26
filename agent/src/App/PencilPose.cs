@@ -14,4 +14,7 @@ internal enum PencilPose
 
     /// <summary>An iPad is connected: the tip touches its shadow.</summary>
     Touching,
+
+    /// <summary>Paused: the tip is far above its shadow.</summary>
+    Lifted,
 }

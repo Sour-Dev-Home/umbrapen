@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Platform;
 using Umbrapen.Session.Sessions;
@@ -29,6 +30,7 @@ public sealed partial class WindowModelTests
             ("messages", t => t.OnlyTheVisiblePageSpeaks()),
             ("code gap", t => t.TheTimeLeftStandsApartFromTheWarning()),
             ("waiting pencil", t => t.ThePencilHasRoomWhileThePcWaits()),
+            ("moving pencil", t => t.ThePencilMovesWithTheConnection()),
             ("tray", t => t.TheTraySaysWhatTheWindowSays()),
             ("pairing question", t => t.ThePairingQuestionKeepsTheNameApart()),
 #if DEBUG
@@ -208,7 +210,77 @@ public sealed partial class WindowModelTests
         _ = page.Render("home-waiting-pencil");
 
         var pencil = page.All<PencilView>().Single();
-        Assert.NotNull(PencilView.TipAt(pencil.Pose, pencil.ActualHeight));
+        Assert.NotNull(PencilPlace.Of(pencil.Pose).In(pencil.ActualHeight));
+    }
+
+    private void ThePencilMovesWithTheConnection()
+    {
+        PairWithoutConnecting();
+        var page = new PageRenderer(_window);
+        using var root = page.InHiddenWindow();
+        _ = page.Render("home-moves");
+        var home = page.All<HomePage>().Single();
+        var pencil = page.All<PencilView>().Single(p => home.IsAncestorOf(p));
+        var ground = page.All<Ground>().Single();
+        // What Windows says, which the pages look up by this key.
+        ground.Resources[SystemParameters.ClientAreaAnimationKey] = true;
+        var (waiting, lifted) = (PencilPlace.Of(PencilPose.AboveShadow), PencilPlace.Of(PencilPose.Lifted));
+        var start = pencil.Now;
+        var clock = new System.Diagnostics.Stopwatch();
+
+        // It starts from where it was, also when its colours change in the same moment.
+        ground.Resources["StateGlide"] = new Duration(TimeSpan.FromSeconds(3));
+        _window.SetPaused(true);
+        Refresh();
+        Assert.Equal(PencilPose.Lifted, pencil.Pose);
+        Assert.Equal(start, pencil.Now);
+        Assert.NotSame(ground.Colour, ground.Background);
+
+        // Halfway it turns around without a jump, and so does the colour.
+        clock.Restart();
+        DrainUntil(() => clock.ElapsedMilliseconds > 1_200);
+        var halfway = (pencil.Now, ((SolidColorBrush)ground.Background).Color);
+        Assert.NotEqual(start, halfway.Now);
+        Assert.NotEqual(lifted, halfway.Now);
+        _window.SetPaused(false);
+        Refresh();
+        Assert.Equal(halfway, (pencil.Now, ((SolidColorBrush)ground.Background).Color));
+
+        ground.Resources.Remove("StateGlide");
+        clock.Restart();
+        _window.SetPaused(true);
+        Refresh();
+        ItEndsAt(lifted);
+        Assert.Same(ground.Colour, ground.Background);
+
+        // On another page nothing is seen, and the paper is there at once. Back again it moves on from what was seen.
+        _window.OpenPen();
+        Assert.Same(ground.Colour, ground.Background);
+        _window.SetPaused(false);
+        _window.ConnectDevice();
+        Refresh();
+        // Longer than the way takes.
+        clock.Restart();
+        DrainUntil(() => clock.ElapsedMilliseconds > 700);
+        Assert.Equal(lifted, pencil.Now);
+        clock.Restart();
+        _window.GoHome();
+        ItEndsAt(waiting);
+
+        // Without Windows' animation effects everything is there at once.
+        ground.Resources[SystemParameters.ClientAreaAnimationKey] = false;
+        _window.SetPaused(true);
+        Refresh();
+        Assert.Equal(lifted, pencil.Now);
+        Assert.Same(ground.Colour, ground.Background);
+
+        void ItEndsAt(PencilPlace end)
+        {
+            DrainUntil(() => pencil.Now == end || clock.ElapsedMilliseconds > 5_000);
+            Assert.Equal(end, pencil.Now);
+            // Not at once.
+            Assert.True(clock.ElapsedMilliseconds > 200);
+        }
     }
 
     private void TheTraySaysWhatTheWindowSays()

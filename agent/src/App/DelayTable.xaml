@@ -87,7 +87,7 @@
                 <BeginStoryboard>
                   <Storyboard>
                     <DoubleAnimation Storyboard.TargetName="Mark" Storyboard.TargetProperty="Opacity" To="1"
-                                     Duration="{StaticResource PageFade}">
+                                     Duration="{StaticResource MarkFade}">
                       <DoubleAnimation.EasingFunction>
                         <CubicEase EasingMode="EaseInOut" />
                       </DoubleAnimation.EasingFunction>
@@ -99,7 +99,7 @@
                 <BeginStoryboard>
                   <Storyboard>
                     <DoubleAnimation Storyboard.TargetName="Mark" Storyboard.TargetProperty="Opacity" To="0"
-                                     Duration="{StaticResource PageFade}">
+                                     Duration="{StaticResource MarkFade}">
                       <DoubleAnimation.EasingFunction>
                         <CubicEase EasingMode="EaseInOut" />
                       </DoubleAnimation.EasingFunction>

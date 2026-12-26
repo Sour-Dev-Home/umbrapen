@@ -19,7 +19,7 @@
             <Setter Property="Pose" Value="Touching" />
           </DataTrigger>
           <DataTrigger Binding="{Binding Home}" Value="Paused">
-            <Setter Property="Pose" Value="Touching" />
+            <Setter Property="Pose" Value="Lifted" />
           </DataTrigger>
         </Style.Triggers>
       </Style>

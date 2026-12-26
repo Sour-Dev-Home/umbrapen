@@ -6,8 +6,8 @@
         Title="Umbrapen"
         Width="400" Height="600" MinWidth="360" MinHeight="520"
         WindowStartupLocation="CenterScreen">
-  <!-- The colour behind the pages changes at once, and only what is on it fades in. -->
-  <Border x:Name="Ground" Style="{StaticResource Ground}">
+  <!-- A page is there at once. Only the pencil and a pause's colour move, and they show the connection. -->
+  <app:Ground x:Name="Ground" Style="{StaticResource Ground}">
     <Grid x:Name="Root">
       <app:HomePage x:Name="HomePart"
                     Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Home}" />
@@ -25,5 +25,5 @@
         Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Measurements}" />
       <app:ReportPage Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Report}" />
     </Grid>
-  </Border>
+  </app:Ground>
 </Window>
