@@ -139,6 +139,8 @@ function toVector(m: Message): unknown {
       return { ...head, shown: String(m.shown) };
     case "MirrorSignal":
       return { ...head, t_us: String(m.timeUs), kind: m.kind };
+    case "ScreenFrames":
+      return { ...head, frame_us: String(m.frameUs), every_us: m.everyUs };
   }
 }
 

@@ -21,9 +21,8 @@ public enum PictureEvent: Sendable, Equatable {
     /// Only for an app with `Capabilities.takesTiles`: what changed of the last picture of the view. Compare its `view` and
     /// `canvas` with that picture's. Decode all pieces and compare each one's size, ask `isCurrent(_:)`, paint them into that
     /// picture and show them all at once, then call `handled(_:)`. If one can't be decoded, show none and do as for a
-    /// picture. **Without pieces** paint nothing, and call `handled(_:)` at the display's next update, when pieces that
-    /// came now would have been answered: the time must not tell that it was empty. **The app answers pieces sooner than that
-    /// today, so the time does tell** (ADR 0023, "Step 4 as written": open).
+    /// picture. **Without pieces** paint nothing, and call `handled(_:)` after as long as pieces in a small packet took lately:
+    /// the time must not tell that it was empty (ADR 0023, "Step 4 as written").
     case tiles(PictureTiles, PictureToken)
     /// Remove the last picture and its backdrop from the screen and from memory, don't only cover them, and then call
     /// `handled(_:)`.

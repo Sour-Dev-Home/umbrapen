@@ -84,6 +84,8 @@ internal static class MessageEncoder
                 return (WireFormat.PictureShown, 8);
             case Message.MirrorSignal:
                 return (WireFormat.MirrorSignal, 9);
+            case Message.ScreenFrames:
+                return (WireFormat.ScreenFrames, 12);
             default:
                 throw new ArgumentException($"{message.GetType().Name} has no wire format.", nameof(message));
         }
@@ -197,6 +199,10 @@ internal static class MessageEncoder
             case Message.MirrorSignal m:
                 writer.U64(m.TimeUs);
                 writer.U8((byte)m.Kind);
+                break;
+            case Message.ScreenFrames m:
+                writer.U64(m.FrameUs);
+                writer.U32(m.EveryUs);
                 break;
         }
     }

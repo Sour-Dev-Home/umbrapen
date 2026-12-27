@@ -31,5 +31,6 @@ enum WireFormat {
         case mirrorOffer = 0x40
         case pictureShown = 0x41
         case mirrorSignal = 0x42
+        case screenFrames = 0x43
     }
 }

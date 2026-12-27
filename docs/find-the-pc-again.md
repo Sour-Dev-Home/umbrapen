@@ -1,9 +1,10 @@
 # How the iPad finds its PC again
 
-The pairing holds the PC's address. When the home network gives the PC another one, the user has to pair again today
+The pairing holds the PC's address. When the home network gives the PC another one, the iPad can't find it there any more
 ([ADR 0010](adr/0010-transport-websocket-then-udp-then-usb.md), "Open").
 
-**Decided by the maintainer on 2026-12-26. Steps 1 to 4 are built, and no app uses them yet.** It replaces the row "Another address of the PC" in
+**Decided by the maintainer on 2026-12-26. Steps 1 to 5 are built, so way 1; step 6 by hand is open,** and way 2 isn't built. The app's
+tests for step 5 need a Mac: the check on Windows doesn't run them. It replaces the row "Another address of the PC" in
 [ADR 0019](adr/0019-native-app-through-testflight.md).
 
 1. **Scan again, stay paired.** The iPad takes the new address from a code and keeps its key. In the first release, built first.
@@ -59,8 +60,8 @@ scanned or the device goes away.
   (`wasAnswered`) may also be stored before the rule is met.
 - **Only home addresses, and only the PC's own port.** 10.x, 172.16 to 172.31 and 192.168.x, with port 47810, which is constant
   (`agent/src/App/ConnectionParts.cs:20`). Anything else is refused **before the app connects,** in a code, in the PC's message
-  and in the storage. Today the code reader takes any address that starts with 1 to 223, and any port
-  (`swift/Sources/Umbrapen/Session/Pairing/PCAddress.swift:14`), so one false code could send the `key_id`, and with it the
+  and in the storage. Before step 3 the code reader took any address that starts with 1 to 223, and any port,
+  so one false code could have sent the `key_id`, and with it the
   home's public address, to a server on the internet. **A stored address that is refused keeps its key:** the app asks for a scan
   and doesn't look unpaired.
 
@@ -92,8 +93,8 @@ settings stay. Once the address rule is met, the iPad stores the address and wip
 
 **What is there already.** The PC answers a saved key while a code is valid
 (`agent/src/Session/Sessions/SessionServer.cs:457-466`), **in development builds only: a release has no listener yet**
-([ADR 0020](adr/0020-what-a-release-listens-for.md)). `PairedWhileCodeShowsTests.cs` covers it. The iPad can't do it: a scan always
-starts a new pairing (`pair(with:)` in `ClientSession.swift`).
+([ADR 0020](adr/0020-what-a-release-listens-for.md)). `PairedWhileCodeShowsTests.cs` covers it. On the iPad,
+`scan()` of the core does it, and the app gives every code to that.
 
 | Case | What happens |
 |---|---|
@@ -240,7 +241,8 @@ still works while the iPad is itself the hotspot that the PC uses.
 
 ## The steps
 
-Tests first; each new test is seen to fail once. Way 1 is steps 1 to 6, way 2 is 7 to 10.
+Tests first; each new test is seen to fail once. Way 1 is steps 1 to 6, way 2 is 7 to 10. **Built: 1 to 5,** the last in the app and in the
+PC's window. **Open: the part of step 6 by hand.**
 
 | Step | What | The test it needs |
 |---|---|---|
@@ -262,7 +264,9 @@ Tests first; each new test is seen to fail once. Way 1 is steps 1 to 6, way 2 is
 - `pairWithScannedCode()` runs only from a tap on "Pair".
 - `suspend()` drops the question and the code. So the app closes the dialog when it leaves the front, and asks for a new scan.
 - No address is shown, and the code's text is never kept.
-- No redirects and no proxy.
+- No redirects and no proxy. Apple's page on the WebSocket options [says nothing about redirects][proxies], so only the app's tests show that
+  none is followed. The app sets `preferNoProxies`, with which connections ["should ignore proxies"][proxies]; that they do has to be
+  tried on an iPad with a proxy set.
 - The question never says that this is surely the person's own PC.
 - `tick()` goes on while the question is open: only it drops the secret when the 2 minutes are over.
 
@@ -280,5 +284,6 @@ by search.
 [apple]: raw-sources/apple-bonjour-local-names-and-multicast.md
 [dhcp]: raw-sources/ietf-dhcp-and-multicast-dns.md
 [mac]: raw-sources/ms-random-hardware-addresses.md
+[proxies]: raw-sources/apple-network-proxies-and-websocket-options.md
 [tailscale]: raw-sources/tailscale-address-range.md
 [vpn]: raw-sources/apple-vpn-routes-and-interfaces.md

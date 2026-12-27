@@ -172,14 +172,18 @@ They can't read the content. They see how large each packet is and when it goes,
 > words are and about how many characters a password has, and it gives them hints about the letters. Rounding costs about a third of a millisecond for small
 > changes and about one for whole pictures. Hiding the rhythm too would cost about 8 ms on average for each small change, and a steady stream of data.
 
-**The third way can follow without a new app,** because the one build prepares it: the app answers an empty packet at the same point of
-the display's cycle as tiles (`spec-v0.md`, "Tiles"), or the time of the answer would tell the two apart. **As written, the app doesn't do
-that yet:** it answers tiles sooner, and which of the two changes is open ("Step 4 as written"). How well that hides them is tested
+**The third way can follow without a new app,** because the one build prepares it: the app answers an empty packet after as long as
+small tiles took lately (`spec-v0.md`, "Tiles"), or the time of the answer would tell the two apart. How well that hides them is tested
 before anybody relies on it. The random time at the end matters, because a fixed one would show exactly when typing stopped.
 
 **Also visible with either way, and not put to the maintainer one by one:** the time of an answer hints at how much was opened. "Paused" and keep-alives are known by
 their size. A backdrop without tiles tells that something changed outside the view (threat 37). A second packet 300 ms after a
 change is the sharpening, and how many of its 64 KB packets follow each other hints at how much had changed. A film may be known by its pattern.
+
+**`ScreenFrames` adds a packet of 49 bytes on the pen's connection,** once a second at most, while pictures come. No other message has that
+size, so it is known by it. It tells that the PC's screen changed within the last second, which the pictures' own packets show already and
+more exactly. When it is sent also tells roughly when the iPad's display changes, so 60 or 120 times a second and at which point of that.
+That says nothing about the content.
 
 Rounding counts for all pictures that go to an app with tiles, backdrops included, never for keep-alives and "paused". **Today's app gets
 no padding, as now, and nor does a new app from an old PC.** The size is that of the sealed packet; KB are 1,000 bytes. The padding is written as zeros each
@@ -217,7 +221,7 @@ Each is one pull request with its own security review, and in development builds
 | 1b | **Only if copying and shrinking still take 3 ms or more while zooming after step 1:** shrinking on the graphics card. Our texture then stays filled while mirroring runs, and the full-size copy in our memory goes: the full read, a moved view and the backdrop come from the card. **That changes the rules for wiping above, so it is reviewed as a design first** | `GraphicsDevice`, `ScreenCapture`, `ScreenPictures`, `Backdrop`, `check_release.py` | On Windows' software device: random pictures and parts of them give `PictureShrinker`'s bytes. At each start the real card shrinks a made-up pattern; one wrong byte, or a card without feature level 11.0, and the processor does it. Everything is empty after each end | Copying and shrinking fall by 2 ms or more while zooming | Today's app |
 | 2 | The format: `caps` bit 8, the longer header, type 4, both codecs, vectors | `spec-v0.md`, `PictureCodec` (C#, Swift), new `PictureTiles.swift`, `PictureReader.swift`, `JpegSize.swift`, `make_vectors.py` | The vectors, and the sequences for the reader. In Swift, random and damaged packets through codec and reader: never a crash, never a piece outside the model's canvas. The same for the C# codec | — | Nothing changes yet |
 | 3 | The PC sends tiles to a client with the bit: canvas, pieces, padding. | `ScreenPictures`, `PictureJpeg`, new `Core/Pictures/TilePieces`, `IPictureSource`, `MirrorSocket`, `Mirroring`, `SessionServer`, `MadeUpPictures`, `check_release.py` | A made-up iPad paints what it gets: after random changes, with slow answers and refused rounds, it equals the PC's last picture. Whole after each of the named cases. Packets only in the fixed sizes, backdrops included, and after a large picture a small one's padding is all zeros. **Neither tiles nor an empty packet give the pen back.** A client without the bit gets today's bytes. All memory is empty after each end, also in the middle of a round, and while a wait for the screen hangs all but the copy on the card. **From the review of step 2:** (a) no type 4 is sealed when the canvas's header reaches outside the agreed area, when the view changed since, or when the last look at monitor and lock finds something after the pieces were made (`MirrorSocket.Encode` looks at each picture's header today, and a type 4 has none). (b) One named limit for the largest JPEG, tested at it and one over: `PictureJpeg.Bytes` and `MirrorSocket` allow 999,948 bytes, `EncodePadded` 999,941. (c) One function gives the fixed sizes, with the seal's 29 bytes in it, because the encoders' `length` is the content's: the sealed length is tested at all 19 sizes, one byte under and one over. (d) If full colour comes with direct calls to Windows' encoder, those calls and the memory they keep get a security look, and `JpegKindTests` covers what that encoder makes | Compressing a stroke takes under 1.5 ms | The made-up iPad, today's app unchanged |
-| 4 | **The one app build:** the canvas, the bit, taking up to 4, the answer to empty packets, `ScreenFrames`, times per packet | The app; `ScreenFrames` in the core | All pieces or none. No answer when nothing could be drawn. Wiped at each end, also with the graphics chip refusing every command, and after 3 s without a view on a still screen. A tile without a canvas closes the connection. An empty packet is answered at the display's next update | By hand: no seams or stale squares in Krita, a browser and a dark editor; **nothing of the screen in the app switcher, after a lock, a pause and a connection lost in the middle of a stroke** | New app only. Today's goes on working |
+| 4 | **The one app build:** the canvas, the bit, taking up to 4, the answer to empty packets, `ScreenFrames`, times per packet | The app; `ScreenFrames` in the core | All pieces or none. No answer when nothing could be drawn. Wiped at each end, also with the graphics chip refusing every command, and after 3 s without a view on a still screen. A tile without a canvas closes the connection. An empty packet is answered after as long as tiles took | By hand: no seams or stale squares in Krita, a browser and a dark editor; **nothing of the screen in the app switcher, after a lock, a pause and a connection lost in the middle of a stroke** | New app only. Today's goes on working |
 | 5 | Tuning: tile size, quality, 60 %, pieces | Named values on the PC | As step 3, with other values | **On film: at least 8 ms less for the stroke** (0016's rule); the pen's own network time (slowest 5 %) no worse | New app |
 | 5b | Only if "no room" is a frequent reason: up to 4 on their way, with the queue. **64,000 + 64,000 bytes leave no room even for a keep-alive or "paused", so `KeepAliveDue`, `PausedDue` and `TrySeal` must apply the byte rule too** | `Mirroring` | Three and four packets of mixed kinds: the pen comes back only with the whole picture's own answer, and the 3 s count from the oldest | The slowest 5 % of rounds get faster, the pen's own network time no worse | New app |
 | 6 | Sharp when still | `ScreenPictures`, `ChangedTiles` | Still for 300 ms: each changed tile once more, never twice. A new change goes first. Each packet has exactly 64 KB | It looks better and nobody sees it switch | New app |
@@ -315,10 +319,19 @@ On 2026-12-27. **No compiler has seen the parts that use UIKit or Metal, and no 
 - **A canvas ends** at a pause, at every end and with a whole picture that no tiles follow. When the app is hidden it waits 50 ms at most for
   what still paints or copies, so for a decoder too, not only for the chip.
 - **The 3 s without a view** count for whole pictures from an older PC as well.
-- **An empty packet** is answered at the end of the display's next update, or after 0.1 s when none is told of, as behind a sheet. **Tiles are answered
-  as soon as they are handed over, as pictures always were, and not at an update. So the time still tells the two apart.** That does no harm while no
-  empty ones are sent. Before the third way of "What somebody near the Wi-Fi sees", it has to be decided which of the two changes.
-- **`ScreenFrames` isn't in it,** although row 4 names it: nothing on the PC reads it before step 7.
+- **Tiles are answered as soon as they are handed over,** as pictures always were. **An empty packet waits as long as tiles took:** one of the
+  last 16 times from opened to answered, of packets of 8,000 bytes, picked at random; 3 ms (p) before there is any. **Rejected:** both at the
+  display's next update. It would hold back every answer to tiles by 8 ms on average and 16.7 at most, and with 2 on their way that costs
+  rounds: at an answer time of 42 ms about 40 a second instead of 48 [derived]. **Left:**
+  - A timer ends late, never early. So the answers to empty packets come a little later than those to tiles: a bias, which can add up
+    over many packets until it tells the two apart. How late iPadOS's timers are is `[NEEDS VERIFICATION]`.
+  - Until a small tile was shown every wait is 3 ms, always the same. It stays so if all small tiles take over 50 ms, which aren't counted.
+  - While the picture is hidden, tiles aren't answered but an empty packet is.
+
+  **Both kinds of answer are measured on an iPad before the third way is used.**
+- **`ScreenFrames`** is sent once a second at most, while a picture shows and frames are told of, after three that follow each other evenly
+  (within 1 ms). A frame that was left out, or came earlier because iPadOS changed its way there, tells no wrong rhythm so. The PC does
+  nothing with it before step 7.
 
 ## What changes in other records when this is accepted
 
@@ -329,7 +342,7 @@ On 2026-12-27. **No compiler has seen the parts that use UIKit or Metal, and no 
 | Threat model, 34 | New: after a mistake of ours, something that is gone from the PC can still show on the iPad. It is found and marked within 2 s and sent with the next free turn, which slow answers can put off by up to 3 s; in the backdrop it also waits for the pen |
 | Threat model, 35 | Everything under "No old square stays", "Wiped, not covered" and "More memory on the PC". To "Not covered": WPF's small copies, the layer's finished pictures, a graphics card that hangs |
 | Threat model, 36 | Tiles count as pictures in every limit. More than 2 on their way only with the queue; then up to 4 may still arrive after an end |
-| Threat model, 37 | Typing, the length of words and of a password show by the rhythm, today too. Size tells how much changes, in steps, and only between a new app and a new PC |
+| Threat model, 37 | Typing, the length of words and of a password show by the rhythm, today too. Size tells how much changes, in steps, and only between a new app and a new PC. `ScreenFrames`, known by its 49 bytes, tells roughly when the iPad's display changes, and how often a second. The time of an answer hints at how much was opened, and with the third way it could tell an empty packet from tiles |
 | `spec-v0.md` | The format is in it since step 2, and since step 3 that the agent sends it. The rest of the proposal follows with its steps |
 | `PRIVACY.md` | "Somebody near your network can't see the pictures, but can see when and roughly how much your screen changes. From that they can guess that you are typing and about how many characters." **True today already,** so it needn't wait for tiles |
 

@@ -38,6 +38,7 @@ enum MessageEncoder {
         case .mirrorOffer: .mirrorOffer
         case .pictureShown: .pictureShown
         case .mirrorSignal: .mirrorSignal
+        case .screenFrames: .screenFrames
         }
     }
 
@@ -73,7 +74,7 @@ enum MessageEncoder {
         case .helloAck(let m):
             try require(m.curve.map { $0.points.count <= PCCurve.maxPoints } ?? true, or: .wrongPointCount)
         case .hello, .estimateUpdate, .buttonEvent, .toolEvent, .wantedView, .shownView, .ping, .pong, .bye,
-            .pictureShown, .mirrorSignal:
+            .pictureShown, .mirrorSignal, .screenFrames:
             break
         }
     }
@@ -169,6 +170,9 @@ enum MessageEncoder {
         case .mirrorSignal(let m):
             buffer.append(m.timeUs)
             buffer.append(m.kind.rawValue)
+        case .screenFrames(let m):
+            buffer.append(m.frameUs)
+            buffer.append(m.everyUs)
         }
     }
 

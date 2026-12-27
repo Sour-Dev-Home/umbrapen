@@ -109,4 +109,10 @@ public abstract record Message(uint Seq)
     /// nothing. Only a development build acts on it.
     /// </summary>
     public sealed record MirrorSignal(uint Seq, ulong TimeUs, MirrorSignalKind Kind) : Message(Seq);
+
+    /// <summary>
+    /// In the pen session: one moment at which the iPad's display changes, on the iPad's clock, and the time from one
+    /// change to the next. Nothing reads it yet (ADR 0023, step 7).
+    /// </summary>
+    public sealed record ScreenFrames(uint Seq, ulong FrameUs, uint EveryUs) : Message(Seq);
 }

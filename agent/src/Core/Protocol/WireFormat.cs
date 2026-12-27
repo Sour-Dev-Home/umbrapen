@@ -34,5 +34,6 @@ internal static class WireFormat
     public const byte MirrorOffer = 0x40;
     public const byte PictureShown = 0x41;
     public const byte MirrorSignal = 0x42;
+    public const byte ScreenFrames = 0x43;
     public const int MirrorOfferBodyBytes = sizeof(uint) + (2 * KeyBytes);
 }

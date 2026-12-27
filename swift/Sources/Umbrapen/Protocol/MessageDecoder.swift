@@ -48,7 +48,14 @@ enum MessageDecoder {
         case .mirrorOffer: .mirrorOffer(try mirrorOffer(&r))
         case .pictureShown: .pictureShown(try whole(&r) { PictureShown(shown: $0.integer()) })
         case .mirrorSignal: .mirrorSignal(try mirrorSignal(&r))
+        case .screenFrames: .screenFrames(try screenFrames(&r))
         }
+    }
+
+    private static func screenFrames(_ r: inout BodyReader) throws(DecodeError) -> ScreenFrames {
+        let frames = try whole(&r) { ScreenFrames(frameUs: $0.integer(), everyUs: $0.integer()) }
+        try require(frames.isAllowed)
+        return frames
     }
 
     private static func mirrorSignal(_ r: inout BodyReader) throws(DecodeError) -> MirrorSignal {

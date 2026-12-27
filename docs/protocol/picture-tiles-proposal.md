@@ -11,17 +11,8 @@ until the measurements ask for more (step 5b).
 
 ## 2. The iPad's frames (step 7)
 
-**Not built with step 4:** nothing on the PC would read it before step 7.
-
-A new message in the pen session, client → agent, at most once a second and only while a picture shows:
-
-| Type | Name | Body |
-|---|---|---|
-| 0x43 | `ScreenFrames` | `frame_us u64` (a moment on the iPad's own clock at which its display changed), `every_us u32` (from one to the next, 4,000 to 50,000) |
-
-The agent brings it to its own clock as it does a pen frame's time. An agent that doesn't know it ignores it (§3 rule 3). **It isn't in
-`PictureShown`:** an answer depends on its counter alone, so that the same counter and key can never seal two different answers
-(`PictureReader.swift`). A time in there would break that.
+The message `ScreenFrames` (0x43) moved into [`spec-v0.md`](spec-v0.md), §3, so that the one app build sends it. Left for step 7: the
+agent brings its time to its own clock, as it does a pen frame's, and grabs so that the tiles arrive shortly before the display changes.
 
 ## 3. Over UDP
 

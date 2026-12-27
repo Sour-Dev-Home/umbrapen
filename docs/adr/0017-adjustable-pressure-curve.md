@@ -47,20 +47,26 @@ decides it, and nothing adds up. It goes in two steps, because the app that is o
 1. **Now: an app can say that it applies its own pen feel** (`spec-v0.md` §3, `caps` bit 7).
    - The PC then puts no curve on top. A pressure of 0 means "too light to draw", and the pen hovers as it does below `start`.
      Any other pressure touches.
-   - The PC tells such an app the curve in use, with its points, so that the app can take it over once. A curve that arrives
+   - The PC tells such an app the curve in use, with its points. **The app doesn't use it** (below). A curve that arrives
      damaged is none, and never costs the session.
    - Without the bit nothing changes, and that includes the Safari page.
-2. **Later, when the app that has Pen feel is out: the PC's page and its curve go.** From then on a client without the bit,
-   the Safari page, draws with the raw pressure. The stored curve stays readable, so that it can still be handed over.
+2. **Later, when the app that has Pen feel is out: the PC's page and its curve go,** and with them what tells the app of it. From then
+   on a client without the bit, the Safari page, draws with the raw pressure.
+
+**The iPad begins with Normal** (decided on 2026-12-27). Before, the plan was that it takes the PC's curve over, once. No released
+build had that. In a try with a real drawing, the PC's own curve made 41 % out of 6 % of the force, and no thin line was possible.
+Whoever wants another feel chooses or draws it on the iPad.
 
 | Rejected | Why |
 |---|---|
+| Taking the PC's curve over | Such a curve would come along, and somebody new to the app would have to find out that a setting on another device made their pen thick |
 | Both curves, one after the other | They add up, and nobody can tell which one to change |
 | Sending the app's curve to the PC | The PC would have to take a setting from the iPad, and Light touch and Steady hand work on the iPad anyway |
 
 What we gave up:
 
 - The PC keeps no copy of what is chosen on the iPad.
+- A curve that somebody made on the PC has to be drawn again on the iPad.
 - Until step 2, the page on the PC still shows a curve while an iPad with the bit is connected, and changing it does nothing
   there. Its dot then shows the pressure that the app sent.
 - With an older PC, the new app's feel and the PC's curve still add up. The app does nothing special then, because

@@ -281,6 +281,12 @@ def valid() -> list[dict]:
             {"type": "MirrorSignal", "t_us": str(SENT), "kind": kind})
     add("mirror signal with bytes appended by a newer minor version", message(0x42, struct.pack("<QBB", SENT, 1, 7)),
         {"type": "MirrorSignal", "t_us": str(SENT), "kind": 1}, reencodes=False)
+    for title, every in (("60 a second", 16_667), ("the shortest way between two", 4_000), ("the longest", 50_000)):
+        add(f"screen frames, {title}", message(0x43, struct.pack("<QI", SENT, every)),
+            {"type": "ScreenFrames", "frame_us": str(SENT), "every_us": every})
+    add("screen frames with bytes appended by a newer minor version",
+        message(0x43, struct.pack("<QIB", SENT, 8_333, 7)),
+        {"type": "ScreenFrames", "frame_us": str(SENT), "every_us": 8_333}, reencodes=False)
     add("pen frame drawn on view 5", message(0x10, pen([DOWN]) + b"\x05"), pen_fields([DOWN]) | {"view": 5})
     add("pen frame of 32 samples drawn on view 255", message(0x10, pen([DOWN] * 32) + b"\xff"),
         pen_fields([DOWN] * 32) | {"view": 255})
@@ -724,6 +730,9 @@ def invalid() -> list[dict]:
     for kind in (0, 3, 255):
         add(f"mirror signal of kind {kind}", message(0x42, struct.pack("<QB", SENT, kind)), "OutOfRange")
     add("mirror signal one byte short", message(0x42, bytes(8)), "Truncated")
+    for every in (0, 3_999, 50_001, 2**32 - 1):
+        add(f"screen frames every {every} us", message(0x43, struct.pack("<QI", SENT, every)), "OutOfRange")
+    add("screen frames one byte short", message(0x43, struct.pack("<QI", SENT, 16_667)[:-1]), "Truncated")
     add("wanted view one byte short", message(0x15, wanted()[:-1]), "Truncated")
     for field in ("left", "top", "size"):
         add(f"wanted view with a NaN {field}", message(0x15, wanted(**{field: None})), "NotANumber")
