@@ -15,6 +15,26 @@ export function emptyFolder(): string {
   return mkdtempSync(join(PLACE, "t-"));
 }
 
+export interface Ended {
+  code: number | null;
+  said: string;
+}
+
+/**
+ * A fault of Node on Windows, not of the build: it can abort while it closes, after all work is done
+ * (docs/raw-sources/node-abort-on-exit.md). Only then, and only if the build had reported its end, the run is repeated,
+ * twice at most. Everything else is a result. It covers what `Copy.run` starts, not the build of scripts/check.sh.
+ */
+export function withoutNodesAbort(start: () => Ended): Ended {
+  for (let again = 0; again < 2; again++) {
+    const ended = start();
+    const aborted = ended.code === 0xc0000409 && ended.said.includes("Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)");
+    if (!aborted || !/^\d+ files, \d+ bytes$/m.test(ended.said)) return ended;
+    console.warn("Node aborted while closing. The build runs again.");
+  }
+  return start();
+}
+
 export class Copy {
   readonly folder = emptyFolder();
   readonly upload = join(this.folder, "site/upload");
@@ -53,14 +73,16 @@ export class Copy {
   }
 
   /** What `pnpm run build` does, with what it said. */
-  run(environment: Record<string, string | undefined> = {}, cwd = SITE): { code: number | null; said: string } {
-    const { status, stdout, stderr } = spawnSync(process.execPath, [join(this.folder, "site/build.ts")], {
-      encoding: "utf8",
-      cwd,
-      env: { ...process.env, ...environment },
-      timeout: 60_000,
+  run(environment: Record<string, string | undefined> = {}, cwd = SITE): Ended {
+    return withoutNodesAbort(() => {
+      const { status, stdout, stderr } = spawnSync(process.execPath, [join(this.folder, "site/build.ts")], {
+        encoding: "utf8",
+        cwd,
+        env: { ...process.env, ...environment },
+        timeout: 60_000,
+      });
+      return { code: status, said: stdout + stderr };
     });
-    return { code: status, said: stdout + stderr };
   }
 
   build(): this {
@@ -74,6 +96,10 @@ export class Copy {
     assert.equal(code, 1, said);
     assert.match(said, why);
     assert.ok(!existsSync(this.upload), "a refused build left a folder that could go online");
+  }
+
+  readSource(name: string): string {
+    return readFileSync(join(this.folder, name), "utf8");
   }
 
   read(name: string): string {
