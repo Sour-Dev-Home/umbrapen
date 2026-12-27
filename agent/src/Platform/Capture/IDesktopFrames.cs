@@ -20,6 +20,15 @@ internal interface IDesktopFrames : IDisposable
     int ReleaseFrame();
 
     /// <summary>
+    /// The areas that Windows reports as changed in the picture that is held, for the figures. Fails also when they don't
+    /// fit; then the count is 0.
+    /// </summary>
+    int DirtyAreas(Span<DesktopRect> areas, out int count);
+
+    /// <summary>The same for the areas that only moved.</summary>
+    int MovedAreas(Span<DesktopMove> areas, out int count);
+
+    /// <summary>
     /// The pixels that <see cref="Device"/> copied into a texture. Waits for the copy, and fails when the graphics card
     /// was removed or reset.
     /// </summary>

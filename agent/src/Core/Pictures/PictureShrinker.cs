@@ -28,6 +28,7 @@ public sealed class PictureShrinker
     // Pinned, so that the garbage collector leaves no copy of a row elsewhere when it moves things.
     private readonly ushort[] _sums;
     private readonly uint[] _row;
+    private readonly ChangedTiles _tiles;
 
     /// <param name="width">Of the old picture.</param>
     /// <param name="height">Of the old picture.</param>
@@ -40,6 +41,7 @@ public sealed class PictureShrinker
         (_columns, _rows) = (Shares(width, Width), Shares(height, Height));
         _sums = GC.AllocateArray<ushort>(width * BytesPerPixel, pinned: true);
         _row = GC.AllocateArray<uint>(Width, pinned: true);
+        _tiles = new ChangedTiles(Width, Height);
 
         int Fit(int side) => Math.Max(1, (int)Math.Round((double)side * maxSide / longer));
     }
@@ -49,14 +51,28 @@ public sealed class PictureShrinker
     public int Height { get; }
 
     /// <summary>Whether nothing of a picture is left in here.</summary>
-    public bool IsClear => !_sums.AsSpan().ContainsAnyExcept((ushort)0) && !_row.AsSpan().ContainsAnyExcept(0u);
+    public bool IsClear => !_sums.AsSpan().ContainsAnyExcept((ushort)0) && !_row.AsSpan().ContainsAnyExcept(0u)
+        && _tiles.IsClear;
 
     /// <summary>True when the new picture differs from what the buffer held.</summary>
     /// <param name="source">The old picture.</param>
     /// <param name="sourceStride">Bytes from one of its rows to the next.</param>
     /// <param name="destination">The new picture.</param>
     /// <param name="destinationStride">Bytes from one of its rows to the next. What lies between them stays.</param>
-    public bool Write(ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride)
+    public bool Write(ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride) =>
+        Write(source, sourceStride, destination, destinationStride, isCounted: false);
+
+    /// <summary>The same, and counts for the figures how much of the new picture differs from what the buffer held.</summary>
+    public bool Write(
+        ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride, out PictureTiles tiles)
+    {
+        var isNew = Write(source, sourceStride, destination, destinationStride, isCounted: true);
+        tiles = _tiles.Take();
+        return isNew;
+    }
+
+    private bool Write(
+        ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride, bool isCounted)
     {
         var isNew = false;
         var rowBytes = Width * BytesPerPixel;
@@ -79,7 +95,10 @@ public sealed class PictureShrinker
             var place = destination.Slice(y * destinationStride, rowBytes);
             if (row.SequenceEqual(place))
                 continue;
-            row.CopyTo(place);
+            if (isCounted)
+                _tiles.CopyRow(row, place, y);
+            else
+                row.CopyTo(place);
             isNew = true;
         }
 
@@ -91,6 +110,7 @@ public sealed class PictureShrinker
     {
         Array.Clear(_sums);
         Array.Clear(_row);
+        _tiles.Clear();
     }
 
     /// <summary>The weighted sum of the old rows that a new one covers. Returns the next share.</summary>

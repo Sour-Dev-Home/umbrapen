@@ -337,7 +337,7 @@ public sealed class PenModelTests : IDisposable
         Assert.True(SettingsFile.TryWrite(_path, PenSettings.Default with { Feel = PenFeel.Soft }));
         var old = File.ReadAllText(_path);
         PenModel pen;
-        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (BusyFile.WhenFree(() => new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.None)))
             pen = Model();
         if (cannotBeKept)
             Directory.CreateDirectory(_path + ".unreadable");

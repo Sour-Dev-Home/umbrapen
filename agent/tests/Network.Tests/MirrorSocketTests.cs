@@ -96,6 +96,56 @@ public sealed class MirrorSocketTests
     }
 
     [Fact]
+    public async Task A_picture_is_described_and_each_turn_without_one_says_why()
+    {
+        using var mirror = await Mirror.StartAsync();
+        mirror.Pictures.Facts = new PictureFacts(PresentedUs: mirror.Listening.World.NowMicros - (5 * Ms), Frames: 2);
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+
+        // The clock stands still.
+        await Listening.Eventually(() => Shows("not due yet 1, no room 0, nothing new 0 "));
+        Assert.True(Shows("\nWaited since the last change: p50 5.0, p95 5.0 ms, 1\n"));
+        Assert.True(Shows("\nScreen frames in one picture: one 0 %, two 100 %, more 0 %, 1\n"));
+        mirror.Later(17);
+        await mirror.ReceiveAsync();
+        await Listening.Eventually(() => Shows("not due yet 2, "));
+        mirror.Later(17);
+        await Listening.Eventually(() => Shows("not due yet 2, no room 1, nothing new 0 "));
+        // Asked to draw, it finds nothing new, and later Windows says so at once.
+        mirror.Pictures.IsStill = true;
+        await mirror.AnswerAsync();
+        await Listening.Eventually(() => Shows("not due yet 3, no room 1, nothing new 1 "));
+        mirror.Pictures.HasNothingNew = true;
+        mirror.Later(17);
+        await Listening.Eventually(() => Shows("nothing new 2 "));
+        // The thread goes on turning, and that adds nothing.
+        await Task.Delay(Settle, Listening.Patience());
+        Assert.True(Shows("not due yet 3, no room 1, nothing new 2 "));
+        Assert.True(Shows("\nMake: [^\n]* 2\n"));
+
+        bool Shows(string pattern) => Regex.IsMatch(mirror.Timings.Text(), pattern);
+    }
+
+    [Theory]
+    [InlineData(true)] // Asked to draw.
+    [InlineData(false)] // While it waits for a change.
+    public async Task Without_a_known_view_no_turn_says_that_there_is_nothing_new(bool isAsked)
+    {
+        using var mirror = await Mirror.StartAsync();
+        (mirror.Pictures.KnowsView, mirror.Pictures.IsStill) = (false, true);
+        var waits = 0;
+        mirror.Pictures.WhileWaiting = () => Interlocked.Increment(ref waits);
+        mirror.Pictures.HasNothingNew = !isAsked;
+
+        await mirror.OpenAsync();
+        await Listening.Eventually(() => isAsked ? mirror.Pictures.Asked == 1 : Volatile.Read(ref waits) > 3);
+        await Task.Delay(Settle, Listening.Patience());
+
+        Assert.DoesNotMatch("nothing new [1-9]", mirror.Timings.Text());
+    }
+
+    [Fact]
     public async Task A_still_picture_stays_on()
     {
         using var mirror = await Mirror.StartAsync();
@@ -1087,6 +1137,10 @@ public sealed class MirrorSocketTests
         private int _cleared;
 
         public bool HasNothingNew { get; set; }
+
+        public PictureFacts Facts { get; set; }
+
+        public bool KnowsView { get; set; } = true;
 
         public Action? WhileWaiting { get; set; }
 

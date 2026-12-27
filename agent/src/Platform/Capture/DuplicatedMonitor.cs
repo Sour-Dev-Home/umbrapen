@@ -20,6 +20,8 @@ internal sealed unsafe partial class DuplicatedMonitor : IDesktopFrames
     private const int GetDesc = 7; // IDXGIOutput, dxgi.h
     private const int DuplicateOutput = 22; // IDXGIOutput1, dxgi1_2.h
     private const int AcquireNextFrame = 8; // IDXGIOutputDuplication, dxgi1_2.h
+    private const int GetFrameDirtyRects = 9;
+    private const int GetFrameMoveRects = 10;
     private const int ReleaseTheFrame = 14;
 
     private static readonly Guid Factory1 = new("770aae78-f26f-4dba-a829-253c83d1b387"); // IDXGIFactory1, dxgi.h
@@ -82,6 +84,29 @@ internal sealed unsafe partial class DuplicatedMonitor : IDesktopFrames
 
     public int ReleaseFrame() =>
         ((delegate* unmanaged<nint, int>)GraphicsDevice.Call(_duplication, ReleaseTheFrame))(_duplication);
+
+    public int DirtyAreas(Span<DesktopRect> areas, out int count)
+    {
+        fixed (DesktopRect* first = areas)
+            return Areas(GetFrameDirtyRects, first, areas.Length, sizeof(DesktopRect), out count);
+    }
+
+    public int MovedAreas(Span<DesktopMove> areas, out int count)
+    {
+        fixed (DesktopMove* first = areas)
+            return Areas(GetFrameMoveRects, first, areas.Length, sizeof(DesktopMove), out count);
+    }
+
+    /// <summary>Both lists have the same call: the room in bytes, the list, and how many bytes were used.</summary>
+    private int Areas(int place, void* first, int room, int size, out int count)
+    {
+        uint used = 0;
+        var result = ((delegate* unmanaged<nint, uint, void*, uint*, int>)GraphicsDevice.Call(_duplication, place))(
+            _duplication, (uint)(room * size), first, &used);
+        // When they didn't fit, it says how many bytes they need.
+        count = result == 0 ? Math.Min((int)(used / (uint)size), room) : 0;
+        return result;
+    }
 
     public void Dispose()
     {

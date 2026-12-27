@@ -70,15 +70,14 @@ internal sealed class Agent : IDisposable
         var addLost = AgentWiring.LostStrokes(_server, events.AddLost);
         StrokeWatch? watch = null;
 #if DEBUG
-        Func<string>? mirrorTimes = null;
+        MirrorTimings? timings = null;
         var arguments = Environment.GetCommandLineArgs();
         _strokeLog = StrokeLog.For(arguments, Path.GetTempPath(), addLost);
         watch = _strokeLog?.Watch;
         var isScreen = MirrorOption.IsScreenAsked(arguments);
         if (isScreen || MirrorOption.IsAsked(arguments))
         {
-            var timings = new MirrorTimings();
-            mirrorTimes = timings.Text;
+            timings = new MirrorTimings();
             var tell = AgentWiring.Notices(post, () => Window!);
             AgentWiring.TurnOnMirroring(
                 crashReports,
@@ -118,7 +117,7 @@ internal sealed class Agent : IDisposable
                 settingsPath, ChosenSettings.For(pen.Choose, taps),
                 new PenGuard(clock, () => _server.Status.LastPenInputUs), pressing: () => pen.Pressing01),
 #if DEBUG
-            new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, mirrorTimes),
+            new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, timings),
 #endif
             new ReportModel(
                 events.Read, events.TryDelete, MonitorSize.ReadAll, System.Windows.Clipboard.SetText,

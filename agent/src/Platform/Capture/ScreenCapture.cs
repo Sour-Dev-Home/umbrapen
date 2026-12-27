@@ -1,5 +1,6 @@
 #if DEBUG
 using System.Runtime.InteropServices;
+using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Session.Sessions;
 
@@ -23,8 +24,15 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
     /// <summary>A wait can't be cancelled, so this is how long an end may go unnoticed.</summary>
     public const int LongestWaitMs = 100;
 
+    // A guess at more than Windows reports for one picture. Past it the share is left out of the figures.
+    private const int MostAreas = 256;
+
     // docs/raw-sources/ms-desktop-duplication-and-direct3d-copies.md
     private const int WaitTimeout = unchecked((int)0x887A_0027); // DXGI_ERROR_WAIT_TIMEOUT
+
+    // Empty but while they are added up. Pinned, so that the garbage collector leaves no copy elsewhere.
+    private readonly DesktopRect[] _dirty = GC.AllocateArray<DesktopRect>(MostAreas, pinned: true);
+    private readonly DesktopMove[] _moved = GC.AllocateArray<DesktopMove>(MostAreas, pinned: true);
 
     private IDesktopFrames? _frames;
     private nint _cut;
@@ -34,6 +42,13 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
 
     /// <summary>The texture that the area is copied to. Empty but for the time of a <see cref="Read"/>.</summary>
     internal nint Cut => _cut;
+
+    /// <summary>Whether it holds a place that Windows reported as changed.</summary>
+    internal bool HasAreas => MemoryMarshal.AsBytes(_dirty.AsSpan()).ContainsAnyExcept((byte)0)
+        || MemoryMarshal.AsBytes(_moved.AsSpan()).ContainsAnyExcept((byte)0);
+
+    /// <summary>For the figures: about the picture that was waited for last.</summary>
+    public PictureFacts Facts { get; private set; }
 
     /// <summary>
     /// Waits until the monitor shows something new, for 100 ms at most. True when there is a picture to
@@ -65,6 +80,9 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
         // Windows gives a time with it then is [NEEDS VERIFICATION], so it doesn't matter.
         if (info.LastPresentTime != 0 || !_hasFirst)
         {
+            // What the first one says is about the time before anybody looked.
+            Facts = !_hasFirst ? default : new PictureFacts(
+                SystemClock.MicrosAt(info.LastPresentTime), (int)Math.Min(info.AccumulatedFrames, int.MaxValue));
             _hasFirst = true;
             return true;
         }
@@ -90,6 +108,10 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
         bool isRead;
         try
         {
+            // Only while the picture is held does Windows say what changed in it. Before the copy, so that a call that
+            // hangs or throws leaves none of the screen in it.
+            if (Facts.Frames is not null)
+                Facts = Facts with { Reported01 = Reported01(monitor) };
             _frames!.Device.CopyArea(_frame, agreed.Cut, _cut);
             isRead = ReadCopy(read);
         }
@@ -104,6 +126,7 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
 
     public void Dispose()
     {
+        Facts = default;
         _ = TryLetGo();
         _lost ??= PictureLoss.Unknown;
         if (_cut != 0)
@@ -111,6 +134,37 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
         _cut = 0;
         _frames?.Dispose();
         _frames = null;
+    }
+
+    /// <summary>
+    /// The share of the monitor that Windows reports as changed, or null when it doesn't say. A failure here ends
+    /// nothing: the calls that matter fail too when the screen is lost. It can be too large: Windows may merge areas over
+    /// pixels that didn't change (docs/raw-sources/ms-desktop-duplication-and-direct3d-copies.md), and one that moved
+    /// and changed too counts twice.
+    /// </summary>
+    private double? Reported01(PenRegion monitor)
+    {
+        try
+        {
+            if (_frames!.DirtyAreas(_dirty, out var dirtyCount) != 0
+                || _frames.MovedAreas(_moved, out var movedCount) != 0)
+            {
+                return null;
+            }
+
+            var pixels = 0L;
+            foreach (var area in _dirty.AsSpan(0, dirtyCount))
+                pixels += area.Pixels;
+            foreach (var area in _moved.AsSpan(0, movedCount))
+                pixels += area.To.Pixels;
+            return Math.Clamp((double)pixels / ((long)monitor.Width * monitor.Height), 0, 1);
+        }
+        finally
+        {
+            // Their places stay nowhere.
+            Array.Clear(_dirty);
+            Array.Clear(_moved);
+        }
     }
 
     /// <summary>Waits for the copy, gives the whole picture back and hands on the copy.</summary>

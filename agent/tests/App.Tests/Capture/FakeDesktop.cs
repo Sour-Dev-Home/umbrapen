@@ -14,6 +14,8 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
     public const int WaitTimeout = unchecked((int)0x887A_0027); // DXGI_ERROR_WAIT_TIMEOUT, dxgi-error
     public const int AccessLost = unchecked((int)0x887A_0026); // DXGI_ERROR_ACCESS_LOST, dxgi-error
 
+    private const int MoreData = unchecked((int)0x887A_0003); // DXGI_ERROR_MORE_DATA, dxgi-error
+
     private readonly nint _texture;
     private readonly int _width;
     private readonly int _height;
@@ -37,6 +39,20 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
     public int MapResult { get; set; }
 
     public FrameInfo Info { get; set; } = new() { LastPresentTime = 1, AccumulatedFrames = 1 };
+
+    /// <summary>What Windows reports as changed in the picture that is held.</summary>
+    public DesktopRect[] Dirty { get; set; } = [];
+
+    public DesktopMove[] Moved { get; set; } = [];
+
+    /// <summary>What both lists give instead, or 0.</summary>
+    public int AreasResult { get; set; }
+
+    /// <summary>What the second list gives instead, after it was written, or 0.</summary>
+    public int MovedResult { get; set; }
+
+    /// <summary>When both lists were given.</summary>
+    public Action? WhileReporting { get; set; }
 
     public Action? WhileWaiting { get; set; }
 
@@ -97,6 +113,28 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
         Steps.Add("release");
         WhileReleasing?.Invoke();
         return ReleaseResult;
+    }
+
+    public int DirtyAreas(Span<DesktopRect> areas, out int count) => Give(Dirty, areas, out count);
+
+    public int MovedAreas(Span<DesktopMove> areas, out int count)
+    {
+        var result = Give(Moved, areas, out count);
+        WhileReporting?.Invoke();
+        return MovedResult != 0 ? MovedResult : result;
+    }
+
+    private int Give<T>(T[] list, Span<T> areas, out int count)
+    {
+        Assert.True(IsHeld);
+        count = 0;
+        if (AreasResult != 0)
+            return AreasResult;
+        if (list.Length > areas.Length)
+            return MoreData;
+        list.CopyTo(areas);
+        count = list.Length;
+        return 0;
     }
 
     public int Map(nint texture, out nint pixels, out int stride)

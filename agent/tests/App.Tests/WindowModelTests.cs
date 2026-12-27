@@ -33,6 +33,7 @@ public sealed partial class WindowModelTests : IDisposable
     private readonly SessionServer _server;
     private readonly TestNetwork _network = new();
     private readonly DelayStats _delay = new();
+    private readonly MirrorTimings _mirror = new();
     private readonly StoppedTime _time = new();
     private readonly List<string> _opened = [];
     private readonly List<PenSettings> _applied = [];
@@ -49,7 +50,7 @@ public sealed partial class WindowModelTests : IDisposable
         _server = new SessionServer(_store, _world, prompt, _world, _world);
         _connection = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
-        var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add));
+        var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add), mirror: _mirror);
         _log = new EventLog(LogPath, _logTime, fileLimit: TimeSpan.FromSeconds(10));
         _server.Happened = _log.Add;
         _server.Watch = new StrokeWatch(_log.AddLost, _ => { });
@@ -478,7 +479,8 @@ public sealed partial class WindowModelTests : IDisposable
         Connect();
         Refresh();
 
-        using (new FileStream(Path.Combine(_folder, "devices.dat"), FileMode.Open, FileAccess.Read, FileShare.None))
+        var path = Path.Combine(_folder, "devices.dat");
+        using (BusyFile.WhenFree(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None)))
             _window.Remove(_window.Devices[0]);
 
         Assert.Empty(_window.Devices);
@@ -496,7 +498,7 @@ public sealed partial class WindowModelTests : IDisposable
         Refresh();
         _world.PenFails = penFails;
 
-        using (new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.None))
+        using (BusyFile.WhenFree(() => new FileStream(old, FileMode.Open, FileAccess.Read, FileShare.None)))
             _window.Remove(_window.Devices[0]);
 
         const string words = "The iPad is removed, but an old copy of the list couldn't be deleted.";

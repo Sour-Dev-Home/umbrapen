@@ -71,6 +71,12 @@ internal sealed class Mirroring
         Other,
         Picture,
         Paused,
+
+        /// <summary>
+        /// A keep-alive that went while nothing waited for its answer. It counts as <see cref="Other"/>, but its answer is
+        /// timed: that is the network's and the app's own part, without a picture.
+        /// </summary>
+        LoneKeepAlive,
     }
 
     public uint Number { get; }
@@ -157,12 +163,25 @@ internal sealed class Mirroring
         }
     }
 
-    public bool MayMakePicture(long nowUs)
+    public bool MayMakePicture(long nowUs) => MayMakePicture(nowUs, out _);
+
+    /// <summary>The same, and says for the figures why not. Null also when it is paused, ended or not bound.</summary>
+    public bool MayMakePicture(long nowUs, out MirrorSkip? why)
     {
+        why = null;
         if (Agreement.IsPaused(nowUs))
             return false;
         lock (_turn)
-            return HasRoom() && (_drawnUs is not { } lastUs || nowUs - lastUs >= PictureEveryUs);
+        {
+            if (!IsConnected)
+                return false;
+            // In this order, so that "no room" counts only when it is what holds a picture up.
+            if (_drawnUs is { } lastUs && nowUs - lastUs < PictureEveryUs)
+                why = MirrorSkip.NotDue;
+            else if (!HasRoom())
+                why = MirrorSkip.NoRoom;
+            return why is null;
+        }
     }
 
     /// <summary>
@@ -234,6 +253,8 @@ internal sealed class Mirroring
                 return false;
             if (!_channel.TrySeal(plaintext, destination, out length))
                 return Fail();
+            if (_sent == _answered && PictureCodec.IsKeepAlive(plaintext))
+                content = Content.LoneKeepAlive;
             if (_sent == _answered)
             {
                 (_oldestUs, _oldest) = (nowUs, content);
@@ -308,6 +329,10 @@ internal sealed class Mirroring
             else if (_oldest == Content.Paused)
             {
                 Agreement.WentDark(nowUs);
+            }
+            else if (_oldest == Content.LoneKeepAlive)
+            {
+                _timings?.Add(MirrorStage.KeepAliveAnswered, nowUs - _oldestUs);
             }
 
             _answered = shown;

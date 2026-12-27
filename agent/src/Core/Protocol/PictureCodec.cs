@@ -67,6 +67,10 @@ public static class PictureCodec
     /// <summary>Whether this content, which <see cref="TryDecode"/> takes, says that the pictures are paused.</summary>
     public static bool IsPaused(ReadOnlySpan<byte> source) => source is [PausedType];
 
+#if DEBUG
+    public static bool IsKeepAlive(ReadOnlySpan<byte> source) => source is [KeepAliveType];
+#endif
+
     /// <summary>Checks sizes, but not field values: the receiver rejects those.</summary>
     /// <exception cref="ArgumentException">No image, too large an image, or too small a buffer.</exception>
     public static int Encode(in PictureHeader picture, ReadOnlySpan<byte> jpeg, Span<byte> destination)

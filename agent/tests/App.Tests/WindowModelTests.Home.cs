@@ -2,6 +2,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using Umbrapen.Core.Delay;
 using Umbrapen.Platform;
 
 namespace Umbrapen.App.Tests;
@@ -116,6 +117,11 @@ public sealed partial class WindowModelTests
                 "Measurements", "Delay", "Stage", "typical", "slow", "slowest 1\u00A0%", "longest", "count",
                 "Network (slowest)", "Total", "Start again", "Save to a file", "Open folder", "Back",
             ]);
+        // Without mirroring there is no heading over nothing.
+        Assert.DoesNotContain("Picture", new PageRenderer(_window).Render("measurements-no-picture"));
+        _mirror.Add(MirrorStage.Make, 8_000);
+        _window.Refresh();
+        shows("measurements-picture", ["Picture", "Mirroring:\nMake: p50 8.0, p95 8.0 ms, 1"]);
         _window.SaveDelay();
         shows("measurements-saved", ["Saved delay-20261222-153012.txt in Umbrapen's folder."]);
         // Keyboard and screen reader: each row can be reached and says what it shows.

@@ -27,21 +27,21 @@ internal sealed class DelayModel : INotifyPropertyChanged
     private readonly DelayFiles _files;
     private readonly Func<int>? _tapsWhileOff;
 
-    private readonly Func<string>? _mirrorTimes;
+    private readonly MirrorTimings? _mirror;
 
     /// <param name="stats">The delay figures.</param>
     /// <param name="files">Where the table is saved.</param>
     /// <param name="tapsWhileOff">How many finger taps were only counted so far.</param>
-    /// <param name="mirrorTimes">The times of mirroring's stages, or empty.</param>
+    /// <param name="mirror">Mirroring's figures, or null when it wasn't switched on.</param>
     public DelayModel(
-        DelayStats stats, DelayFiles files, Func<int>? tapsWhileOff = null, Func<string>? mirrorTimes = null)
+        DelayStats stats, DelayFiles files, Func<int>? tapsWhileOff = null, MirrorTimings? mirror = null)
     {
-        (_stats, _files, _tapsWhileOff, _mirrorTimes) = (stats, files, tapsWhileOff, mirrorTimes);
+        (_stats, _files, _tapsWhileOff, _mirror) = (stats, files, tapsWhileOff, mirror);
         Refresh();
     }
 
-    /// <summary>Mirroring's times in a development build. Only shown: they are in no saved file (ADR 0016).</summary>
-    public string MirrorText { get; private set; } = "";
+    /// <summary>Mirroring's figures, or null without any. A saved file holds them too (ADR 0016).</summary>
+    public string? MirrorText { get; private set; }
 
     /// <summary>The count of those taps. Only shown: it is in no saved file.</summary>
     public string TapsText { get; private set; } = "";
@@ -104,7 +104,7 @@ internal sealed class DelayModel : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TapsText)));
         }
 
-        var mirror = _mirrorTimes?.Invoke() ?? "";
+        var mirror = _mirror?.Text() is { Length: > 0 } text ? text : null;
         if (mirror != MirrorText)
         {
             MirrorText = mirror;
@@ -139,10 +139,14 @@ internal sealed class DelayModel : INotifyPropertyChanged
     public void StartAgain()
     {
         _stats.Reset();
+        _mirror?.Reset();
         Refresh();
     }
 
-    /// <summary>The table as text: times, counts, the app's version and the date, and nothing else.</summary>
+    /// <summary>
+    /// The table and mirroring's figures as text: times, counts, shares, the size of pictures, the app's version and the
+    /// date, and nothing else.
+    /// </summary>
     public string Write(DateOnly date)
     {
         var version = typeof(DelayModel).Assembly.GetName().Version!.ToString(3);
@@ -155,7 +159,10 @@ internal sealed class DelayModel : INotifyPropertyChanged
             Line(text, name, row.P50, row.P95, row.P99, row.Max, row.Count);
         }
 
-        return text.Append('\n').Append(Notes).Append('\n').ToString();
+        text.Append('\n').Append(Notes).Append('\n');
+        if (MirrorText is { } mirror)
+            text.Append('\n').Append(mirror).Append('\n');
+        return text.ToString();
     }
 
     private static void Line(StringBuilder text, string name, params ReadOnlySpan<string> cells)

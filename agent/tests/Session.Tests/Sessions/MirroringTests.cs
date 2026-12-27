@@ -58,7 +58,55 @@ public sealed class MirroringTests : IDisposable
         Assert.True(_mirroring.TryReceive(Shown(3), _connection));
         Assert.True(_mirroring.TryReceive(Shown(4), _connection));
 
-        Assert.Matches("Answered: p50 [0-9.]+, p95 [0-9.]+ ms, 2$", _timings.Text());
+        Assert.Matches("Answered: p50 [0-9.]+, p95 [0-9.]+ ms, 2(\n|$)", _timings.Text());
+    }
+
+    [Fact]
+    public void Only_a_keep_alive_that_went_alone_is_timed_and_apart_from_the_pictures()
+    {
+        Bind();
+        // Alone.
+        Assert.True(Send());
+        Later(8);
+        Assert.True(_mirroring.TryReceive(Shown(1), _connection));
+        // Behind a picture, whose way it shares.
+        Assert.True(SendPicture(_world.NowMicros));
+        Assert.True(Send());
+        Later(30);
+        Assert.True(_mirroring.TryReceive(Shown(2), _connection));
+        Assert.True(_mirroring.TryReceive(Shown(3), _connection));
+        // A backdrop is as large as a picture.
+        Assert.True(_mirroring.TrySeal(World.Picture(), new byte[64], pictureFromUs: null, out _));
+        Later(30);
+        Assert.True(_mirroring.TryReceive(Shown(4), _connection));
+
+        var text = _timings.Text();
+
+        Assert.Contains("\nKeep-alive answered: p50 8.0, p95 8.0 ms, 1", text, StringComparison.Ordinal);
+        Assert.Contains("\nAnswered: p50 30.0, p95 30.0 ms, 1", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void It_says_whether_a_picture_is_not_due_or_has_no_room()
+    {
+        Assert.False(_mirroring.MayMakePicture(_world.NowMicros, out var why));
+        Assert.Null(why);
+        Bind();
+        Assert.True(_mirroring.MayMakePicture(_world.NowMicros, out why));
+        Assert.Null(why);
+
+        _mirroring.Drawing(_world.NowMicros);
+        Assert.True(SendPicture(_world.NowMicros));
+        Assert.True(SendPicture(_world.NowMicros));
+
+        // There is no room either, but that holds nothing up yet.
+        Assert.False(_mirroring.MayMakePicture(_world.NowMicros + 16_665, out why));
+        Assert.Equal(MirrorSkip.NotDue, why);
+        Assert.False(_mirroring.MayMakePicture(_world.NowMicros + 16_666, out why));
+        Assert.Equal(MirrorSkip.NoRoom, why);
+        _mirroring.End();
+        Assert.False(_mirroring.MayMakePicture(_world.NowMicros + 16_666, out why));
+        Assert.Null(why);
     }
 
     [Fact]
@@ -74,7 +122,7 @@ public sealed class MirroringTests : IDisposable
             Assert.True(_mirroring.TryReceive(Shown(++shown), _connection));
         }
 
-        Assert.Contains("\nPictures a second: 50.0", _timings.Text(), StringComparison.Ordinal);
+        Assert.Contains("\nPictures a second while moving: 50.0", _timings.Text(), StringComparison.Ordinal);
     }
 
     [Fact]

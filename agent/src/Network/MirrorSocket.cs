@@ -197,13 +197,17 @@ internal sealed class MirrorSocket(
                 var source = _source ?? Open();
                 PictureLoss? loss = null;
                 var turnUs = listener.Clock.NowMicros;
-                var isTurn = mirroring.MayMakePicture(turnUs);
+                var isTurn = mirroring.MayMakePicture(turnUs, out var skip);
                 // A missing backdrop takes this turn, before the screen is asked, so it holds up nothing that is known.
                 var isMissing = isTurn && source.Backdrop == BackdropNeed.Missing
                     && mirroring.BackdropDue(turnUs, BackdropNeed.Missing);
                 var isNew = isTurn && !isMissing && source.WaitForChange(out loss);
                 if (IsLost(loss))
                     return;
+                if (isTurn && !isMissing && !isNew && source.KnowsView)
+                    skip = MirrorSkip.NothingNew;
+                if (skip is { } why)
+                    timings?.Skip(why);
                 if (!TakeTurn(source, isTurn, isNew, socket, abort))
                     WaitHandle.WaitAny(waits, IdleWaitMs);
             }
@@ -304,8 +308,15 @@ internal sealed class MirrorSocket(
         mirroring.Drawing(nowUs);
         var fromUs = listener.Clock.NowMicros;
         var isDrawn = source.Draw(nowUs, out var loss);
-        if (IsLost(loss) || !isDrawn)
+        if (IsLost(loss))
             return 0;
+        if (!isDrawn)
+        {
+            if (source.KnowsView)
+                timings?.Skip(MirrorSkip.NothingNew);
+            return 0;
+        }
+
         var drawnUs = listener.Clock.NowMicros;
         // View 0 is a backdrop's. The iPad wouldn't show a picture with that number, so none goes.
         var length = source.TryCompress(out var picture, out var jpeg) && picture.View != 0
@@ -315,6 +326,7 @@ internal sealed class MirrorSocket(
             return 0;
         timings?.Add(MirrorStage.Make, drawnUs - fromUs);
         timings?.Add(MirrorStage.Compress, listener.Clock.NowMicros - drawnUs);
+        timings?.Describe(source.Facts, fromUs, length);
         return length;
     }
 
