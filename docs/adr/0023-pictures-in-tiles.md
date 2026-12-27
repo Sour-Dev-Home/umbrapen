@@ -11,7 +11,7 @@
   cover them
 - Deciders: the maintainer
 - Carries out "Format, next: JPEG of the changed rectangle" of [0016](0016-live-mirroring.md), and would change that record where the
-  end of this one says so. (0022 is taken by a branch that isn't merged)
+  end of this one says so
 - The bytes, the checks and the vectors: [`spec-v0.md`](../protocol/spec-v0.md), §5, "Tiles". What isn't there yet:
   [`picture-tiles-proposal.md`](../protocol/picture-tiles-proposal.md)
 - **[E]** marks an estimate, derived here and not measured. Sizes and limits marked **(p)** are first values, which the measurements set

@@ -1039,6 +1039,10 @@ public sealed partial class WindowModelTests : IDisposable
     private void RenderPages()
     {
         var app = new App();
+        // Not on the graphics card (ADR 0022). No window is shown here, so only the choice can be seen.
+        Assert.Equal(RenderMode.SoftwareOnly, RenderOptions.ProcessRenderMode);
+        // This test took 286 s with that choice and 178 s without, once each on a busy PC. Nobody knows why.
+        RenderOptions.ProcessRenderMode = RenderMode.Default;
         app.InitializeComponent();
         // Before the pages below: their animations would leave the thread never idle for these.
         TheLook();
