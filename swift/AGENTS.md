@@ -83,6 +83,8 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
 - **For a scanned code the app calls `scan()`, not `pair()`:** it keeps a stored pairing and takes only the address. At
   `asksToPairAgain` the yes is `pairWithScannedCode()` and the no is `connect()`. Its `needsUpdate` can be forged: it adds words
   to the question and decides nothing.
+- **`search()` runs only after a tap,** and the app calls `stopSearch()` at every change of the network and when the scanner opens,
+  and `suspend()` when it leaves the front.
 - **Nothing of a pen session goes out before `PenSession.acknowledged` said yes** (the address rule,
   [`find-the-pc-again.md`](../docs/find-the-pc-again.md)). A new address goes through `AllowedAddresses`: `package`, so that no
   app can widen it.

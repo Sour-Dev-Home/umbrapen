@@ -13,14 +13,14 @@ extension ClientSession {
             received(datagram)
         case .closed:
             connection.closed()
-            // A handshake opens another connection when its next packet is due.
-            if link != nil { lost() }
+            // A handshake opens another connection when its next packet is due. In a search each device gets only one.
+            if link != nil { lost() } else if search?.place != nil { deviceFailed() }
         }
     }
 
     private func received(_ datagram: [UInt8]) {
         switch state {
-        case .off, .waiting:
+        case .off, .waiting, .searching:
             break
         case .handshake(let attempt):
             receivedReply(datagram, attempt)
@@ -103,7 +103,7 @@ extension ClientSession {
 
     private func target(pairing: Bool) -> (address: PCAddress, keys: PairingKeys)? {
         if pairing { return code.map { ($0.address, $0.keys) } }
-        return devices.current.map { (detour ?? scan?.address ?? $0.address, $0.keys) }
+        return devices.current.map { (search?.place ?? detour ?? scan?.address ?? $0.address, $0.keys) }
     }
 
     func tickHandshake(_ running: HandshakeAttempt, _ now: Duration) {
@@ -124,7 +124,8 @@ extension ClientSession {
         var attempt = running
         guard let channel = attempt.receive(datagram), let transport = connection.transport else {
             state = .handshake(attempt)
-            if let hint = attempt.hint { show(hint.status) }
+            // In a search it could be any device's.
+            if let hint = attempt.hint, search == nil { show(hint.status) }
             return
         }
         let now = clock.continuous
@@ -200,6 +201,7 @@ extension ClientSession {
 
     private func penSessionEnded(_ reason: ByeReason) {
         if let keyId = devices.current?.keys.keyId { mirroring.ended(by: keyId, clock.continuous) }
+        heldByGoodbye()
         // A PC that removed the iPad leaves only a new pairing, unless it knows the other of two keys.
         scan?.heard = reason == .deviceRemoved ? .nothing : .goodbye
         switch reason {
@@ -226,6 +228,8 @@ extension ClientSession {
         because reason: RetryPlan.Reason? = nil, hint: RefusalReason? = nil, next: PCAddress? = nil,
         says status: SessionStatus? = nil
     ) {
+        // A session with one of its devices broke off.
+        guard search == nil else { return deviceFailed() }
         let now = clock.continuous
         drop()
         detour = next

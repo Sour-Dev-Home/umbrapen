@@ -10,6 +10,8 @@ public final class ClientSession {
         case pairing(PairingPhase)
         case pen(PenSession)
         case waiting(until: Duration)
+        /// `search` knocks, and no device is being spoken to.
+        case searching
     }
 
     /// How long a code works (spec-v0 §5, "Pairing"), counted from its scan because its age isn't known.
@@ -34,8 +36,17 @@ public final class ClientSession {
     var code: PairingCode?
     private(set) var codeUntil = Duration.zero
     var codeRetried = false
-    /// While the stored keys are tried at the address of a scanned code.
+    /// While the stored keys are tried at the address of a scanned code, or where a search was told goodbye.
     var scan: ScanCourse?
+    /// From the tap until it is over, also while one of its devices is spoken to.
+    var search: SearchCourse?
+    var searches = SearchLimit()
+    /// The `key_id` of the last search.
+    var searchedWith: [UInt8]?
+    /// The oldest first.
+    var failedDoors: [PCAddress] = []
+    /// Never the same number again, so that a late answer is nobody's.
+    var knocksMade: UInt64 = 0
     /// `asksToPairAgain` is on show, and `code` waits for the yes.
     var isAsking = false
     /// Where the PC said that it listens, when that wasn't where the last try went: the next one goes there, once.
@@ -55,7 +66,7 @@ public final class ClientSession {
     /// `DrawingInput` hears of a view before the app does, so the app has nothing to pass on.
     var inputHearsView: (ShownView?) -> Void = { _ in }
     private var isRunning = false
-    private var events: [PCConnection.Event] = []
+    private var events: [() -> Void] = []
 
     /// `deviceName` is what the PC's user is asked to allow. It is cut to 64 bytes. `surface` is asked at every `tick`, and
     /// `onStatus` told of every change. `onView` gets the part of the PC's monitor to show, and nil once its session is over.
@@ -134,6 +145,12 @@ public final class ClientSession {
         codeRetried = false
     }
 
+    /// Its 2 minutes count as over.
+    func forgetCode() {
+        code = nil
+        codeUntil = clock.continuous
+    }
+
     /// Unless there was nothing to try, and it has stopped already.
     func showConnecting() {
         if case .handshake = state { show(.connecting) }
@@ -202,11 +219,14 @@ public final class ClientSession {
         let result = work()
         tell()
         while !events.isEmpty {
-            handle(events.removeFirst())
+            events.removeFirst()()
             tell()
         }
         return result
     }
+
+    /// In the turn that runs, or in the next one, once what goes on now is done.
+    func later(_ work: @escaping () -> Void) { events.append(work) }
 
     /// Again after each, because the app may have ended the session from inside it.
     private func tell() {
@@ -224,7 +244,7 @@ public final class ClientSession {
     func open(_ address: PCAddress) {
         connection.open(address) { [weak self] event in
             guard let self else { return }
-            events.append(event)
+            later { self.handle(event) }
             run {}
         }
     }
@@ -259,8 +279,9 @@ public final class ClientSession {
             // A try that has reached the PC goes on.
             if case .handshake(let attempt) = state, attempt.hasReachedPC {} else { wakeNow() }
         }
+        goOnSearching()
         switch state {
-        case .off:
+        case .off, .searching:
             break
         case .waiting(let until):
             if now >= until { shake(pairing: false) }
@@ -312,6 +333,8 @@ public final class ClientSession {
             return
         }
         wakeOwed = false
+        // A search tries the stored address too, and one that begins anew at each wake would never end.
+        guard search == nil else { return }
         if let link, link.isOver {
             lost()
             // Leaving it may have tried again already.
@@ -328,7 +351,7 @@ public final class ClientSession {
         case .waiting:
             plan.giveBack()
             shake(pairing: false)
-        case .off, .pairing, .pen:
+        case .off, .searching, .pairing, .pen:
             return
         }
         wokenAt = now
@@ -340,7 +363,7 @@ public final class ClientSession {
         switch state {
         case .pairing(let phase): phase.link
         case .pen(let session): session.link
-        case .off, .handshake, .waiting: nil
+        case .off, .handshake, .waiting, .searching: nil
         }
     }
 
@@ -362,6 +385,7 @@ public final class ClientSession {
 
     /// Drops the connection and every key in memory.
     func leave() {
+        endSearch(.stopped)
         drop()
         state = .off
         code = nil

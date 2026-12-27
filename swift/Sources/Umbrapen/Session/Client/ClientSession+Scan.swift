@@ -73,6 +73,8 @@ extension ClientSession {
     /// The PC has said, sealed, that it listens where the session runs. Only that replaces a stored address. When storing
     /// fails, the pen works, and the next `HelloAck` tries again.
     func confirmed(_ address: PCAddress) {
+        endSearch(.found)
+        failedDoors.removeAll { $0 == address }
         scan = nil
         code = nil
         detour = nil
@@ -86,6 +88,10 @@ extension ClientSession {
     /// The PC didn't confirm that it listens at this address, so something may be in between. Nothing more is sent here, not
     /// even a goodbye. An older PC program looks the same, so for everything else it counts as no answer.
     func unconfirmed(_ session: PenSession) {
+        if search != nil {
+            if !isFollowing(session.stated) { deviceFailed() }
+            return
+        }
         scan?.heard = .reply
         // Once: what is said on the detour leads to no other.
         let isDetour = detour != nil
@@ -98,6 +104,7 @@ extension ClientSession {
 
     /// The stored key in use got no valid reply.
     func storedKeyUnanswered(_ attempt: HandshakeAttempt) {
+        guard search == nil else { return deviceFailed() }
         // Not where the key was stored for, so its silence says nothing about it.
         if detour != nil {
             devices.next()
