@@ -6,14 +6,12 @@ builds it.
 
 ## 1. How many on their way (steps 4 and 5b)
 
-- The PC still has at most 2 packets unanswered, until the measurements ask for more. **The Swift reader still takes 2 too.**
-- **A client with the bit takes up to 4.** Up to 2 may have any size, as today. A third or fourth is allowed only if all unanswered ones together, it
-  included, have at most 128,000 bytes. **Counted are sealed packets of every kind,** keep-alives too. Both sides use this one rule, so a
-  later change needs no new app.
-- **The PC may send more than 2 only once it keeps the time and the kind of each** in a queue. Today it knows only the oldest and the
-  newest, which is enough for 2 and wrong for 3: an answer could then give the pen back too early.
+The rule moved into [`spec-v0.md`](spec-v0.md), §5, "Tiles", with step 4: the Swift reader takes up to 4. The PC still sends at most 2,
+until the measurements ask for more (step 5b).
 
-## 2. The iPad's frames (steps 4 and 7)
+## 2. The iPad's frames (step 7)
+
+**Not built with step 4:** nothing on the PC would read it before step 7.
 
 A new message in the pen session, client → agent, at most once a second and only while a picture shows:
 

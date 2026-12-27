@@ -42,5 +42,35 @@ runtime issue".
 **kCGImageSourceShouldCache.** "A Boolean value that indicates whether to cache the decoded image." The default differs between
 32-bit and 64-bit devices.
 
-**Not stated on these pages:** what a new CGImage of a full picture costs when only a small part differs; whether a drawable's
+**Read on 2026-12-27, for step 4 of ADR 0023:** `quartzcore/cametallayer/framebufferonly`, `/nextdrawable()`,
+`/allowsnextdrawabletimeout`, `/maximumdrawablecount`, `/drawablesize`, `/presentswithtransaction`, `metal/mtldrawable/present()`,
+`metal/mtlstoragemode/shared`, `metal/mtlbuffer/contents()`, `metal/mtlcommandbuffer/addcompletedhandler(_:)` and the
+`copy(from:...to:...)` from a buffer to a texture of `metal/mtlblitcommandencoder`, all below `https://developer.apple.com/documentation/`.
+
+**framebufferOnly.** With `true`, the default, "you may not sample, read from, or write to those textures. To support sampling and pixel
+read/write operations (at a cost to performance), set this value to `false`." The copy from a buffer needs a texture whose
+`isFramebufferOnly` is `false`, and rows whose length in bytes is a multiple of a pixel's.
+
+**nextDrawable().** "If all drawables are in use, the layer waits up to one second for one to become available, after which it returns
+`nil`." There are 3 by default. It also returns `nil` "if the layer's `pixelFormat` or other properties are invalid".
+
+**drawableSize.** "The size, in pixels, of textures for rendering layer content."
+
+**presentsWithTransaction, how to.** Commit the command buffer, wait until it is scheduled, then call the drawable's `present()`. Don't use the
+command buffer's `present(_:)` with it.
+
+**MTLDrawable.present().** It shows the content "as soon as possible after all scheduled render or write requests for that drawable are
+complete".
+
+**MTLStorageMode.shared.** "The CPU and GPU share access to the resource, allocated in system memory." "Ensure that all changes you schedule on
+either the CPU or GPU for a resource that uses shared memory complete before accessing that resource on the other processor."
+
+**MTLBuffer.contents().** "A pointer to the shared copy of the buffer data."
+
+**addCompletedHandler.** The driver "calls the completion handlers after the GPU finishes executing the command buffer". It must be added
+before `commit()`.
+
+**Not stated there:** whether `nextDrawable()` may be called on another thread than the one that changes the layer's place.
+
+**Not stated on the older pages:** what a new CGImage of a full picture costs when only a small part differs; whether a drawable's
 memory is cleared before it is used again or given back; how Image I/O performs with many small pictures.

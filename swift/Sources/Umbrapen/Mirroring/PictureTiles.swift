@@ -9,6 +9,15 @@ public struct PictureTiles: Sendable, Equatable {
         public var height: Int
         /// Not decoded yet: apart from its size, its kind and its end marker, nothing about it was checked.
         public var jpeg: [UInt8]
+
+        /// For an app's tests, as that of `PictureTiles`: the reader makes the real ones.
+        public init(left: Int, top: Int, width: Int, height: Int, jpeg: [UInt8]) {
+            self.left = left
+            self.top = top
+            self.width = width
+            self.height = height
+            self.jpeg = jpeg
+        }
     }
 
     /// `Picture.view` and `Picture.canvas` of the whole picture that they change. **Compare both with the picture you hold,** and
@@ -17,6 +26,12 @@ public struct PictureTiles: Sendable, Equatable {
     public var canvas: UInt16
     /// They lie inside the picture and none overlaps another. Without any there is nothing to paint, only to answer.
     public var pieces: [Piece]
+
+    public init(view: UInt8, canvas: UInt16, pieces: [Piece]) {
+        self.view = view
+        self.canvas = canvas
+        self.pieces = pieces
+    }
 }
 
 /// A packet of tiles as it came. Where its pieces lie, only a canvas can tell.

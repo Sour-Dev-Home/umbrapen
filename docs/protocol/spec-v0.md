@@ -649,10 +649,10 @@ keep-alive or "paused", each one higher.
 
 ### Tiles
 
-**No client takes it yet.** A development build of the agent sends this to a client that says it takes tiles
-([ADR 0023](../adr/0023-pictures-in-tiles.md), step 3), and only made-up ones in tests do. The Swift reader checks it, but no app uses that. A
+**No client in use takes it yet.** A development build of the agent sends this to a client that says it takes tiles
+([ADR 0023](../adr/0023-pictures-in-tiles.md), step 3). The iPad app's code for it is written (step 4), but hasn't run on an iPad. A
 release's agent has none of it, but for reading the longer header and for the name of `caps` bit 8 (`Hello.TakesTiles` and
-`CanTakeTiles`), which nothing there asks for. Until an app takes it, it may change.
+`CanTakeTiles`), which nothing there asks for. Until an app with it is in use, it may change.
 
 The *canvas* is the lasting picture that the client keeps of a view. A *tile* is a square of its grid. A *piece* is a rectangle of
 whole tiles, compressed by itself. A *whole picture* is a type 1 with a `view` that isn't 0.
@@ -690,7 +690,8 @@ whole tiles, compressed by itself. A *whole picture* is a type 1 with a `view` t
   `canvas` mean nothing.
 - **The answer** covers the whole packet. It goes out once all pieces were painted without an error and shown together; if that fails, the
   client wipes and closes. For `count` 0 it goes out at the display update at which pieces that came at that moment would
-  have been answered, or at once while there is no canvas, so that its time doesn't tell that the packet was empty.
+  have been answered, or at once while there is no canvas, so that its time doesn't tell that the packet was empty. **The iPad app answers
+  pieces sooner than that today, so the time does tell:** open in ADR 0023, "Step 4 as written".
 - **No answer to a type 4 ends a hold of the pen** after a pause or a loss, whatever its `count`: only that to a whole picture does.
 
 **A decoder checks,** before it reserves memory for the data or decodes anything, in this order. Sums are made in at least 32 bits,
@@ -709,6 +710,11 @@ piece fails, none is shown.**
 **The agent checks before it seals a type 4:** its canvas's header still lies in the agreed area, the canvas belongs to the present view,
 and the last look at the monitor and the lock (ADR 0016) comes after the pieces are made. A type 4 names no area itself, so nothing else
 would notice. If one fails, it isn't sent, and the next picture is a whole one or none.
+
+**On their way.** The agent still has at most 2 packets unanswered. **A client with the bit takes up to 4:** 2 of any size, and a third or
+fourth only if all unanswered ones together, it included, have at most 128,000 bytes. Sealed packets of every kind count, keep-alives too.
+More closes the connection. The Swift reader takes as many from any agent, whether or not the app has said the bit. The agent may use this only once it keeps the time and the kind of each packet; today it knows only the oldest
+and the newest, and an answer could then give the pen back too early.
 
 **Sizes** (decided on 2026-12-27). Each type 1 and 4 to a client with the bit is padded inside the seal. As sealed, it has
 8,000, 16,000, 32,000 or 64,000 bytes, a multiple of 64,000 up to 960,000, or exactly 1,000,000. Keep-alives and "paused" aren't
