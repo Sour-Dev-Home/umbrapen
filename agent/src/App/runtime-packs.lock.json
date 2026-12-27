@@ -1,0 +1,14 @@
+{
+  "Microsoft.AspNetCore.App.Runtime.win-x64": {
+    "version": "10.0.16",
+    "contentHash": "NLxXwj8/keXZFufdOjj73TIj4Cz13TBuDu/O9hfKwGPhhx0spqloxScGToFvc80iW5ZBSFG2j6ZIqpEK7Nma1w=="
+  },
+  "Microsoft.NETCore.App.Runtime.win-x64": {
+    "version": "10.0.16",
+    "contentHash": "WtGHIv6W+EzhrYGCJbbIricSp/67LL28w/sX9GdPx39i39+kuRESaRaJAhBu/2KtOQxF0S7uWDI3KEuaTPlmcA=="
+  },
+  "Microsoft.WindowsDesktop.App.Runtime.win-x64": {
+    "version": "10.0.16",
+    "contentHash": "eqQ7EBZmLiOzrxvFZYFP+VU9rscAKP1vRd2cmW9XcCRlupQp6QI+sbYOiP/cCM/Q9DqKfEAS6ZwNIhHUHQAbrw=="
+  }
+}

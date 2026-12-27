@@ -8,6 +8,17 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <!-- Every package, direct or not, is pinned with its hash in packages.lock.json; check.sh restores in locked mode. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- The one version number of the program. The problem report shows it, and the package's manifest must take it
+         from here too. -->
+    <Version>1.0.0</Version>
+    <!-- Nothing here becomes a NuGet package. This number is in every lock file, so it stays when Version changes. -->
+    <PackageVersion>1.0.0</PackageVersion>
+  </PropertyGroup>
+  <!-- The self-contained release (src/App/SelfContained.props) builds in a folder of its own. Otherwise its restore
+       would replace the daily one in obj/, and each of the two builds would undo the other. -->
+  <PropertyGroup Condition="'$(SelfContainedRelease)' == 'true'">
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
   </PropertyGroup>
   <!-- A release has no .pdb and holds no path of the PC that built it, which can name the account
        (scripts/guards/check_release.py). A development build keeps both. An empty Configuration is the default, a

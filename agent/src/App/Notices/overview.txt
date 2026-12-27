@@ -1,0 +1,31 @@
+Umbrapen, and what it brings along from others
+
+Umbrapen itself is under the Apache License 2.0: program-license.txt
+
+.NET, from Microsoft, with Windows Desktop (WPF and Windows Forms) and ASP.NET Core
+    The files in this program come from Microsoft's own packages.
+    The license in these packages: dotnet-mit.txt
+    Microsoft's terms for .NET on Windows: dotnet-library-license.txt
+    What they hold from others: dotnet-third-party.txt, dotnet-runtime-third-party.txt, aspnetcore-third-party.txt
+
+VCRUNTIME140.dll, from Microsoft
+    A part of Visual C++ that libsodium needs. It is an unchanged copy of the file vcruntime140_cor3.dll, which comes
+    with .NET, under the name that Microsoft gave it in Visual C++. Microsoft gives two answers about its terms: the
+    package that brings it says MIT (dotnet-mit.txt), and .NET's project lists it under the .NET Library License
+    (dotnet-library-license.txt): https://github.com/dotnet/core/blob/main/license-information-windows.md
+
+D3DCompiler_47_cor3.dll, from Microsoft
+    A part of the Windows SDK that comes with .NET, for WPF. .NET's project lists it under the Windows SDK License:
+    https://github.com/dotnet/core/blob/main/license-information-windows.md
+
+libsodium, by Frank Denis
+    The encryption. ISC license: libsodium.txt
+
+NSec, by Klaus Hartke
+    Connects .NET with libsodium. MIT license: nsec-license.txt, and nsec-notice.txt
+
+QRCoder, by Raffael Herrmann and Shane Krueger
+    Makes the QR code for pairing. MIT license: qrcoder.txt
+
+Gabarito, a font by The Gabarito Project Authors
+    SIL Open Font License 1.1: Gabarito-OFL.txt, in the folder Fonts
