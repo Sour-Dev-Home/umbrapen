@@ -21,9 +21,9 @@ What it doesn't see: something compressed or encrypted inside a DLL other than a
 PNG; a packed .pdb that is damaged where it starts, which looks like the mark alone; source file names in a packed .pdb,
 which are stored in pieces; and what building_pc.py names, such as the main repository's folder in a worktree.
 
-It prints no value, no path and no text of an error, because a public log may hold its output. For a name of this PC in
-files of others it doesn't say which files or how many: .NET's files are public, and the list of those that hold a word
-tells the word. To find them, on your own PC only and never in a log, run in scripts/guards:
+It prints no value, no path and no text of an error, because a public log may hold its output. For a name of this PC or
+the profile folder in files of others it doesn't say which files or how many: .NET's files are public, and the list of
+those that hold a word tells the word. To find them, on your own PC only and never in a log, run in scripts/guards:
     python -c "import check_release as c; print(c.files_with_a_name())"
 """
 
@@ -157,6 +157,11 @@ BUNDLE = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce
 
 PROGRAM = "Umbrapen.exe"
 HIDDEN = "(a name that isn't shown)"
+# Our files, the same on every PC, so their names tell nothing about this one.
+OUR_FILES = frozenset(["Umbrapen.dll", PROGRAM, "Umbrapen.deps.json", "Umbrapen.runtimeconfig.json",
+                       *(f"Umbrapen.{part}.dll" for part in ("Core", "Injection", "Network", "Platform", "Session"))])
+# In files of others, all of these are one finding: the profile folder ends with the account's name.
+TELLING = frozenset([building_pc.PROFILE, *building_pc.NAMES])
 
 
 def files_in(folder: pathlib.Path) -> tuple[dict[str, pathlib.Path], list[str]]:
@@ -273,9 +278,9 @@ def problems_of_each_file(files: dict[str, pathlib.Path], search: building_pc.Se
         if None in packed:
             problems.append(f"the guard can't read the .pdb packed into {name}")
         in_it = kinds_of(file, content, packed, search)
-        if not is_ours(file) and in_it & set(building_pc.NAMES):
+        if not is_ours(file) and in_it & TELLING:
             others_hold_a_name = True
-            in_it -= set(building_pc.NAMES)
+            in_it -= TELLING
         problems += [f"{name} holds {kind} of the building PC" for kind in building_pc.KINDS if kind in in_it]
     # Once for all of them: which files, or how many, would tell the name.
     return problems + (["a file of others holds a name of the building PC"] if others_hold_a_name else [])
@@ -287,17 +292,20 @@ def kinds_of(file: str, content: bytes, packed: list[bytes | None], search: buil
 
 
 def files_with_a_name(release: pathlib.Path | None = None, search: building_pc.Search | None = None) -> list[str]:
-    """For a look on one's own PC, never for a log: the files of others that hold the account's or the PC's name."""
+    """For a look on one's own PC, never for a log: the files of others that hold the account's or the PC's name, or the
+    profile folder. Fails when the search can't be trusted, because an empty list would then look like a good one."""
     search = search or building_pc.Search(building_pc.values(HERE.parents[2]))
+    if search.problems:
+        raise ValueError("; ".join(search.problems))
     files, _ = files_in(release or APP_BIN / "Release" / FRAMEWORK)
     contents = ((file, path.read_bytes()) for file, path in files.items() if not is_ours(file))
     return [file for file, content in contents
-            if kinds_of(file, content, packed_pdbs(content), search) & set(building_pc.NAMES)]
+            if kinds_of(file, content, packed_pdbs(content), search) & TELLING]
 
 
 def shown(file: str, search: building_pc.Search) -> str:
     """The file's name for a public log: not one that tells a value, and no signs that a log would act on."""
-    return ascii(file)[1:-1] if search.may_show(file) else HIDDEN
+    return ascii(file)[1:-1] if file in OUR_FILES or search.may_show(file) else HIDDEN
 
 
 def missing_files(missing: set[str], fault: str, whose: str, search: building_pc.Search) -> list[str]:
@@ -360,7 +368,9 @@ def check(debug: pathlib.Path, release: pathlib.Path, search: building_pc.Search
                  for file in with_a_path(of_release) if file != PROGRAM]
     problems += paths_in_the_program(of_release.get(PROGRAM, b""), apphosts)
     problems += [f"the guard can't read {shown(link, search)}: a link to somewhere else" for link in links]
-    return problems + problems_of_each_file(release_files, search)
+    problems += problems_of_each_file(release_files, search)
+    # The hidden ones last: among files in the order of the alphabet, their place would tell how the name begins.
+    return sorted(problems, key=lambda problem: HIDDEN in problem)
 
 
 def main(argv: list[str]) -> int:

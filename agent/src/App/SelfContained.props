@@ -1,0 +1,67 @@
+<Project>
+  <!-- The release that people get: it brings its own .NET, for x64 PCs. Only `bash scripts/check.sh package` builds it,
+       with -p:SelfContainedRelease=true, which imports this file. The daily build never sees it. -->
+  <PropertyGroup>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <!-- Exactly the .NET that the tests ran on; check_self_contained.py compares them. A new number needs new hashes in
+         runtime-packs.lock.json. -->
+    <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
+    <!-- One big file would hide from the guards what is in it. -->
+    <PublishSingleFile>false</PublishSingleFile>
+    <!-- With a kind of PC, NuGet's list differs. The daily one stays as it is. -->
+    <NuGetLockFilePath>$(MSBuildThisFileDirectory)packages.win-x64.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+
+  <Target Name="OnlyAsRelease" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)' != 'Release'">
+    <Error Text="SelfContainedRelease is for -c Release only." />
+  </Target>
+
+  <!-- createdump.exe could write our memory, which holds keys, into a file at a crash, when a setting for the whole PC
+       asks for it (ADR 0020). Out this early, so that deps.json doesn't name a file that is missing. -->
+  <Target Name="LeaveOutCreateDump" AfterTargets="ResolveRuntimePackAssets">
+    <ItemGroup>
+      <RuntimePackAsset Remove="@(RuntimePackAsset)" Condition="'%(Filename)%(Extension)' == 'createdump.exe'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                               Condition="'%(Filename)%(Extension)' == 'createdump.exe'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- What the publish folder gets besides the build's own files. -->
+  <Target Name="AddVcFileAndNotices" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <!-- libsodium.dll asks for VCRUNTIME140.dll, which a clean PC can lack. .NET brings the same file from Microsoft
+           under another name, for WPF (docs/raw-sources/dotnet-vcruntime-and-self-contained.md). Here it gets a second
+           copy under its own name, unchanged. -->
+      <_VcFile Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'vcruntime140_cor3.dll'" />
+      <_VcFileCopy Include="@(_VcFile->'%(FullPath)')" />
+      <ResolvedFileToPublish Include="@(_VcFileCopy)" RelativePath="vcruntime140.dll"
+                             CopyToPublishDirectory="PreserveNewest" />
+      <!-- The licences lie in the packages, at the top. -->
+      <_Sodium Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'libsodium.dll'" />
+      <_NSec Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'NSec.Cryptography.dll'" />
+      <_QRCoder Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'QRCoder.dll'" />
+      <_CoreClr Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'coreclr.dll'" />
+      <_AspNet Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'Microsoft.AspNetCore.dll'" />
+      <_Notice Include="$(MSBuildThisFileDirectory)Notices/overview.txt" As="overview.txt" />
+      <_Notice Include="$(MSBuildThisFileDirectory)../../../LICENSE" As="program-license.txt" />
+      <!-- Copied from an installed .NET, because no package has them. -->
+      <_Notice Include="$(MSBuildThisFileDirectory)Notices/dotnet-library-license.txt"
+               As="dotnet-library-license.txt" />
+      <_Notice Include="$(MSBuildThisFileDirectory)Notices/dotnet-third-party.txt" As="dotnet-third-party.txt" />
+      <_Notice Include="@(_CoreClr->'%(RootDir)%(Directory)../../../LICENSE.TXT')" As="dotnet-mit.txt" />
+      <_Notice Include="@(_CoreClr->'%(RootDir)%(Directory)../../../THIRD-PARTY-NOTICES.TXT')"
+               As="dotnet-runtime-third-party.txt" />
+      <_Notice Include="@(_AspNet->'%(RootDir)%(Directory)../../../../THIRD-PARTY-NOTICES.TXT')"
+               As="aspnetcore-third-party.txt" />
+      <_Notice Include="@(_Sodium->'%(RootDir)%(Directory)../../../LICENSE')" As="libsodium.txt" />
+      <_Notice Include="@(_NSec->'%(RootDir)%(Directory)../../LICENSE')" As="nsec-license.txt" />
+      <_Notice Include="@(_NSec->'%(RootDir)%(Directory)../../NOTICE')" As="nsec-notice.txt" />
+      <_Notice Include="@(_QRCoder->'%(RootDir)%(Directory)../../LICENSE.txt')" As="qrcoder.txt" />
+      <_NoticeCopy Include="@(_Notice->'%(FullPath)')" />
+      <ResolvedFileToPublish Include="@(_NoticeCopy)" RelativePath="notices/%(_NoticeCopy.As)"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+    <Error Condition="'@(_VcFile)' == ''" Text="The .NET runtime pack has no vcruntime140_cor3.dll any more." />
+  </Target>
+</Project>

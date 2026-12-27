@@ -16,6 +16,7 @@
     <!-- LibraryImport generates its marshalling code with pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <Import Project="SelfContained.props" Condition="'$(SelfContainedRelease)' == 'true'" />
   <ItemGroup>
     <!-- Their names clash with WPF's. -->
     <Using Remove="System.Drawing" />

@@ -329,7 +329,9 @@ So the window comes back only when neither reason holds, and a test does just th
    DLLs that were tested and those in the package have the same SHA-256. Whether two builds of one commit come out equal is
    `[NEEDS VERIFICATION: step 10]`; if not, the tests run on the package's own DLLs.
 8. **The .NET inside is the tested one.** The package names [one exact version][dotnet], and the guard compares it with the version that the tests
-   ran on. Another one fails.
+   ran on. Another one fails. **Built on 2026-12-27, without the package around it:** `bash scripts/check.sh package` and
+   `scripts/guards/check_self_contained.py`. It takes the newest .NET 10 on the PC for the tested one. **That is an assumption:** the tests run on that one when they run here, but the guard
+   doesn't see whether they did. So step 10 must ask for the recorded full check of the same tree (`scripts/check.sh full`) before it makes a package.
 9. **What must be there with mirroring (from step 15 on).** A release that can start it must also hold the question, the sign, the look at the sign, the crash-report flag and the call that keeps windows out of
    captures. One missing fails. **In step 14 the marks of the question and the sign are still forbidden,** and the name `EnableMirroring` is only in the DLL that defines it, so nothing calls it. From step 15 on the program's own DLL holds it too, and in the
    source only `AgentWiring.cs` calls it.
@@ -435,7 +437,7 @@ Tests first; each new test is seen to fail once. "Review" is the `security-revie
 | 8b | **The security review that [ADR 0018](adr/0018-waiting-for-a-paired-ipad.md) asks for itself,** of what is built of it (`App/Connection.Waiting.cs`, "back soon") and of what a release takes over. **Done on 2026-12-26:** the design is safe and nothing critical was found. The mistakes in the code (a double-click that opened the port again, an iPad that came just after a lock or a sleep and stayed, paired iPads taken for new ones) are mended with tests, the maintainer said yes to the eight open details, and the ADR is Accepted. **Left:** the look that ends a wait also waits for Windows (finding 4, a known gap), and the words for a missing file (finding 5, with step 9) | `docs/adr/0018-waiting-for-a-paired-ipad.md`, threats 38 and 39 | What it finds gets a test first | **Yes, this is one** |
 | 9 | **The release listens and shows its code;** the web address leaves it; it doesn't wait at the start (decided). `HasListener` gets a name that says this, such as `WaitsAtStart`: under the old name somebody would "correct" it to true, and the port would open at every start | `App/ConnectionParts.cs`, `Connection.cs`, `Connection.Waiting.cs`, `OpenPort.cs`, `ProblemTexts.cs`; `Session/Pairing/PairingLink.cs`; `scripts/check.sh` | The tests of the listener and of `Connection` in both kinds of build; `Only_a_development_build_has_a_listener` (`WaitingTests.Failures.cs:116`) becomes "only a development build waits at the start"; a release opens nothing at the start and opens on "Connect iPad"; its code holds no `:`, `/`, `.` or `@`; the core pairs with a release code and draws | **Yes, all of 7 to 9 together** |
 | 10 | **The package, with one exact version of .NET inside, and its guard** (part 4) | The package's script, `Umbrapen.App.csproj`, `check_release.py`, `check.sh` | Made-up packages, each with one thing wrong: another .NET than the tested one, a page, a `.pdb`, `/mirror` in another DLL than the network's, one single development DLL, a release built with the `DEBUG` symbol, an unknown start option, a DLL that wasn't the tested one, the test package's mark | Yes |
-| 11 | **Notice a fix.** A script compares what the last release holds with the newest: .NET, NSec with libsodium, QRCoder. It runs **once a week** and at each security notice, not only before a release. The maintainer owns it; an agent may run it and prepares the update. **The maintainer also subscribes** to [Microsoft's .NET announcements][dotnet], from written steps. **They come as all of `dotnet/announcements`, not only security:** the page names no way to get the security ones alone, but they have a label of their own. A serious fix starts the 7 days | New script under `scripts/dev/`; `DEPENDENCIES.md`; a page with the steps for subscribing and for shipping a fix | An old version in a made-up release is reported; a list that can't be read is a failure, not "all fine" | Yes |
+| 11 | **Notice a fix. It must exist before testers get a release:** the release brings its own .NET, and nothing in `check.sh package` notices that a newer one with a fix is out. A script compares what the last release holds with the newest: .NET, NSec with libsodium, QRCoder. It runs **once a week** and at each security notice, not only before a release. The maintainer owns it; an agent may run it and prepares the update. **The maintainer also subscribes** to [Microsoft's .NET announcements][dotnet], from written steps. **They come as all of `dotnet/announcements`, not only security:** the page names no way to get the security ones alone, but they have a label of their own. A serious fix starts the 7 days | New script under `scripts/dev/`; `DEPENDENCIES.md`; a page with the steps for subscribing and for shipping a fix | An old version in a made-up release is reported; a list that can't be read is a failure, not "all fine" | Yes |
 | 12 | The maintainer tries it, the pen alone (part 4) | — | — | — |
 | 13 | Part A of the attack test on the pen's path (part 5) | `agent/tests/Attack/` | Its controls, changed as above; the flood from the same network | Results are looked at |
 | | **The pen's path is finished here. Mirroring begins** | | | |
@@ -483,6 +485,16 @@ All on 2026-12-25. No question is open.
 - **The flag for crash reports** is in every build (part 3).
 - **Removing an iPad deletes the old unreadable list too** (step 2).
 - **The build's paths leave the program** (step 1).
+
+### Open, for the maintainer: the terms of what the release brings along
+
+Nothing here is decided. Read on 2026-12-27 ([source](raw-sources/dotnet-vcruntime-and-self-contained.md)); a reading, not legal advice.
+
+- **Terms for the people who use Umbrapen.** The .NET Library License asks that they agree to terms that protect Microsoft's code at least as much
+  as that license does. Umbrapen's own is Apache-2.0, and no other terms exist yet. For .NET's packages themselves, which say MIT, this may not be needed.
+- **Umbrapen's own copyright notice.** The same license asks for one. `LICENSE` is in the release; no line names the owner and the year.
+- **Indemnifying Microsoft.** The same license asks us to defend Microsoft against claims about our program.
+- **The text of the Windows SDK License** for `D3DCompiler_47_cor3.dll`. The release links to .NET's page that names it, and doesn't hold the text.
 
 **Already decided, and still to do:** the fuzzer's long run before any public release, and an outside expert's review before a paid one, which will cost
 money (ADR 0011).

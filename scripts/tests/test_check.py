@@ -255,7 +255,8 @@ class CheckCommand(unittest.TestCase):
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         for name in ("tests/test_guards", "tests/test_check", "tests/test_store_package",
-                     "tests/test_firewall_package", "guards/check_sources", "guards/check_private", "guards/check_files", "guards/check_release",
+                     "tests/test_firewall_package", "guards/check_sources", "guards/check_private",
+                     "guards/check_files", "guards/check_release", "guards/check_self_contained",
                      "guards/check_capture", "guards/check_crypto_import", "guards/check_ports"):
             self.write(f"scripts/{name}.py", "")
         for name in ("scripts/guards/swift_pins.py", "Package.resolved"):
@@ -423,6 +424,67 @@ class CheckCommand(unittest.TestCase):
         self.make_passing_repo()
         self.write("scripts/guards/check_release.py", "raise SystemExit(1)\n")
         self.assert_failed_step("agent", "agent: what a release holds")
+
+    def make_package_repo(self) -> None:
+        self.make_passing_repo()
+        self.write("agent/src/App/packages.win-x64.lock.json", "{}")
+        self.write("agent/src/App/runtime-packs.lock.json", "{}")
+        self.git("add", "-A")
+        for guard in ("check_release", "check_self_contained"):
+            self.write(f"scripts/guards/{guard}.py", "import pathlib, sys\n"
+                       f"pathlib.Path('{guard}.log').open('a').write(' '.join(sys.argv[1:]) + '\\n')\n")
+
+    def test_the_package_stage_builds_locked_and_searches_the_exact_folders(self):
+        self.make_package_repo()
+        self.write("agent/artifacts/publish/old.dll", "")
+        code, out = self.run_check("package")
+        self.assertEqual(code, 0, out)
+        calls = [c.split("|")[1] for c in self.dotnet_calls()]
+        self.assertEqual([c.split()[0] for c in calls], ["restore", "restore", "build", "publish"])
+        own = "-p:SelfContainedRelease=true"
+        self.assertEqual([own in c for c in calls], [False, True, False, True])
+        self.assertTrue(all("--locked-mode" in calls[n] for n in (0, 1)), calls)
+        self.assertTrue(all("--no-restore" in calls[n] for n in (2, 3)), calls)
+        self.assertIn("-c Release", calls[3])
+        # A file of an older build would be searched, and shipped, as if it were of this one.
+        self.assertFalse((self.tmp / "agent/artifacts/publish/old.dll").exists())
+        folder = "agent/artifacts/publish/Umbrapen.App/release_win-x64"
+        self.assertEqual((self.tmp / "check_release.log").read_text("utf-8").split(),
+                         ["agent/src/App/bin/Debug/net10.0-windows", folder])
+        self.assertEqual((self.tmp / "check_self_contained.log").read_text("utf-8").split(),
+                         ["--packs", "agent/artifacts/obj/Umbrapen.App/project.assets.json",
+                          folder, "agent/artifacts/obj/Umbrapen.App/project.assets.json"])
+
+    def test_a_failing_step_fails_the_package_stage(self):
+        self.make_package_repo()
+        for command, step in (("restore", "agent: locked restore"), ("build", "package: Debug build, the control"),
+                              ("publish", "package: self-contained build")):
+            with self.subTest(command):
+                self.set_dotnet(failing=command)
+                self.assert_failed_step("package", step)
+        self.set_dotnet()
+        self.write("scripts/guards/check_release.py", "raise SystemExit(1)\n")
+        self.assert_failed_step("package", "package: what a release holds")
+
+    def test_nothing_is_built_with_an_unpinned_runtime_pack(self):
+        self.make_package_repo()
+        self.write("scripts/guards/check_self_contained.py", "raise SystemExit(1)\n")
+        self.assert_failed_step("package", "package: the runtime packs are the pinned ones")
+        # Also not the Debug build: a package can bring code that runs in a build.
+        self.assertEqual([c.split("|")[1].split()[0] for c in self.dotnet_calls()], ["restore", "restore"])
+
+    def test_the_package_stage_needs_its_own_tracked_lock_files(self):
+        for name in ("packages.win-x64.lock.json", "runtime-packs.lock.json"):
+            with self.subTest(name):
+                self.make_package_repo()
+                self.git("rm", "-q", "--cached", f"agent/src/App/{name}")
+                self.assert_failed_step("package", "package: lock files")
+                self.assertNotIn("SelfContainedRelease", " ".join(self.dotnet_calls()))
+
+    def test_the_self_contained_build_is_in_no_other_stage(self):
+        self.make_package_repo()
+        self.assertEqual(self.run_check("full")[0], 0)
+        self.assertNotIn("SelfContainedRelease", " ".join(self.dotnet_calls()))
 
     def test_old_tests_do_not_run_after_a_failed_build(self):
         self.make_passing_repo()

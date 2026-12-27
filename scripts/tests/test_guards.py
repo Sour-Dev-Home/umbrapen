@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
+import hashlib
 import io
+import json
 import os
 import pathlib
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
+import zipfile
 import zlib
 from unittest import mock
 
@@ -24,6 +30,8 @@ import check_files  # noqa: E402
 import check_ports  # noqa: E402
 import check_private  # noqa: E402
 import check_release  # noqa: E402
+import check_self_contained  # noqa: E402
+import nuget_packages  # noqa: E402
 
 # Invented values only: never real personal data in tests.
 FAKE_NAME = "zebulon quixfeather"
@@ -363,8 +371,7 @@ class ReleaseCase(unittest.TestCase):
         (self.release / "Other.dll").write_bytes(self.embedded_pdb(clean))
         self.assertEqual(self.check(), [])
         (self.release / "Other.dll").write_bytes(self.embedded_pdb(telling))
-        self.assertEqual(self.check(), ["Other.dll holds the profile folder of the building PC",
-                                        self.NAME_IN_OTHERS])
+        self.assertEqual(self.check(), [self.NAME_IN_OTHERS])
         # The mark alone, as in .NET's own reader of such files.
         (self.release / "Other.dll").write_bytes(b"MZ\0MPDB\0\0\0\0 nothing packed")
         self.assertEqual(self.check(), [])
@@ -372,7 +379,7 @@ class ReleaseCase(unittest.TestCase):
         mixed = b"".join(bytes([n % 251]) * (1 + n * n % 7) for n in range(4000))
         whole = self.embedded_pdb(telling + mixed)
         (self.release / "Other.dll").write_bytes(whole)
-        self.assertEqual(len(self.check()), 2)
+        self.assertEqual(self.check(), [self.NAME_IN_OTHERS])
         (self.release / "Other.dll").write_bytes(whole[:-200])
         self.assertEqual(self.check(), ["the guard can't read the .pdb packed into Other.dll"])
         (self.release / "Other.dll").unlink()
@@ -405,7 +412,7 @@ class ReleaseCase(unittest.TestCase):
                             (self.release / name).write_bytes(kept)
                             self.assertEqual(code, 1)
                             told = f"{name} holds {kind} of the building PC"
-                            if "name" in kind and not name.startswith("Umbrapen"):
+                            if kind != "the repository folder" and not name.startswith("Umbrapen"):
                                 told = self.NAME_IN_OTHERS
                                 self.assertEqual(out, told + "\n")
                             self.assertIn(told + "\n", out)
@@ -413,15 +420,37 @@ class ReleaseCase(unittest.TestCase):
 
     def test_names_in_files_of_others_are_one_line_without_a_file(self):
         # Which files of .NET hold a word, and how many, would tell the word.
+        # So would the profile folder alone, which a search with a short account name finds without the name.
         for name, text in (("coreclr.dll", self.ACCOUNT), ("More.dll", self.ACCOUNT),
-                           ("cs/Made.resources.dll", self.PC)):
+                           ("cs/Made.resources.dll", self.PC), ("Folder.dll", r"D:\made\home\x")):
             (self.release / name).write_bytes(b"MZ\0" + text.encode())
         (self.release / "Clean.dll").write_bytes(b"MZ nothing of note")
-        self.assertEqual(self.run_main(), (1, self.NAME_IN_OTHERS + "\n"))
+        search = building_pc.Search(self.values(profile=r"D:\made\home"))
+        self.assertEqual(check_release.check(self.debug, self.release, search, [self.apphost]), [self.NAME_IN_OTHERS])
         # What the docstring names for finding them on one's own PC.
-        search = building_pc.Search(self.values())
         self.assertEqual(check_release.files_with_a_name(self.release, search),
-                         ["More.dll", "coreclr.dll", "cs/Made.resources.dll"])
+                         ["Folder.dll", "More.dll", "coreclr.dll", "cs/Made.resources.dll"])
+
+    def test_finding_the_files_with_a_name_needs_a_search_that_can_be_trusted(self):
+        with self.assertRaisesRegex(ValueError, "the account name of this PC is unknown"):
+            check_release.files_with_a_name(self.release, building_pc.Search({**self.values(),
+                                                                              building_pc.ACCOUNT: set()}))
+
+    def test_our_own_fixed_file_names_are_always_shown(self):
+        # They are the same on every PC, so they tell nothing, also when the account is called "core".
+        (self.release / "Umbrapen.Core.dll").unlink()
+        self.assertEqual(self.check(account="core"), ["the release has no Umbrapen.Core.dll"])
+        (self.release / "Umbrapen.Core.Score.zip").write_bytes(b"PK")
+        self.assertIn("the guard can't read (a name that isn't shown): a compressed or unknown kind of file",
+                      self.check(account="core"))
+
+    def test_lines_with_a_hidden_name_come_last(self):
+        # Between two files that are named, the line would tell where the hidden name is in the alphabet.
+        for name in ("a.zip", "annas.zip", "b.zip"):
+            (self.release / name).write_bytes(b"PK")
+        self.assertEqual([line.split(":")[0] for line in self.check(account="anna")],
+                         ["the guard can't read a.zip", "the guard can't read b.zip",
+                          "the guard can't read (a name that isn't shown)"])
 
     def test_a_file_name_with_a_name_in_it_is_never_shown(self):
         # Also a name that is too short or too common to search for in a file.
@@ -437,7 +466,7 @@ class ReleaseCase(unittest.TestCase):
                     (self.release / name).unlink()
         # As a web address writes it.
         (self.release / "Zo%C3%ABq.zip").write_bytes(b"PK")
-        self.assertEqual(self.check(account="Zoëq"), [refused, self.NAME_IN_OTHERS])
+        self.assertEqual(self.check(account="Zoëq"), [self.NAME_IN_OTHERS, refused])
 
     def test_letters_beyond_a_to_z_are_found_in_every_spelling(self):
         for text in (r"C:\Users\Zoë Quix\x", r"C:\Users\ZOË QUIX\x", r"C:\\Users\\Zo\u00eb Quix\\x",
@@ -446,8 +475,9 @@ class ReleaseCase(unittest.TestCase):
                 with self.subTest(text, coding=coding):
                     (self.release / "coreclr.dll").write_bytes(b"MZ\0" + text.encode(coding))
                     self.assertEqual(self.check(profile=r"C:\Users\Zoë Quix", account="Zoë Quix"),
-                                     ["coreclr.dll holds the profile folder of the building PC",
-                                      self.NAME_IN_OTHERS])
+                                     [self.NAME_IN_OTHERS])
+                    # Each value on its own: an account name of another PC leaves the folder alone to be found.
+                    self.assertEqual(self.check(profile=r"C:\Users\Zoë Quix"), [self.NAME_IN_OTHERS])
 
     def test_a_short_or_everyday_name_is_searched_as_part_of_a_path(self):
         note = "the account name is short or an everyday word: searched only as part of a path"
@@ -601,8 +631,8 @@ class ReleaseCase(unittest.TestCase):
         (self.release / "zebulonq.dll").write_bytes(b"zip")
         code, out = self.run_main()
         self.assertEqual((code, out.splitlines()),
-                         (1, ["the guard can't read (a name that isn't shown): a compressed or unknown kind of file",
-                              self.NAME_IN_OTHERS]))
+                         (1, [self.NAME_IN_OTHERS, "the guard can't read (a name that isn't shown):"
+                              " a compressed or unknown kind of file"]))
 
     def test_an_error_tells_nothing(self):
         def refuse(*_: object) -> bytes:
@@ -753,6 +783,426 @@ class ReleaseCase(unittest.TestCase):
         (self.release / "Umbrapen.dll").unlink()
         self.assertEqual(self.check(),
                          ["Release build: no Umbrapen.dll. Build the app first"])
+
+
+def made_up_pe(imports: dict[str, int] | None = None, machine: int = 0x8664, managed: int | None = None,
+               linker: tuple[int, int] = (14, 44), version: str = "",
+               file_version: tuple[int, int] | None = None) -> bytes:
+    """A small Windows program file: `imports` names each DLL and which list it's in (1, or 13 for one loaded later)."""
+    body, start = bytearray(0x400), 0x200  # One section, whose place in the file is its place in memory.
+    wide = machine == 0x8664
+    struct.pack_into("<2s58xI", body, 0, b"MZ", 0x40)
+    struct.pack_into("<4sHHIIIHH", body, 0x40, b"PE\0\0", machine, 1, 0, 0, 0, 240 if wide else 224, 0)
+    struct.pack_into("<HBB", body, 0x58, 0x20B if wide else 0x10B, *linker)
+    folders = 0x58 + (112 if wide else 96)
+
+    def add(content: bytes) -> int:
+        place = len(body)
+        body.extend(content)
+        return place
+
+    names = {name: add(name.encode() + b"\0") for name in imports or {}}
+    for index, form in ((1, "<12xII"), (13, "<4xI24x")):
+        some = [names[name] for name, where in (imports or {}).items() if where == index]
+        if some:
+            table = b"".join(struct.pack(form, *(place, 1)[:form.count("I")]) for place in some)
+            struct.pack_into("<I", body, folders + index * 8, add(table + bytes(32)))
+    if managed is not None:
+        struct.pack_into("<I", body, folders + 14 * 8, add(struct.pack("<16xI", managed)))
+    if version:
+        add("FileVersion\0\0".encode("utf-16-le") + version.encode("utf-16-le") + b"\0\0")
+    if file_version:
+        add(struct.pack("<IIHH", 0xFEEF04BD, 0x10000, file_version[1], file_version[0]))
+    section = 0x58 + (240 if wide else 224)
+    struct.pack_into("<8sIIII", body, section, b".made", len(body) - start, start, len(body) - start, start)
+    return bytes(body)
+
+
+class SelfContainedCase(unittest.TestCase):
+    """The guard for the self-contained release on a made-up output, with one thing wrong each time."""
+
+    NET, VERSION = "10.0.16", "1.2.3"
+    SHARED = ("Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App", "Microsoft.AspNetCore.App")
+
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.out = self.tmp / "out"
+        self.out.mkdir()
+        self.expected: dict[str, set[str]] = {}
+        ours = made_up_pe({"mscoree.dll": 1}, 0x14C, managed=1, version=self.VERSION + ".0")
+        for name in check_release.OUR_FILES:
+            if name.endswith(".dll"):
+                self.put(name, ours)
+        self.put("Umbrapen.exe", made_up_pe({"KERNEL32.dll": 1}, version=self.VERSION + ".0"))
+        self.put("Other.dll", made_up_pe({}, managed=12))
+        self.put("libsodium.dll", made_up_pe({"VCRUNTIME140.dll": 1, "api-ms-win-crt-heap-l1-1-0.dll": 1}))
+        for name in ("vcruntime140.dll", "vcruntime140_cor3.dll"):
+            self.put(name, made_up_pe({"KERNEL32.dll": 1}, file_version=(14, 44)))
+        self.put("notices/libsodium.txt", b"made up")
+        self.put("cs/Other.resources.dll", made_up_pe({}, managed=1))
+        included = [{"name": name, "version": self.NET} for name in self.SHARED]
+        self.config = {"runtimeOptions": {"includedFrameworks": included}}
+        self.deps = {"runtimeTarget": {"name": ".NETCoreApp,Version=v10.0/win-x64"}, "libraries": {
+            f"Umbrapen/{self.VERSION}": {"type": "project"}, "QRCoder/1.10.0": {"type": "package"},
+            **{f"runtimepack.{n}.Runtime.win-x64/{self.NET}": {"type": "runtimepack"} for n in self.SHARED}},
+            "targets": {"other": {"Made/1.0.0": {"native": {"unused.dll": {}}}}}}
+        self.assets = self.deps["targets"][".NETCoreApp,Version=v10.0/win-x64"] = {
+            "libsodium/1.0.22": {"native": {"runtimes/win-x64/native/libsodium.dll": {}}},
+            "Other/1.0.0": {"dependencies": {"Made": "1.0.0"}, "runtime": {"lib/Other.dll": {}},
+                            "resources": {"lib/cs/Other.resources.dll": {"locale": "cs"}}}}
+
+    def put(self, name: str, content: bytes) -> None:
+        """A file that a pinned package has, too."""
+        self.sneak(name, content)
+        if name not in check_release.OUR_FILES:
+            self.expected[name] = {hashlib.sha256(content).hexdigest()}
+
+    def sneak(self, name: str, content: bytes) -> None:
+        (self.out / name).parent.mkdir(exist_ok=True)
+        (self.out / name).write_bytes(content)
+
+    def check(self, tested: str = "", account: str = "zebulonq") -> list[str]:
+        self.put("Umbrapen.runtimeconfig.json", json.dumps(self.config).encode())
+        self.put("Umbrapen.deps.json", json.dumps(self.deps).encode())
+        search = building_pc.Search({building_pc.REPOSITORY: {r"C:\quix\feather"}, building_pc.PC: {"QUIXPC-77"},
+                                     building_pc.PROFILE: {"C:\\Users\\" + account}, building_pc.ACCOUNT: {account}})
+        return check_self_contained.check(self.out, self.VERSION, self.NET,
+                                          dict.fromkeys(self.SHARED, tested or self.NET), self.expected, search)
+
+    def test_a_right_output_passes(self):
+        self.assertEqual(self.check(), [])
+
+    def test_another_net_than_the_pinned_one_fails(self):
+        self.config["runtimeOptions"]["includedFrameworks"][1]["version"] = "10.0.15"
+        self.assertEqual(self.check(), ["runtimeconfig.json names Microsoft.WindowsDesktop.App 10.0.15, not 10.0.16"])
+
+    def test_a_missing_or_foreign_framework_fails(self):
+        self.config["runtimeOptions"]["includedFrameworks"][2]["name"] = "Made.Up"
+        self.assertEqual(self.check(), ["runtimeconfig.json doesn't include Microsoft.AspNetCore.App",
+                                        "runtimeconfig.json includes a framework that isn't expected"])
+
+    def test_an_output_that_needs_an_installed_net_fails(self):
+        for key in ("framework", "frameworks"):
+            with self.subTest(key):
+                self.config["runtimeOptions"][key] = []
+                self.assertEqual(self.check(), ["the output asks for an installed .NET, so it isn't self-contained"])
+                del self.config["runtimeOptions"][key]
+
+    def test_another_kind_of_pc_in_deps_fails(self):
+        self.deps["runtimeTarget"]["name"] = ".NETCoreApp,Version=v10.0/win-arm64"
+        self.assertEqual(self.check(), ["deps.json isn't for win-x64"])
+
+    def test_another_runtime_pack_in_deps_fails(self):
+        del self.deps["libraries"][f"runtimepack.Microsoft.NETCore.App.Runtime.win-x64/{self.NET}"]
+        self.deps["libraries"]["runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.9"] = {"type": "runtimepack"}
+        self.assertEqual(self.check(), ["deps.json doesn't name exactly the three runtime packs of .NET 10.0.16"])
+
+    def test_a_net_that_the_tests_did_not_run_on_fails(self):
+        self.assertEqual(self.check("10.0.17"), [f"the newest .NET 10 here is {name} 10.0.17, the release holds"
+                                                 " 10.0.16" for name in self.SHARED])
+
+    def test_the_tests_run_on_the_newest_installed_patch(self):
+        said = ("Microsoft.NETCore.App 10.0.9 [C:\\made up]\nMicrosoft.NETCore.App 10.0.16 [C:\\made up]\n"
+                "Microsoft.NETCore.App 11.0.1 [C:\\made up]\nMicrosoft.NETCore.App 9.0.21 [C:\\made up]\n"
+                "Microsoft.AspNetCore.App 10.0.2 [C:\\made up]\nMade.Up 10.0.99 [C:\\made up]\n")
+        self.assertEqual(check_self_contained.newest_of(said, "10.0.16"),
+                         {"Microsoft.NETCore.App": "10.0.16", "Microsoft.AspNetCore.App": "10.0.2"})
+
+    def test_another_version_of_umbrapen_fails(self):
+        self.put("Umbrapen.Core.dll", made_up_pe({}, 0x14C, managed=1, version="1.2.4.0"))
+        self.assertEqual(self.check(), ["Umbrapen.Core.dll doesn't say version 1.2.3"])
+        self.put("Umbrapen.Core.dll", made_up_pe({}, 0x14C, managed=1, version="1.2.3.0"))
+        del self.deps["libraries"]["Umbrapen/1.2.3"]
+        self.assertEqual(self.check(), ["deps.json doesn't name Umbrapen 1.2.3"])
+
+    def test_a_missing_file_fails(self):
+        nowhere = "deps.json names a file that isn't there: "
+        for name, more in (("Other.dll", [nowhere + "Other.dll"]), ("vcruntime140_cor3.dll", []),
+                           ("cs/Other.resources.dll", [nowhere + "cs/Other.resources.dll"]),
+                           ("notices/libsodium.txt", []), ("Umbrapen.Core.dll", [])):
+            with self.subTest(name):
+                kept = (self.out / name).read_bytes()
+                (self.out / name).unlink()
+                self.assertEqual(self.check(), [*more, f"{name} isn't there"])
+                self.sneak(name, kept)
+
+    def test_a_file_that_no_package_brings_fails(self):
+        sodium = (self.out / "libsodium.dll").read_bytes()
+        for name, content in (("sodium2.dll", sodium), ("notices/libsodium.dll", sodium), ("cs/libsodium.dll", sodium),
+                              ("notices/more.txt", b"made up"), ("Umbrapen.More.dll", made_up_pe()),
+                              ("cs/Umbrapen.dll", made_up_pe()), ("createdump.exe", made_up_pe())):
+            with self.subTest(name):
+                self.sneak(name, content)
+                found = self.check()
+                self.assertIn(f"{name} is there, and no pinned package or list names it", found)
+                self.assertTrue(all(line.startswith(name) for line in found), found)
+                (self.out / name).unlink()
+
+    def test_a_file_with_the_name_of_one_of_windows_fails(self):
+        # Windows would load it in place of its own, whoever brought it.
+        for name in ("version.dll", "DWMAPI.dll", "api-ms-win-made-up.dll"):
+            with self.subTest(name):
+                self.put(name, made_up_pe())
+                self.assertEqual(self.check(), [f"{name} has the name of a DLL of Windows and would be loaded instead"])
+                (self.out / name).unlink()
+                del self.expected[name]
+        self.put("cs/version.dll", made_up_pe())
+        self.assertEqual(self.check(), [])
+
+    def test_a_changed_file_of_others_fails(self):
+        for name in ("Other.dll", "vcruntime140.dll", "cs/Other.resources.dll", "notices/libsodium.txt"):
+            with self.subTest(name):
+                kept = (self.out / name).read_bytes()
+                self.sneak(name, kept + b"\0")
+                self.assertEqual(self.check(), [f"{name} isn't the file of the pinned package or of this repository"])
+                self.sneak(name, kept)
+
+    def test_a_name_that_tells_a_value_of_this_pc_is_not_shown(self):
+        self.sneak("zebulonq.dll", b"MZ made up")
+        found = self.check()
+        self.assertEqual(len(found), 2)
+        self.assertTrue(all(line.startswith("(a name that isn't shown) ") for line in found), found)
+
+    def test_a_search_that_can_not_be_trusted_fails(self):
+        self.assertEqual(self.check(), [])
+        found = check_self_contained.check(self.out, self.VERSION, self.NET, dict.fromkeys(self.SHARED, self.NET),
+                                           self.expected, building_pc.Search({}))
+        self.assertIn("the account name of this PC is unknown, so the release can't be searched for it", found)
+
+    def test_a_file_for_another_kind_of_pc_fails(self):
+        for name, content in (("Made.dll", made_up_pe(machine=0x14C)), ("Made.dll", made_up_pe(machine=0xAA64)),
+                              ("Made.dll", made_up_pe(machine=0xAA64, managed=12)),
+                              ("Made.dll", made_up_pe(machine=0x14C, managed=3)),
+                              ("Made.dll", made_up_pe(machine=0x14C, managed=0))):
+            with self.subTest(content[:0x60]):
+                self.put(name, content)
+                self.assertEqual(self.check(), ["Made.dll isn't for x64"])
+
+    def test_a_dll_that_neither_the_output_nor_windows_has_fails(self):
+        nowhere = "which neither the output nor every Windows has"
+        for index in (1, 13):
+            with self.subTest(index):
+                self.put("Made.dll", made_up_pe({"KERNEL32.dll": 1, "MSVCP140.dll": index}))
+                self.assertEqual(self.check(), [f"Made.dll needs msvcp140.dll, {nowhere}"])
+        # This is the finding that the file from .NET answers.
+        (self.out / "Made.dll").unlink()
+        del self.expected["Made.dll"]
+        (self.out / "vcruntime140.dll").unlink()
+        self.assertEqual(self.check(), ["vcruntime140.dll isn't there",
+                                        f"libsodium.dll needs vcruntime140.dll, {nowhere}"])
+
+    def test_a_dll_beside_another_program_file_only_counts_in_the_same_folder(self):
+        self.put("cs/msvcp140.dll", made_up_pe())
+        self.put("Made.dll", made_up_pe({"MSVCP140.dll": 1}))
+        self.assertEqual(self.check(), ["Made.dll needs msvcp140.dll, which neither the output nor every Windows has"])
+
+    def test_a_libsodium_built_with_a_newer_compiler_than_the_vc_file_fails(self):
+        self.put("libsodium.dll", made_up_pe({"VCRUNTIME140.dll": 1}, linker=(14, 45)))
+        self.assertEqual(self.check(), ["libsodium.dll was built with a newer compiler (14.45) than vcruntime140.dll"
+                                        " (14.44)"])
+
+    def test_a_broken_program_file_fails(self):
+        self.put("Made.dll", b"MZ made up")
+        self.assertEqual(self.check(), ["Made.dll can't be read as a Windows program file"])
+
+    def test_an_error_or_a_wrong_folder_tells_no_path(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = check_self_contained.main([str(self.tmp / "zebulonq"), str(self.tmp / "none")])
+        self.assertEqual((code, out.getvalue()), (1, "the guard stopped on an error: FileNotFoundError\n"))
+
+    def test_the_pins_are_read_from_the_projects_own_files(self):
+        version, net = check_self_contained.pins(ROOT)
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        self.assertRegex(net, r"^10\.0\.\d+$")
+
+    def test_a_runtime_pack_must_be_the_pinned_one(self):
+        def packs(version: str, *names: str) -> list[str]:
+            fetched = [{"name": name, "version": f"[{version}, {version}]"} for name in names]
+            assets = {"project": {"frameworks": {"net": {"downloadDependencies": fetched}}}}
+            return check_self_contained.check_packs(assets, {"Made.Pack": nuget_packages.Pin("10.0.16", "good==")})
+
+        missing = "the pinned runtime pack Made.Pack 10.0.16 wasn't fetched"
+        self.assertEqual(packs("10.0.16", "Made.Pack"), [])
+        self.assertEqual(packs("10.0.16", "Made.Pack", "Made.Up"), ["the runtime pack Made.Up 10.0.16 isn't pinned"])
+        self.assertEqual(packs("10.0.17", "Made.Pack"), ["the runtime pack Made.Pack 10.0.17 isn't pinned", missing])
+        self.assertEqual(packs("10.0.16"), [missing])
+
+    def test_what_the_packages_bring(self):
+        packages = {name: {entry: f"{name} {entry}" for entry in entries.values()}
+                    for name, entries in check_self_contained.FROM_PACKAGES.items()}
+        core = packages["Microsoft.NETCore.App.Runtime.win-x64"]
+        core |= {"runtimes/win-x64/lib/net10.0/Made.dll": "a",
+                 "runtimes/win-x64/lib/net10.0/cs/Made.resources.dll": "b",
+                 "runtimes/win-x64/native/coreclr.dll": "c", "runtimes/win-x64/native/createdump.exe": "d",
+                 "runtimes/win-x64/lib/net10.0/Microsoft.NETCore.App.deps.json": "e", "data/RuntimeList.xml": "f"}
+        packages["Microsoft.AspNetCore.App.Runtime.win-x64"]["runtimes/win-x64/lib/net10.0/Made.dll"] = "g"
+        packages["libsodium"]["runtimes/win-x86/native/libsodium.dll"] = "h"
+        found = check_self_contained.expected_files(packages, ROOT)
+        self.assertEqual({name: found[name] for name in ("Made.dll", "cs/Made.resources.dll", "coreclr.dll")},
+                         {"Made.dll": {"a", "g"}, "cs/Made.resources.dll": {"b"}, "coreclr.dll": {"c"}})
+        self.assertEqual(found["libsodium.dll"], {"libsodium runtimes/win-x64/native/libsodium.dll"})
+        # Microsoft's file under both of its names.
+        same = "Microsoft.WindowsDesktop.App.Runtime.win-x64 runtimes/win-x64/native/vcruntime140_cor3.dll"
+        self.assertEqual([found[name] for name in ("vcruntime140.dll", "vcruntime140_cor3.dll")], [{same}, {same}])
+        overview = (ROOT / "agent/src/App/Notices/overview.txt").read_bytes()
+        self.assertEqual(found["notices/overview.txt"], {hashlib.sha256(overview).hexdigest()})
+        self.assertFalse([name for name in found if "createdump" in name or name.endswith((".json", ".xml"))])
+        del packages["QRCoder"]["LICENSE.txt"]
+        self.assertEqual(check_self_contained.expected_files(packages, ROOT)["notices/qrcoder.txt"], set())
+
+    def test_the_list_of_names_must_be_that_of_the_packages(self):
+        expected = {"a.dll": {"1"}, "cs/b.dll": {"2"}}
+        listed = "agent/src/App/release-files.txt"
+        self.assertEqual(check_self_contained.of_list(expected, {"a.dll", "cs/b.dll"}), [])
+        self.assertEqual(check_self_contained.of_list(expected, {"a.dll", "old.dll"}),
+                         [f"cs/b.dll is new in the packages, and {listed} doesn't name it",
+                          f"{listed} names old.dll, which the packages don't bring any more"])
+        self.assertEqual(check_self_contained.names_changed(expected, {"a.dll", "old.dll"}),
+                         ["+ cs/b.dll", "- old.dll"])
+
+    def test_the_list_of_names_is_asked_before_the_build_and_after(self):
+        assets = self.tmp / "assets.json"
+        assets.write_text(json.dumps({"packageFolders": {}}), "utf-8")
+        for first, more in (("--packs", {"check_packs": []}), ("out", {"check": []})):
+            with self.subTest(first), \
+                    mock.patch.object(nuget_packages, "read", return_value=({}, [])), \
+                    mock.patch.object(check_self_contained, "expected_files", return_value={"new.dll": {"1"}}), \
+                    mock.patch.object(check_self_contained, "listed_names", return_value=set()), \
+                    mock.patch.object(check_self_contained, "newest_of", return_value={}), \
+                    mock.patch.object(subprocess, "run"), \
+                    mock.patch.multiple(check_self_contained, **{name: mock.Mock(return_value=found)
+                                                                 for name, found in more.items()}):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    code = check_self_contained.main([first, str(assets)])
+                self.assertEqual(code, 1)
+                self.assertIn("new.dll is new in the packages", out.getvalue())
+
+    def test_the_overview_names_every_notice(self):
+        overview = (ROOT / "agent/src/App/Notices/overview.txt").read_text("utf-8")
+        names = [entry for some in (check_self_contained.FROM_REPOSITORY, *check_self_contained.FROM_PACKAGES.values())
+                 for entry in some if entry.startswith("notices/")]
+        self.assertEqual(len(names), 11)
+        for name in names:
+            self.assertTrue(name == "notices/overview.txt" or name.removeprefix("notices/") in overview, name)
+
+
+class NuGetCase(unittest.TestCase):
+    """The packages in NuGet's folder against their pinned hashes."""
+
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.folder = self.tmp / "packages" / "made.pack" / "1.0.0"
+        self.archive = self.folder / "made.pack.1.0.0.nupkg"
+        self.names = ("Made.Pack.nuspec", "lib/a.dll", "lib/b%2B.dll", "[Content_Types].xml", "_rels/.rels")
+        unsigned = hashlib.sha512(self.zipped(self.names)).digest()
+        self.pin = nuget_packages.Pin("1.0.0", base64.b64encode(unsigned).decode())
+        for name in ("lib/a.dll", "lib/b+.dll"):
+            (self.folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.folder / name).write_bytes(b"made up " * 9)
+        self.archive.write_bytes(self.zipped((*self.names, ".signature.p7s")))
+
+    @staticmethod
+    def zipped(names: tuple[str, ...]) -> bytes:
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name in names:
+                archive.writestr(zipfile.ZipInfo(name), b"made up " * 9)
+        return out.getvalue()
+
+    def read(self) -> tuple[dict[str, dict[str, str]], list[str]]:
+        return nuget_packages.read([self.tmp / "none", self.tmp / "packages"], {"Made.Pack": self.pin}, unpacked=True)
+
+    def test_a_signature_does_not_change_the_hash_wherever_it_lies(self):
+        for place in range(len(self.names) + 1):
+            names = (*self.names[:place], ".signature.p7s", *self.names[place:])
+            self.assertEqual(nuget_packages.unsigned(self.zipped(names)), self.zipped(self.names))
+        self.assertEqual(nuget_packages.unsigned(self.zipped(self.names)), self.zipped(self.names))
+
+    def test_a_package_with_bytes_that_the_hash_would_miss_is_refused(self):
+        # A zip reader looks for the list of files right before the end, so a second list there would win.
+        whole = self.archive.read_bytes()
+        end = whole.rindex(b"PK\x05\x06")
+        listed = whole.index(b"PK\x01\x02")
+        with self.assertRaises(ValueError):
+            nuget_packages.unsigned(whole[:end] + whole[listed:end] + whole[end:])
+        with self.assertRaises(ValueError), warnings.catch_warnings(action="ignore"):
+            nuget_packages.unsigned(self.zipped((*self.names, ".signature.p7s", ".signature.p7s")))
+
+    def forged(self) -> bytes:
+        """The right package with another a.dll in the place of the signature, and a second list that names it. The end
+        of the zip gives the list's place and its size. The hash goes by the first, Python's reader by the second."""
+        whole = self.archive.read_bytes()
+        end, listed = whole.rindex(b"PK\x05\x06"), whole.index(b"PK\x01\x02")
+        content = b"forged"
+        numbers = (0, 0, 0, 0x21, zlib.crc32(content), len(content), len(content), len(b"lib/a.dll"), 0)
+        entry = struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, *numbers) + b"lib/a.dll" + content
+        start = listed + len(entry) + 46 + len(b"lib/a.dll")  # Of the right list.
+        shift = start - (listed + len(entry))
+        # Its comment is the whole right list.
+        line = struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, 20, 20, *numbers, end - listed, 0, 0, 0,
+                           listed + shift) + b"lib/a.dll"
+        size = len(line) + end - listed
+        return (whole[:listed] + entry + line + whole[listed:end + 12] + struct.pack("<II", size, start)
+                + whole[end + 20:])
+
+    def test_only_the_bytes_that_were_hashed_are_read(self):
+        with zipfile.ZipFile(io.BytesIO(self.forged())) as archive:  # The control: this is what a reader sees.
+            self.assertEqual([(name, archive.read(name)) for name in archive.namelist()], [("lib/a.dll", b"forged")])
+        self.assertEqual(nuget_packages.hash_of(nuget_packages.unsigned(self.forged())), self.pin.content_hash)
+        right = self.read()[0]
+        self.archive.write_bytes(self.forged())
+        self.assertEqual(self.read(), (right, []))
+
+    def test_a_right_package_is_read(self):
+        same = hashlib.sha256(b"made up " * 9).hexdigest()
+        self.assertEqual(self.read(), ({"Made.Pack": {"lib/a.dll": same, "lib/b+.dll": same}}, []))
+
+    def test_a_file_that_was_added_to_an_unpacked_package_is_refused(self):
+        for name in (".nupkg.metadata", ".signature.p7s", "made.pack.1.0.0.nupkg.sha512", "made.pack.nuspec"):
+            (self.folder / name).write_bytes(b"NuGet's own")
+        self.assertEqual(self.read()[1], [])
+        for name in ("build/Made.Pack.targets", "more.nuspec", "lib/.nupkg.metadata", "_rels/.rels"):
+            with self.subTest(name):
+                (self.folder / name).parent.mkdir(exist_ok=True)
+                (self.folder / name).write_bytes(b"made up")
+                self.assertEqual(self.read()[1], ["a file was added to the unpacked package Made.Pack 1.0.0"])
+                (self.folder / name).unlink()
+        # A link, which this account may not be allowed to make.
+        files, _ = check_release.files_in(self.folder)
+        with mock.patch.object(check_release, "files_in", return_value=(files, ["build"])):
+            self.assertEqual(self.read()[1], ["a file was added to the unpacked package Made.Pack 1.0.0"])
+
+    def test_a_changed_package_is_refused_also_when_its_note_is_right(self):
+        (self.folder / ".nupkg.metadata").write_text(json.dumps({"contentHash": self.pin.content_hash}), "utf-8")
+        whole = self.archive.read_bytes()
+        self.archive.write_bytes(self.zipped((*self.names, "lib/c.dll", ".signature.p7s")))
+        refused = ["the package Made.Pack 1.0.0 in NuGet's folder isn't the pinned one"]
+        self.assertEqual(self.read(), ({"Made.Pack": {}}, refused))
+        for wrong in (b"made up", whole + b"\0", b"\0" + whole, b""):
+            self.archive.write_bytes(wrong)
+            self.assertEqual(self.read()[1], refused)
+
+    def test_a_changed_or_missing_unpacked_file_is_refused(self):
+        refused = ["a file of the package Made.Pack 1.0.0 was changed after it was unpacked"]
+        (self.folder / "lib/a.dll").write_bytes(b"other")
+        self.assertEqual(self.read()[1], refused)
+        (self.folder / "lib/a.dll").unlink()
+        self.assertEqual(self.read()[1], refused)
+
+    def test_a_package_that_is_not_there_is_refused(self):
+        self.archive.unlink()
+        self.assertEqual(self.read()[1], ["the package Made.Pack 1.0.0 isn't in NuGet's folder"])
+
+
+class TheseTests(unittest.TestCase):
+    def test_no_two_classes_have_the_same_name(self):
+        # The later one would silently take the place of the earlier one, and its tests would never run.
+        names = re.findall(r"^class (\w+)", pathlib.Path(__file__).read_text("utf-8"), re.MULTILINE)
+        self.assertEqual(sorted(names), sorted(set(names)))
 
 
 class GuardCase(unittest.TestCase):

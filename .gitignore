@@ -26,6 +26,7 @@ anisette*/
 .build/
 bin/
 obj/
+agent/artifacts/
 TestResults/
 .vs/
 node_modules/

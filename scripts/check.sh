@@ -2,6 +2,8 @@
 # The one check command, for people, agents and CI (harness plan, item 1).
 #   public  needs no secrets: script tests, source headers, protocol vectors and icons. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
+#   package the self-contained release for x64 PCs, which brings its own .NET: built, then searched. By hand, before a
+#           release: fast, full and CI leave it out because of its time and its downloads.
 #   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
 #           CI's `web` job runs this.
 #   site    the website umbrapen.com only: the same steps as web, and whether what publishes it can be
@@ -20,8 +22,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 stage="${1:-}"
 case "$stage" in
-  public | agent | web | site | swift | fast | full) ;;
-  *) echo "usage: check.sh public|agent|web|site|swift|fast|full" >&2; exit 2 ;;
+  public | agent | package | web | site | swift | fast | full) ;;
+  *) echo "usage: check.sh public|agent|package|web|site|swift|fast|full" >&2; exit 2 ;;
 esac
 
 # On Windows `python3` can be the Store's stub, which isn't Python. Not even tried: it can hang for good.
@@ -121,6 +123,53 @@ agent_steps() {
   if [ "$last_failed" -eq 0 ]; then
     step "agent: what a release holds" "$py" scripts/guards/check_release.py
   fi
+}
+
+# A locked restore writes a missing lock file, as above. NuGet's list doesn't name the packs of .NET itself, so they
+# have one of their own.
+package_lock_files() {
+  local lock ok=0
+  for lock in agent/src/App/packages.win-x64.lock.json agent/src/App/runtime-packs.lock.json; do
+    if [ ! -f "$lock" ] || ! git ls-files --error-unmatch -- "$lock" >/dev/null 2>&1; then
+      echo "no tracked $lock. agent/AGENTS.md says how to make it"
+      ok=1
+    fi
+  done
+  return "$ok"
+}
+
+# The self-contained release (agent/src/App/SelfContained.props). It builds in agent/artifacts/ and leaves the daily
+# build alone.
+package_steps() {
+  local app=src/App/Umbrapen.App.csproj own=-p:SelfContainedRelease=true
+  local published=agent/artifacts/publish/Umbrapen.App/release_win-x64
+  local assets=agent/artifacts/obj/Umbrapen.App/project.assets.json
+  agent_restore
+  if [ "$last_failed" -eq 0 ]; then step "package: lock files" package_lock_files; fi
+  # Before any build, because a package can bring code that runs in one.
+  if [ "$last_failed" -eq 0 ]; then
+    step "package: locked restore" agent_dotnet restore "$app" "$own" --locked-mode
+  fi
+  if [ "$last_failed" -eq 0 ]; then
+    step "package: the runtime packs are the pinned ones" "$py" scripts/guards/check_self_contained.py --packs \
+      "$assets"
+  fi
+  if [ "$last_failed" -eq 0 ]; then
+    step "package: Debug build, the control" agent_dotnet build "$app" --no-restore -m:4 -nodeReuse:false
+  fi
+  # Publishing never deletes, so files of an older build would stay.
+  if [ "$last_failed" -eq 0 ]; then step "package: empty folder" rm -rf agent/artifacts/publish; fi
+  if [ "$last_failed" -eq 0 ]; then
+    step "package: self-contained build" \
+      agent_dotnet publish "$app" -c Release "$own" --no-restore -m:4 -nodeReuse:false
+  fi
+  if [ "$last_failed" -ne 0 ]; then
+    echo "skip  package: every other step"
+    return
+  fi
+  step "package: what a release holds" "$py" scripts/guards/check_release.py \
+    agent/src/App/bin/Debug/net10.0-windows "$published"
+  step "package: what a clean PC needs" "$py" scripts/guards/check_self_contained.py "$published" "$assets"
 }
 
 # pnpm_in FOLDER ARGUMENT...: from the folder itself, whose package.json pins pnpm.
@@ -392,6 +441,7 @@ if [ "$stage" = public ] || [ "$stage" = swift ] || [ "$local_stage" -eq 1 ]; th
     ':(icase)Package@swift-*.swift' swift
 fi
 if [ "$stage" = agent ] || [ "$local_stage" -eq 1 ]; then agent_steps; fi
+if [ "$stage" = package ]; then package_steps; fi
 if [ "$stage" = web ] || [ "$local_stage" -eq 1 ]; then pnpm_steps web; fi
 if [ "$stage" = site ] || [ "$local_stage" -eq 1 ]; then
   pnpm_steps site
