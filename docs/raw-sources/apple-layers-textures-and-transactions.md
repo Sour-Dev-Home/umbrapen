@@ -1,0 +1,46 @@
+- URL: https://developer.apple.com/documentation/quartzcore/catransaction ;
+  https://developer.apple.com/documentation/quartzcore/calayer/contents ;
+  https://developer.apple.com/documentation/quartzcore/cametallayer ;
+  https://developer.apple.com/documentation/quartzcore/cametallayer/presentswithtransaction ;
+  https://developer.apple.com/documentation/metal/mtltexture/replace(region:mipmaplevel:withbytes:bytesperrow:) ;
+  https://developer.apple.com/documentation/metal/mtlblitcommandencoder ;
+  https://developer.apple.com/documentation/metal/preparing-your-metal-app-to-run-in-the-background ;
+  https://developer.apple.com/documentation/metal/mtlcommandbuffer/status ;
+  https://developer.apple.com/documentation/imageio/kcgimagesourceshouldcache
+- Read: 2026-12-26
+- Licence: quoted for review, © Apple
+
+Read as the pages' data, in which links have no text: `CGImage`, `true` and `present()` below were filled in where a link stood.
+
+**CATransaction.** "CATransaction is the Core Animation mechanism for batching multiple layer-tree operations into atomic updates to
+the render tree. Every modification to a layer tree must be part of a transaction."
+
+**CALayer.contents.** "If you are using the layer to display a static image, you can set this property to the CGImage containing
+the image you want to display."
+
+**CAMetalLayer.** It "creates a pool of Metal drawable objects". "The layer reuses a drawable only if it isn't onscreen and there
+are no strong references to it."
+
+**presentsWithTransaction.** By default the layer "displays the output of a rendering pass to the display as quickly as possible
+and asynchronously to any Core Animation transactions." "Setting this value to true makes the layer draw its contents
+synchronously, using whichever Core Animation transaction is current at the time you call the drawable's present() method."
+
+**MTLTexture.replace(region:...).** "This method runs on the CPU and immediately copies the pixel data into the texture. It doesn't
+synchronize against any GPU memory operations to the texture."
+
+**MTLBlitCommandEncoder.** Its commands include "Filling buffers with repeating bytes", "Copying data between textures" and "Copying
+data between a texture and a buffer".
+
+**Metal in the background.** "If a Metal command queue tries to schedule command buffers after the app moves in the background, the
+system prevents those commands from executing." "After your app moves into the background, if Metal sees a new command buffer from
+your app, it returns an error, rather than scheduling the command buffer."
+
+**MTLCommandBuffer.status.** The last state is either successful, "which indicates the GPU finished running the command buffer's
+commands without any problems", or unsuccessful, "which indicates the GPU stopped running the buffer's commands because of a
+runtime issue".
+
+**kCGImageSourceShouldCache.** "A Boolean value that indicates whether to cache the decoded image." The default differs between
+32-bit and 64-bit devices.
+
+**Not stated on these pages:** what a new CGImage of a full picture costs when only a small part differs; whether a drawable's
+memory is cleared before it is used again or given back; how Image I/O performs with many small pictures.

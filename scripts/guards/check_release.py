@@ -87,6 +87,9 @@ MARKS = {
     "the graphics card": b"GraphicsDevice\0",
     "the graphics card's own call": b"D3D11CreateDevice\0",
     "the picture made smaller": b"PictureShrinker\0",
+    # Pictures in tiles (ADR 0023).
+    "the tiles' format": b"TilesCodec\0",
+    "the tiles' canvas": b"PictureCanvas\0",
     # The record of lost strokes.
     "the start option for lost strokes": "--log-lost-strokes".encode("utf-16-le"),
     "the lost strokes' file name": "umbrapen-lost-strokes.log".encode("utf-16-le"),

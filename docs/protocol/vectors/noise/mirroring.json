@@ -26,6 +26,13 @@
    "datagram": "05070000000100000000000000e20677097e7d27e66205da168a7486ea19cf13de1fa931f9186bc85d5e2ac4ba585c8d6992419262f18414"
   },
   {
+   "name": "tiles with padding",
+   "from": "agent",
+   "counter": "2",
+   "plaintext": "04070305000109010100010104000000ffd8ffd9000000",
+   "datagram": "050700000002000000000000004676fb66cdd5a320316490c8a052393e53e9b408d16ed62c8cfd9b84c91be5e27624da1ffd47a0"
+  },
+  {
    "name": "a counter that needs all 8 bytes",
    "from": "agent",
    "counter": "72623859790382856",

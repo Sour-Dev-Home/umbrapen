@@ -74,6 +74,8 @@ public sealed class JpegKindTests
                 at++;
         }
 
+        // The app refuses a JPEG with anything after its end marker, and closes the connection.
+        Assert.Equal(jpeg.Length, at);
         return markers;
     }
 }

@@ -1,0 +1,1295 @@
+{
+ "packets": [
+  {
+   "name": "a whole picture that begins a canvas",
+   "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+   "picture": {
+    "view": 3,
+    "width": 200,
+    "height": 100,
+    "canvas": 5,
+    "tile": 4,
+    "jpeg": "ffd8ffc0000b08006400c801011100ffd9"
+   }
+  },
+  {
+   "name": "the largest canvas number and the largest tiles",
+   "hex": "011e03c800640000000000000000000000803f0000803fffff0811000000ffd8ffc0000b08006400c801011100ffd9",
+   "picture": {
+    "view": 3,
+    "width": 200,
+    "height": 100,
+    "canvas": 65535,
+    "tile": 8,
+    "jpeg": "ffd8ffc0000b08006400c801011100ffd9"
+   }
+  },
+  {
+   "name": "the smallest tiles",
+   "hex": "011e03c800640000000000000000000000803f0000803f05000211000000ffd8ffc0000b08006400c801011100ffd9",
+   "picture": {
+    "view": 3,
+    "width": 200,
+    "height": 100,
+    "canvas": 5,
+    "tile": 2,
+    "jpeg": "ffd8ffc0000b08006400c801011100ffd9"
+   }
+  },
+  {
+   "name": "a whole picture with padding",
+   "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9000000000000000000",
+   "picture": {
+    "view": 3,
+    "width": 200,
+    "height": 100,
+    "canvas": 5,
+    "tile": 4,
+    "jpeg": "ffd8ffc0000b08006400c801011100ffd9"
+   }
+  },
+  {
+   "name": "a whole picture whose JPEG goes to the end",
+   "hex": "011e03c800640000000000000000000000803f0000803f05000400000000ffd8ffc0000b08006400c801011100ffd907",
+   "picture": {
+    "view": 3,
+    "width": 200,
+    "height": 100,
+    "canvas": 5,
+    "tile": 4,
+    "jpeg": "ffd8ffc0000b08006400c801011100ffd907"
+   },
+   "reencodes": false
+  },
+  {
+   "name": "a whole picture that no tiles follow",
+   "hex": "011e03c800640000000000000000000000803f0000803f00000011000000ffd8ffc0000b08006400c801011100ffd9",
+   "picture": {
+    "view": 3,
+    "width": 200,
+    "height": 100,
+    "canvas": 0,
+    "tile": 0,
+    "jpeg": "ffd8ffc0000b08006400c801011100ffd9"
+   }
+  },
+  {
+   "name": "a tile size without a canvas means nothing",
+   "hex": "011e03c800640000000000000000000000803f0000803f0000c811000000ffd8ffc0000b08006400c801011100ffd9",
+   "picture": {
+    "view": 3,
+    "width": 200,
+    "height": 100,
+    "canvas": 0,
+    "tile": 0,
+    "jpeg": "ffd8ffc0000b08006400c801011100ffd9"
+   },
+   "reencodes": false
+  },
+  {
+   "name": "a backdrop with padding",
+   "hex": "011e00c800640000000000000000000000803f0000803f00000011000000ffd8ffc0000b08006400c801011100ffd9000000",
+   "picture": {
+    "view": 0,
+    "width": 200,
+    "height": 100,
+    "canvas": 0,
+    "tile": 0,
+    "jpeg": "ffd8ffc0000b08006400c801011100ffd9"
+   }
+  },
+  {
+   "name": "a whole picture with a newer, longer header",
+   "hex": "012003c800640000000000000000000000803f0000803f050004110000000102ffd8ffc0000b08006400c801011100ffd90000",
+   "picture": {
+    "view": 3,
+    "width": 200,
+    "height": 100,
+    "canvas": 5,
+    "tile": 4,
+    "jpeg": "ffd8ffc0000b08006400c801011100ffd9"
+   },
+   "reencodes": false
+  },
+  {
+   "name": "a header one byte short of the canvas's fields is today's",
+   "hex": "011d03c800640000000000000000000000803f0000803f05000401000001",
+   "picture": {
+    "view": 3,
+    "width": 200,
+    "height": 100,
+    "canvas": 0,
+    "tile": 0,
+    "jpeg": "01"
+   },
+   "reencodes": false
+  },
+  {
+   "name": "a header length of 30 in a packet of 24 bytes",
+   "hex": "011e03c800640000000000000000000000803f0000803f05",
+   "error": "LengthMismatch"
+  },
+  {
+   "name": "a header length of 30 in a packet of 29 bytes",
+   "hex": "011e03c800640000000000000000000000803f0000803f050004110000",
+   "error": "LengthMismatch"
+  },
+  {
+   "name": "a header length of 30 in a packet of 30 bytes",
+   "hex": "011e03c800640000000000000000000000803f0000803f05000411000000",
+   "error": "Truncated"
+  },
+  {
+   "name": "a canvas for a backdrop",
+   "hex": "011e00c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "tiles of 16 pixels",
+   "hex": "011e03c800640000000000000000000000803f0000803f05000111000000ffd8ffc0000b08006400c801011100ffd9",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "tiles of 144 pixels",
+   "hex": "011e03c800640000000000000000000000803f0000803f05000911000000ffd8ffc0000b08006400c801011100ffd9",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a JPEG length past the packet",
+   "hex": "011e03c800640000000000000000000000803f0000803f05000412000000ffd8ffc0000b08006400c801011100ffd9",
+   "error": "Truncated"
+  },
+  {
+   "name": "the largest JPEG length",
+   "hex": "011e03c800640000000000000000000000803f0000803f050004ffffffffffd8ffc0000b08006400c801011100ffd9",
+   "error": "Truncated"
+  },
+  {
+   "name": "a canvas without image bytes",
+   "hex": "011e03c800640000000000000000000000803f0000803f05000400000000",
+   "error": "Truncated"
+  },
+  {
+   "name": "a canvas of no width",
+   "hex": "011e030000640000000000000000000000803f0000803f05000411000000ffd8ffc0000b080064000001011100ffd9",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "one tile",
+   "hex": "04070305000109010101010103000000010203",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 1,
+      "row": 1,
+      "columns": 1,
+      "rows": 1,
+      "data": "010203"
+     }
+    ]
+   }
+  },
+  {
+   "name": "two pieces in the order of their entries",
+   "hex": "0407ffffff0209010200020102000000010001010101000000aabbcc",
+   "tiles": {
+    "view": 255,
+    "canvas": 65535,
+    "pieces": [
+     {
+      "column": 2,
+      "row": 0,
+      "columns": 2,
+      "rows": 1,
+      "data": "aabb"
+     },
+     {
+      "column": 0,
+      "row": 1,
+      "columns": 1,
+      "rows": 1,
+      "data": "cc"
+     }
+    ]
+   }
+  },
+  {
+   "name": "as many pieces as allowed",
+   "hex": "04070305002009010000010101000000010100010101000000010200010101000000010300010101000000010400010101000000010500010101000000010600010101000000010700010101000000010800010101000000010900010101000000010a00010101000000010b00010101000000010c00010101000000010d00010101000000010e00010101000000010f00010101000000011000010101000000011100010101000000011200010101000000011300010101000000011400010101000000011500010101000000011600010101000000011700010101000000011800010101000000011900010101000000011a00010101000000011b00010101000000011c00010101000000011d00010101000000011e00010101000000011f00010101000000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 0,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "00"
+     },
+     {
+      "column": 1,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "01"
+     },
+     {
+      "column": 2,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "02"
+     },
+     {
+      "column": 3,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "03"
+     },
+     {
+      "column": 4,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "04"
+     },
+     {
+      "column": 5,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "05"
+     },
+     {
+      "column": 6,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "06"
+     },
+     {
+      "column": 7,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "07"
+     },
+     {
+      "column": 8,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "08"
+     },
+     {
+      "column": 9,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "09"
+     },
+     {
+      "column": 10,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "0a"
+     },
+     {
+      "column": 11,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "0b"
+     },
+     {
+      "column": 12,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "0c"
+     },
+     {
+      "column": 13,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "0d"
+     },
+     {
+      "column": 14,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "0e"
+     },
+     {
+      "column": 15,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "0f"
+     },
+     {
+      "column": 16,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "10"
+     },
+     {
+      "column": 17,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "11"
+     },
+     {
+      "column": 18,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "12"
+     },
+     {
+      "column": 19,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "13"
+     },
+     {
+      "column": 20,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "14"
+     },
+     {
+      "column": 21,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "15"
+     },
+     {
+      "column": 22,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "16"
+     },
+     {
+      "column": 23,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "17"
+     },
+     {
+      "column": 24,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "18"
+     },
+     {
+      "column": 25,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "19"
+     },
+     {
+      "column": 26,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "1a"
+     },
+     {
+      "column": 27,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "1b"
+     },
+     {
+      "column": 28,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "1c"
+     },
+     {
+      "column": 29,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "1d"
+     },
+     {
+      "column": 30,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "1e"
+     },
+     {
+      "column": 31,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "1f"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the last tile of the largest grid",
+   "hex": "04070305000109013b3b01010100000001",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 59,
+      "row": 59,
+      "columns": 1,
+      "rows": 1,
+      "data": "01"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a piece as large as the largest grid",
+   "hex": "040703050001090100003c3c0100000001",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 0,
+      "row": 0,
+      "columns": 60,
+      "rows": 60,
+      "data": "01"
+     }
+    ]
+   }
+  },
+  {
+   "name": "padding of one byte",
+   "hex": "040703050001090100000101010000000100",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 0,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "01"
+     }
+    ]
+   }
+  },
+  {
+   "name": "padding that isn't zeros is ignored",
+   "hex": "04070305000109010000010101000000010506",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 0,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "01"
+     }
+    ]
+   },
+   "reencodes": false
+  },
+  {
+   "name": "a newer, longer header",
+   "hex": "040a030500010901020301030101010100000001",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 3,
+      "row": 1,
+      "columns": 1,
+      "rows": 1,
+      "data": "01"
+     }
+    ]
+   },
+   "reencodes": false
+  },
+  {
+   "name": "the longest header",
+   "hex": "04ff0305000109000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001030101010100000001",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 3,
+      "row": 1,
+      "columns": 1,
+      "rows": 1,
+      "data": "01"
+     }
+    ]
+   },
+   "reencodes": false
+  },
+  {
+   "name": "newer, longer entries",
+   "hex": "0407030500020b01010001010100000009080102000101020000000908010203",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 1,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "01"
+     },
+     {
+      "column": 2,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "0203"
+     }
+    ]
+   },
+   "reencodes": false
+  },
+  {
+   "name": "the longest entries",
+   "hex": "040703050002ff0101000101010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000102000101010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000101",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": [
+     {
+      "column": 1,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "01"
+     },
+     {
+      "column": 2,
+      "row": 0,
+      "columns": 1,
+      "rows": 1,
+      "data": "01"
+     }
+    ]
+   },
+   "reencodes": false
+  },
+  {
+   "name": "no pieces",
+   "hex": "04070000000009",
+   "tiles": {
+    "view": 0,
+    "canvas": 0,
+    "pieces": []
+   }
+  },
+  {
+   "name": "no pieces, with padding",
+   "hex": "0407000000000900000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "tiles": {
+    "view": 0,
+    "canvas": 0,
+    "pieces": []
+   }
+  },
+  {
+   "name": "no pieces, for a canvas",
+   "hex": "040703050000090000",
+   "tiles": {
+    "view": 3,
+    "canvas": 5,
+    "pieces": []
+   }
+  },
+  {
+   "name": "tiles, one byte short of a header",
+   "hex": "040703050000",
+   "error": "Truncated"
+  },
+  {
+   "name": "tiles, the type alone",
+   "hex": "04",
+   "error": "Truncated"
+  },
+  {
+   "name": "tiles, a header length below the known header",
+   "hex": "0406030500010901000001010100000001",
+   "error": "LengthMismatch"
+  },
+  {
+   "name": "tiles, a header length of 0",
+   "hex": "0400030500010901000001010100000001",
+   "error": "LengthMismatch"
+  },
+  {
+   "name": "tiles, a header length past the packet",
+   "hex": "0412030500010901000001010100000001",
+   "error": "LengthMismatch"
+  },
+  {
+   "name": "tiles, entries below the known length",
+   "hex": "0407030500010801000001010100000001",
+   "error": "LengthMismatch"
+  },
+  {
+   "name": "no pieces, but entries of no length",
+   "hex": "04070305000000",
+   "error": "LengthMismatch"
+  },
+  {
+   "name": "33 pieces",
+   "hex": "04070305002109010000010101000000010100010101000000010200010101000000010300010101000000010400010101000000010500010101000000010600010101000000010700010101000000010800010101000000010900010101000000010a00010101000000010b00010101000000010c00010101000000010d00010101000000010e00010101000000010f00010101000000011000010101000000011100010101000000011200010101000000011300010101000000011400010101000000011500010101000000011600010101000000011700010101000000011800010101000000011900010101000000011a00010101000000011b00010101000000011c00010101000000011d00010101000000011e00010101000000011f00010101000000012000010101000000010101010101010101010101010101010101010101010101010101010101010101",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "255 pieces named, one there",
+   "hex": "0407030500ff0901000001010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "the entries end one byte early",
+   "hex": "040703050001090100000101000000",
+   "error": "Truncated"
+  },
+  {
+   "name": "more pieces named than entries fit",
+   "hex": "0407030500020901000001010100000001",
+   "error": "Truncated"
+  },
+  {
+   "name": "tiles for view 0",
+   "hex": "0407000500010901000001010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "tiles for canvas 0",
+   "hex": "0407030000010901000001010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece of kind 0",
+   "hex": "0407030500010900000001010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece of kind 0",
+   "hex": "04070305000209010000010101000000000000010101000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece of an unknown kind",
+   "hex": "0407030500010902000001010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece of an unknown kind",
+   "hex": "04070305000209010000010101000000020000010101000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece without columns",
+   "hex": "0407030500010901000000010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece without columns",
+   "hex": "04070305000209010000010101000000010000000101000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece without rows",
+   "hex": "0407030500010901000001000100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece without rows",
+   "hex": "04070305000209010000010101000000010000010001000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece without data",
+   "hex": "04070305000109010000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece without data",
+   "hex": "040703050002090100000101010000000100000101000000000100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece one column past the largest grid",
+   "hex": "040703050001090101003c010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece one column past the largest grid",
+   "hex": "040703050002090100000101010000000101003c0101000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece one row past the largest grid",
+   "hex": "0407030500010901003c01010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece one row past the largest grid",
+   "hex": "0407030500020901000001010100000001003c010101000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece whose columns pass a byte",
+   "hex": "0407030500010901ff00ff010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece whose columns pass a byte",
+   "hex": "0407030500020901000001010100000001ff00ff0101000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece whose rows pass a byte",
+   "hex": "040703050001090100ff01ff0100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece whose rows pass a byte",
+   "hex": "040703050002090100000101010000000100ff01ff01000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece whose columns come to 0 in a byte",
+   "hex": "0407030500010901ff0001010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece whose columns come to 0 in a byte",
+   "hex": "0407030500020901000001010100000001ff00010101000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece whose rows come to 0 in a byte",
+   "hex": "040703050001090100ff01010100000001",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a second piece whose rows come to 0 in a byte",
+   "hex": "040703050002090100000101010000000100ff010101000000010100000000",
+   "error": "OutOfRange"
+  },
+  {
+   "name": "a piece one byte longer than the packet",
+   "hex": "0407030500010901000001010200000001",
+   "error": "Truncated"
+  },
+  {
+   "name": "the second piece one byte longer than the packet",
+   "hex": "040703050002090100000101010000000101000101020000000101",
+   "error": "Truncated"
+  },
+  {
+   "name": "the largest length",
+   "hex": "040703050001090100000101ffffffff01",
+   "error": "Truncated"
+  },
+  {
+   "name": "lengths that come to 1 in 32 bits",
+   "hex": "040703050002090100000101ffffffff0101000101020000000101000000000000000000",
+   "error": "Truncated"
+  }
+ ],
+ "sequences": [
+  {
+   "name": "tiles on their canvas",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": true,
+     "pieces": [
+      [
+       0,
+       0,
+       64,
+       64
+      ]
+     ]
+    },
+    {
+     "hex": "04070305000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": true,
+     "pieces": [
+      [
+       0,
+       0,
+       64,
+       64
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the cut-off last column and row",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000309010300010111000000010001020111000000010301010111000000ffd8ffc0000b080040000801011100ffd9ffd8ffc0000b080024008001011100ffd9ffd8ffc0000b080024000801011100ffd9",
+     "taken": true,
+     "pieces": [
+      [
+       192,
+       0,
+       8,
+       64
+      ],
+      [
+       0,
+       64,
+       128,
+       36
+      ],
+      [
+       192,
+       64,
+       8,
+       36
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the whole canvas in one piece",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010000040211000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true,
+     "pieces": [
+      [
+       0,
+       0,
+       200,
+       100
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "tiles of another size",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000811000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010100010111000000ffd8ffc0000b080064004801011100ffd9",
+     "taken": true,
+     "pieces": [
+      [
+       128,
+       0,
+       72,
+       100
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a keep-alive and a backdrop leave the canvas",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "02",
+     "taken": true
+    },
+    {
+     "hex": "0117006000360000000000000000000000803f0000803fffd8ffc0000b080036006001011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": true,
+     "pieces": [
+      [
+       0,
+       0,
+       64,
+       64
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no pieces before a canvas, on one and after a pause",
+   "packets": [
+    {
+     "hex": "040700000000090000000000",
+     "taken": true
+    },
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070000000009",
+     "taken": true
+    },
+    {
+     "hex": "03",
+     "taken": true
+    },
+    {
+     "hex": "04070305000009",
+     "taken": true
+    }
+   ]
+  },
+  {
+   "name": "tiles before any picture",
+   "packets": [
+    {
+     "hex": "04070305000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "tiles after a backdrop alone",
+   "packets": [
+    {
+     "hex": "0117006000360000000000000000000000803f0000803fffd8ffc0000b080036006001011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "tiles after a picture with today's header",
+   "packets": [
+    {
+     "hex": "011703c800640000000000000000000000803f0000803fffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "tiles after a picture that none should follow",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f00000011000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "tiles after a pause",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "03",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "tiles for the canvas before",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f06000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "tiles for the next canvas",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070306000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "tiles for another view",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070405000109010000010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "a new canvas after a pause",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "03",
+     "taken": true
+    },
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f06000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070306000109010100010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": true,
+     "pieces": [
+      [
+       64,
+       0,
+       64,
+       64
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a piece one column outside",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010400010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "a piece that reaches one row outside",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010001010211000000ffd8ffc0000b080024004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "the same tile twice",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000209010100010111000000010100010111000000ffd8ffc0000b080040004001011100ffd9ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "pieces that overlap in one tile",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000209010000020211000000010101020111000000ffd8ffc0000b080064008001011100ffd9ffd8ffc0000b080024008001011100ffd9",
+     "taken": false
+    }
+   ]
+  },
+  {
+   "name": "a piece with a JPEG one pixel too wide",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000209010100010111000000010000010111000000ffd8ffc0000b080040004001011100ffd9ffd8ffc0000b080040004101011100ffd9",
+     "taken": false
+    }
+   ],
+   "of_jpeg": true
+  },
+  {
+   "name": "a piece with a JPEG one pixel too high",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000209010100010111000000010000010111000000ffd8ffc0000b080040004001011100ffd9ffd8ffc0000b080041004001011100ffd9",
+     "taken": false
+    }
+   ],
+   "of_jpeg": true
+  },
+  {
+   "name": "a piece with a JPEG of a size with nothing to do with it",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000209010100010111000000010000010111000000ffd8ffc0000b080040004001011100ffd9ffd8ffc0000b08ea60ea6001011100ffd9",
+     "taken": false
+    }
+   ],
+   "of_jpeg": true
+  },
+  {
+   "name": "a piece with a JPEG that is progressive",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000209010100010111000000010000010111000000ffd8ffc0000b080040004001011100ffd9ffd8ffc2000b080040004001011100ffd9",
+     "taken": false
+    }
+   ],
+   "of_jpeg": true
+  },
+  {
+   "name": "a piece with a JPEG without its end marker",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "0407030500020901010001011100000001000001010f000000ffd8ffc0000b080040004001011100ffd9ffd8ffc0000b080040004001011100",
+     "taken": false
+    }
+   ],
+   "of_jpeg": true
+  },
+  {
+   "name": "a piece with a JPEG with a byte after its end marker",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000209010100010111000000010000010112000000ffd8ffc0000b080040004001011100ffd9ffd8ffc0000b080040004001011100ffd900",
+     "taken": false
+    }
+   ],
+   "of_jpeg": true
+  },
+  {
+   "name": "a last column with a JPEG that isn't cut off",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f05000411000000ffd8ffc0000b08006400c801011100ffd9",
+     "taken": true
+    },
+    {
+     "hex": "04070305000109010300010111000000ffd8ffc0000b080040004001011100ffd9",
+     "taken": false
+    }
+   ],
+   "of_jpeg": true
+  },
+  {
+   "name": "a whole picture without its end marker",
+   "packets": [
+    {
+     "hex": "011e03c800640000000000000000000000803f0000803f0500040f000000ffd8ffc0000b08006400c801011100",
+     "taken": false
+    }
+   ],
+   "of_jpeg": true
+  }
+ ]
+}

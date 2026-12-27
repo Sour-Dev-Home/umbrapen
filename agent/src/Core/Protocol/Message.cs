@@ -13,7 +13,13 @@ public abstract record Message(uint Seq)
         /// <summary>The bit of <c>Capabilities</c> that says so: the client changes the pressure itself (ADR 0017).</summary>
         public const ushort OwnPenFeel = 1 << 7;
 
+        /// <summary>The bit of <c>Capabilities</c> that says so: the client takes pictures in tiles (ADR 0023).</summary>
+        public const ushort TakesTiles = 1 << 8;
+
         public bool HasOwnPenFeel => (Capabilities & OwnPenFeel) != 0;
+
+        /// <summary>Not used yet. A client without it must never get tiles: it would answer them and show nothing.</summary>
+        public bool CanTakeTiles => (Capabilities & TakesTiles) != 0;
     }
 
     /// <summary>

@@ -29,7 +29,9 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
 - **The target is [`spec-v0.md`](../docs/protocol/spec-v0.md)** §2, §3, §5 and §7; the code rules are in
   [`code-design.md`](../docs/agents/code-design.md). The codec runs `valid.json` and `invalid.json` of
   `docs/protocol/vectors/`, `PairingCode` runs `pairing-codes.json`, the handshake and channel
-  `noise/cacophony-nnpsk0.json` and `noise/session.json`, the pictures `pictures.json` and `noise/mirroring.json`.
+  `noise/cacophony-nnpsk0.json` and `noise/session.json`, the pictures `pictures.json`, `tiles.json` and `noise/mirroring.json`.
+- **`Capabilities.takesTiles` is for an app that does all that `PictureEvent.tiles` says,** or the PC takes an old picture for the
+  present one. No PC sends tiles yet (ADR 0023).
 
 ## The pen, the fingers and the bar
 

@@ -26,6 +26,7 @@ rejected, what we gave up, when to revisit). A record stays **Proposed** until t
 | [0019](0019-native-app-through-testflight.md) | The native app reaches the iPad through TestFlight; WebSocket first | Proposed (decided: TestFlight, WebSocket first, GitHub signs, the signing rules) |
 | [0020](0020-what-a-release-listens-for.md) | A release listens for the pen and the picture of the screen, and nothing else; the port opens only after a click; Kestrel stays and .NET comes along; mirroring is in the first release, after the pen and with its own review | Accepted |
 | [0021](0021-the-website-is-built-with-astro.md) | The website is built with Astro, and GitHub Actions publishes it after the maintainer's approval | Accepted |
+| [0023](0023-pictures-in-tiles.md) | The PC sends its screen in tiles: only the squares that changed, joined to small JPEGs, into a lasting picture on the iPad; packets rounded up to a few sizes | Proposed (decided: tiles are the main goal for the picture) |
 
 Decided elsewhere, without their own record: the input path (synthetic pointer now, HID dongle later) in the brief and
 `spec-v0.md` §6. The iPad app's build toolchain was decided in [`security-summary.md`](../security-summary.md) (part 2) and

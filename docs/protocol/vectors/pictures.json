@@ -90,7 +90,7 @@
  },
  {
   "name": "an unknown content type is ignored",
-  "hex": "041703800738040000803e0000003f0000403f0000403fffd8ffd9",
+  "hex": "7f1703800738040000803e0000003f0000403f0000403fffd8ffd9",
   "picture": null,
   "reencodes": false
  },

@@ -77,6 +77,16 @@ describe("the picture channel", () => {
     expect(contents.filter((content) => !content.ok)).toEqual([]);
   });
 
+  // The page never says that it takes tiles, so no PC sends it any (ADR 0023).
+  it("has nothing to draw or to wipe in a packet of tiles", () => {
+    const tiles = vectorFile.sealed.find((v) => v.name === "tiles with padding")!;
+
+    const opened = channelFor("client", BigInt(tiles.counter)).open(fromHex(tiles.datagram))!;
+
+    expect(opened[0]).toBe(4);
+    expect(decodePicture(opened)).toEqual({ ok: true, picture: undefined });
+  });
+
   it.each(vectorFile.sealed)("seals and opens as documented: $name", (vector) => {
     const first = BigInt(vector.counter);
     const receiver = vector.from === "agent" ? "client" : "agent";

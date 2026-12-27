@@ -108,6 +108,9 @@ private final class Pictures {
         case .picture(let picture, let token):
             self.token = token
             say("picture \(picture.view) \(picture.width) \(picture.height) \(picture.jpeg.count)")
+        case .tiles(let tiles, let token):
+            self.token = token
+            say("tiles \(tiles.pieces.count)")
         case .paused(let token):
             self.token = token
             say("paused")
