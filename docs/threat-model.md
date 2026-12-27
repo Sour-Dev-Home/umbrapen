@@ -29,7 +29,7 @@ Decisions: [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md),
 | Someone who photographs the QR code | Yes, after it is used or expires. **Before that, only in part:** they can scan first, and the user must notice that their own iPad isn't the one waiting (ADR 0011) |
 | Someone who sees a valid QR code **and** alters traffic on the network | **No: accepted risk** (ADR 0011). They could relay a pairing, keep the device key, and draw without the iPad until it is removed |
 | Someone holding a paired, unlocked iPad | Only by removing its key on the PC |
-| Software already running as the user on the PC | No: it can inject input without us |
+| Software already running as the user on the PC | No: it can inject input without us. So .NET's startup hooks and profiler, which load foreign code into Umbrapen when the user's variables name it, are accepted, and the release leaves hooks on: such a program already has the user's rights, and Umbrapen has no higher ones. [Tried with a small self-contained program](raw-sources/ms-windows-sandbox-local-findings.md#switching-startup-hooks-off): `StartupHookSupport=false` does stop hooks, but it is described for hooks only, and [the test on a clean Windows](../agent/packaging/sandbox/README.md) needs them to look inside the exact release. The profiler wasn't tried `[NEEDS VERIFICATION]` |
 
 ## Trust boundaries
 
