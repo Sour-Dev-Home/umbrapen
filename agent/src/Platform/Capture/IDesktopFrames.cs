@@ -1,10 +1,13 @@
 #if DEBUG
+using Umbrapen.Core.Pen;
+
 namespace Umbrapen.Platform.Capture;
 
 /// <summary>
 /// The calls that read the screen, and nothing else (ADR 0016, step 4). All that is decided about them is in
 /// <see cref="ScreenCapture"/>, which the tests run with a fake: no test reads a real screen. Results are Windows' own,
-/// 0 for success. One thread uses it.
+/// 0 for success. Only the thread that opened it may use it: most of its calls and the card's context may not run at the same
+/// time (docs/raw-sources/ms-direct3d-context-one-thread.md).
 /// </summary>
 internal interface IDesktopFrames : IDisposable
 {
@@ -28,8 +31,12 @@ internal interface IDesktopFrames : IDisposable
     /// <summary>The same for the areas that only moved.</summary>
     int MovedAreas(Span<DesktopMove> areas, out int count);
 
+    /// <summary>As <see cref="GraphicsDevice.CopyArea"/>.</summary>
+    void CopyArea(nint from, PenRegion area, nint to, int left = 0, int top = 0) =>
+        Device.CopyArea(from, area, to, left, top);
+
     /// <summary>
-    /// The pixels that <see cref="Device"/> copied into a texture. Waits for the copy, and fails when the graphics card
+    /// The pixels that <see cref="CopyArea"/> put into a texture. Waits for the copy, and fails when the graphics card
     /// was removed or reset.
     /// </summary>
     int Map(nint texture, out nint pixels, out int stride) => Device.Map(texture, out pixels, out stride);

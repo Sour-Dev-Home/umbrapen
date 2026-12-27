@@ -92,6 +92,24 @@ public sealed class DelayStats
         }
     }
 
+    /// <summary>
+    /// The newest sample of a frame was given to the pen, after <see cref="Record"/> had it like every other one. The
+    /// older ones of a frame waited on the iPad for the newest, so their delay says little about how far the line lies
+    /// behind the pen.
+    /// </summary>
+    /// <param name="sampleUs">As in <see cref="Record"/>, and so are the others.</param>
+    /// <param name="sentUs">The same.</param>
+    /// <param name="receivedUs">The same.</param>
+    /// <param name="injectedUs">The same.</param>
+    /// <param name="networkUs">The same. Without a clock estimate it isn't counted.</param>
+    public void RecordNewest(long sampleUs, long sentUs, long receivedUs, long injectedUs, long? networkUs)
+    {
+        if (networkUs is not { } wayUs)
+            return;
+        lock (_turn)
+            _now.Newest.Add(sentUs - sampleUs + wayUs + injectedUs - receivedUs);
+    }
+
     /// <summary>Adds what the page measured since its last report.</summary>
     public void Add(Message.Diagnostics report)
     {
@@ -165,8 +183,8 @@ public sealed class DelayStats
             Copied?.Invoke();
             return new DelaySummary(
                 _read.Event.Part(), _read.Build.Part(), _read.Encrypt.Part(), _read.Wait.Part(), _read.Network.Part(),
-                _read.Checks.Part(), _read.Lock.Part(), _read.Inject.Part(), _read.Total.Part(), tally.Injected,
-                tally.Repeats, tally.TooOld, tally.NotInjected, tally.BelowZero, tally.NoEstimate,
+                _read.Checks.Part(), _read.Lock.Part(), _read.Inject.Part(), _read.Total.Part(), _read.Newest.Part(),
+                tally.Injected, tally.Repeats, tally.TooOld, tally.NotInjected, tally.BelowZero, tally.NoEstimate,
                 tally.IntervalSumUs > 0 ? tally.Intervals * 1_000_000.0 / tally.IntervalSumUs : null,
                 tally.Intervals > 0 ? Math.Sqrt(tally.Squares / tally.Intervals) : null, tally.Page,
                 tally.ClockErrorUs, since);
@@ -218,10 +236,12 @@ public sealed class DelayStats
 
         public Histogram Total { get; } = new(WideEdges);
 
+        public Histogram Newest { get; } = new(WideEdges);
+
         public void Clear()
         {
             foreach (var histogram in (ReadOnlySpan<Histogram>)
-                [Event, Build, Encrypt, Wait, Network, Checks, Lock, Inject, Total])
+                [Event, Build, Encrypt, Wait, Network, Checks, Lock, Inject, Total, Newest])
             {
                 histogram.Clear();
             }
@@ -238,6 +258,7 @@ public sealed class DelayStats
             Lock.CopyTo(other.Lock);
             Inject.CopyTo(other.Inject);
             Total.CopyTo(other.Total);
+            Newest.CopyTo(other.Newest);
         }
     }
 }

@@ -33,6 +33,8 @@ internal sealed partial class PenInput : IPenInput
     private long _clockErrorUs;
     private int _injected;
     private int _repeats;
+    private ulong _lastSampleUs;
+    private long _lastInjectedUs;
     private bool _mayBeRepeat;
 
     public PenInput(IPenSink sink, PenRegion region, IClock clock, DelayStats? delay = null)
@@ -179,6 +181,13 @@ internal sealed partial class PenInput : IPenInput
         _mayBeRepeat = real.Length == 1 && real[0].Phase == PenPhase.Move && real[0].TimeUs == frame.SentUs;
         // Made once, so that a frame allocates nothing.
         _follower.Apply(frame, nowUs, _report ??= Report);
+        // Real samples come oldest first (spec-v0 §3). When Windows didn't take the last one, an older one isn't it.
+        if (_injected > 0 && _lastSampleUs == real[^1].TimeUs)
+        {
+            _delay!.RecordNewest(
+                unchecked((long)_lastSampleUs), unchecked((long)_sentUs), _receivedUs, _lastInjectedUs, _ageUs);
+        }
+
         _delay!.Skip(frame.Real.Length - _injected - _repeats);
     }
 
@@ -194,9 +203,10 @@ internal sealed partial class PenInput : IPenInput
         }
 
         _injected++;
+        (_lastSampleUs, _lastInjectedUs) = (sampleUs, _clock.NowMicros);
         // Unchecked: the client chooses its clock, and only differences of these two are used, which survive wrapping.
         _delay!.Record(
-            unchecked((long)sampleUs), unchecked((long)_sentUs), _receivedUs, _clock.NowMicros, _ageUs,
+            unchecked((long)sampleUs), unchecked((long)_sentUs), _receivedUs, _lastInjectedUs, _ageUs,
             new PcTimes(_checksUs, _lockUs, tookUs), _clockErrorUs);
     }
 

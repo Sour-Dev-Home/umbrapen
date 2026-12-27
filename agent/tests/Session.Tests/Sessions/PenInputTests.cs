@@ -343,6 +343,28 @@ public sealed class PenInputTests : IDisposable
         // Each call's own 2 ms. The second sample's wait for the first is in its total: 1 + 4 ms, under 4 + 2.
         Assert.Equal((2L, 2 * Ms), (summary.Inject.Count, summary.Inject.MaxUs));
         Assert.Equal(6 * Ms, summary.Total.MaxUs);
+        // Of the two only the second is the frame's newest.
+        Assert.Equal((1L, 5 * Ms), (summary.Newest.Count, summary.Newest.MaxUs));
+    }
+
+    [Fact]
+    public void An_older_sample_does_not_count_as_the_newest_when_Windows_refuses_that_one()
+    {
+        SayHello();
+        var calls = 0;
+        _pen.OnApply = () => _pen.Refuses = ++calls > 1;
+
+        _client.Send(_server, seq =>
+        {
+            var now = (ulong)_world.NowMicros;
+            return new Message.PenFrame(
+                seq, 1, now,
+                new[] { Sample(PenPhase.Down, 0.25f, now - (4 * Ms)), Sample(PenPhase.Move, 0.5f, now - (1 * Ms)) },
+                ReadOnlyMemory<PenSample>.Empty, View);
+        });
+
+        var summary = _delay.Summarise();
+        Assert.Equal((1L, 0L), (summary.Injected, summary.Newest.Count));
     }
 
     [Fact]

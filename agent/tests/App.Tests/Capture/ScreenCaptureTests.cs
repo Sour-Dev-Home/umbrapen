@@ -56,8 +56,10 @@ public sealed class ScreenCaptureTests : IDisposable
         Assert.True(capture.WaitForChange(out var loss));
         Assert.Null(loss);
         Assert.True(capture.Read(
-            (pixels, stride) =>
+            0,
+            (pixels, stride, part) =>
             {
+                Assert.Equal(new PenRegion(0, 0, width, height), part);
                 // Everything that is handed on, with what lies between two rows.
                 Assert.DoesNotContain(Outside, MemoryMarshal.Cast<byte, uint>(pixels).ToArray());
                 Assert.Equal((stride * (height - 1)) + (width * 4), pixels.Length);
@@ -82,7 +84,7 @@ public sealed class ScreenCaptureTests : IDisposable
         Assert.True(_desktop.IsHeld);
 
         // Only mapping waits for the copy: a picture given back earlier could be another one by the time it is copied.
-        Assert.True(_capture.Read((_, _) => _desktop.Steps.Add("read"), out _));
+        Assert.True(_capture.Read(0, (_, _, _) => _desktop.Steps.Add("read"), out _));
 
         Assert.Equal(["map", "release", "read", "unmap"], _desktop.Steps);
     }
@@ -100,18 +102,35 @@ public sealed class ScreenCaptureTests : IDisposable
         else
             _desktop.WhileReleasing = fails;
 
-        var failure = Assert.Throws<InvalidOperationException>(() => _capture.Read(NothingToRead, out _));
+        var failure = Assert.Throws<InvalidOperationException>(() => _capture.Read(0, NothingToRead, out _));
 
         Assert.Equal(step, failure.Message);
         Assert.False(_desktop.IsHeld);
-        // Without a map nobody can clear it. It goes with the capture, which the failure ends.
         if (step == "release")
         {
             Assert.Equal(["map", "release", "unmap"], _desktop.Steps);
             AssertCutIsEmpty();
         }
 
+        // Without a map nobody could clear it. The failure ends the capture, and that tries once more.
+        _desktop.WhileMapping = null;
+        _desktop.Steps.Clear();
         _capture.Dispose();
+        Assert.Equal(step == "map" ? ["map", "unmap"] : [], _desktop.Steps);
+        Assert.Equal(0, _desktop.Leaked);
+    }
+
+    [Fact]
+    public void An_end_that_fails_can_be_repeated()
+    {
+        Assert.True(_capture.WaitForChange(out _));
+        _desktop.WhileMapping = () => throw new InvalidOperationException("map");
+        Assert.Throws<InvalidOperationException>(() => _capture.Read(0, NothingToRead, out _));
+        Assert.Throws<InvalidOperationException>(_capture.Dispose);
+
+        _capture.Dispose();
+
+        Assert.Equal(1, _desktop.Ends);
         Assert.Equal(0, _desktop.Leaked);
     }
 
@@ -124,7 +143,7 @@ public sealed class ScreenCaptureTests : IDisposable
 
         Assert.Null(loss);
         Assert.Equal(100, _desktop.WaitedMs);
-        Assert.False(_capture.Read(NothingToRead, out loss));
+        Assert.False(_capture.Read(0, NothingToRead, out loss));
         Assert.Null(loss);
         _desktop.Result = 0;
         Assert.True(_capture.WaitForChange(out _));
@@ -135,14 +154,14 @@ public sealed class ScreenCaptureTests : IDisposable
     public void A_mouse_that_moved_is_no_new_picture()
     {
         Assert.True(_capture.WaitForChange(out _));
-        Assert.True(_capture.Read((_, _) => { }, out _));
+        Assert.True(_capture.Read(0, (_, _, _) => { }, out _));
         _desktop.Info = new FrameInfo { LastMouseUpdateTime = 5 };
 
         Assert.False(_capture.WaitForChange(out var loss));
 
         Assert.Null(loss);
         Assert.False(_desktop.IsHeld);
-        Assert.False(_capture.Read(NothingToRead, out loss));
+        Assert.False(_capture.Read(0, NothingToRead, out loss));
         Assert.Null(loss);
     }
 
@@ -235,7 +254,7 @@ public sealed class ScreenCaptureTests : IDisposable
     private void TakeOne()
     {
         Assert.True(_capture.WaitForChange(out _));
-        Assert.True(_capture.Read((_, _) => { }, out var loss));
+        Assert.True(_capture.Read(0, (_, _, _) => { }, out var loss));
         Assert.Null(loss);
     }
 
@@ -250,7 +269,7 @@ public sealed class ScreenCaptureTests : IDisposable
     public void Every_error_loses_the_screen_for_good_and_without_a_guess(int result)
     {
         Assert.True(_capture.WaitForChange(out _));
-        Assert.True(_capture.Read((_, _) => { }, out _));
+        Assert.True(_capture.Read(0, (_, _, _) => { }, out _));
         _desktop.Result = result;
 
         Assert.False(_capture.WaitForChange(out var loss));
@@ -260,7 +279,7 @@ public sealed class ScreenCaptureTests : IDisposable
         _desktop.Result = 0;
         Assert.False(_capture.WaitForChange(out loss));
         Assert.Equal(PictureLoss.Unknown, loss);
-        Assert.False(_capture.Read(NothingToRead, out loss));
+        Assert.False(_capture.Read(0, NothingToRead, out loss));
         Assert.Equal(PictureLoss.Unknown, loss);
         Assert.Equal((2, 1), (_desktop.Asked, _opened));
     }
@@ -276,7 +295,7 @@ public sealed class ScreenCaptureTests : IDisposable
         _desktop.Result = 0;
 
         Assert.True(_capture.WaitForChange(out loss));
-        Assert.True(_capture.Read((_, _) => { }, out loss));
+        Assert.True(_capture.Read(0, (_, _, _) => { }, out loss));
         Assert.Null(loss);
 
         // From the second on, it is only the mouse.
@@ -290,13 +309,13 @@ public sealed class ScreenCaptureTests : IDisposable
     public void A_picture_in_which_Windows_blacked_something_out_counts_as_any_other(long presentTime, bool isPicture)
     {
         Assert.True(_capture.WaitForChange(out _));
-        Assert.True(_capture.Read((_, _) => { }, out _));
+        Assert.True(_capture.Read(0, (_, _, _) => { }, out _));
         _desktop.Info = new FrameInfo { LastPresentTime = presentTime, ProtectedContentMaskedOut = 1 };
 
         Assert.Equal(isPicture, _capture.WaitForChange(out var loss));
 
         Assert.Null(loss);
-        Assert.Equal(isPicture, _capture.Read((_, _) => { }, out loss));
+        Assert.Equal(isPicture, _capture.Read(0, (_, _, _) => { }, out loss));
         Assert.Null(loss);
         Assert.False(_desktop.IsHeld);
     }
@@ -329,7 +348,7 @@ public sealed class ScreenCaptureTests : IDisposable
         using var capture = new ScreenCapture(Agreed, _ => desktop);
         Assert.True(capture.WaitForChange(out _));
 
-        Assert.False(capture.Read(NothingToRead, out var loss));
+        Assert.False(capture.Read(0, NothingToRead, out var loss));
 
         Assert.Equal(PictureLoss.Unknown, loss);
         Assert.False(desktop.IsHeld);
@@ -341,7 +360,7 @@ public sealed class ScreenCaptureTests : IDisposable
         using var capture = Capture(Agreed with { Area = new PenRegion(Monitor.Left + 60, Monitor.Top, 10, 10) });
         Assert.True(capture.WaitForChange(out _));
 
-        Assert.False(capture.Read(NothingToRead, out var loss));
+        Assert.False(capture.Read(0, NothingToRead, out var loss));
 
         Assert.Equal(PictureLoss.Unknown, loss);
     }
@@ -353,7 +372,7 @@ public sealed class ScreenCaptureTests : IDisposable
         Assert.True(_capture.WaitForChange(out _));
         _desktop.ReleaseResult = FakeDesktop.AccessLost;
 
-        Assert.False(_capture.Read(NothingToRead, out var loss));
+        Assert.False(_capture.Read(0, NothingToRead, out var loss));
 
         Assert.Equal(PictureLoss.Unknown, loss);
         Assert.Equal(["map", "release", "unmap"], _desktop.Steps);
@@ -366,11 +385,12 @@ public sealed class ScreenCaptureTests : IDisposable
         Assert.True(_capture.WaitForChange(out _));
         _desktop.MapResult = unchecked((int)0x887A_0005); // DXGI_ERROR_DEVICE_REMOVED
 
-        Assert.False(_capture.Read(NothingToRead, out var loss));
+        Assert.False(_capture.Read(0, NothingToRead, out var loss));
 
         Assert.Equal(PictureLoss.Unknown, loss);
         Assert.False(_desktop.IsHeld);
-        Assert.Equal(["map", "release"], _desktop.Steps);
+        // Once more to clear the copy, and then no more.
+        Assert.Equal(["map", "release", "map"], _desktop.Steps);
     }
 
     [Fact]
@@ -400,7 +420,8 @@ public sealed class ScreenCaptureTests : IDisposable
         var isThere = false;
 
         var failure = Record.Exception(() => _capture.Read(
-            (pixels, _) =>
+            0,
+            (pixels, _, _) =>
             {
                 isThere = pixels.ContainsAnyExcept((byte)0);
                 if (fails)
@@ -421,7 +442,7 @@ public sealed class ScreenCaptureTests : IDisposable
     {
         Assert.True(_capture.WaitForChange(out _));
         if (!isHeld)
-            Assert.True(_capture.Read((_, _) => { }, out _));
+            Assert.True(_capture.Read(0, (_, _, _) => { }, out _));
 
         _capture.Dispose();
         _capture.Dispose();
@@ -431,7 +452,340 @@ public sealed class ScreenCaptureTests : IDisposable
         Assert.Equal(0, _desktop.Leaked);
     }
 
-    private static void NothingToRead(ReadOnlySpan<byte> pixels, int stride) => Assert.Fail("Read all the same.");
+    // From here on the parts of ADR 0023, step 1. The agreed area begins at 10, 5 on the monitor and is 20 by 10.
+
+    [Fact]
+    public void Only_the_parts_that_Windows_names_are_read_at_their_places_in_the_area()
+    {
+        TakeOne();
+        _desktop.Paint(Place);
+        _desktop.Dirty =
+        [
+            Rect(12, 6, 15, 8), // Inside.
+            Rect(0, 0, 11, 6), // Cut to one pixel.
+            Rect(40, 0, 64, 48), // Beside the area.
+        ];
+        _desktop.Moved = [new DesktopMove { FromX = 20, FromY = 10, To = Rect(28, 13, 32, 17) }];
+
+        var parts = ReadParts();
+
+        Assert.Equal(
+            [
+                new PenRegion(2, 1, 3, 2), new PenRegion(0, 0, 1, 1), new PenRegion(18, 8, 2, 2), // Where it went to.
+                new PenRegion(10, 5, 4, 4), // Where it came from.
+            ],
+            parts);
+        AssertCutIsEmpty();
+        Assert.False(_capture.HasAreas);
+        // The card keeps the whole area for the read that is owed.
+        Assert.False(_desktop.IsEmpty(_capture.Own));
+    }
+
+    [Fact]
+    public void A_change_beside_the_area_is_waited_for_with_one_pixel()
+    {
+        TakeOne();
+        _desktop.Dirty = [Rect(40, 0, 64, 48)];
+        _desktop.Steps.Clear();
+
+        Assert.Equal([new PenRegion(0, 0, 1, 1)], ReadParts());
+
+        Assert.Equal(["map", "release", "unmap"], _desktop.Steps);
+    }
+
+    public static TheoryData<string> WholeReads =>
+        ["nothing named", "upside down", "empty", "off the monitor", "negative", "moved from outside", "too many", "failed",
+            "nearly all", "a list too short"];
+
+    [Theory]
+    [MemberData(nameof(WholeReads))]
+    public void All_of_the_area_is_read_when_the_lists_cannot_be_trusted(string why)
+    {
+        TakeOne();
+        // The control: a list like the first part of most cases is read in parts.
+        _desktop.Dirty = [Rect(12, 6, 15, 8)];
+        Assert.NotEqual([All], ReadParts());
+        switch (why)
+        {
+            case "nothing named":
+                _desktop.Dirty = [];
+                break;
+            case "upside down":
+                _desktop.Dirty = [Rect(12, 6, 15, 8), Rect(15, 8, 12, 6)];
+                break;
+            case "empty":
+                _desktop.Dirty = [Rect(12, 6, 15, 8), Rect(12, 6, 12, 8)];
+                break;
+            case "off the monitor":
+                _desktop.Dirty = [Rect(12, 6, 15, 8), Rect(0, 0, 65, 1)];
+                break;
+            case "negative":
+                _desktop.Dirty = [Rect(12, 6, 15, 8), Rect(-1, 0, 5, 5)];
+                break;
+            case "moved from outside":
+                _desktop.Moved = [new DesktopMove { FromX = int.MaxValue, FromY = 0, To = Rect(12, 6, 15, 8) }];
+                break;
+            case "too many":
+                _desktop.Dirty = [.. Enumerable.Repeat(Rect(12, 6, 15, 8), 257)];
+                break;
+            case "failed":
+                _desktop.AreasResult = FakeDesktop.AccessLost;
+                break;
+            case "nearly all":
+                _desktop.Dirty = [Rect(10, 5, 30, 13)];
+                break;
+            case "a list too short":
+                _desktop.MovedResult = FakeDesktop.AccessLost;
+                break;
+            default:
+                Assert.Fail(why);
+                break;
+        }
+
+        Assert.Equal([All], ReadParts());
+
+        Assert.False(_capture.HasAreas);
+        // Nothing is owed after it, so the card's copy of the picture before is gone too.
+        Assert.True(_desktop.IsEmpty(_capture.Own));
+        Assert.False(_capture.ReadRest(long.MaxValue, NothingToRead, out var loss));
+        Assert.Null(loss);
+    }
+
+    [Fact]
+    public void All_is_read_once_soon_after_the_last_part_though_no_new_picture_comes()
+    {
+        TakeOne();
+        _desktop.Paint(Place);
+        _desktop.Dirty = [Rect(12, 6, 15, 8)];
+        Assert.Single(ReadParts(nowUs: 1_000_000));
+        _desktop.Result = FakeDesktop.WaitTimeout;
+        Assert.False(_capture.WaitForChange(out _));
+        Assert.False(_capture.ReadRest(1_000_000 + ScreenCapture.RestUs - 1, NothingToRead, out _));
+        var seen = new List<uint>();
+
+        Assert.True(_capture.ReadRest(
+            1_000_000 + ScreenCapture.RestUs,
+            (pixels, stride, part) =>
+            {
+                Assert.Equal(All, part);
+                for (var y = 0; y < part.Height; y++)
+                    seen.AddRange(MemoryMarshal.Cast<byte, uint>(pixels.Slice(y * stride, part.Width * 4)));
+            },
+            out var loss));
+
+        Assert.Null(loss);
+        Assert.Equal(from y in Enumerable.Range(5, 10) from x in Enumerable.Range(10, 20) select Place(x, y), seen);
+        AssertCutIsEmpty();
+        Assert.True(_desktop.IsEmpty(_capture.Own));
+        Assert.False(_capture.ReadRest(long.MaxValue, NothingToRead, out _));
+    }
+
+    [Fact]
+    public void While_the_screen_never_rests_all_is_read_within_two_seconds()
+    {
+        TakeOne();
+        _desktop.Dirty = [Rect(12, 6, 15, 8)];
+        const long EveryUs = 100_000;
+        long? readUs = null;
+
+        for (var nowUs = 0L; readUs is null && nowUs < 5_000_000; nowUs += EveryUs)
+        {
+            Assert.Single(ReadParts(nowUs));
+            if (_capture.ReadRest(nowUs, (_, _, _) => { }, out _))
+                readUs = nowUs;
+        }
+
+        // The rest is for a wait and a picture.
+        Assert.InRange(readUs!.Value, 1_000_000, 1_900_000);
+    }
+
+    [Fact]
+    public void A_newer_picture_stays_held_while_all_of_the_last_one_is_read()
+    {
+        TakeOne();
+        _desktop.Dirty = [Rect(12, 6, 15, 8)];
+        _ = ReadParts(nowUs: 0);
+        Assert.True(_capture.WaitForChange(out _));
+        _desktop.Steps.Clear();
+
+        Assert.True(_capture.ReadRest(ScreenCapture.RestUs, (_, _, _) => { }, out _));
+
+        Assert.True(_desktop.IsHeld);
+        Assert.DoesNotContain("release", _desktop.Steps);
+        Assert.Single(ReadParts());
+    }
+
+    [Fact]
+    public void A_graphics_card_that_is_gone_when_all_is_read_loses_the_screen()
+    {
+        TakeOne();
+        _desktop.Dirty = [Rect(12, 6, 15, 8)];
+        _ = ReadParts(nowUs: 0);
+        _desktop.MapResult = unchecked((int)0x887A_0005); // DXGI_ERROR_DEVICE_REMOVED
+
+        Assert.False(_capture.ReadRest(ScreenCapture.RestUs, NothingToRead, out var loss));
+
+        Assert.Equal(PictureLoss.Unknown, loss);
+        Assert.False(_capture.WaitForChange(out loss));
+        Assert.Equal(PictureLoss.Unknown, loss);
+    }
+
+    [Theory]
+    [InlineData("nothing new")]
+    [InlineData("a new picture")]
+    [InlineData("only the mouse")]
+    [InlineData("a lost screen")]
+    public void An_end_during_a_wait_wipes_the_card_as_soon_as_the_wait_returns(string how)
+    {
+        TakeOne();
+        _desktop.Paint(Place);
+        _desktop.Dirty = [Rect(12, 6, 15, 8)];
+        _ = ReadParts(nowUs: 0);
+        Assert.False(_desktop.IsEmpty(_capture.Own));
+        (_desktop.Result, _desktop.Info) = how switch
+        {
+            "nothing new" => (FakeDesktop.WaitTimeout, _desktop.Info),
+            "a lost screen" => (FakeDesktop.AccessLost, _desktop.Info),
+            "only the mouse" => (0, default),
+            _ => (0, _desktop.Info),
+        };
+        _desktop.WhileWaiting = () =>
+        {
+            var other = new Thread(_capture.WipeSoon);
+            other.Start();
+            other.Join();
+            Assert.False(_desktop.IsEmpty(_capture.Own));
+        };
+        // So that a picture that is held doesn't go back before.
+        _desktop.WhileReleasing = () => Assert.True(_desktop.IsEmpty(_capture.Own));
+
+        Assert.Equal(how == "a new picture", _capture.WaitForChange(out _));
+
+        Assert.True(_desktop.IsEmpty(_capture.Own));
+        // And nothing black is read as the rest.
+        Assert.False(_capture.ReadRest(long.MaxValue, NothingToRead, out _));
+        Assert.Single(_desktop.Threads);
+    }
+
+    [Fact]
+    public void An_end_between_two_calls_wipes_the_card_instead_of_reading_the_rest()
+    {
+        TakeOne();
+        _desktop.Paint(Place);
+        _desktop.Dirty = [Rect(12, 6, 15, 8)];
+        _ = ReadParts(nowUs: 0);
+
+        _capture.WipeSoon();
+
+        Assert.False(_capture.ReadRest(ScreenCapture.RestUs, NothingToRead, out var loss));
+        Assert.Null(loss);
+        Assert.True(_desktop.IsEmpty(_capture.Own));
+    }
+
+    [Theory]
+    [InlineData("a part")]
+    [InlineData("the rest")]
+    public void A_copy_that_could_not_be_read_once_is_wiped_all_the_same(string what)
+    {
+        TakeOne();
+        _desktop.Paint(Place);
+        _desktop.Dirty = [Rect(12, 6, 15, 8)];
+        if (what == "the rest")
+            _ = ReadParts(nowUs: 0);
+        else
+            Assert.True(_capture.WaitForChange(out _));
+        // Out of memory for a moment, on a card that works.
+        _desktop.MapResult = unchecked((int)0x8007_000E); // E_OUTOFMEMORY
+        _desktop.WhileMapped = () => _desktop.MapResult = 0;
+
+        Assert.False(
+            what == "the rest"
+                ? _capture.ReadRest(ScreenCapture.RestUs, NothingToRead, out var loss)
+                : _capture.Read(0, NothingToRead, out loss));
+
+        Assert.Equal(PictureLoss.Unknown, loss);
+        Assert.True(_desktop.IsEmpty(_capture.Own));
+        Assert.True(_desktop.IsEmpty(_capture.Cut));
+    }
+
+    [Theory]
+    [InlineData("the end")]
+    [InlineData("a loss while waiting")]
+    [InlineData("a loss while reading")]
+    [InlineData("a reader that throws")]
+    public void The_card_keeps_nothing_after_an_end(string end)
+    {
+        TakeOne();
+        _desktop.Paint(Place);
+        _desktop.Dirty = [Rect(12, 6, 15, 8)];
+        _ = ReadParts(nowUs: 0);
+        var own = _capture.Own;
+        Assert.False(_desktop.IsEmpty(own));
+        // Kept past the capture's end, to look into it.
+        Marshal.AddRef(own);
+        bool? isEmpty = null;
+        _desktop.WhileEnding = () =>
+        {
+            isEmpty = _desktop.IsEmpty(own);
+            Marshal.Release(own);
+        };
+        switch (end)
+        {
+            case "a loss while waiting":
+                _desktop.Result = FakeDesktop.AccessLost;
+                Assert.False(_capture.WaitForChange(out _));
+                break;
+            case "a loss while reading":
+                Assert.True(_capture.WaitForChange(out _));
+                _desktop.ReleaseResult = FakeDesktop.AccessLost;
+                Assert.False(_capture.Read(1, NothingToRead, out _));
+                break;
+            case "a reader that throws":
+                Assert.True(_capture.WaitForChange(out _));
+                Assert.Throws<InvalidOperationException>(
+                    () => _capture.Read(1, (_, _, _) => throw new InvalidOperationException(), out _));
+                Assert.False(_capture.HasAreas);
+                break;
+            default:
+                break;
+        }
+
+        _capture.Dispose();
+
+        Assert.True(isEmpty);
+    }
+
+    private static PenRegion All => new(0, 0, Agreed.Area.Width, Agreed.Area.Height);
+
+    private static uint Place(int x, int y) => 0xFF00_0000 | (uint)(x << 8) | (uint)y;
+
+    private static DesktopRect Rect(int left, int top, int right, int bottom) =>
+        new() { Left = left, Top = top, Right = right, Bottom = bottom };
+
+    /// <summary>Takes the next picture and tells which parts of it were read. Each must hold what the monitor shows there.</summary>
+    private List<PenRegion> ReadParts(long nowUs = 0)
+    {
+        var parts = new List<PenRegion>();
+        var first = new List<uint>();
+        Assert.True(_capture.WaitForChange(out _));
+        Assert.True(_capture.Read(
+            nowUs,
+            (pixels, stride, part) =>
+            {
+                Assert.Equal((stride * (part.Height - 1)) + (part.Width * 4), pixels.Length);
+                parts.Add(part);
+                first.Add(MemoryMarshal.Cast<byte, uint>(pixels)[0]);
+            },
+            out var loss));
+        Assert.Null(loss);
+        // Unpainted, the monitor is black.
+        for (var i = 0; i < parts.Count; i++)
+            Assert.Contains(first[i], new[] { 0u, Place(10 + parts[i].Left, 5 + parts[i].Top) });
+        return parts;
+    }
+
+    private static void NothingToRead(ReadOnlySpan<byte> pixels, int stride, PenRegion part) =>
+        Assert.Fail("Read all the same.");
 
     private unsafe void AssertCutIsEmpty()
     {

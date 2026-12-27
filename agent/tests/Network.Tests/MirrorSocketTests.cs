@@ -879,6 +879,44 @@ public sealed class MirrorSocketTests
     }
 
     [Fact]
+    public async Task While_answers_are_awaited_the_source_still_looks_for_what_was_missed()
+    {
+        using var mirror = await Mirror.StartAsync();
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        mirror.Later(20);
+        await mirror.ReceiveAsync();
+        var before = mirror.Pictures.CaughtUp;
+
+        // Two answers are open, so no picture is made.
+        await Listening.Eventually(() => mirror.Pictures.CaughtUp > before + 2);
+
+        Assert.DoesNotContain("Full reads", mirror.Timings.Text(), StringComparison.Ordinal);
+        mirror.Pictures.Finds = true;
+        await Listening.Eventually(
+            () => mirror.Timings.Text().Contains("had not named: 100 %", StringComparison.Ordinal));
+        Assert.Equal(2, mirror.Pictures.Made);
+    }
+
+    [Fact]
+    public async Task A_source_that_loses_its_access_while_it_looks_again_ends_it_too()
+    {
+        var lost = new ConcurrentQueue<PictureLoss>();
+        using var mirror = await Mirror.StartAsync(lost: lost.Enqueue);
+        mirror.Pictures.LosesCatchingUp = PictureLoss.Unknown;
+
+        await mirror.OpenAsync();
+
+        // The packet that was ready goes first.
+        await mirror.ReceiveAsync();
+        await mirror.ClosedAsync();
+        await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        Assert.Equal([PictureLoss.Unknown], lost);
+        Assert.Equal(1, mirror.Pictures.Made);
+        Assert.True(mirror.Mirroring.IsEnded);
+    }
+
+    [Fact]
     public async Task A_wait_that_hangs_keeps_no_picture_in_memory_after_the_end()
     {
         using var mirror = await Mirror.StartAsync();
@@ -1154,6 +1192,24 @@ public sealed class MirrorSocketTests
             WhileWaiting?.Invoke();
             loss = LosesWaiting;
             return loss is null && !HasNothingNew;
+        }
+
+        private int _caughtUp;
+
+        /// <summary>How often it was asked to look at all of the last picture again.</summary>
+        public int CaughtUp => Volatile.Read(ref _caughtUp);
+
+        /// <summary>As <see cref="Loses"/>, while it looks again after a picture was made.</summary>
+        public PictureLoss? LosesCatchingUp { get; set; }
+
+        /// <summary>What it found, or null when it wasn't due.</summary>
+        public bool? Finds { get; set; }
+
+        public bool? CatchUp(long nowUs, out PictureLoss? loss)
+        {
+            Interlocked.Increment(ref _caughtUp);
+            loss = Made > 0 ? LosesCatchingUp : null;
+            return Finds;
         }
 
         public void Clear() => Interlocked.Increment(ref _cleared);

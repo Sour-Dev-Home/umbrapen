@@ -117,6 +117,14 @@ class CaptureCase(unittest.TestCase):
         for name in self.NAMES:
             self.assertRegex(out.getvalue(), rf"\.cs:\d+: {name}")
 
+    def test_the_capture_calls_the_card_only_where_the_tests_see_the_thread(self):
+        # The fake notes the thread of each call that goes through IDesktopFrames. One made on its device goes unseen, so
+        # the device may only create textures there, which any thread may do.
+        source = ROOT / "agent" / "src" / "Platform" / "Capture" / "ScreenCapture.cs"
+        code = re.sub(r"//.*", "", source.read_text(encoding="utf-8"))
+        calls = re.findall(r"\bDevice\b\s*(\??\.\s*\w+)?", code)
+        self.assertEqual(calls, [".CreateReadable", ".CreateOnCard"])
+
 
 class PortCase(unittest.TestCase):
     """The guard that lets one file open a port, on made-up files and on that one."""

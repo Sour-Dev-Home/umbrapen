@@ -27,6 +27,22 @@ public sealed class DelayStageTests
     }
 
     [Fact]
+    public void The_newest_sample_of_a_frame_is_in_no_other_figure_and_a_reset_forgets_it()
+    {
+        _stats.RecordNewest(3 * Ms, 4 * Ms, 900 * Ms, 901 * Ms, 7 * Ms);
+        _stats.RecordNewest(3 * Ms, 4 * Ms, 900 * Ms, 901 * Ms, null);
+
+        var summary = _stats.Summarise();
+
+        // 1 on the iPad, 7 on the way and 1 on the PC. Without a clock estimate there is no total.
+        Assert.Equal(new DelayPart(1, 9 * Ms, 9 * Ms, 9 * Ms, 9 * Ms, 0), summary.Newest);
+        Assert.Equal((0L, 0L, 0L), (summary.Injected, summary.Total.Count, summary.NoEstimate));
+
+        _stats.Reset();
+        Assert.Equal(default, _stats.Summarise());
+    }
+
+    [Fact]
     public void The_clock_error_is_the_worst_of_the_period()
     {
         _stats.Record(0, 0, 0, 0, 0, default, clockErrorUs: 5 * Ms);

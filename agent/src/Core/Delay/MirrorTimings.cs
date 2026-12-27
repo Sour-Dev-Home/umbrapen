@@ -70,6 +70,8 @@ public sealed class MirrorTimings
     private long? _pictureUs;
     private long _movingUs;
     private long _movingGaps;
+    private long _fullReads;
+    private long _finds;
 
     /// <summary>A picture was sent whose making began at this time.</summary>
     public void AddPicture(long fromUs)
@@ -114,6 +116,17 @@ public sealed class MirrorTimings
         }
     }
 
+    /// <summary>All of the screen was read again, to find what Windows hadn't named as changed (ADR 0023).</summary>
+    public void AddFullRead(bool hasFound)
+    {
+        lock (_turn)
+        {
+            _fullReads++;
+            if (hasFound)
+                _finds++;
+        }
+    }
+
     /// <summary>
     /// A turn made no picture. Counts only when the turn before gave another reason or made one: turns follow each other
     /// as fast as the thread runs, so their number would say nothing.
@@ -138,7 +151,7 @@ public sealed class MirrorTimings
             _tiles.Clear();
             Array.Clear(_frames);
             Array.Clear(_skips);
-            (_skip, _pictureUs, _movingUs, _movingGaps) = (null, null, 0, 0);
+            (_skip, _pictureUs, _movingUs, _movingGaps, _fullReads, _finds) = (null, null, 0, 0, 0, 0);
         }
     }
 
@@ -179,6 +192,15 @@ public sealed class MirrorTimings
             }
 
             _tiles.Write(text);
+            if (_fullReads >= FewestPictures)
+            {
+                // Rounded as the shares of tiles are, but up: a single find says that the lists can't be trusted.
+                text.Append(
+                    CultureInfo.InvariantCulture,
+                    $"\nFull reads that found what Windows had not named: {Math.Ceiling(_finds * 100.0 / _fullReads):F0} %"
+                    // An exact number would tell how often something happened on the screen.
+                    + $" (rounded up), about {Math.Round(_fullReads / 10.0, MidpointRounding.AwayFromZero) * 10:F0}");
+            }
         }
 
         return text.Length == 0 ? "" : "Mirroring:" + text;

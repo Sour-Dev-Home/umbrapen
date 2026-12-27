@@ -88,7 +88,7 @@ public sealed class MirrorLeakTests
     /// <summary>
     /// Ten minutes without a touch are 600 turns of everything. Only the time of the last touch is put back instead.
     /// </summary>
-    private static void LongAgo(MirrorAgreement agreement, long nowUs) =>
+    internal static void LongAgo(MirrorAgreement agreement, long nowUs) =>
         typeof(MirrorAgreement).GetField("_touchUs", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(agreement, nowUs - MirrorAgreement.PauseAfterUs);
 

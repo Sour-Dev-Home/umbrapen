@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
+using Umbrapen.Platform.Capture;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App.Tests.Capture;
@@ -231,8 +232,6 @@ public sealed class ScreenPicturesTests
         // Windows tells of a change that can't be seen.
         Assert.True(pictures.WaitForChange(out _));
         Assert.False(pictures.Draw(0, out _));
-        Assert.Equal(BackdropNeed.Stale, source.Backdrop);
-        Assert.False(source.TryMakeBackdrop(out _, out _));
         Assert.Equal(BackdropNeed.None, source.Backdrop);
 
         desktop.Paint(part, Inside, Outside);
@@ -356,6 +355,12 @@ public sealed class ScreenPicturesTests
                 pictures = WholeOf(Scope(200, 150, new PenRegion(1, 1, 90, 90)), desktop);
                 _ = Take(pictures);
                 Assert.True(pictures.TryMakeBackdrop(out _, out _));
+                // Only a part is read, so the graphics card keeps all of it.
+                desktop.Paint(new PenRegion(0, 0, 20, 20), Outside, Inside);
+                desktop.Dirty = [new DesktopRect { Right = 20, Bottom = 20 }];
+                _ = Take(pictures);
+                Assert.False(desktop.IsEmpty(pictures.Capture.Own));
+                Assert.False(pictures.HasNoMarks);
                 Assert.True(pictures.Pixels.ContainsAnyExcept((byte)0));
                 Assert.True(pictures.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
                 desktop.WhileWaiting = () =>
@@ -364,6 +369,8 @@ public sealed class ScreenPicturesTests
                     release.Wait(TimeSpan.FromSeconds(10));
                 };
                 _ = pictures.WaitForChange(out _);
+                // Before anything else, and not only at the end.
+                Assert.True(desktop.IsEmpty(pictures.Capture.Own));
                 pictures.Dispose();
             },
             TestContext.Current.CancellationToken);
@@ -373,8 +380,42 @@ public sealed class ScreenPicturesTests
 
         Assert.False(sender.IsCompleted);
         AssertEmpty(pictures);
+        // Only its own thread may reach the graphics card, so that copy waits for it (ADR 0023).
+        Assert.False(desktop.IsEmpty(pictures.Capture.Own));
         release.Set();
         await sender;
+        Assert.Single(desktop.Threads);
+    }
+
+    [Fact]
+    public void A_picture_that_could_not_be_sent_is_tried_again_once_a_second_though_the_screen_stands_still()
+    {
+        // Black and white specks: too much for a packet at any quality.
+        var random = new Random(1);
+        using var desktop = new FakeDesktop(1920, 1920);
+        desktop.Paint((_, _) => random.Next(2) == 0 ? 0u : 0xFF_FFFF);
+        using var pictures = WholeOf(Scope(1920, 1920, new PenRegion(0, 0, 1920, 1920)), desktop);
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.True(pictures.Draw(5_000_000, out _));
+        Assert.False(pictures.TryCompress(out _, out _));
+        desktop.Result = FakeDesktop.WaitTimeout;
+
+        _ = pictures.CatchUp(5_999_999, out _);
+        Assert.False(pictures.WaitForChange(out _));
+        _ = pictures.CatchUp(6_000_000, out _);
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.True(pictures.Draw(6_000_000, out _));
+        Assert.False(pictures.TryCompress(out _, out _));
+        // Not in a loop.
+        Assert.False(pictures.WaitForChange(out _));
+
+        _ = pictures.CatchUp(7_000_000, out _);
+        desktop.Result = 0;
+        desktop.Paint((_, _) => Inside);
+        _ = Take(pictures);
+        desktop.Result = FakeDesktop.WaitTimeout;
+        _ = pictures.CatchUp(60_000_000, out _);
+        Assert.False(pictures.WaitForChange(out _));
     }
 
     [Theory]
@@ -398,6 +439,197 @@ public sealed class ScreenPicturesTests
         Assert.False(jpeg.Span.ContainsAnyExcept((byte)0));
         // Once more, as an end that comes from two sides does.
         pictures.Clear();
+    }
+
+    /// <summary>
+    /// ADR 0023, "No old square stays": Windows, or this program, forgets a changed place, and the screen stands still from
+    /// then on.
+    /// </summary>
+    [Theory]
+    [InlineData("in the view")]
+    [InlineData("beside the view")]
+    [InlineData("after the view moved there")]
+    public void A_forgotten_change_is_found_though_no_new_picture_of_the_screen_comes(string where)
+    {
+        var area = new PenRegion(0, 0, 400, 300);
+        var named = new PenRegion(0, 0, 32, 32);
+        var forgotten = where == "in the view" ? new PenRegion(96, 64, 32, 32) : new PenRegion(296, 214, 32, 32);
+        var view = new PenView(1, area, new PenRegion(0, 0, 200, 150), ViewFingers.Two);
+        using var desktop = new FakeDesktop(400, 300);
+        desktop.Paint((_, _) => Inside);
+        using var pictures = new ScreenPictures(Scope(400, 300, area), _ => desktop, () => view);
+        _ = Take(pictures);
+        Assert.True(pictures.TryMakeBackdrop(out _, out _));
+
+        desktop.Paint((x, y) =>
+            named.Contains(new PenRegion(x, y, 1, 1)) || forgotten.Contains(new PenRegion(x, y, 1, 1)) ? Outside : Inside);
+        desktop.Dirty = [new DesktopRect { Right = 32, Bottom = 32 }];
+        var (_, first) = Take(pictures);
+        Assert.InRange(At(first, 16, 16), 250, 255);
+        Assert.True(pictures.TryMakeBackdrop(out _, out _));
+        desktop.Result = FakeDesktop.WaitTimeout;
+        // The control: it is still missing, and nobody looks by himself.
+        Assert.Equal(unchecked((byte)Inside), pictures.Area[Middle(forgotten)]);
+        Assert.False(pictures.WaitForChange(out _));
+
+        Assert.Null(pictures.CatchUp(ScreenCapture.RestUs - 1, out _));
+        Assert.True(pictures.CatchUp(ScreenCapture.RestUs, out var loss));
+
+        Assert.Null(loss);
+        Assert.Equal(unchecked((byte)Outside), pictures.Area[Middle(forgotten)]);
+        Assert.Equal(BackdropNeed.Stale, pictures.Backdrop);
+        // The next turn waits for no new picture.
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.InRange(desktop.WaitedMs, 0, 1);
+        if (where == "after the view moved there")
+            view = view with { Number = 2, Shown = new PenRegion(200, 150, 200, 150) };
+        Assert.Equal(where != "beside the view", pictures.Draw(ScreenCapture.RestUs, out _));
+        if (where != "beside the view")
+        {
+            Assert.True(pictures.TryCompress(out _, out var jpeg));
+            var (left, top) = where == "in the view" ? (0, 0) : (200, 150);
+            Assert.InRange(At(jpeg, forgotten.Left + 16 - left, forgotten.Top + 16 - top), 250, 255);
+        }
+
+        Assert.True(pictures.TryMakeBackdrop(out _, out var backdrop));
+        Assert.InRange(At(backdrop, forgotten.Left + 16, forgotten.Top + 16), 250, 255);
+        // And then nothing until something changes.
+        Assert.False(pictures.WaitForChange(out _));
+        Assert.Null(pictures.CatchUp(long.MaxValue, out _));
+
+        static int Middle(PenRegion place) => (((place.Top + 16) * 400) + place.Left + 16) * 4;
+    }
+
+    [Theory]
+    [InlineData(300, 200, 1)]
+    [InlineData(300, 200, 2)]
+    [InlineData(2_400, 130, 3)] // Shrunk.
+    [InlineData(130, 2_400, 4)]
+    public void Pictures_made_of_parts_equal_those_that_are_read_whole(int width, int height, int seed)
+    {
+        var random = new Random(seed);
+        var area = new PenRegion(3, 2, width - 5, height - 4);
+        var view = new PenView(1, area, area, ViewFingers.Two);
+        using var partDesktop = new FakeDesktop(width, height);
+        using var wholeDesktop = new FakeDesktop(width, height);
+        var agreed = Scope(width, height, area);
+        using var parts = new ScreenPictures(agreed, _ => partDesktop, () => view);
+        using var whole = new ScreenPictures(agreed, _ => wholeDesktop, () => view);
+        var pixels = new uint[width * height];
+        var nowUs = 0L;
+        var (found, misses) = (0, 0);
+        for (var round = 0; round < 30; round++)
+        {
+            nowUs += 10_000;
+            var changes = Enumerable.Range(0, random.Next(1, 4)).Select(_ => RandomRect()).ToList();
+            foreach (var change in changes)
+            {
+                for (var y = change.Top; y < change.Bottom; y++)
+                    pixels.AsSpan((y * width) + change.Left, change.Right - change.Left).Fill((uint)random.Next());
+            }
+
+            partDesktop.Paint((x, y) => pixels[(y * width) + x]);
+            wholeDesktop.Paint((x, y) => pixels[(y * width) + x]);
+            // Now and then Windows forgets one.
+            partDesktop.Dirty = [.. random.Next(3) == 0 ? changes.Skip(1) : changes];
+            if (random.Next(4) == 0)
+            {
+                var (left, top) = (random.Next(area.Width / 2), random.Next(area.Height / 2));
+                view = new PenView(
+                    (byte)(view.Number + 1), area,
+                    new PenRegion(area.Left + left, area.Top + top, area.Width / 2, area.Height / 2), ViewFingers.Two);
+            }
+
+            Turn(whole);
+            Turn(parts);
+            partDesktop.Result = FakeDesktop.WaitTimeout;
+            nowUs += ScreenCapture.RestUs;
+            var isRight = whole.Area.AsSpan().SequenceEqual(parts.Area);
+            if (parts.CatchUp(nowUs, out _) is { } hasFound)
+            {
+                Assert.Equal(!isRight, hasFound);
+                misses += hasFound ? 1 : 0;
+                found++;
+                if (parts.WaitForChange(out _) && parts.Draw(nowUs, out _))
+                    Assert.True(parts.TryCompress(out _, out _));
+            }
+
+            partDesktop.Result = 0;
+            _ = whole.TryMakeBackdrop(out _, out _);
+            _ = parts.TryMakeBackdrop(out _, out _);
+
+            Assert.True(whole.Area.AsSpan().SequenceEqual(parts.Area), $"The area, round {round}");
+            Assert.True(whole.Pixels.SequenceEqual(parts.Pixels), $"The view, round {round}");
+            Assert.True(whole.BehindView.Pixels.SequenceEqual(parts.BehindView.Pixels), $"The backdrop, round {round}");
+        }
+
+        // The control: most were read in parts, which then owe the rest.
+        Assert.InRange(found, 10, 29);
+        Assert.InRange(misses, 1, found - 1);
+
+        void Turn(ScreenPictures pictures)
+        {
+            Assert.True(pictures.WaitForChange(out _));
+            if (pictures.Draw(nowUs, out var loss))
+                Assert.True(pictures.TryCompress(out _, out _));
+            Assert.Null(loss);
+        }
+
+        DesktopRect RandomRect()
+        {
+            var (left, top) = (random.Next(width), random.Next(height));
+            return new DesktopRect
+            {
+                Left = left,
+                Top = top,
+                Right = left + random.Next(1, Math.Min(width - left, width / 3) + 1),
+                Bottom = top + random.Next(1, Math.Min(height - top, height / 3) + 1),
+            };
+        }
+    }
+
+    [Fact]
+    public void The_place_of_a_change_that_was_found_and_not_drawn_yet_is_cleared_too()
+    {
+        using var desktop = new FakeDesktop(200, 150);
+        using var pictures = WholeOf(Scope(200, 150, new PenRegion(0, 0, 200, 150)), desktop);
+        _ = Take(pictures);
+        Assert.True(pictures.TryMakeBackdrop(out _, out _));
+        desktop.Paint(new PenRegion(0, 0, 20, 20), Outside, 0);
+        desktop.Dirty = [new DesktopRect { Left = 100, Right = 120, Bottom = 20 }];
+        Assert.True(pictures.WaitForChange(out _));
+        Assert.False(pictures.Draw(0, out _));
+        Assert.True(pictures.HasNoMarks);
+        Assert.True(pictures.CatchUp(ScreenCapture.RestUs, out _));
+        // The control.
+        Assert.False(pictures.HasNoMarks);
+
+        pictures.Clear();
+
+        AssertEmpty(pictures);
+    }
+
+    [Fact]
+    public void A_screen_that_is_lost_while_all_is_read_again_is_told()
+    {
+        using var desktop = new FakeDesktop(200, 150);
+        using var pictures = WholeOf(Scope(200, 150, new PenRegion(0, 0, 200, 150)), desktop);
+        _ = Take(pictures);
+        desktop.Paint(new PenRegion(0, 0, 20, 20), Outside, 0);
+        desktop.Dirty = [new DesktopRect { Right = 20, Bottom = 20 }];
+        _ = Take(pictures);
+        desktop.MapResult = unchecked((int)0x887A_0005); // DXGI_ERROR_DEVICE_REMOVED
+
+        Assert.Null(pictures.CatchUp(ScreenCapture.RestUs, out var loss));
+
+        Assert.Equal(PictureLoss.Unknown, loss);
+    }
+
+    /// <summary>The blue of one pixel, which is 0x40 in <see cref="Inside"/> and 0xFF in <see cref="Outside"/>.</summary>
+    private static byte At(ReadOnlyMemory<byte> jpeg, int x, int y)
+    {
+        var (size, pixels) = Decode(jpeg);
+        return pixels[((y * size.Width) + x) * 4];
     }
 
     [Fact]
@@ -455,6 +687,7 @@ public sealed class ScreenPicturesTests
 
     private static void AssertEmpty(ScreenPictures pictures)
     {
+        Assert.True(pictures.HasNoMarks);
         Assert.False(pictures.Area.AsSpan().ContainsAnyExcept((byte)0));
         Assert.False(pictures.Pixels.ContainsAnyExcept((byte)0));
         Assert.False(pictures.Jpeg.AsSpan().ContainsAnyExcept((byte)0));

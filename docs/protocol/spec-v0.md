@@ -435,6 +435,7 @@ the same; its stages stay empty. The page sends it about once a second, only whe
 | PC: waiting | agent | the wait for the session server's lock | |
 | Windows | agent | the calls into the injection API for the sample | what Windows and the program drawn in do after the call returns |
 | Total | agent | `sample time` to the return of the injection call | as Network; it is measured per sample, so the stages don't add up to it |
+| Total, newest points | agent | the same, only for the last real sample of each frame, when Windows took it | as Total. The older samples of a frame waited on the client for the newest, so they make Total longer without the line lying further behind the pen |
 
 Only frames made by a pen event are timed by the page. When frames waited, the agent shows Network less the waiting,
 each percentile less the other's: the client doesn't say which frame waited, so this is approximate. Both sides also
