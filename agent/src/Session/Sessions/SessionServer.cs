@@ -50,6 +50,8 @@ internal sealed partial class SessionServer(
     // For how many more ticks the desktop must be open before the pen may draw. The user's pause is separate.
     private int _withheldTurns = desktop.IsOpen ? 0 : WithheldFromTheStart(pen);
     private long _withholdings;
+    private long _departures;
+    private long _inDoubtBeforeUs = long.MinValue;
     private long _sessions;
     private long _lastTickUs = clock.NowMicros;
 
@@ -239,15 +241,26 @@ internal sealed partial class SessionServer(
     }
 
     /// <summary>
-    /// The PC was locked, unlocked or given to another user: takes the pen away and ends the pairing code, whichever it
-    /// was. The pen comes back once the desktop has stayed open for <see cref="SettleTurns"/> ticks.
+    /// The PC was locked or given to another user, or nobody knows what changed: takes the pen away and ends the pairing
+    /// code. The pen comes back once the desktop has stayed open for <see cref="SettleTurns"/> ticks.
     /// </summary>
-    public void SessionChanged()
+    public void SessionChanged() => ChangeSession(isDeparture: true);
+
+    /// <summary>
+    /// The PC was unlocked: the same, but nobody has left with it. The lock before it counts by its own message or by a
+    /// tick that found the desktop closed. Only a lock and an unlock that both fall between two ticks, with the message
+    /// of the lock lost, go uncounted.
+    /// </summary>
+    public void Unlocked() => ChangeSession(isDeparture: false);
+
+    private void ChangeSession(bool isDeparture)
     {
         StopPicturesNow(LogEvent.ScreenLocked);
         using (TakeTurn())
         {
             PicturesStopHasTheLock();
+            if (isDeparture)
+                _departures++;
             Withhold(Math.Max(_withheldTurns, SettleTurns), LogEvent.PenOffLocked);
         }
     }
@@ -260,6 +273,7 @@ internal sealed partial class SessionServer(
         {
             PicturesStopHasTheLock();
             FallAsleep();
+            _departures++;
             Withhold(SuspendTurns, LogEvent.PenOffSleep);
         }
     }
@@ -389,6 +403,7 @@ internal sealed partial class SessionServer(
         _lastTickUs = nowUs;
         if (!missed)
             return;
+        _inDoubtBeforeUs = nowUs - LongestTickGapUs;
         WakeUp();
         Withhold(SettleTurns, LogEvent.PenOffGap);
     }
@@ -414,6 +429,7 @@ internal sealed partial class SessionServer(
         if (!isOpen)
         {
             _closedTurns = Math.Min(_closedTurns + 1, SettleTurns);
+            _departures++;
             Withhold(Math.Max(_withheldTurns, SettleTurns), LogEvent.PenOffLocked);
             return;
         }

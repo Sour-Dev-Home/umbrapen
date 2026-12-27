@@ -24,6 +24,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Umbrapen.App.Tests" />
     <InternalsVisibleTo Include="Umbrapen.CrashChild" />
+    <InternalsVisibleTo Include="Umbrapen.Day.Tests" />
     <InternalsVisibleTo Include="Umbrapen.Leak.Tests" />
     <PackageReference Include="QRCoder" />
     <ProjectReference Include="../Core/Umbrapen.Core.csproj" />

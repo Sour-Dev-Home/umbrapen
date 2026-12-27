@@ -123,7 +123,120 @@ public sealed partial class WindowModelTests
         Refresh();
 
         Assert.False(_connection.IsOpen);
+        Assert.Equal(end == "a lock" ? "Stopped waiting" : "No iPad is connected", _window.HomeTitle);
+        Assert.NotEqual(StoppedWords, _window.HomeText);
+    }
+
+    private const string InterruptedWords = "The PC was locked, asleep or busy. Click Connect iPad to try again.";
+    private const string NotReadyWords = "The PC wasn't ready for over a minute. Click Connect iPad to try again.";
+
+    /// <summary>Found by a day in random order: the click was lost, and the window went back without a word.</summary>
+    [Fact]
+    public void A_click_before_the_server_has_noticed_a_stall_counts()
+    {
+        PairWithoutConnecting();
+        _world.NowMicros += 3_000 * World.Ms;
+
+        _window.ConnectDevice();
+
+        Assert.Equal((HomeState.Waiting, "Waiting for your iPad", WaitingWords), Says());
+        // The server may only just be back: nothing opens before it has looked.
+        Assert.Equal(0, _network.OpenPorts);
+        for (var second = 0; second < 3; second++)
+        {
+            TicksForASecond();
+            Assert.Equal(HomeState.Waiting, _window.Home);
+        }
+
+        Assert.Equal(1, _network.OpenPorts);
+        // From when the port opened, and not from the click.
+        Assert.True(_connection.WaitsUntilUs > _world.NowMicros + Connection.WaitingUs - (3_000 * World.Ms));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_click_while_the_pen_is_off_shows_and_can_be_stopped(bool isPortOpen)
+    {
+        ClicksWhileThePenIsOff(isPortOpen);
+        TicksForASecond();
+
+        Assert.Equal((HomeState.Waiting, "Waiting for your iPad", WaitingWords), Says());
+        Assert.Equal(("Waiting for your iPad", false, 0), (_window.Status, _window.CanConnect, _network.OpenPorts));
+
+        _window.StopWaiting();
+        Assert.Equal((HomeState.Idle, "No iPad is connected"), (_window.Home, _window.HomeTitle));
+        for (var second = 0; second < 70; second++)
+            TicksForASecond();
+
+        Assert.Equal((HomeState.Idle, 0), (_window.Home, _network.OpenPorts));
         Assert.Equal("No iPad is connected", _window.HomeTitle);
+    }
+
+    [Theory]
+    [InlineData("lock", InterruptedWords)]
+    [InlineData("sleep", InterruptedWords)]
+    [InlineData("sleep without a message", InterruptedWords)]
+    [InlineData("the PC isn't ready", NotReadyWords)]
+    public void A_click_that_ends_before_the_port_opens_is_never_forgotten_without_a_word(string what, string words)
+    {
+        ClicksWhileThePenIsOff(isPortOpen: false);
+
+        switch (what)
+        {
+            case "lock":
+                _server.SessionChanged();
+                break;
+            case "sleep":
+                _server.Suspending();
+                break;
+            case "sleep without a message":
+                _world.NowMicros += 5_000 * World.Ms;
+                _server.Tick();
+                break;
+            default:
+                // Whatever the server's ticks do.
+                _world.NowMicros += 71_000 * World.Ms;
+                break;
+        }
+
+        _connection.Tick();
+        Refresh();
+        Assert.Equal((HomeState.Idle, "Stopped waiting", words), Says());
+        Assert.True(_window.CanConnect);
+        for (var second = 0; second < 70; second++)
+            TicksForASecond();
+        Assert.Equal((HomeState.Idle, "Stopped waiting", words), Says());
+        Assert.Empty(_network.Opened);
+    }
+
+    private void ClicksWhileThePenIsOff(bool isPortOpen)
+    {
+        PairWithoutConnecting();
+        if (isPortOpen)
+        {
+            _window.AddDevice();
+            _window.GoHome();
+        }
+
+        // Windows gave this sleep up, so the pen stays away for a minute.
+        _server.Suspending();
+        Refresh();
+        _window.ConnectDevice();
+        Assert.Equal(HomeState.Waiting, _window.Home);
+        _world.NowMicros += TooSoonMs * World.Ms;
+    }
+
+    private void TicksForASecond()
+    {
+        for (var turn = 0; turn < 10; turn++)
+        {
+            _world.NowMicros += 100 * World.Ms;
+            _server.Tick();
+        }
+
+        _connection.Tick();
+        Refresh();
     }
 
     private (HomeState, string, string) Says() => (_window.Home, _window.HomeTitle, _window.HomeText);
@@ -215,8 +328,15 @@ public sealed partial class WindowModelTests
     public void A_double_click_on_Connect_iPad_does_not_stop_the_wait()
     {
         PairWithoutConnecting();
-        // The second click waits as long as the port takes to open.
-        _network.OnListen = () => _world.NowMicros += 3_000 * World.Ms;
+        // The second click waits as long as the port takes to open. The server has its own thread and ticks on.
+        _network.OnListen = () =>
+        {
+            for (var turn = 0; turn < 30; turn++)
+            {
+                _world.NowMicros += 100 * World.Ms;
+                _server.Tick();
+            }
+        };
         _window.ConnectDevice();
 
         _world.NowMicros += (TooSoonMs - 1) * World.Ms;

@@ -280,7 +280,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         Status = status.IsPaused ? "Paused"
             // The device chose its name, so our own word comes first.
             : connectedName is not null ? $"Connected: {connectedName}"
-            : _connection.IsOpen ? "Waiting for your iPad"
+            : _connection.IsOpen || _connection.IsWaiting ? "Waiting for your iPad"
             : "Not connected";
         if (!rows.SequenceEqual(Devices))
             Devices = rows;
