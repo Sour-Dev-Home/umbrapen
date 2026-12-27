@@ -4,8 +4,13 @@ namespace Umbrapen.Core.Protocol;
 /// The fields in front of a picture's JPEG: the view it was made for, its size in pixels, and the edges of the part
 /// of the monitor it shows, in fractions of the monitor.
 /// </summary>
+/// <remarks>
+/// <paramref name="Canvas"/> and <paramref name="Tile"/> are only for a client that takes tiles (ADR 0023): the number of the
+/// canvas that the picture begins, or 0 when no tiles follow, and the side of a tile in units of 16 pixels.
+/// </remarks>
 public readonly record struct PictureHeader(
-    byte View, ushort Width, ushort Height, float Left, float Top, float Right, float Bottom);
+    byte View, ushort Width, ushort Height, float Left, float Top, float Right, float Bottom, ushort Canvas = 0,
+    byte Tile = 0);
 
 /// <summary>
 /// What the agent's mirroring packets hold (spec-v0 §5, "Mirroring"): a picture or a keep-alive. These aren't §3
@@ -16,11 +21,19 @@ public static class PictureCodec
     /// <summary>The header this version knows and sends. A newer one may be longer.</summary>
     public const int HeaderBytes = 23;
 
+    /// <summary>The longer header, with a canvas, the size of its tiles and the length of the JPEG.</summary>
+    public const int CanvasHeaderBytes = 30;
+
     /// <summary>What is left of a packet of 1,000,000 bytes after its header and tag.</summary>
     public const int MaxBytes = 999_971;
 
     /// <summary>The longer side of a picture, in pixels (ADR 0016).</summary>
     public const int MaxSidePixels = 1920;
+
+    /// <summary>The side of a tile, in units of <see cref="TileUnitPixels"/>.</summary>
+    public const int MinTile = 2;
+    public const int MaxTile = 8;
+    public const int TileUnitPixels = 16;
 
     private const byte PictureType = 1;
     private const byte KeepAliveType = 2;
@@ -28,8 +41,8 @@ public static class PictureCodec
 
     /// <summary>
     /// Never throws. When true, a null <paramref name="picture"/> means nothing to draw: a keep-alive, "paused", or a
-    /// type this version doesn't know. Otherwise <paramref name="jpeg"/> is what follows the header, whose length the packet
-    /// gives; header bytes past <see cref="HeaderBytes"/> are ignored. The JPEG itself isn't looked at.
+    /// type this doesn't read, tiles included. Otherwise <paramref name="jpeg"/> is what follows the header, without the
+    /// padding; header bytes past the known ones are ignored. The JPEG itself isn't looked at.
     /// </summary>
     public static bool TryDecode(
         ReadOnlySpan<byte> source, out PictureHeader? picture, out ReadOnlySpan<byte> jpeg, out DecodeError error)
@@ -46,8 +59,26 @@ public static class PictureCodec
         error = Check(header);
         if (error != DecodeError.None)
             return false;
+        var rest = source[source[1]..];
+        if (source[1] >= CanvasHeaderBytes)
+        {
+            var (canvas, tile, length) = (reader.U16(), reader.U8(), reader.U32());
+            if (canvas == 0)
+                tile = 0;
+            else if (header.View == 0 || tile is < MinTile or > MaxTile)
+                error = DecodeError.OutOfRange;
+            if (error == DecodeError.None && length > rest.Length)
+                error = DecodeError.Truncated;
+            if (error != DecodeError.None)
+                return false;
+            header = header with { Canvas = canvas, Tile = tile };
+            // 0: it goes to the end.
+            if (length > 0)
+                rest = rest[..(int)length];
+        }
+
         picture = header;
-        jpeg = source[source[1]..];
+        jpeg = rest;
         return true;
     }
 
@@ -71,7 +102,10 @@ public static class PictureCodec
     public static bool IsKeepAlive(ReadOnlySpan<byte> source) => source is [KeepAliveType];
 #endif
 
-    /// <summary>Checks sizes, but not field values: the receiver rejects those.</summary>
+    /// <summary>
+    /// Checks sizes, but not field values: the receiver rejects those. The canvas isn't written, because this header is for
+    /// a client that doesn't take tiles.
+    /// </summary>
     /// <exception cref="ArgumentException">No image, too large an image, or too small a buffer.</exception>
     public static int Encode(in PictureHeader picture, ReadOnlySpan<byte> jpeg, Span<byte> destination)
     {
@@ -79,8 +113,43 @@ public static class PictureCodec
             throw new ArgumentException("The picture doesn't fit.", nameof(jpeg));
 
         var writer = new BodyWriter(destination);
+        Write(ref writer, picture, HeaderBytes);
+        writer.Bytes(jpeg);
+        return HeaderBytes + jpeg.Length;
+    }
+
+#if DEBUG
+    /// <summary>For a client that takes tiles: with the longer header, and filled up with zeros. Not used yet.</summary>
+    /// <param name="picture">The header.</param>
+    /// <param name="jpeg">The image.</param>
+    /// <param name="length">Of the content with its padding.</param>
+    /// <param name="destination">Where it goes. All <paramref name="length"/> bytes are written.</param>
+    /// <exception cref="ArgumentException">No image, or a length that is too small, too large or past the buffer.</exception>
+    public static int EncodePadded(
+        in PictureHeader picture, ReadOnlySpan<byte> jpeg, int length, Span<byte> destination)
+    {
+        if (jpeg.IsEmpty || length > Math.Min(MaxBytes, destination.Length)
+            || length - CanvasHeaderBytes < jpeg.Length)
+        {
+            throw new ArgumentException("The picture doesn't fit.", nameof(length));
+        }
+
+        var writer = new BodyWriter(destination);
+        Write(ref writer, picture, CanvasHeaderBytes);
+        writer.U16(picture.Canvas);
+        writer.U8(picture.Tile);
+        writer.U32((uint)jpeg.Length);
+        writer.Bytes(jpeg);
+        // An older picture may lie there.
+        destination[(CanvasHeaderBytes + jpeg.Length)..length].Clear();
+        return length;
+    }
+#endif
+
+    private static void Write(ref BodyWriter writer, in PictureHeader picture, byte headerBytes)
+    {
         writer.U8(PictureType);
-        writer.U8(HeaderBytes);
+        writer.U8(headerBytes);
         writer.U8(picture.View);
         writer.U16(picture.Width);
         writer.U16(picture.Height);
@@ -88,8 +157,6 @@ public static class PictureCodec
         writer.F32(picture.Top);
         writer.F32(picture.Right);
         writer.F32(picture.Bottom);
-        writer.Bytes(jpeg);
-        return HeaderBytes + jpeg.Length;
     }
 
     private static DecodeError Check(ReadOnlySpan<byte> source)

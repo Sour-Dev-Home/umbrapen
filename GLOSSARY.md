@@ -37,6 +37,8 @@ In development builds of the agent only, with a start option ([ADR 0016](docs/ad
 | **Capture** (`ScreenCapture`) | Taking a picture of the real screen, with Windows' Desktop Duplication |
 | **Cut** (`MirrorScope.Cut`) | The agreed area in a picture of the monitor. The graphics card copies only that, so the agent never holds the rest of the monitor. A picture shows the view, which is cut out of that |
 | **Backdrop** (`Backdrop`) | A small, less sharp picture of the whole agreed area, which the iPad keeps behind the sharp one of the view, so that a moving view uncovers no empty edge. It never counts as "the iPad shows the picture" |
+| **Canvas** (`PictureCanvas`) | The lasting picture that the iPad keeps of the view, which a whole picture begins and tiles then change (ADR 0023, not used yet) |
+| **Tile, piece** (`TilePiece`, `PictureTiles.Piece`) | A square of the canvas's grid, and a rectangle of whole tiles that is compressed by itself |
 | **Loss** (`PictureLoss`) | The source can't read the screen any more. It always ends mirroring; the reason is "unknown" unless it is certain |
 
 ## Events and lost strokes

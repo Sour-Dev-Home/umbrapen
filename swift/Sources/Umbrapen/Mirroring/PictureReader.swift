@@ -18,6 +18,12 @@ public enum PictureEvent: Sendable, Equatable {
     /// picture of the view shows,** so also after "paused", isn't drawn: call `handled(_:)` at once, as the page does. If a
     /// picture that is still current can't be decoded, call `stop()`, close the connection and wipe what shows.
     case picture(Picture, PictureToken)
+    /// Only for an app with `Capabilities.takesTiles`: what changed of the last picture of the view. Compare its `view` and
+    /// `canvas` with that picture's. Decode all pieces and compare each one's size, ask `isCurrent(_:)`, paint them into that
+    /// picture and show them all at once, then call `handled(_:)`. If one can't be decoded, show none and do as for a
+    /// picture. **Without pieces** paint nothing, and call `handled(_:)` at the display's next update, when pieces that
+    /// came now would have been answered: the time must not tell that it was empty.
+    case tiles(PictureTiles, PictureToken)
     /// Remove the last picture and its backdrop from the screen and from memory, don't only cover them, and then call
     /// `handled(_:)`.
     case paused(PictureToken)
@@ -53,13 +59,24 @@ public final class PictureReader {
 
     /// The agent's own limit of packets on their way, keep-alives included.
     private static let maxUnanswered = 2
+
+    /// A packet that passed every check, and what is left to do for its answer.
+    private enum Taken {
+        case picture(Picture)
+        case tiles(PictureTiles)
+        case paused
+        case nothing
+    }
+
     /// The PC sends a keep-alive after 1 s without a packet, and "paused" as often. It gives up after 3 s too.
     private static let maxSilentUs: Int64 = 3_000_000
 
     private let channel: PictureChannel
     private let owner = PictureToken.Owner()
     /// What was taken and isn't answered yet, the oldest first.
-    private var waiting: [PictureContent] = []
+    private var waiting: [Taken] = []
+    /// Of the last whole picture that was taken, also while that one still waits: packets are checked in their order.
+    private var canvas: PictureCanvas?
     /// Whether the app has been given the oldest one that waits.
     private var isHandedOver = false
     /// The number that the next answer carries.
@@ -88,12 +105,31 @@ public final class PictureReader {
     public func receive(_ packet: [UInt8]) -> PictureStep {
         guard !isStopped else { return PictureStep() }
         guard nextAnswer > 0, waiting.count < Self.maxUnanswered, let bytes = channel.open(packet),
-            case .success(let content) = PictureCodec.decode(bytes)
+            case .success(let content) = PictureCodec.decode(bytes), let taken = take(content)
         else { return fail() }
-        if case .picture(let picture) = content, !picture.hasItsOwnSize { return fail() }
         silentSinceUs = nil
-        waiting.append(content)
+        waiting.append(taken)
         return goOn()
+    }
+
+    /// Nil for what can't be shown: a JPEG that isn't as announced, or tiles that don't fit the last whole picture.
+    private func take(_ content: PictureContent) -> Taken? {
+        switch content {
+        case .picture(let picture):
+            guard picture.hasAWholeJpeg else { return nil }
+            // A backdrop lies behind the canvas and changes nothing of it.
+            if !picture.isBackdrop { canvas = PictureCanvas(beginningWith: picture) }
+            return .picture(picture)
+        case .tiles(let packet) where packet.pieces.isEmpty:
+            return canvas.map { .tiles($0.withoutPieces) } ?? .nothing
+        case .tiles(let packet):
+            return canvas?.tiles(of: packet).map(Taken.tiles)
+        case .paused:
+            canvas = nil
+            return .paused
+        case .nothing:
+            return .nothing
+        }
     }
 
     /// **The app must call it several times a second** for as long as the connection lasts, with a clock that never goes back:
@@ -137,6 +173,7 @@ public final class PictureReader {
         isStopped = true
         isHandedOver = false
         waiting = []
+        canvas = nil
         channel.close()
     }
 
@@ -147,6 +184,7 @@ public final class PictureReader {
             let token = PictureToken(owner: owner, number: nextAnswer)
             switch content {
             case .picture(let picture): step.event = .picture(picture, token)
+            case .tiles(let tiles): step.event = .tiles(tiles, token)
             case .paused: step.event = .paused(token)
             case .nothing:
                 waiting.removeFirst()

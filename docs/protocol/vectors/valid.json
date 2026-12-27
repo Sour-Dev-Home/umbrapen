@@ -15,14 +15,28 @@
  },
  {
   "name": "hello from the app with every known and one unknown capability",
-  "hex": "0001150001000000000002ff800080504400008b44",
+  "hex": "0001150001000000000002ff810080504400008b44",
   "message": {
    "seq": 1,
    "type": "Hello",
    "min_ver": 0,
    "max_ver": 0,
    "client_kind": 2,
-   "caps": 33023,
+   "caps": 33279,
+   "surface_w_pt": 834.0,
+   "surface_h_pt": 1112.0
+  }
+ },
+ {
+  "name": "hello from an app that takes tiles",
+  "hex": "000115000100000000000203010080504400008b44",
+  "message": {
+   "seq": 1,
+   "type": "Hello",
+   "min_ver": 0,
+   "max_ver": 0,
+   "client_kind": 2,
+   "caps": 259,
    "surface_w_pt": 834.0,
    "surface_h_pt": 1112.0
   }

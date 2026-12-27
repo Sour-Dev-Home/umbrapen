@@ -496,7 +496,7 @@ class CheckCommand(unittest.TestCase):
         self.make_passing_repo()
         folder = "docs/protocol/vectors"
         shutil.copy(ROOT / folder / "make_vectors.py", self.tmp / folder / "make_vectors.py")
-        files = ("valid.json", "invalid.json", "pictures.json", "views.json", "pairing-codes.json")
+        files = ("valid.json", "invalid.json", "pictures.json", "tiles.json", "views.json", "pairing-codes.json")
         for name in files:
             shutil.copy(ROOT / folder / name, self.tmp / folder / name)
         self.assertEqual(self.run_check("public")[0], 0)

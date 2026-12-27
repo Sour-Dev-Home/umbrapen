@@ -200,6 +200,9 @@ def mirroring() -> dict:
         return sealed(key, counter, plaintext, session=mirroring, kind=kind)
 
     picture = struct.pack("<BBBHHffff", 1, 23, 3, 4, 2, 0.0, 0.0, 1.0, 1.0) + b"\xff\xd8\xff\xd9"
+    # One piece at column 1, row 0, for canvas 5 of view 3, and 3 bytes of padding.
+    tiles = (struct.pack("<BBBHBB", 4, 7, 3, 5, 1, 9) + struct.pack("<BBBBBI", 1, 1, 0, 1, 1, 4)
+             + b"\xff\xd8\xff\xd9" + bytes(3))
 
     def message(name: str, sender: str, counter: int, plaintext: bytes) -> dict:
         return {"name": name, "from": sender, "counter": str(counter), "plaintext": plaintext.hex(),
@@ -250,6 +253,7 @@ def mirroring() -> dict:
             message("the client opens the connection", "client", 0, struct.pack("<BBHIQ", 0, 0x41, 16, 1, 0)),
             message("a keep-alive", "agent", 0, b"\x02"),
             message("a picture", "agent", 1, picture),
+            message("tiles with padding", "agent", 2, tiles),
             message("a counter that needs all 8 bytes", "agent", 0x0102030405060708, picture),
             message("the last counter that Noise allows", "client", 2**64 - 2, struct.pack("<BBHIQ", 0, 0x41, 16, 1, 0)),
         ],

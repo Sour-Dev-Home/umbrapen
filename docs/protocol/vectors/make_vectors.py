@@ -1,5 +1,5 @@
-"""Writes the shared test vectors, valid.json, invalid.json, pictures.json, views.json and pairing-codes.json, next to
-this script.
+"""Writes the shared test vectors, valid.json, invalid.json, pictures.json, tiles.json, views.json and pairing-codes.json,
+next to this script.
 
 Usage: python docs/protocol/vectors/make_vectors.py [--check]
 
@@ -163,8 +163,10 @@ def valid() -> list[dict]:
     hello_fields = {"type": "Hello", "min_ver": 0, "max_ver": 0, "client_kind": 1, "caps": 6, "surface_w_pt": 834.0,
                     "surface_h_pt": 1112.0}
     add("hello from the web page", message(0x01, hello()), hello_fields)
-    add("hello from the app with every known and one unknown capability", message(0x01, hello(kind=2, caps=0x80FF)),
-        hello_fields | {"client_kind": 2, "caps": 0x80FF})
+    add("hello from the app with every known and one unknown capability", message(0x01, hello(kind=2, caps=0x81FF)),
+        hello_fields | {"client_kind": 2, "caps": 0x81FF})
+    add("hello from an app that takes tiles", message(0x01, hello(kind=2, caps=0x103)),
+        hello_fields | {"client_kind": 2, "caps": 0x103})
     add("hello with bytes appended by a newer minor version", message(0x01, hello() + b"\x01\x02\x03"), hello_fields,
         reencodes=False)
     add("hello from an app that applies its own pen feel", message(0x01, hello(kind=2, caps=0x83)),
@@ -403,7 +405,7 @@ def pictures() -> list[dict]:
     good("a longer header of a newer minor version", extra=b"\x01\x02\x03")
     good("the longest header", extra=bytes(255 - PICTURE_HEADER))
     ignored("content type 0 is ignored", picture(kind=0))
-    ignored("an unknown content type is ignored", picture(kind=4))
+    ignored("an unknown content type is ignored", picture(kind=127))
     ignored("an unknown content type alone", b"\xff")
     bad("nothing", b"", "TooShort")
     bad("keep-alive with a byte after it", b"\x02\x00", "LengthMismatch")
@@ -431,6 +433,195 @@ def pictures() -> list[dict]:
         area = [0.0, 0.0, 0.5, 0.5]
         area[index] = None
         bad(f"a NaN area {title}", picture(area=tuple(area)), "NotANumber")
+    return out
+
+
+def jpeg_of(width: int, height: int, frame: int = 0xC0, end: bytes = b"\xff\xd9") -> bytes:
+    """The markers of a JPEG of that size, without a picture behind them."""
+    header = struct.pack(">BHH", 8, height, width) + bytes((1, 1, 0x11, 0))
+    return b"\xff\xd8\xff" + bytes([frame]) + struct.pack(">H", len(header) + 2) + header + end
+
+
+def canvas(number: int = 5, tile: int = 4, view: int = 3, width: int = 200, height: int = 100,
+           jpeg: bytes | None = None, jpeg_length: int | None = None, padding: bytes = b"",
+           newer: bytes = b"") -> bytes:
+    """A whole picture with the longer header. As it stands: 4 by 2 tiles of 64 pixels, of which the last column is 8 wide
+    and the last row 36 high."""
+    jpeg = jpeg_of(width, height) if jpeg is None else jpeg
+    extra = struct.pack("<HBI", number, tile, len(jpeg) if jpeg_length is None else jpeg_length) + newer
+    return picture(view=view, width=width, height=height, area=(0.0, 0.0, 1.0, 1.0), jpeg=jpeg + padding, extra=extra)
+
+
+def piece(column: int = 0, row: int = 0, columns: int = 1, rows: int = 1, data: bytes = b"\x01", kind: int = 1,
+          length: int | None = None) -> tuple[bytes, bytes, dict]:
+    """The entry of a piece, its data, and what a decoder makes of both."""
+    entry = struct.pack("<BBBBBI", kind, column, row, columns, rows, len(data) if length is None else length)
+    return entry, data, {"column": column, "row": row, "columns": columns, "rows": rows, "data": data.hex()}
+
+
+def tiles(pieces: list[tuple], number: int = 5, view: int = 3, count: int | None = None, header: int | None = None,
+          entry: int | None = None, newer: bytes = b"", newer_entry: bytes = b"", padding: bytes = b"") -> bytes:
+    """A packet of type 4. `newer` and `newer_entry` are what a newer sender adds to the header and to each entry."""
+    return (struct.pack("<BBBHBB", 4, 7 + len(newer) if header is None else header, view, number,
+                        len(pieces) if count is None else count, 9 + len(newer_entry) if entry is None else entry)
+            + newer + b"".join(e + newer_entry for e, _, _ in pieces) + b"".join(data for _, data, _ in pieces) + padding)
+
+
+def tile_packets() -> list[dict]:
+    """What only a client with `caps` bit 8 gets (spec-v0 section 5, "Tiles"), read without knowing the canvas."""
+    out: list[dict] = []
+
+    def add(title: str, data: bytes, fields: dict) -> None:
+        out.append({"name": title, "hex": data.hex()} | fields)
+
+    def whole(title: str, number: int = 5, tile: int = 4, view: int = 3, reencodes: bool = True,
+              jpeg: bytes = jpeg_of(200, 100), padding: bytes = b"", **change: object) -> None:
+        kept = jpeg if change.get("jpeg_length") != 0 else jpeg + padding
+        fields = {"picture": {"view": view, "width": 200, "height": 100, "canvas": number, "tile": tile if number else 0,
+                              "jpeg": kept.hex()}}
+        add(title, canvas(number=number, tile=tile, view=view, jpeg=jpeg, padding=padding, **change),
+            fields | ({} if reencodes else {"reencodes": False}))
+
+    def good(title: str, pieces: list[tuple], view: int = 3, number: int = 5, reencodes: bool = True,
+             **change: object) -> None:
+        fields = {"tiles": {"view": view, "canvas": number, "pieces": [fields for _, _, fields in pieces]}}
+        add(title, tiles(pieces, view=view, number=number, **change),
+            fields | ({} if reencodes else {"reencodes": False}))
+
+    def bad(title: str, data: bytes, error: str) -> None:
+        add(title, data, {"error": error})
+
+    whole("a whole picture that begins a canvas")
+    whole("the largest canvas number and the largest tiles", number=0xFFFF, tile=8)
+    whole("the smallest tiles", tile=2)
+    whole("a whole picture with padding", padding=bytes(9))
+    whole("a whole picture whose JPEG goes to the end", jpeg_length=0, padding=b"\x07", reencodes=False)
+    whole("a whole picture that no tiles follow", number=0, tile=0)
+    whole("a tile size without a canvas means nothing", number=0, tile=200, reencodes=False)
+    whole("a backdrop with padding", number=0, tile=0, view=0, padding=bytes(3))
+    whole("a whole picture with a newer, longer header", newer=b"\x01\x02", padding=bytes(2), reencodes=False)
+    add("a header one byte short of the canvas's fields is today's",
+        picture(width=200, height=100, area=(0.0, 0.0, 1.0, 1.0), jpeg=b"\x01", extra=bytes([5, 0, 4, 1, 0, 0])),
+        {"picture": {"view": 3, "width": 200, "height": 100, "canvas": 0, "tile": 0, "jpeg": "01"}, "reencodes": False})
+    for length, error in ((PICTURE_HEADER + 1, "LengthMismatch"), (29, "LengthMismatch"), (30, "Truncated")):
+        bad(f"a header length of 30 in a packet of {length} bytes", canvas()[:length], error)
+    bad("a canvas for a backdrop", canvas(view=0), "OutOfRange")
+    bad("tiles of 16 pixels", canvas(tile=1), "OutOfRange")
+    bad("tiles of 144 pixels", canvas(tile=9), "OutOfRange")
+    bad("a JPEG length past the packet", canvas(jpeg_length=len(jpeg_of(200, 100)) + 1), "Truncated")
+    bad("the largest JPEG length", canvas(jpeg_length=2**32 - 1), "Truncated")
+    bad("a canvas without image bytes", canvas(jpeg=b""), "Truncated")
+    bad("a canvas of no width", canvas(width=0), "OutOfRange")
+
+    good("one tile", [piece(1, 1, data=b"\x01\x02\x03")])
+    good("two pieces in the order of their entries",
+         [piece(2, 0, 2, 1, b"\xaa\xbb"), piece(0, 1, 1, 1, b"\xcc")], view=255, number=0xFFFF)
+    good("as many pieces as allowed", [piece(i, 0, data=bytes([i])) for i in range(32)])
+    good("the last tile of the largest grid", [piece(59, 59)])
+    good("a piece as large as the largest grid", [piece(0, 0, 60, 60)])
+    good("padding of one byte", [piece()], padding=b"\x00")
+    good("padding that isn't zeros is ignored", [piece()], padding=b"\x05\x06", reencodes=False)
+    good("a newer, longer header", [piece(3, 1)], newer=b"\x01\x02\x03", reencodes=False)
+    good("the longest header", [piece(3, 1)], newer=bytes(248), reencodes=False)
+    good("newer, longer entries", [piece(1, 0), piece(2, 0, data=b"\x02\x03")], newer_entry=b"\x09\x08",
+         reencodes=False)
+    good("the longest entries", [piece(1, 0), piece(2, 0)], newer_entry=bytes(246), reencodes=False)
+    good("no pieces", [], view=0, number=0)
+    good("no pieces, with padding", [], view=0, number=0, padding=bytes(40))
+    good("no pieces, for a canvas", [], padding=bytes(2))
+
+    one = tiles([piece()])
+    bad("tiles, one byte short of a header", tiles([])[:6], "Truncated")
+    bad("tiles, the type alone", b"\x04", "Truncated")
+    bad("tiles, a header length below the known header", tiles([piece()], header=6), "LengthMismatch")
+    bad("tiles, a header length of 0", tiles([piece()], header=0), "LengthMismatch")
+    bad("tiles, a header length past the packet", tiles([piece()], header=len(one) + 1), "LengthMismatch")
+    bad("tiles, entries below the known length", tiles([piece()], entry=8), "LengthMismatch")
+    bad("no pieces, but entries of no length", tiles([], entry=0), "LengthMismatch")
+    bad("33 pieces", tiles([piece(i, 0) for i in range(33)]), "OutOfRange")
+    bad("255 pieces named, one there", tiles([piece()], count=255), "OutOfRange")
+    bad("the entries end one byte early", tiles([piece(data=b"")])[:-1], "Truncated")
+    bad("more pieces named than entries fit", tiles([piece()], count=2), "Truncated")
+    bad("tiles for view 0", tiles([piece()], view=0), "OutOfRange")
+    bad("tiles for canvas 0", tiles([piece()], number=0), "OutOfRange")
+    for title, change in (("of kind 0", {"kind": 0}), ("of an unknown kind", {"kind": 2}),
+                          ("without columns", {"columns": 0}), ("without rows", {"rows": 0}),
+                          ("without data", {"data": b""}),
+                          ("one column past the largest grid", {"column": 1, "columns": 60}),
+                          ("one row past the largest grid", {"row": 60}),
+                          ("whose columns pass a byte", {"column": 255, "columns": 255}),
+                          ("whose rows pass a byte", {"row": 255, "rows": 255}),
+                          ("whose columns come to 0 in a byte", {"column": 255, "columns": 1}),
+                          ("whose rows come to 0 in a byte", {"row": 255, "rows": 1})):
+        bad(f"a piece {title}", tiles([piece(**change)]), "OutOfRange")
+        bad(f"a second piece {title}", tiles([piece(), piece(**change)], padding=bytes(4)), "OutOfRange")
+    bad("a piece one byte longer than the packet", tiles([piece(length=2)]), "Truncated")
+    bad("the second piece one byte longer than the packet", tiles([piece(), piece(1, 0, length=2)]), "Truncated")
+    bad("the largest length", tiles([piece(length=2**32 - 1)]), "Truncated")
+    bad("lengths that come to 1 in 32 bits",
+        tiles([piece(length=2**32 - 1), piece(1, 0, length=2)], padding=bytes(9)), "Truncated")
+    return out
+
+
+def tile_sequences() -> list[dict]:
+    """Packets one after another, and which of them a reader takes that keeps the canvas (spec-v0 section 5, "Tiles").
+
+    `pieces` is where they lie on the canvas: left, top, width and height in pixels. `of_jpeg` marks a refusal that takes
+    a look at the JPEG itself."""
+    out: list[dict] = []
+    paused, keep_alive = b"\x03", b"\x02"
+    backdrop = picture(view=0, width=96, height=54, area=(0.0, 0.0, 1.0, 1.0), jpeg=jpeg_of(96, 54))
+    begin = canvas()
+
+    def part(column: int, row: int, columns: int, rows: int, width: int, height: int, **kind: object) -> tuple:
+        return piece(column, row, columns, rows, jpeg_of(width, height, **kind))
+
+    corner = tiles([part(0, 0, 1, 1, 64, 64)])
+    in_corner = [[0, 0, 64, 64]]
+
+    def add(title: str, *steps: tuple, **more: bool) -> None:
+        """Each step is a packet and what comes of it: None when it is refused, else the places of its pieces."""
+        packets = [{"hex": data.hex(), "taken": places is not None} | ({"pieces": places} if places else {})
+                   for data, places in steps]
+        out.append({"name": title, "packets": packets} | more)
+
+    add("tiles on their canvas", (begin, []), (corner, in_corner), (corner, in_corner))
+    add("the cut-off last column and row", (begin, []),
+        (tiles([part(3, 0, 1, 1, 8, 64), part(0, 1, 2, 1, 128, 36), part(3, 1, 1, 1, 8, 36)]),
+         [[192, 0, 8, 64], [0, 64, 128, 36], [192, 64, 8, 36]]))
+    add("the whole canvas in one piece", (begin, []), (tiles([part(0, 0, 4, 2, 200, 100)]), [[0, 0, 200, 100]]))
+    add("tiles of another size", (canvas(tile=8), []),
+        (tiles([part(1, 0, 1, 1, 72, 100)]), [[128, 0, 72, 100]]))
+    add("a keep-alive and a backdrop leave the canvas", (begin, []), (keep_alive, []), (backdrop, []),
+        (corner, in_corner))
+    add("no pieces before a canvas, on one and after a pause", (tiles([], view=0, number=0, padding=bytes(5)), []),
+        (begin, []), (tiles([], view=0, number=0), []), (paused, []), (tiles([]), []))
+    add("tiles before any picture", (corner, None))
+    add("tiles after a backdrop alone", (backdrop, []), (corner, None))
+    add("tiles after a picture with today's header",
+        (picture(width=200, height=100, area=(0.0, 0.0, 1.0, 1.0), jpeg=jpeg_of(200, 100)), []), (corner, None))
+    add("tiles after a picture that none should follow", (begin, []), (canvas(number=0, tile=0), []), (corner, None))
+    add("tiles after a pause", (begin, []), (paused, []), (corner, None))
+    add("tiles for the canvas before", (begin, []), (canvas(number=6), []), (corner, None))
+    add("tiles for the next canvas", (begin, []), (tiles([part(0, 0, 1, 1, 64, 64)], number=6), None))
+    add("tiles for another view", (begin, []), (tiles([part(0, 0, 1, 1, 64, 64)], view=4), None))
+    add("a new canvas after a pause", (begin, []), (paused, []), (canvas(number=6), []),
+        (tiles([part(1, 0, 1, 1, 64, 64)], number=6), [[64, 0, 64, 64]]))
+    add("a piece one column outside", (begin, []), (tiles([part(4, 0, 1, 1, 64, 64)]), None))
+    add("a piece that reaches one row outside", (begin, []), (tiles([part(0, 1, 1, 2, 64, 36)]), None))
+    add("the same tile twice", (begin, []), (tiles([part(1, 0, 1, 1, 64, 64)] * 2), None))
+    add("pieces that overlap in one tile", (begin, []),
+        (tiles([part(0, 0, 2, 2, 128, 100), part(1, 1, 2, 1, 128, 36)]), None))
+    for title, width, height, kind in (("one pixel too wide", 65, 64, {}), ("one pixel too high", 64, 65, {}),
+                                       ("of a size with nothing to do with it", 60_000, 60_000, {}),
+                                       ("that is progressive", 64, 64, {"frame": 0xC2}),
+                                       ("without its end marker", 64, 64, {"end": b""}),
+                                       ("with a byte after its end marker", 64, 64, {"end": b"\xff\xd9\x00"})):
+        add(f"a piece with a JPEG {title}", (begin, []),
+            (tiles([part(1, 0, 1, 1, 64, 64), part(0, 0, 1, 1, width, height, **kind)]), None), of_jpeg=True)
+    add("a last column with a JPEG that isn't cut off", (begin, []), (tiles([part(3, 0, 1, 1, 64, 64)]), None),
+        of_jpeg=True)
+    add("a whole picture without its end marker", (canvas(jpeg=jpeg_of(200, 100, end=b"")), None), of_jpeg=True)
     return out
 
 
@@ -647,15 +838,17 @@ def main(check: bool) -> int:
     folder = pathlib.Path(__file__).resolve().parent
     stale = 0
     for file, vectors in (("valid.json", valid()), ("invalid.json", invalid()), ("pictures.json", pictures()),
+                          ("tiles.json", {"packets": tile_packets(), "sequences": tile_sequences()}),
                           ("views.json", views()), ("pairing-codes.json", pairing_codes())):
-        names = [v["name"] for v in vectors]
+        parts = list(vectors.values()) if isinstance(vectors, dict) else [vectors]
+        names = [v["name"] for part in parts for v in part]
         if len(names) != len(set(names)):
             sys.exit(f"{file}: two vectors share a name")
         text = json.dumps(vectors, indent=1, ensure_ascii=False) + "\n"
         path = folder / file
         if not check:
             path.write_text(text, encoding="utf-8", newline="\n")
-            print(f"{file}: {len(vectors)} vectors")
+            print(f"{file}: {len(names)} vectors")
         elif not path.is_file() or path.read_text(encoding="utf-8") != text:
             print(f"{file} differs from what make_vectors.py writes. Change the script, then run it")
             stale += 1

@@ -66,7 +66,18 @@ struct JpegSize: Equatable {
     }
 }
 
+extension JpegSize {
+    /// Whether the JPEG gives itself this size and wasn't cut short: its last two bytes are the end marker. What follows the
+    /// start of the first scan isn't searched, so whoever decodes it compares the size once more.
+    static func isWhole(_ jpeg: [UInt8], width: Int, height: Int) -> Bool {
+        guard jpeg.suffix(2).elementsEqual([Marker.fill, Marker.end]), let size = JpegSize(in: jpeg) else {
+            return false
+        }
+        return Int(size.width) == width && Int(size.height) == height
+    }
+}
+
 extension Picture {
-    /// Whether the JPEG is as large as the header says, whose size is within the limits.
-    var hasItsOwnSize: Bool { JpegSize(in: jpeg) == JpegSize(width: width, height: height) }
+    /// Whether the JPEG is whole and as large as the header says, whose size is within the limits.
+    var hasAWholeJpeg: Bool { JpegSize.isWhole(jpeg, width: Int(width), height: Int(height)) }
 }

@@ -32,6 +32,8 @@
   below, and the "70 minutes". On the same day: Umbrapen's window will be kept out of captures from the mirroring question until mirroring is over, besides the code and
   "Allow", which replaces the decision of 2026-12-23 ("Our own windows"); and the first release may go out without step 7 (lower quality), unless
   the pen's network time (p95) on weak Wi-Fi rises by over 5 ms
+- **Proposed on 2026-12-26: [0023](0023-pictures-in-tiles.md), pictures in tiles,** which would carry out "Format, next" and step 9. Until it
+  is accepted, this record counts as it stands
 - Facts: [capture](../raw-sources/ms-screen-capture-apis.md),
   [encoders and crash reports](../raw-sources/ms-video-encoders-and-crash-dumps.md),
   [Safari and noble](../raw-sources/safari-video-decoder-canvas-and-noble-speed.md),

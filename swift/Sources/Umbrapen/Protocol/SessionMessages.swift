@@ -45,6 +45,9 @@ public struct Capabilities: OptionSet, Sendable {
     /// The app changes the pressure itself, so the PC puts no curve on top (ADR 0017). Only for an app that does: a touch
     /// with a pressure of 0 then hovers, and any above 0 draws.
     public static let ownPenFeel = Self(rawValue: 1 << 7)
+    /// The app shows pictures in tiles (ADR 0023). Only for an app that does what `PictureEvent.tiles` says: the PC then sends
+    /// just what changed. No PC does it yet.
+    public static let takesTiles = Self(rawValue: 1 << 8)
 }
 
 public struct HelloAck: Sendable, Equatable {

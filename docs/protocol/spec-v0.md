@@ -52,7 +52,7 @@ Little-endian. Every message starts with an 8-byte header:
 
 | Type | Name | Direction | Body |
 |---|---|---|---|
-| 0x01 | `Hello` | client → agent | `min_ver u8, max_ver u8, client_kind u8 (1 web, 2 native)`, `caps u16` (hover, angles, coalesced, predicted, estimates, squeeze, double-tap, own pen feel), `surface_w_pt f32, surface_h_pt f32` |
+| 0x01 | `Hello` | client → agent | `min_ver u8, max_ver u8, client_kind u8 (1 web, 2 native)`, `caps u16` (hover, angles, coalesced, predicted, estimates, squeeze, double-tap, own pen feel, takes tiles), `surface_w_pt f32, surface_h_pt f32` |
 | 0x02 | `HelloAck` | agent → client | `version u8`, `max_rate_hz u16`, `contact_timeout_ms u16`, `range_timeout_ms u16`, then for a client with its own pen feel the user's curve: `start f32, end f32, power f32, count u8` (0 to 6) and `count` times `along f32, up f32` (20 to 68 bytes in all) |
 | 0x03 | `PairingKey` | agent → client | `key_id 16 bytes, key 32 bytes`: the new device key. Only in a session opened with a QR secret (§5) |
 | 0x04 | `PairingKeyAck` | client → agent | `key_id 16 bytes`, sent once the client has stored the key |
@@ -76,7 +76,8 @@ Little-endian. Every message starts with an 8-byte header:
 altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 
 **Values:**
-- `caps` bits, from bit 0: hover, angles, coalesced, predicted, estimates, squeeze, double-tap, own pen feel.
+- `caps` bits, from bit 0: hover, angles, coalesced, predicted, estimates, squeeze, double-tap, own pen feel, takes tiles.
+  No client sets bit 8 yet (§5, "Tiles").
 - **`caps` bit 7, own pen feel:** the client changes the pressure itself before it sends it, so the agent puts no curve on
   top (§4 rule 9, [ADR 0017](../adr/0017-adjustable-pressure-curve.md)). The first `Hello` of a session decides it for all of
   the session. The web page never sets it. An agent that doesn't know the bit ignores it, puts its curve on top and tells none.
@@ -625,6 +626,7 @@ keep-alive or "paused", each one higher.
 | 1 | A picture | `type u8, header_length u8, view u8, width u16, height u16, left f32, top f32, right f32, bottom f32`, then the JPEG (at least 1 byte) |
 | 2 | Keep-alive | `type u8`, nothing after it |
 | 3 | Paused | `type u8`, nothing after it. The client wipes the last picture, then answers |
+| 4 | Tiles | See "Tiles" below. Not used yet |
 
 - `header_length` counts the header's bytes from `type`: 23 as written here. A newer minor version appends fields and
   sends a larger number; the receiver ignores the extra bytes, as with a message's (§3), and the JPEG starts after them.
@@ -641,7 +643,76 @@ keep-alive or "paused", each one higher.
   then `width` and `height` (`OutOfRange`), NaN in the area (`NotANumber`) and the area (`OutOfRange`). The JPEG isn't
   looked at here: whoever decodes it must not trust its own size to match. The page reads the size in the JPEG's frame
   header first, and closes the connection when there is none or it differs from `width` and `height`. The native app does
-  too, and takes only a baseline JPEG (frame header 0xC0), the one kind that the agent makes.
+  too, and takes only a baseline JPEG (frame header 0xC0) that ends with its end marker, `FF D9`: the one kind that the agent
+  makes.
+
+### Tiles
+
+**Not used yet.** Both codecs read and write this, and the Swift reader checks it, but no client says that it takes tiles and the agent
+sends none ([ADR 0023](../adr/0023-pictures-in-tiles.md), step 2). A release's agent has none of it, but for reading the longer
+header and for the name of `caps` bit 8 (`Hello.TakesTiles` and `CanTakeTiles`), which nothing there asks for. Until something sends
+it, it may change.
+
+The *canvas* is the lasting picture that the client keeps of a view. A *tile* is a square of its grid. A *piece* is a rectangle of
+whole tiles, compressed by itself. A *whole picture* is a type 1 with a `view` that isn't 0.
+
+- **`caps` bit 8, takes tiles.** The first `Hello` of a session decides for all of the session, as with bit 7. **Only a client
+  with the bit gets type 4, the longer header below and padding.** Any other would answer a type 4 and show nothing, and the agent would
+  take an old picture for the present one. An agent that doesn't know the bit sends whole pictures as above.
+
+**The longer header of type 1:** `header_length` is 30, and after `bottom` come
+
+| Offset | Field | Meaning |
+|---|---|---|
+| 23 | `canvas u16` | The canvas that this whole picture begins: 1 to 65,535, then 1 again. 0: no tiles follow it |
+| 25 | `tile u8` | The side of a tile in units of 16 pixels, 2 to 8. Means nothing when `canvas` is 0 |
+| 26 | `jpeg_length u32` | The JPEG's bytes. What follows them is padding. 0: the JPEG goes to the end |
+
+- A `header_length` from 23 to 29 is read as 23, and what is past 30 is ignored. After the checks above: a `canvas` with `view` 0, or
+  with a `tile` outside 2 to 8, is `OutOfRange`; then a `jpeg_length` past the packet's end is `Truncated`.
+- The canvas has the picture's size, part of the monitor and view. The grid begins at its top left corner, with
+  `ceil(width / side)` columns and `ceil(height / side)` rows, 60 each at most. The last column and row may be cut off.
+- **Every whole picture replaces the canvas,** also one with `canvas` 0, which leaves none. "Paused" and the end of the connection
+  remove it. A backdrop and a keep-alive leave it as it is.
+
+**Type 4, tiles:** `type u8, header_length u8, view u8, canvas u16, count u8, entry_length u8` (7 bytes), then `count` entries of
+`kind u8, column u8, row u8, columns u8, rows u8, length u32` (9 bytes), then the pieces' data in the same order, then padding.
+
+- `header_length` and `entry_length` are 7 and 9 as written here. Larger ones are a newer minor version's, and their extra bytes are
+  ignored.
+- `view` and `canvas` are those of the canvas. `count` is 0 to 32. `kind` is 1, a JPEG. **A new `kind` needs a new `caps` bit,**
+  because a client that can't show a piece can't leave it out.
+- `column` and `row` are the piece's top left tile, `columns` and `rows` how many tiles it covers, and `length` its bytes. Each JPEG is
+  as large as its piece, less what the canvas's edge cuts off.
+- **A piece needs nothing from an earlier one,** and pieces never overlap, so their order means nothing.
+- **`count` 0** says nothing about the screen. To the agent it is a keep-alive in every way. It needs no canvas, and its `view` and
+  `canvas` mean nothing.
+- **The answer** covers the whole packet. It goes out once all pieces were painted without an error and shown together; if that fails, the
+  client wipes and closes. For `count` 0 it goes out at the display update at which pieces that came at that moment would
+  have been answered, or at once while there is no canvas, so that its time doesn't tell that the packet was empty.
+- **No answer to a type 4 ends a hold of the pen** after a pause or a loss, whatever its `count`: only that to a whole picture does.
+
+**A decoder checks,** before it reserves memory for the data or decodes anything, in this order. Sums are made in at least 32 bits,
+those of lengths in 64: in a byte, 255 + 255 would stop a Swift program or come to 254 in C#.
+1. Fewer than 7 bytes: `Truncated`. A `header_length` under 7 or over the packet's length, or an `entry_length` under 9:
+   `LengthMismatch`. A `count` over 32: `OutOfRange`.
+2. Entries that don't fit in the packet: `Truncated`. A `view` or `canvas` of 0 with a `count` above 0: `OutOfRange`.
+3. In each entry another `kind`, a `columns`, `rows` or `length` of 0, or a `column + columns` or `row + rows` over 60: `OutOfRange`.
+4. Lengths that together pass the packet's end: `Truncated`.
+
+**Whoever keeps the canvas then checks,** and closes the connection otherwise: there is a canvas with this number and view, each
+piece lies in its grid, no tile is covered twice, and each JPEG is baseline, gives itself exactly its piece's size before its first scan and
+ends with `FF D9`. What follows the start of the first scan isn't searched, so the size is compared once more after decoding. **If one
+piece fails, none is shown.**
+
+**The agent checks before it seals a type 4:** its canvas's header still lies in the agreed area, the canvas belongs to the present view,
+and the last look at the monitor and the lock (ADR 0016) comes after the pieces are made. A type 4 names no area itself, so nothing else
+would notice. If one fails, it isn't sent, and the next picture is a whole one or none.
+
+**Sizes** (decided on 2026-12-27, for the step that sends them). Each type 1 and 4 to a client with the bit is padded inside the seal. As sealed, it has
+8,000, 16,000, 32,000 or 64,000 bytes, a multiple of 64,000 up to 960,000, or exactly 1,000,000. Keep-alives and "paused" aren't
+padded. A packet of the later sharpening always has 64,000. **Padding is zeros,** written anew for each packet. The receiver doesn't
+look at it.
 
 ## 6. Agent-side seams (C#)
 
@@ -889,6 +960,10 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
 - `"reencodes": false` marks a valid input that an encoder would write differently (extra bytes, another NaN).
 - `pictures.json` holds what the agent's mirroring packets carry (§5, "Mirroring"): `{ "name", "hex", "picture" }`
   (null for a keep-alive, "paused" or an unknown type, with `"paused": true` for the second) or `{ "name", "hex", "error" }`, with `"reencodes": false` as above.
+- `tiles.json` holds what only a client that takes tiles gets (§5, "Tiles"). The page's tests don't read it. Its `packets` have
+  `tiles` with `view`, `canvas` and `pieces`, or a `picture` with `canvas` and `tile`, or an `error`. Its `sequences` have `packets` one
+  after another: whether each is `taken` by whoever keeps the canvas, and where its `pieces` then lie (left, top, width, height in
+  pixels). `of_jpeg` marks those that are refused for what the JPEG says of itself, which the agent never reads.
 - `pairing-codes.json` holds texts of QR codes (§5, "Pairing"): `{ "name", "text", "code" }`, with a `code` of null when
   the text must be refused. The app's reader runs it.
 - `views.json` holds views and where things lie in them (§5, "The view"): the sizes of the `monitor` and the `surface`,
