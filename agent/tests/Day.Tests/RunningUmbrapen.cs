@@ -73,6 +73,12 @@ internal sealed partial class RunningUmbrapen : IDisposable
                 () => _connection.Refused.All));
         JudgeSettings();
         ReadEveryText();
+        ButtonsSinceUs = nowUs;
+        Window.PropertyChanged += (_, changed) =>
+        {
+            if (changed.PropertyName == nameof(WindowModel.Home))
+                ButtonsSinceUs = _pc.Clock.NowMicros;
+        };
         prompt.Window = Window;
         Window.SetPauseShortcut(works: true);
         TellTick();
@@ -98,6 +104,9 @@ internal sealed partial class RunningUmbrapen : IDisposable
 
     /// <summary>Until then the window's thread waits for something, and what is posted to it waits too.</summary>
     public long WindowBusyUntilUs { get; set; }
+
+    /// <summary>Since when the user has seen the buttons that the first page has now.</summary>
+    public long ButtonsSinceUs { get; private set; }
 
     /// <summary>What the pen shows now.</summary>
     public byte? View => _pen.View?.Number;
@@ -148,6 +157,11 @@ internal sealed partial class RunningUmbrapen : IDisposable
         Refresh();
         JudgePen();
     }
+
+    /// <summary>
+    /// The connection's timer comes only after this time: nobody says which timer is the first one after a sleep.
+    /// </summary>
+    public void LookLater(long us) => _connectionDueUs = _pc.Clock.NowMicros + us;
 
     /// <summary>What Windows says about the session or about sleep, which counts at once.</summary>
     /// <param name="message">The message.</param>
@@ -322,7 +336,7 @@ internal sealed partial class RunningUmbrapen : IDisposable
         _portPlace = adapter;
         var listener = _listener = new Listener(this);
         return new OpenPort(
-            new Uri($"http://{adapter.Address}:47810/"), listener, () => listener.IsBroken, () => listener.Refused);
+            new Uri($"http://{adapter.Address}:47810/"), listener.Close, () => listener.IsBroken, () => listener.Refused);
     }
 
     /// <summary>A stranger's connections are turned away because of where they come from.</summary>
@@ -338,21 +352,21 @@ internal sealed partial class RunningUmbrapen : IDisposable
     /// <summary>Whether a new connection gets in.</summary>
     public bool IsPortBroken => Port is not null && _listener!.IsBroken;
 
-    /// <summary>Ends what the real one ends, in its order (<c>PageListener.Dispose</c>).</summary>
-    private sealed class Listener(RunningUmbrapen program) : IDisposable
+    /// <summary>Ends what the real one ends, in its order (<c>PageListener.Close</c>).</summary>
+    private sealed class Listener(RunningUmbrapen program)
     {
         public RefusedSenders Refused { get; set; } = new(0, 0);
 
         public bool IsBroken { get; set; }
 
-        public void Dispose()
+        public void Close(ByeReason reason)
         {
             program.Port = null;
-            program.Server.Disconnect(ByeReason.Finished);
+            program.Server.Disconnect(reason);
             program.Server.HidePairingCode();
             foreach (var line in program._lines)
                 line.End();
-            program.Server.Disconnect(ByeReason.Finished);
+            program.Server.Disconnect(reason);
             program._pc.Truth.EndCurrent();
             program._pc.Truth.PortClosed();
         }

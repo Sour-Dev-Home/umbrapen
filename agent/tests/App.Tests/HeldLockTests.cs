@@ -10,7 +10,9 @@ namespace Umbrapen.App.Tests;
 /// <summary>The window while the pen hangs inside the server's lock, on another thread.</summary>
 public sealed class HeldLockTests : IDisposable
 {
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+    // Only so that a hang ends: the lock is held until the test lets go, so a slow machine proves the same. GitHub's once
+    // took over 10 s.
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
     private static readonly byte[] Id = [.. Enumerable.Repeat((byte)7, 16)];
     private static readonly byte[] OtherId = [.. Enumerable.Repeat((byte)8, 16)];
 

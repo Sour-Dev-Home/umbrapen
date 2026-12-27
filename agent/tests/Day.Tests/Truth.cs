@@ -43,6 +43,12 @@ internal sealed class Truth(DayClock clock)
 
     // When each iPad was there last.
     private readonly Dictionary<string, long> _seenUs = [];
+
+    // The same, but only when the connection looked: that is all it knows.
+    private readonly Dictionary<string, long> _lookedAtUs = [];
+
+    // When an iPad was there last that was removed since the connection looked: it hears of that only then.
+    private long _removedSeenUs = long.MinValue / 2;
     private long _codeUntilUs;
     private long _questionUntilUs;
     private long _lastTickUs = clock.NowMicros;
@@ -51,6 +57,9 @@ internal sealed class Truth(DayClock clock)
     private long? _clickUs;
     private long _clickEndedUs = long.MinValue / 2;
     private bool _mayHaveSlept;
+
+    // A lock or a sleep has surely ended the click, and the connection hasn't looked since, so the port is still open.
+    private bool _hasUserLeft;
 
     // The iPad that a pause sent away, until it is back, and whether its time begins at the connection's next look.
     private string? _returning;
@@ -110,6 +119,8 @@ internal sealed class Truth(DayClock clock)
     /// off: the port must not open for it, nor stay open.
     /// </summary>
     public bool MayNeedPort => !IsPaused && (IsCodeAlive || clock.NowMicros <= _questionUntilUs
+        // Nobody has found yet that a session is over since a sleep.
+        || (IsConnected && HaveTicksStopped)
         || (HeldTicks == 0 && clock.NowMicros - _clickUs <= WaitUs + BeginsWithinUs)
         || _seenUs.Any(seen => IsPaired(seen.Key) && clock.NowMicros - seen.Value <= AwayUs));
 
@@ -117,7 +128,7 @@ internal sealed class Truth(DayClock clock)
     /// Whether something surely needs it. Not an iPad that has only just gone: App.Tests hold its 2 minutes exactly.
     /// </summary>
     public bool NeedsPort => !IsPaused && !_isStopDue
-        && (IsCodeAlive || IsConnected || (IsClickOpen && !MayStopWaiting && IsPenFree));
+        && (IsCodeAlive || (IsConnected && !Current!.MayBeSentAway) || (IsClickOpen && !MayStopWaiting && IsPenFree));
 
     /// <summary>What can need the port, for a broken rule's text. Without any key id.</summary>
     public string Needs => $"code {IsCodeAlive}, connected {IsConnected}, clicked {IsClickOpen}, pen off for {HeldTicks}, "
@@ -144,8 +155,8 @@ internal sealed class Truth(DayClock clock)
     {
         if (HaveTicksStopped)
         {
-            // A click in the last second of it came when the PC was as good as back.
-            _mayHaveSlept |= clock.NowMicros - _clickUs > DayClock.Second;
+            _mayHaveSlept |= HasSleptSinceClick;
+            _hasUserLeft |= HasSleptSinceClick;
             Hold(SettleTicks);
         }
 
@@ -161,6 +172,7 @@ internal sealed class Truth(DayClock clock)
 
     public void Locked()
     {
+        _hasUserLeft |= IsClickOpen;
         ClickEnded();
         Hold(Math.Max(HeldTicks, SettleTicks));
     }
@@ -176,6 +188,7 @@ internal sealed class Truth(DayClock clock)
     public void FallsAsleep()
     {
         _mayHaveSlept = true;
+        _hasUserLeft |= IsClickOpen;
         Hold(SleepTicks);
     }
 
@@ -199,19 +212,31 @@ internal sealed class Truth(DayClock clock)
     {
         // Its 2 minutes begin only now.
         if (_isReturnDue && _returning is { } returning)
-            _seenUs[returning] = clock.NowMicros;
-        (_isStopDue, _isReturnDue) = (false, false);
+            _seenUs[returning] = _lookedAtUs[returning] = clock.NowMicros;
+        (_isStopDue, _isReturnDue, _hasUserLeft) = (false, false, false);
+        _removedSeenUs = long.MinValue / 2;
         if (!IsConnected)
             return;
         ClickEnded();
+        // After a sleep it may be a session from before it, so only a look with ticks counts.
+        if (HaveTicksStopped)
+            return;
+        // It has passed the look.
+        Current!.MayBeSentAway = false;
         _returning = null;
-        // Also while the server has no time to find that it went silent.
-        _seenUs[Current!.Id] = clock.NowMicros;
+        _seenUs[Current!.Id] = _lookedAtUs[Current!.Id] = clock.NowMicros;
     }
+
+    /// <summary>The look has cut an iPad, and the window says why, as if that one had never come.</summary>
+    public void IpadWasCut() => HasIpadComeSinceClick = false;
 
     public void CodeShown(string id)
     {
         ClickEnded();
+        // The port is open for the code now, and to every paired iPad.
+        _hasUserLeft = false;
+        if (IsConnected)
+            Current!.IsTooLate = false;
         (CodeId, _codeUntilUs) = (id, clock.NowMicros + CodeUs);
     }
 
@@ -226,6 +251,7 @@ internal sealed class Truth(DayClock clock)
     public void Clicked(NetworkAdapter? place)
     {
         CodeGone();
+        _hasUserLeft = false;
         (_clickUs, _mayHaveSlept, ClickPlace, HasIpadComeSinceClick) = (clock.NowMicros, false, place, false);
     }
 
@@ -240,7 +266,9 @@ internal sealed class Truth(DayClock clock)
     public void PortClosed()
     {
         CodeGone();
+        _hasUserLeft = false;
         _seenUs.Clear();
+        _lookedAtUs.Clear();
         // A port that closes while paused is what an iPad comes back to.
         if (!IsPaused)
             _returning = null;
@@ -249,6 +277,10 @@ internal sealed class Truth(DayClock clock)
     /// <summary>The iPad's first packet made its session the one that has the pen.</summary>
     public void Connected(Visit visit)
     {
+        // Before the first tick after a sleep, only the clock shows it.
+        var hasLeft = _hasUserLeft || (HaveTicksStopped && HasSleptSinceClick);
+        visit.IsTooLate = (hasLeft || !IsClickOpen) && !IsLetInAnyway;
+        visit.MayBeSentAway = (hasLeft || !IsClickOpen || _mayHaveSlept) && !IsSurelyLetIn;
         EndCurrent();
         Current = visit;
         // Also when it is gone again before the connection looks.
@@ -301,12 +333,25 @@ internal sealed class Truth(DayClock clock)
     public void Removed(string id, bool isForGood)
     {
         Keys[id] = isForGood ? KeyState.Gone : KeyState.RemovedForNow;
-        _seenUs.Remove(id);
+        if (_seenUs.Remove(id, out var seenUs))
+            _removedSeenUs = Math.Max(_removedSeenUs, seenUs);
+        _lookedAtUs.Remove(id);
         if (Current?.Id == id)
             EndCurrent();
         if (!HasDevices)
             ClickEnded();
     }
+
+    // For a gap in the ticks. A click in the last second of it came when the PC was as good as back.
+    private bool HasSleptSinceClick => clock.NowMicros - _clickUs > DayClock.Second;
+
+    // Whatever else may have the port open, at its latest: a code, a pause that is over, or an iPad that was just here.
+    private bool IsLetInAnyway => IsCodeAlive || clock.NowMicros <= _questionUntilUs || _isReturnDue
+        || clock.NowMicros - _removedSeenUs <= AwayUs + LookUs || _seenUs.Any(seen => IsPaired(seen.Key) && clock.NowMicros - seen.Value <= AwayUs + LookUs);
+
+    // What the program surely knows of the same. A sleep ends the code, also before the first tick.
+    private bool IsSurelyLetIn => (IsCodeAlive && !HaveTicksStopped)
+        || _lookedAtUs.Any(seen => IsPaired(seen.Key) && clock.NowMicros - seen.Value < AwayUs);
 
     // It ends the code and the question too (threat 30). The two minutes of an iPad go on.
     private void Hold(int ticks)

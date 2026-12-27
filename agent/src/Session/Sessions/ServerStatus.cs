@@ -32,8 +32,15 @@ namespace Umbrapen.Session.Sessions;
 /// A user who did something before this may have left since: it is a second before the end of the latest gap in the ticks,
 /// and nobody knows where in the gap the PC slept.
 /// </param>
+/// <param name="Start">
+/// How the open pen session began, or null without one. A session that takes the place of one with the same key began
+/// with that one.
+/// </param>
+/// <param name="HasMissedTicks">
+/// Whether no tick has come for too long. After a sleep the session may be one from before it, which only a tick ends.
+/// </param>
 internal sealed record ServerStatus(
     bool IsPaused, byte[]? ConnectedKeyId, PairingStep Pairing, long? LastPenInputUs = null,
     bool PairingFailed = false, bool IsDesktopClosed = false, bool IsAwaitingSleep = false, bool IsStalled = false,
     bool IsWithheld = false, long Withholdings = 0, long Sessions = 0, long Departures = 0,
-    long InDoubtBeforeUs = long.MinValue);
+    long InDoubtBeforeUs = long.MinValue, SessionStart? Start = null, bool HasMissedTicks = false);

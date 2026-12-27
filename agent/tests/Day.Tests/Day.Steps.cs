@@ -56,6 +56,9 @@ internal sealed partial class Day
             day => day.ClickBeforeTheUnlockIsHeard()),
         new(3, "comes back after a lock ended a click", day => day.IsUserFree && day.Drawing is not null,
             day => day.ComeBackAfterALockEndedAClick()),
+        new(5, "an iPad tries right after the user has gone",
+            day => day.IsUserFree && day.Pc.Umbrapen.Window.CanConnect && day.Pick(day.IsPaired) is not null,
+            day => day.TryRightAfterTheUserHasGone()),
         new(2, "an administrator prompt", day => day.IsUserHere, day => day.AskForAnAdministrator()),
         new(4, "the PC sleeps", _ => true, day => day.Sleep()),
         new(1, "the PC doesn't fall asleep after all", _ => true, day => day.GiveUpSleep()),
@@ -191,6 +194,45 @@ internal sealed partial class Day
         Wait(130, 200);
     }
 
+    /// <summary>As a stolen iPad that is still paired and never stops trying: the port is open until the next look.</summary>
+    private void TryRightAfterTheUserHasGone()
+    {
+        foreach (var one in pc.Ipads)
+            one.Leave(saysGoodbye: false);
+        // Or the 2 minutes of one that was here would let it in.
+        Wait(130, 140);
+        if (!IsUserFree || !Window.CanConnect || Pick(IsPaired) is not { } ipad)
+            return;
+        ClickOnConnect();
+        pc.Pass(_random.Next(100, 500) * Pc.StepUs);
+        if (!HasPort)
+            return;
+        if (OneIn(3))
+        {
+            Say("and locked the PC");
+            pc.IsOpen = false;
+            Umbrapen.Hear(DesktopWatch.SessionChange, LockKind, pc.Truth.Locked);
+        }
+        else
+        {
+            var isTold = OneIn(2);
+            Say(isTold ? "and the PC slept" : "and the PC slept without a message");
+            if (isTold)
+                Umbrapen.Hear(DesktopWatch.PowerChange, DesktopWatch.Suspend, pc.Truth.FallsAsleep);
+            pc.SleepFor(_random.Next(3, 600) * DayClock.Second);
+            Umbrapen.LookLater(_random.Next(10, 100) * Pc.StepUs);
+            // The server's timer can be late too.
+            if (OneIn(2))
+                Umbrapen.StalledUntilUs = pc.Clock.NowMicros + (_random.Next(5, 30) * Pc.StepUs);
+        }
+
+        ipad.ComeToFront();
+        pc.Pass(_random.Next(5, 200) * Pc.StepUs);
+        Say(ipad.IsWorking ? "and is connected" : "and isn't connected");
+    }
+
+    private bool IsPaired(Ipad ipad) => ipad.Stored is { } stored && pc.Truth.IsPaired(stored.Id);
+
     private void AskForAnAdministrator()
     {
         pc.IsOpen = false;
@@ -208,6 +250,9 @@ internal sealed partial class Day
         var seconds = OneIn(4) ? _random.Next(1, 5) : _random.Next(5, 8_000);
         Say($"for {seconds} s{(isTold ? "" : ", without a message")}");
         pc.SleepFor(seconds * DayClock.Second);
+        // Then an iPad can be faster than the connection's timer.
+        if (OneIn(2))
+            Umbrapen.LookLater(_random.Next(5, 100) * Pc.StepUs);
         if (OneIn(2))
             pc.IsOpen = false;
         if (OneIn(3))

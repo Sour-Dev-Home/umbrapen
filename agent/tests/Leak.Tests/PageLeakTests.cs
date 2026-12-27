@@ -60,6 +60,8 @@ public sealed class PageLeakTests
     {
         var window = new MainWindow(desk.Window);
         var content = (FrameworkElement)window.Content;
+        // The last iPad was only just removed, and "Show the code" does nothing in its first half second.
+        desk.Later(1_000);
         var key = desk.Allow(desk.Asks());
         // 18 pages each time. Their pictures are 3.9 MB, and a page's texts and shapes are many kilobytes.
         using var growth = Watching(desk, bytesEach: 4_000, nativeBytesEach: 400_000);

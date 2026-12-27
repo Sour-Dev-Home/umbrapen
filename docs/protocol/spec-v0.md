@@ -374,7 +374,7 @@ It does as the page does, except:
 
 | `Bye` | In the pen session | The stored key |
 |---|---|---|
-| 1 finished, 3 pairing denied, and every unknown reason | Says that the PC closed the connection, and tries every 30 s. The agent sends 1 whenever its port closes, and the port can open again at any time | Stays |
+| 1 finished, 3 pairing denied, and every unknown reason | Says that the PC closed the connection, and tries every 30 s. The agent sends 1 whenever its port closes, except where §6 says that it sends none, and the port can open again at any time | Stays |
 | 2 busy | Tries after ever longer waits, up to 30 s | Stays |
 | 4 paused | Tries after at most 2 s | Stays |
 | 5 device removed | Stops, or goes on with the other one of two stored keys (proposed) | **This session's key is deleted.** If that fails, the app says so, doesn't use it, and tries again every second |
@@ -716,7 +716,8 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   - **Errors:** when handling a packet throws, that connection closes and the caller's callback gets the exception
     alone, at most once a second.
   - **Closing** first stops accepting, without waiting for Windows. Then it ends the pen session (which lifts the pen) and
-    the pairing code, says `Bye`, and doesn't wait more than about 2 s for a client.
+    the pairing code, says `Bye`, and doesn't wait more than about 2 s for a client. It says none when the port closes
+    because nothing needs it any more: only a device that came too late can be connected then ("When the port is open").
   - **Removing a device** lifts its pen, says `Bye` 5 in its open pen session, and then closes every pen connection that
     has proven to hold its key or the code that paired it: an older one and one that got "busy" too. Each gets a
     WebSocket close after what was queued, and is cut 1 s after the lift of the pen at the latest. Nothing more is taken
@@ -744,7 +745,9 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   and on "Connect iPad" the port opens after the same checks for 10 minutes, when a device is paired. The pairing code is
   deleted first, also a used one, so only a saved key gets an answer. It ends when a device connects (the 2 minutes above
   then apply), and for good with a pause, a lock, a sleep, a gap in the server's ticks, "Add iPad", "Stop waiting" or the
-  removal of the last device. While the PC is locked it doesn't start. The exceptions, a click while the pen is off and
+  removal of the last device. A device that connects after a lock, a sleep or such a gap ended it, and before the next
+  check, is cut at that check without a `Bye`. So is one that connects when no device was there in the 2 minutes before and no
+  pairing code could be used, as after a long sleep with an open port. While the PC is locked it doesn't start. The exceptions, a click while the pen is off and
   news of a sleep or an unlock that was over at the click, are in ADR 0018's rows of 2026-12-26. A move to another private network that gives the PC the same address and mask
   is noticed when Windows gives it another id `[NEEDS VERIFICATION: when Windows does, and how soon]`. Not noticed: such a
   network that Windows takes for the same one, and firewall rules for all programs. The listener's own subnet check holds

@@ -154,8 +154,13 @@ internal sealed partial class RunningUmbrapen
     {
         var (truth, judge, was, wasNeeded) = (_pc.Truth, _pc.Judge, Port, _pc.Truth.NeedsPort);
         var needs = wasNeeded ? truth.Needs : "";
+        var visit = truth.IsConnected ? truth.Current : null;
         _hasSaidWhy = false;
         _connection.Tick();
+        if (visit is { IsTooLate: true })
+            judge.Test(Rule.NobodyStaysAfterTheUserLeft, visit.IsOver, "It is still connected");
+        if (visit is { MayBeSentAway: true, IsOver: true })
+            truth.IpadWasCut();
         truth.Looked();
         if (Port is not null)
         {

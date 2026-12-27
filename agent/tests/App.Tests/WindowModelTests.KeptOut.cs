@@ -187,6 +187,7 @@ public sealed partial class WindowModelTests
         Refresh();
 
         Assert.Equal(("Stopped waiting", ProblemTexts.FromOutside), (_window.HomeTitle, _window.KeptOutText));
+        ButtonsSettle();
         _window.ConnectDevice();
         Assert.Null(_window.KeptOutText);
     }
@@ -654,6 +655,7 @@ public sealed partial class WindowModelTests
         WhatIsSaidBesideTheCodeIsInView();
         AllWordsBesideTheCodeCanBeReached("kept-out-code-seen-end");
         _window.GoHome();
+        ButtonsSettle();
 
         _window.ConnectDevice();
         IsConnectedAfterTheWait();
@@ -667,6 +669,7 @@ public sealed partial class WindowModelTests
         _network.IsBroken = false;
         _network.Network = new HomeNetwork.Several();
         Refresh();
+        ButtonsSettle();
         _window.ConnectDevice();
         Assert.Contains(ProblemTexts.Of(ConnectionProblem.SeveralNetworks), Draw("home-problem-SeveralNetworks"));
 
@@ -702,12 +705,13 @@ public sealed partial class WindowModelTests
         }
     }
 
-    // Its button does nothing in its first moment.
+    // Its button does nothing in its first moment, and neither does the one that takes its place.
     private void StopsWaiting()
     {
-        Passes(1_000);
+        ButtonsSettle();
         _window.StopWaiting();
         Assert.NotEqual(HomeState.Waiting, _window.Home);
+        ButtonsSettle();
     }
 
     private void KeepsOut(bool isBroken)

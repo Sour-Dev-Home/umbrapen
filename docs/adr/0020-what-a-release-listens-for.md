@@ -5,8 +5,8 @@
 - Deciders: the maintainer
 - Carries out "What a release of the PC program must gain" of [0019](0019-native-app-through-testflight.md). Builds on
   [0011](0011-security-model-noise-pairing-and-limits.md) and [0012](0012-when-and-where-the-agent-listens.md), whose conditions all
-  still apply, on [0016](0016-live-mirroring.md), whose rules for mirroring stay but for the two rows below that say so, and on [0018](0018-waiting-for-a-paired-ipad.md), which stays Proposed until its
-  own security review has passed. It replaces 0018's "A release opens nothing", for a release 0018's row "At the start", and 0019's "no `/mirror`"
+  still apply, on [0016](0016-live-mirroring.md), whose rules for mirroring stay but for the two rows below that say so, and on [0018](0018-waiting-for-a-paired-ipad.md), whose
+  own security review took place on 2026-12-26. It replaces 0018's "A release opens nothing", for a release 0018's row "At the start", and 0019's "no `/mirror`"
 - The plan, the steps and each decision with its price: [`release-listener-plan.md`](../release-listener-plan.md)
 
 ## Context

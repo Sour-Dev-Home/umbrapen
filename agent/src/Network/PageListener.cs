@@ -154,7 +154,10 @@ internal sealed class PageListener : IDisposable
     /// Stops accepting, ends the pen session, which lifts the pen, says goodbye and closes every connection. A client that
     /// doesn't answer holds this up for about 2 s at most.
     /// </summary>
-    public void Dispose()
+    public void Dispose() => Close(ByeReason.Finished);
+
+    /// <summary>The same with another goodbye, or with None for one that looks like a lost connection.</summary>
+    public void Close(ByeReason reason)
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
@@ -164,7 +167,7 @@ internal sealed class PageListener : IDisposable
         {
             try
             {
-                Server.Disconnect(ByeReason.Finished);
+                Server.Disconnect(reason);
             }
             finally
             {
@@ -183,7 +186,7 @@ internal sealed class PageListener : IDisposable
             // once .NET is fixed.
             GC.Collect();
             // Again: a packet that was on its way could have made a session active after the first time.
-            Server.Disconnect(ByeReason.Finished);
+            Server.Disconnect(reason);
         }
     }
 

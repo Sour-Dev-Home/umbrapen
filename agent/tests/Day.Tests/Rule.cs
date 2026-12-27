@@ -72,6 +72,14 @@ internal sealed record Rule(string Name, string Source)
         "After Connect iPad the window waits until an iPad comes, or says that it stopped",
         "ADR 0018, Decisions: a click while the pen is off");
 
+    public static readonly Rule NobodyStaysAfterTheUserLeft = new(
+        "No session that began when nothing let an iPad in any more is there after the next look",
+        "ADR 0018, Decisions: a lock or a sleep ends the wait for good; ADR 0012: gone for over 2 minutes means a click");
+
+    public static readonly Rule SecondClickDoesNothing = new(
+        "The second click of a double-click does nothing on the button that took the first one's place",
+        "ADR 0018, Decisions: a button that has only just appeared");
+
     public static readonly Rule PlainWords = new(
         "No message shows a stack trace, JSON, a path or an address",
         "threat-model.md, 13; docs/protocol/spec-v0.md §5: the address is in no log, report or error text");

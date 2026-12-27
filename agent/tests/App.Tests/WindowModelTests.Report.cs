@@ -397,6 +397,7 @@ public sealed partial class WindowModelTests
         _network.Network = new HomeNetwork.Found(TestNetwork.Home);
         Assert.Single(_window.Devices);
         _window.Remove(_window.Devices[0]);
+        ButtonsSettle();
         _window.AddDevice();
         Scan().Send(_server, seq => new Message.DeviceName(seq, TheirName));
         Refresh();

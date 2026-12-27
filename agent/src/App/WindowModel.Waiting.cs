@@ -18,9 +18,15 @@ internal sealed partial class WindowModel
     /// <summary>What to do on a paired iPad while the PC waits for it, or nothing.</summary>
     public string? WaitingText { get; private set => Set(ref field, value); }
 
-    /// <summary>Opens the port for the iPads that are already paired, or says why that isn't possible.</summary>
+    /// <summary>
+    /// Opens the port for the iPads that are already paired, or says why that isn't possible. Not right after its button
+    /// took the place of "Stop waiting" or "Go on".
+    /// </summary>
     public void ConnectDevice()
     {
+        // Before Refresh: a change that only it finds wasn't on the screen yet, and must not swallow the click.
+        if (IsButtonNew)
+            return;
         Refresh();
         // Before the check, so that no input falls between the two.
         var fromUs = _clock.NowMicros;
@@ -54,7 +60,7 @@ internal sealed partial class WindowModel
     private static string? WhyStopped(WaitEnd end) => end switch
     {
         WaitEnd.TimeOver => $"No iPad connected within {Connection.WaitingUs / (60 * SecondUs)} minutes.",
-        WaitEnd.Interrupted => "The PC was locked, asleep or busy.",
+        WaitEnd.Interrupted => "The PC was locked, asleep or busy, or Windows asked for permission.",
         WaitEnd.NotReady => "The PC wasn't ready for over a minute.",
         _ => null,
     };

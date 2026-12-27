@@ -634,6 +634,12 @@ internal sealed partial class SessionServer(
             return;
         }
 
+        // Before the first tick after a sleep, only the clock shows it.
+        var missed = HasMissedTicks(nowUs);
+        next.Start = _active?.Start ?? new SessionStart(
+            nowUs, _departures, _withholdings, missed ? nowUs - LongestTickGapUs : _inDoubtBeforeUs,
+            // The next tick after a sleep drops the code.
+            HadCode: !missed && (_pairing is not null || nowUs <= _code?.ValidUntilUs));
         EndMirroringOfOthers(next.KeyId);
         try
         {
@@ -872,6 +878,9 @@ internal sealed partial class SessionServer(
         public SessionLink Link { get; } = link;
 
         public byte[] KeyId { get; } = keyId;
+
+        /// <summary>Set before the session is the open one.</summary>
+        public SessionStart Start { get; set; }
 
         /// <summary>Where the last valid packet came from.</summary>
         public IPeer Peer { get; set; } = peer;
