@@ -638,6 +638,31 @@ class ReleaseCase(unittest.TestCase):
                          (1, [self.NAME_IN_OTHERS, "the guard can't read (a name that isn't shown):"
                               " a compressed or unknown kind of file"]))
 
+    def test_a_release_that_passes_is_listed_as_it_was_read(self):
+        wanted = self.debug.parents[1] / "list.json"
+        argv = (str(self.debug), str(self.release), "--list", str(wanted))
+        content = (self.release / "coreclr.dll").read_bytes()
+        read_bytes, reads = pathlib.Path.read_bytes, []
+
+        def changes_after_the_first_look(path: pathlib.Path) -> bytes:
+            if path == self.release / "coreclr.dll":
+                reads.append(path)
+                return content if len(reads) == 1 else b"MZ changed"
+            return read_bytes(path)
+
+        with mock.patch.object(pathlib.Path, "read_bytes", changes_after_the_first_look):
+            self.assertEqual(self.run_main(*argv), (0, ""))
+        listed = json.loads(wanted.read_text("utf-8"))
+        self.assertEqual(listed.keys(), {path.relative_to(self.release).as_posix()
+                                         for path in self.release.rglob("*") if path.is_file()})
+        self.assertEqual((listed["coreclr.dll"], len(reads)), (hashlib.sha256(content).hexdigest(), 1))
+        # Never over an older one, and none for a release that fails.
+        self.assertEqual(self.run_main(*argv), (1, "the guard stopped on an error: FileExistsError\n"))
+        wanted.unlink()
+        (self.release / "Made.pdb").write_bytes(b"x")
+        self.assertEqual(self.run_main(*argv)[0], 1)
+        self.assertFalse(wanted.exists())
+
     def test_an_error_tells_nothing(self):
         def refuse(*_: object) -> bytes:
             raise PermissionError(13, "refused", self.PROFILE)
@@ -866,13 +891,22 @@ class SelfContainedCase(unittest.TestCase):
         (self.out / name).parent.mkdir(exist_ok=True)
         (self.out / name).write_bytes(content)
 
-    def check(self, tested: str = "", account: str = "zebulonq") -> list[str]:
+    def test_an_output_that_changed_after_the_search_fails(self):
+        self.assertEqual(self.check(), [])
+        listed = {path.relative_to(self.out).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+                  for path in self.out.rglob("*") if path.is_file()}
+        self.assertEqual(self.check(listed=listed), [])
+        changed = "the output isn't the one that check_release.py read and listed"
+        self.assertEqual(self.check(listed={}), [changed])
+        self.assertEqual(self.check(listed=listed | {"Umbrapen.dll": "0" * 64}), [changed])
+
+    def check(self, tested: str = "", account: str = "zebulonq", listed: dict[str, str] | None = None) -> list[str]:
         self.put("Umbrapen.runtimeconfig.json", json.dumps(self.config).encode())
         self.put("Umbrapen.deps.json", json.dumps(self.deps).encode())
         search = building_pc.Search({building_pc.REPOSITORY: {r"C:\quix\feather"}, building_pc.PC: {"QUIXPC-77"},
                                      building_pc.PROFILE: {"C:\\Users\\" + account}, building_pc.ACCOUNT: {account}})
         return check_self_contained.check(self.out, self.VERSION, self.NET,
-                                          dict.fromkeys(self.SHARED, tested or self.NET), self.expected, search)
+                                          dict.fromkeys(self.SHARED, tested or self.NET), self.expected, search, listed)
 
     def test_a_right_output_passes(self):
         self.assertEqual(self.check(), [])

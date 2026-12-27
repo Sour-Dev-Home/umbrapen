@@ -23,6 +23,7 @@ A pull request that adds or removes one changes this file too. Packages they pul
 | Dependency | Owner | Pin | Why | What it can touch |
 |---|---|---|---|---|
 | .NET SDK | Microsoft | 10.0.405, `agent/global.json`, no roll-forward | Builds and tests the agent | The build |
+| `makeappx.exe` of the Windows SDK (Microsoft's own terms) | Microsoft | 10.0.26100.0, by the name of the SDK's folder only, `agent/packaging/release/make_package.py`; taken from the installed SDK, never downloaded. Refused without Microsoft's valid signature, which doesn't prove the version | Packs the finished release as an `.msix`, in `scripts/check.sh package` | The package. `scripts/guards/check_package.py` compares every file in it with the release |
 | `xunit.v3.mtp-v2` (Apache-2.0, from the package's own `.nuspec`) | xunit.net | 4.0.4, `agent/Directory.Packages.props` | Test framework, with the .NET 10 test runner | Test projects only |
 | `SharpFuzz` (MIT) | Nemanja Mijailovic (Metalnem) | 2.3.0, `agent/Directory.Packages.props` ([source](docs/raw-sources/sharpfuzz-and-libfuzzer-dotnet.md)) | Counts which code the fuzzer's inputs reach (ADR 0011, condition 3). It brings `SharpFuzz.Common` and `dnlib` (MIT) | Copies of our code in the fuzzer's container. It is never restored on the PC |
 | `libfuzzer-dotnet` (MIT) | Nemanja Mijailovic (Metalnem) | By commit, `agent/tests/Fuzz/Dockerfile` | Connects SharpFuzz to libFuzzer. Built from source with the clang of the `swift` image below | The fuzzer's container: no network, one folder to write to |

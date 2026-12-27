@@ -6,6 +6,9 @@
 # Audit clones and builds: third-party code, read only, never committed.
 audit/
 
+# The Windows package's real identity and publisher: only on the maintainer's PC (agent/packaging/release/README.md).
+/agent/packaging/release/identity.local.json
+
 # Apple toolchain and signing material: never committed.
 *.xip
 *.p12

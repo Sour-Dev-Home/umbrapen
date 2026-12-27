@@ -3,7 +3,10 @@ file of `--log-lost-strokes`. The event log, which is in a release, uses the wat
 no delay table, never names the Camera app and holds no path of the PC that built it, and it must ask for the crash
 report flag (docs/release-listener-plan.md, steps 1, 3, 4 and 6).
 
-Usage: check_release.py [DEBUG_DIR RELEASE_DIR]  (the defaults are the app's build folders)
+Usage: check_release.py [DEBUG_DIR RELEASE_DIR [--list FILE]]  (the defaults are the app's build folders)
+
+With --list, a release that passes is written down: each file's name and the SHA-256 of the bytes that were searched. The
+package is compared with that list (check_package.py), so a file that changes after this search is noticed.
 
 Searches every file of the release folder, which may be a self-contained one, with .NET and other files of others:
 - Ours (Umbrapen*): no mark of the list below, and nothing that looks like a path of any PC. Umbrapen.exe is the SDK's
@@ -29,6 +32,8 @@ those that hold a word tells the word. To find them, on your own PC only and nev
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import pathlib
 import re
@@ -167,6 +172,24 @@ OUR_FILES = frozenset(["Umbrapen.dll", PROGRAM, "Umbrapen.deps.json", "Umbrapen.
 TELLING = frozenset([building_pc.PROFILE, *building_pc.NAMES])
 
 
+class Once:
+    """A file that is read from the disk one time, so that every rule, and the list for the package, sees the same."""
+
+    def __init__(self, path: pathlib.Path) -> None:
+        self._path = path
+        self._content: bytes | None = None
+
+    def read_bytes(self) -> bytes:
+        if self._content is None:
+            self._content = self._path.read_bytes()
+        return self._content
+
+
+def list_of(files: dict[str, Once]) -> dict[str, str]:
+    """The SHA-256 of what was read, by the file's name."""
+    return {file: hashlib.sha256(once.read_bytes()).hexdigest() for file, once in files.items()}
+
+
 def files_in(folder: pathlib.Path) -> tuple[dict[str, pathlib.Path], list[str]]:
     """The files by their path in the folder, and the links, which nothing follows. Fails on a folder it can't read."""
     def stop(error: OSError) -> None:
@@ -263,7 +286,7 @@ def with_a_path(contents: dict[str, bytes]) -> list[str]:
     return [dll for dll, content in contents.items() if any(path.search(content) for path in PATHS)]
 
 
-def problems_of_each_file(files: dict[str, pathlib.Path], search: building_pc.Search) -> list[str]:
+def problems_of_each_file(files: dict[str, Once], search: building_pc.Search) -> list[str]:
     """What no file of a release may be or hold, ours or of others."""
     problems = []
     others_hold_a_name = False
@@ -331,12 +354,16 @@ def paths_in_the_program(content: bytes, apphosts: list[pathlib.Path]) -> list[s
 
 
 def check(debug: pathlib.Path, release: pathlib.Path, search: building_pc.Search,
-          apphosts: list[pathlib.Path]) -> list[str]:
+          apphosts: list[pathlib.Path], read: dict[str, str] | None = None) -> list[str]:
+    """What is wrong. `read` gets the SHA-256 of each file of the release, of the bytes that were searched."""
     for build, folder in (("Debug", debug), ("Release", release)):
         if not (folder / "Umbrapen.dll").is_file():
             return [f"{build} build: no Umbrapen.dll. Build the app first"]
     debug_files, _ = files_in(debug)
-    release_files, links = files_in(release)
+    release_paths, links = files_in(release)
+    release_files = {file: Once(path) for file, path in release_paths.items()}
+    if read is not None:
+        read.update(list_of(release_files))
     of_debug, of_release = ({file: path.read_bytes() for file, path in files.items()
                              if is_ours(file) and not is_pdb(file)} for files in (debug_files, release_files))
     # The control looks only at the folder itself. All our DLLs with code are there, also in a build for one kind of PC,
@@ -378,10 +405,16 @@ def check(debug: pathlib.Path, release: pathlib.Path, search: building_pc.Search
 
 def main(argv: list[str]) -> int:
     try:
-        debug, release = map(pathlib.Path, argv) if argv else (APP_BIN / "Debug" / FRAMEWORK,
-                                                               APP_BIN / "Release" / FRAMEWORK)
+        wanted_list = pathlib.Path(argv[3]) if len(argv) == 4 and argv[2] == "--list" else None
+        folders = argv[:2] if wanted_list else argv
+        debug, release = map(pathlib.Path, folders) if argv else (APP_BIN / "Debug" / FRAMEWORK,
+                                                                  APP_BIN / "Release" / FRAMEWORK)
         search = building_pc.Search(building_pc.values(HERE.parents[2]))
-        problems = check(debug, release, search, sdk_apphosts())
+        read: dict[str, str] = {}
+        problems = check(debug, release, search, sdk_apphosts(), read)
+        if wanted_list and not problems:
+            with wanted_list.open("x", encoding="utf-8") as file:  # Never over an older list.
+                json.dump(read, file, indent=0)
     except Exception as error:  # Any error: its text and its traceback can hold a path, and a log may be public.
         print(f"the guard stopped on an error: {type(error).__name__}")
         return 1

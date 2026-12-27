@@ -1,6 +1,7 @@
 """Guard for the self-contained release: does it hold everything that a clean PC lacks, and only the pinned .NET?
 
-Usage: check_self_contained.py OUTPUT_DIR PROJECT_ASSETS_JSON
+Usage: check_self_contained.py OUTPUT_DIR PROJECT_ASSETS_JSON [--list FILE]
+       (with the list of check_release.py, the files must still be exactly those that it read)
        check_self_contained.py --packs PROJECT_ASSETS_JSON   (after the restore, before anything is built)
        check_self_contained.py --names PROJECT_ASSETS_JSON   (at an update: the names added and removed)
 
@@ -160,8 +161,8 @@ def json_of(path: pathlib.Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def of_net(output: pathlib.Path, dotnet: str, tested: dict[str, str]) -> list[str]:
-    options = json_of(output / "Umbrapen.runtimeconfig.json")["runtimeOptions"]
+def of_net(files: dict[str, check_release.Once], dotnet: str, tested: dict[str, str]) -> list[str]:
+    options = json.loads(files["Umbrapen.runtimeconfig.json"].read_bytes().decode("utf-8-sig"))["runtimeOptions"]
     if "framework" in options or "frameworks" in options:
         return ["the output asks for an installed .NET, so it isn't self-contained"]
     included = {some["name"]: some["version"] for some in options.get("includedFrameworks", [])}
@@ -179,9 +180,8 @@ def of_net(output: pathlib.Path, dotnet: str, tested: dict[str, str]) -> list[st
     return problems
 
 
-def of_deps(output: pathlib.Path, files: dict[str, pathlib.Path], version: str, dotnet: str,
-            search: building_pc.Search) -> list[str]:
-    deps = json_of(output / "Umbrapen.deps.json")
+def of_deps(files: dict[str, check_release.Once], version: str, dotnet: str, search: building_pc.Search) -> list[str]:
+    deps = json.loads(files["Umbrapen.deps.json"].read_bytes().decode("utf-8-sig"))
     problems = [] if deps["runtimeTarget"]["name"].endswith(f"/{KIND}") else [f"deps.json isn't for {KIND}"]
     packs = {name for name, library in deps["libraries"].items() if library["type"] == "runtimepack"}
     if packs != {f"runtimepack.{name}.Runtime.{KIND}/{dotnet}" for name in FRAMEWORKS}:
@@ -230,7 +230,7 @@ def names_changed(expected: dict[str, set[str]], listed: set[str]) -> list[str]:
     return [f"{'-' if file in listed else '+'} {ascii(file)[1:-1]}" for file in sorted(expected.keys() ^ listed)]
 
 
-def of_files(files: dict[str, pathlib.Path], expected: dict[str, set[str]], search: building_pc.Search) -> list[str]:
+def of_files(files: dict[str, check_release.Once], expected: dict[str, set[str]], search: building_pc.Search) -> list[str]:
     problems = [f"{check_release.shown(file, search)} isn't there"
                 for file in sorted((expected.keys() | check_release.OUR_FILES) - files.keys())]
     for file, path in files.items():
@@ -245,12 +245,12 @@ def of_files(files: dict[str, pathlib.Path], expected: dict[str, set[str]], sear
     return problems
 
 
-def of_program_files(files: dict[str, pathlib.Path], version: str, search: building_pc.Search) -> list[str]:
+def of_program_files(files: dict[str, check_release.Once], version: str, search: building_pc.Search) -> list[str]:
     problems = []
     names = {file.lower() for file in files}
     contents = {}
     for file, path in files.items():
-        if path.suffix.lower() not in (".dll", ".exe"):
+        if not file.lower().endswith((".dll", ".exe")):
             continue
         name, content = check_release.shown(file, search), path.read_bytes()
         try:
@@ -278,10 +278,13 @@ def of_program_files(files: dict[str, pathlib.Path], version: str, search: build
 
 
 def check(output: pathlib.Path, version: str, dotnet: str, tested: dict[str, str], expected: dict[str, set[str]],
-          search: building_pc.Search) -> list[str]:
-    files, _ = check_release.files_in(output)  # A link is check_release.py's finding.
-    problems = [*search.problems, *of_net(output, dotnet, tested), *of_deps(output, files, version, dotnet, search),
+          search: building_pc.Search, listed: dict[str, str] | None = None) -> list[str]:
+    paths, _ = check_release.files_in(output)  # A link is check_release.py's finding.
+    files = {file: check_release.Once(path) for file, path in paths.items()}
+    problems = [*search.problems, *of_net(files, dotnet, tested), *of_deps(files, version, dotnet, search),
                 *of_files(files, expected, search), *of_program_files(files, version, search)]
+    if listed is not None and listed != check_release.list_of(files):
+        problems.append("the output isn't the one that check_release.py read and listed")
     # As in check_release.py: the place of a hidden name would tell how it begins.
     return sorted(problems, key=lambda problem: check_release.HIDDEN in problem)
 
@@ -352,7 +355,14 @@ def main(argv: list[str]) -> int:
             said = subprocess.run(["dotnet", "--list-runtimes"], cwd=ROOT / "agent", capture_output=True, text=True,
                                   check=True).stdout
             search = building_pc.Search(building_pc.values(ROOT))
-            problems = check(pathlib.Path(first), version, dotnet, newest_of(said, dotnet), expected, search)
+            listed = None
+            if argv[2:]:
+                switch, file = argv[2:]
+                if switch != "--list":
+                    raise ValueError
+                # Without one, check_release.py found something. The rest is still worth knowing.
+                listed = json_of(pathlib.Path(file)) if pathlib.Path(file).is_file() else {}
+            problems = check(pathlib.Path(first), version, dotnet, newest_of(said, dotnet), expected, search, listed)
     except Exception as error:  # Any error: its text and its traceback can hold a path, and a log may be public.
         print(f"the guard stopped on an error: {type(error).__name__}")
         return 1

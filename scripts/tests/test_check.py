@@ -29,6 +29,10 @@ ZLIB_COMPRESS = zlib.compress
 
 GOOD = "- URL: https://example.invalid/page\n- Read: 2026-12-21\n- Licence: MIT\n- Commit: n/a\n\nText.\n"
 
+UNCHECKED = "agent/artifacts/package/unchecked.msix"
+# Lines of a stub of make_package.py. Like the real one, it refuses a folder that is there already.
+MAKES_A_PACKAGE = "made = pathlib.Path(sys.argv[2])\nmade.parent.mkdir(parents=True)\nmade.write_bytes(b'PK')\n"
+
 
 def find_bash() -> str:
     """Git's bash on Windows: a bare `bash` can resolve to WSL's, which sees other paths."""
@@ -252,21 +256,46 @@ class CheckCommand(unittest.TestCase):
         log = self.bin / "docker.txt"
         return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
 
+    def python_stub(self, script: str) -> None:
+        """Passes, and logs that it ran, outside the repository. An empty file would also pass when bash itself runs it.
+        A file for each call: the sides of a full check run beside each other, and on Windows two that append to one file
+        at the same time can lose a line."""
+        self.write(script, "import pathlib, sys, uuid\n"
+                           f"log = pathlib.Path({self.bin.as_posix()!r}, uuid.uuid4().hex + '.call')\n"
+                           f"log.write_text(' '.join([{script!r}, *sys.argv[1:]]), encoding='utf-8')\n")
+
+    def python_calls(self) -> list[str]:
+        return sorted(log.read_text(encoding="utf-8") for log in self.bin.glob("*.call"))
+
+    def test_every_suite_and_generator_runs_once_in_public_fast_and_full(self):
+        suites = [f"scripts/tests/{path.name}" for path in (ROOT / "scripts" / "tests").glob("test_*.py")]
+        self.assertGreaterEqual(len(suites), 5)
+        wanted = sorted([*suites, "docs/protocol/vectors/make_vectors.py --check",
+                         "docs/protocol/vectors/noise/make_session_vectors.py --check", "agent/icons/make_icons.py --check"])
+        for stage in ("public", "fast", "full"):
+            with self.subTest(stage):
+                self.make_passing_repo()
+                code, out = self.run_check(stage)
+                self.assertEqual(code, 0, out)
+                self.assertEqual([call for call in self.python_calls() if not call.startswith("scripts/guards/")], wanted)
+
     def make_passing_repo(self) -> None:
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
-        for name in ("tests/test_guards", "tests/test_check", "tests/test_store_package",
+        self.bin = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.bin, ignore_errors=True)
+        for name in ("tests/test_guards", "tests/test_check", "tests/test_package", "tests/test_store_package",
                      "tests/test_firewall_package", "guards/check_sources", "guards/check_private",
                      "guards/check_files", "guards/check_release", "guards/check_self_contained",
                      "guards/check_capture", "guards/check_crypto_import", "guards/check_ports"):
-            self.write(f"scripts/{name}.py", "")
+            self.python_stub(f"scripts/{name}.py")
         for name in ("scripts/guards/swift_pins.py", "Package.resolved"):
             self.write(name, (ROOT / name).read_text(encoding="utf-8"))
         self.write("swift/Sources/Umbrapen/A.swift", "")
         self.write("agent/tests/Core.Tests/Tests.cs", "")
         self.write("docs/raw-sources/a.md", GOOD)
-        self.write("docs/protocol/vectors/make_vectors.py", "")
-        self.write("docs/protocol/vectors/noise/make_session_vectors.py", "")
-        self.write("agent/icons/make_icons.py", "")
+        self.python_stub("docs/protocol/vectors/make_vectors.py")
+        self.python_stub("docs/protocol/vectors/noise/make_session_vectors.py")
+        self.python_stub("agent/icons/make_icons.py")
         self.write("agent/Umbrapen.slnx", "")
         self.write("agent/src/Core/Core.csproj", "")
         self.write("agent/src/Core/packages.lock.json", "{}")
@@ -276,8 +305,6 @@ class CheckCommand(unittest.TestCase):
         self.write("Package.swift", "")
         for hook in ("pre-commit", "commit-msg"):
             self.write(f".git/hooks/{hook}", "")
-        self.bin = pathlib.Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.bin, ignore_errors=True)
         self.set_gitleaks(0)
         self.set_dotnet()
         self.set_pnpm()
@@ -430,9 +457,88 @@ class CheckCommand(unittest.TestCase):
         self.write("agent/src/App/packages.win-x64.lock.json", "{}")
         self.write("agent/src/App/runtime-packs.lock.json", "{}")
         self.git("add", "-A")
+        for script in ("scripts/guards/check_release", "scripts/guards/check_self_contained",
+                       "scripts/guards/check_package", "agent/packaging/release/make_package"):
+            self.write(f"{script}.py", "import pathlib, sys\n"
+                       f"pathlib.Path('{script.rpartition('/')[2]}.log').open('a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+                       + (MAKES_A_PACKAGE if script.endswith("make_package") else ""))
+
+    def logged(self, script: str) -> list[str]:
+        log = self.tmp / f"{script}.log"
+        return log.read_text("utf-8").splitlines() if log.is_file() else []
+
+    def test_the_package_stage_packs_the_searched_folder_and_searches_the_package(self):
+        self.make_package_repo()
+        self.write("agent/artifacts/package/Umbrapen-store.msix", "old")
+        self.write("agent/artifacts/release-list.json", "old")
+        code, out = self.run_check("package")
+        self.assertEqual(code, 0, out)
+        self.assertFalse((self.tmp / "agent/artifacts/release-list.json").exists())
+        folder = "agent/artifacts/publish/Umbrapen.App/release_win-x64"
+        self.assertEqual(self.logged("make_package"), [f"{folder} {UNCHECKED} --test"])
+        self.assertEqual(self.logged("check_package"), [f"{UNCHECKED} agent/artifacts/release-list.json --test"])
+        self.assertEqual([path.name for path in (self.tmp / "agent/artifacts/package").iterdir()], ["Umbrapen-test.msix"])
+
+    def test_a_package_for_the_store_asks_for_the_full_check_first(self):
+        self.make_package_repo()
+        code, out = self.run_check("package", "store")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(len(self.logged("check_package")), 2)
+        self.assertEqual(self.logged("check_package")[0], "--tree")
+        self.assertTrue(self.logged("check_package")[1].endswith(" --store"))
+        self.assertTrue(self.logged("make_package")[0].endswith(f"{UNCHECKED} --store"))
+        self.assertEqual([path.name for path in (self.tmp / "agent/artifacts/package").iterdir()], ["Umbrapen-store.msix"])
+        (self.bin / "dotnet.txt").unlink()
+        self.write("scripts/guards/check_package.py", "raise SystemExit(1)\n")
+        code, out = self.run_check("package", "store")
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL  package: the full check of this tree", out)
+        self.assertEqual(self.dotnet_calls(), [])
+
+    def test_a_misspelt_kind_of_package_is_an_error(self):
+        self.make_package_repo()
+        for args in (("Store",), ("",), ("store", "x")):
+            with self.subTest(args):
+                self.assertEqual(self.run_check("package", *args)[0], 2)
+
+    def test_nothing_is_packed_after_a_failed_guard(self):
         for guard in ("check_release", "check_self_contained"):
-            self.write(f"scripts/guards/{guard}.py", "import pathlib, sys\n"
-                       f"pathlib.Path('{guard}.log').open('a').write(' '.join(sys.argv[1:]) + '\\n')\n")
+            with self.subTest(guard):
+                self.make_package_repo()
+                # The restore asks this guard too, about the packs. That must pass here.
+                self.write(f"scripts/guards/{guard}.py", "import sys\nsys.exit(sys.argv[1] != '--packs')\n")
+                self.assertEqual(self.run_check("package")[0], 1)
+                self.assertEqual(self.logged("make_package"), [])
+
+    def test_a_refused_package_is_deleted(self):
+        self.make_package_repo()
+        self.assertEqual(self.run_check("package")[0], 0)
+        self.assertTrue((self.tmp / "agent/artifacts/package/Umbrapen-test.msix").is_file())
+        self.write("scripts/guards/check_package.py", "raise SystemExit(1)\n")
+        self.assert_failed_step("package", "package: what the .msix holds")
+        self.assertFalse((self.tmp / "agent/artifacts/package").exists())
+        self.write("agent/packaging/release/make_package.py", f"import pathlib, sys\n{MAKES_A_PACKAGE}raise SystemExit(1)\n")
+        self.assert_failed_step("package", "package: the .msix")
+        self.assertFalse((self.tmp / "agent/artifacts/package").exists())
+
+    def test_a_stopped_run_leaves_no_package_and_no_identity(self):
+        for script, before in (("agent/packaging/release/make_package.py", MAKES_A_PACKAGE),
+                               ("scripts/guards/check_package.py", "")):
+            with self.subTest(script):
+                self.make_package_repo()
+                busy = self.bin / "busy.txt"
+                # Says what lies in the folder, and then takes long enough to be stopped meanwhile.
+                self.write(script, f"import pathlib, sys, time\n{before}"
+                           "names = [path.name for path in pathlib.Path('agent/artifacts/package').iterdir()]\n"
+                           f"pathlib.Path({busy.as_posix()!r}).write_text(' '.join(names) + '\\n')\ntime.sleep(3)\n")
+                done = subprocess.run(
+                    [self.bash, "-c", 'bash scripts/check.sh package & check=$!\n'
+                     'for _ in {1..600}; do [ ! -s "$1" ] || break; sleep 0.1; done\n'
+                     'kill -TERM "$check"; wait "$check"; echo "code $?"', "bash", busy.as_posix()],
+                    cwd=self.tmp, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                self.assertIn("check package: FAILED (it ended early)\ncode 143\n", done.stdout)
+                self.assertEqual(busy.read_text(encoding="utf-8"), "unchecked.msix\n")
+                self.assertFalse((self.tmp / "agent/artifacts/package").exists())
 
     def test_the_package_stage_builds_locked_and_searches_the_exact_folders(self):
         self.make_package_repo()
@@ -450,10 +556,11 @@ class CheckCommand(unittest.TestCase):
         self.assertFalse((self.tmp / "agent/artifacts/publish/old.dll").exists())
         folder = "agent/artifacts/publish/Umbrapen.App/release_win-x64"
         self.assertEqual((self.tmp / "check_release.log").read_text("utf-8").split(),
-                         ["agent/src/App/bin/Debug/net10.0-windows", folder])
+                         ["agent/src/App/bin/Debug/net10.0-windows", folder, "--list", "agent/artifacts/release-list.json"])
         self.assertEqual((self.tmp / "check_self_contained.log").read_text("utf-8").split(),
                          ["--packs", "agent/artifacts/obj/Umbrapen.App/project.assets.json",
-                          folder, "agent/artifacts/obj/Umbrapen.App/project.assets.json"])
+                          folder, "agent/artifacts/obj/Umbrapen.App/project.assets.json",
+                          "--list", "agent/artifacts/release-list.json"])
 
     def test_a_failing_step_fails_the_package_stage(self):
         self.make_package_repo()
