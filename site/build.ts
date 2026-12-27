@@ -5,11 +5,12 @@
 //   pnpm run typecheck   writes Astro's types first, then asks TypeScript
 //
 // After a refusal there is no site/upload/, so that an old or a wrong one can't go online.
-import { lstatSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { check, filesIn, weight } from "./lib/check.ts";
 import { fillHeaders, scriptHashes } from "./lib/headers.ts";
 import { readTags } from "./lib/html.ts";
+import { move } from "./lib/move.ts";
 import { Refused } from "./lib/refused.ts";
 import { readRelease } from "./lib/release.ts";
 import { serve } from "./lib/serve.ts";
@@ -42,7 +43,7 @@ async function build(): Promise<void> {
     const template = readFileSync(join(SITE, "_headers"), "utf8").replaceAll("\r\n", "\n");
     writeFileSync(join(BUILT, "_headers"), fillHeaders(template, scriptHashes(tags)));
     check(BUILT, { texts, released });
-    renameSync(BUILT, UPLOAD);
+    await move(BUILT, UPLOAD);
     report(released);
   } finally {
     remove(BUILT);
