@@ -1431,7 +1431,7 @@ class Fuzzer(unittest.TestCase):
         self.assertEqual(code, 0, out)
         runs = [call for call in self.docker_calls() if call.startswith("run ")]
         self.assertEqual([re.search(r"run\.sh fuzz (\w+) 7$", run)[1] for run in runs],
-                         ["message", "envelope", "picture", "handshake", "pairing", "session"])
+                         ["message", "envelope", "picture", "handshake", "pairing", "session", "tiles"])
         for run in runs:
             for part in ("--rm", "--pull never", "--network none", "--read-only", "--memory 2g", "--memory-swap 2g",
                          "--cpus 2", "--cap-drop ALL", "--security-opt no-new-privileges", "sha256:abc"):
@@ -1441,12 +1441,20 @@ class Fuzzer(unittest.TestCase):
             self.assertEqual(len(mounts), 1)
             self.assertRegex(mounts[0], r"/\.build/fuzz/[0-9-]+/\w+:/out$")
 
+    def test_a_release_has_no_tiles_to_run(self):
+        self.make_project()
+        code, out = self.run_script("scripts/fuzz.sh", "--release")
+        self.assertEqual(code, 0, out)
+        runs = [call for call in self.docker_calls() if call.startswith("run ")]
+        self.assertEqual([re.search(r"run\.sh fuzz (\w+) ", run)[1] for run in runs],
+                         ["message", "envelope", "picture", "handshake", "pairing", "session"])
+
     def test_one_failing_target_fails_the_run_and_the_others_still_run(self):
         self.make_project(failing="fuzz envelope 60")
         code, out = self.run_script("scripts/fuzz.sh")
         self.assertEqual(code, 1, out)
         self.assertIn("fuzz: FAILED", out)
-        self.assertEqual(sum(call.startswith("run ") for call in self.docker_calls()), 6)
+        self.assertEqual(sum(call.startswith("run ") for call in self.docker_calls()), 7)
 
     def test_after_a_failed_build_nothing_runs(self):
         self.make_project(failing="umbrapen-fuzz")
@@ -1456,7 +1464,7 @@ class Fuzzer(unittest.TestCase):
     def test_a_wrong_argument_builds_nothing(self):
         self.make_project()
         for args in (("everything",), ("--seconds", "0"), ("--seconds",), ("--replay", "message"),
-                     ("--reduce", "message", "missing"), ("--fast",)):
+                     ("--reduce", "message", "missing"), ("--fast",), ("--release", "tiles")):
             with self.subTest(args=args):
                 self.assertEqual(self.run_script("scripts/fuzz.sh", *args)[0], 2)
         self.assertEqual(self.docker_calls(), [])

@@ -34,6 +34,9 @@ internal sealed class MirrorSocket(
     private readonly Lock _memory = new();
     private IPictureSource? _source;
 
+    // Under the same lock.
+    private readonly PictureWriter _writer = new(mirroring.Agreed, mirroring.TakesTiles, mirroring.Buffers.Inside);
+
     /// <summary>
     /// Looks at the screen once more before a picture is sealed, and ends the mirroring when it isn't the agreed one.
     /// </summary>
@@ -232,6 +235,7 @@ internal sealed class MirrorSocket(
         lock (_memory)
         {
             mirroring.Buffers.Clear();
+            _writer.Forget();
             _source?.Dispose();
             _source = null;
         }
@@ -267,16 +271,28 @@ internal sealed class MirrorSocket(
             var nowUs = listener.Clock.NowMicros;
             // The pause may have begun during the wait too.
             isTurn = isTurn && mirroring.MayMakePicture(nowUs);
-            var length = isTurn && isNew ? Make(source, nowUs, inside) : 0;
+            var length = isTurn && isNew ? Make(source, nowUs) : 0;
             var isPicture = length > 0;
             if (!isPicture && isTurn && mirroring.BackdropDue(nowUs, NeedNow(source)))
-                length = MakeBackdrop(source, nowUs, inside);
+                length = MakeBackdrop(source, nowUs);
             if (length > 0)
                 Look?.Invoke();
-            else if (mirroring.KeepAliveDue(nowUs))
+            // Tiles don't say what they are of. Over another view they would show what isn't there.
+            if (isPicture && _writer.Last.Pieces > 0 && !source.ShowsPresentView)
+            {
+                Tell(source, isSealed: false);
+                (length, isPicture) = (0, false);
+            }
+
+            if (length == 0 && mirroring.KeepAliveDue(nowUs))
                 length = PictureCodec.EncodeKeepAlive(inside);
             var isSent = length > 0
                 && SealAndSend(socket, inside.AsSpan(0, length), packet, isPicture ? nowUs : null, abort);
+            // After an end the source is cleared, and has nothing to go on with.
+            if (isPicture && !mirroring.IsEnded)
+                Tell(source, isSent);
+            if (isPicture && isSent && mirroring.TakesTiles)
+                timings?.AddSent(_writer.Last);
             // After the packet, so that it holds up no picture that is ready. An end clears what it would read.
             if (!mirroring.IsEnded)
             {
@@ -287,6 +303,13 @@ internal sealed class MirrorSocket(
 
             return isSent;
         }
+    }
+
+    /// <summary>Both keep which picture the iPad has, and after one that wasn't sealed neither counts on it.</summary>
+    private void Tell(IPictureSource source, bool isSealed)
+    {
+        source.Sealed(isSealed);
+        _writer.Sealed(isSealed);
     }
 
     private void Clear()
@@ -311,8 +334,8 @@ internal sealed class MirrorSocket(
         return true;
     }
 
-    /// <summary>The bytes of a new picture in <paramref name="inside"/>, or 0 when there is none.</summary>
-    private int Make(IPictureSource source, long nowUs, byte[] inside)
+    /// <summary>The bytes of a new picture, whole or in tiles, or 0 when there is none.</summary>
+    private int Make(IPictureSource source, long nowUs)
     {
         mirroring.Drawing(nowUs);
         var fromUs = listener.Clock.NowMicros;
@@ -327,15 +350,18 @@ internal sealed class MirrorSocket(
         }
 
         var drawnUs = listener.Clock.NowMicros;
+        var length = _writer.HasCanvas && !mirroring.Agreement.NeedsWholePicture
+            && source.TryCompressTiles(out var picture, out var pieces, out var data)
+                ? _writer.Tiles(picture, pieces.Span, data.Span)
+                : 0;
         // View 0 is a backdrop's. The iPad wouldn't show a picture with that number, so none goes.
-        var length = source.TryCompress(out var picture, out var jpeg) && picture.View != 0
-            ? Encode(picture, jpeg, inside)
-            : 0;
+        if (length == 0 && source.TryCompress(out picture, out var jpeg) && picture.View != 0)
+            length = _writer.Whole(picture, jpeg.Span);
         if (length == 0)
             return 0;
         timings?.Add(MirrorStage.Make, drawnUs - fromUs);
         timings?.Add(MirrorStage.Compress, listener.Clock.NowMicros - drawnUs);
-        timings?.Describe(source.Facts, fromUs, length);
+        timings?.Describe(source.Facts, fromUs, _writer.Last.Bytes);
         return length;
     }
 
@@ -346,21 +372,10 @@ internal sealed class MirrorSocket(
             : need;
 
     /// <summary>The same for a backdrop. It isn't timed: the figures are of the pictures of the view.</summary>
-    private int MakeBackdrop(IPictureSource source, long nowUs, byte[] inside)
+    private int MakeBackdrop(IPictureSource source, long nowUs)
     {
         mirroring.DrawingBackdrop(nowUs);
-        return source.TryMakeBackdrop(out var picture, out var jpeg) ? Encode(picture, jpeg, inside) : 0;
-    }
-
-    private int Encode(in PictureHeader picture, ReadOnlyMemory<byte> jpeg, byte[] inside)
-    {
-        // One that doesn't fit in a packet is left out.
-        if (jpeg.Length > PictureCodec.MaxBytes - PictureCodec.HeaderBytes)
-            return 0;
-        // A mistake in the source. The thread's handler reports it, and the end of the thread ends the mirroring.
-        if (!mirroring.Agreed.Holds(picture))
-            throw new InvalidOperationException("A picture reaches outside the agreed area.");
-        return PictureCodec.Encode(picture, jpeg.Span, inside);
+        return source.TryMakeBackdrop(out var picture, out var jpeg) ? _writer.Backdrop(picture, jpeg.Span) : 0;
     }
 
     private bool SealAndSend(

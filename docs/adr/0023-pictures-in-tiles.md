@@ -1,6 +1,7 @@
 # 0023. The PC sends its screen in tiles: only the squares that changed
 
-- Status: **Proposed** (2026-12-26). Built so far: step 2, the format and both codecs (2026-12-27), which nothing uses yet.
+- Status: **Proposed** (2026-12-26). Built so far: step 2, the format and both codecs (2026-12-27), and step 3 without full colour: the PC
+  sends tiles to a client that says it takes them, which none does yet ("Step 3 as built").
   Step 1 is built too: its shrinking was measured with made-up pictures (row 1 of the steps) and it was reviewed for security, both on
   2026-12-27. It hasn't run on a real screen or graphics card yet. Nothing was tried for this record itself
 - **Decided by the maintainer:** tiles are the main goal for the picture (2026-12-26). Marked **M** below, yes to both on 2026-12-27: packet
@@ -266,6 +267,30 @@ The tiles and their packing needn't change; what lies around them would: the cou
 what came, and how a canvas begins. The list is in the [proposal](../protocol/picture-tiles-proposal.md), part 3. Whether UDP comes at all is
 decided by [other figures](../reference/tcp-and-udp-for-the-pen.md).
 
+### Step 3 as built
+
+On 2026-12-27, with made-up pixels and a made-up iPad only: no real screen, graphics card or iPad saw it. Reviewed for security on the same
+day: nothing critical or important, and 5 minor points, all worked in.
+
+- **Where:** `TilePieces` joins the changed tiles, `ViewTiles` keeps the marks until their packet is sealed, `PictureSizes` has the 19 sizes
+  and the limit of the JPEG, `PictureWriter` knows which canvas the iPad has. `MirrorSocket` asks for tiles first and for a whole picture when
+  there are none.
+- **A whole picture goes** when the iPad has no canvas, for a new view, over 60 % of the tiles, when a piece or all of them don't fit, after
+  anything that wasn't sealed, and after a pause. The pen is held only once the iPad has answered "paused", and the canvas is gone before
+  that is sent. After a lost connection a touch can end a pause that the sender never saw, so it also asks: while the pen waits for the picture
+  after a touch, no tiles go.
+- **More than 32 pieces** are joined in blocks, which then hold unchanged tiles too.
+- **(a)** After the last look at monitor and lock, a type 4 whose view isn't the present one is dropped, and a whole picture follows. A canvas
+  outside the agreed area ends the mirroring, as such a picture always did.
+- **(b)** The largest JPEG is `PictureSizes.MaxJpegBytes`, 999,941 bytes, for every client. **That is 7 less than before for today's app.** One
+  in between is compressed again at the next lower quality.
+- **(d)** Full colour isn't in it: the pieces are made with WPF's encoder, as whole pictures are.
+- **New in the figures,** amounts only: how often a whole picture and how often tiles went, both sizes before and after rounding up, the
+  pieces in a packet and what they cover, and the time until tiles were answered. None below 20 pictures, and the older "Answered" line now neither.
+  The other older lines (Make, Compress, Seal and Send) still show times and counts from the first picture on, as 0016 accepts.
+- **A change for today's app too:** a picture that was made but not sealed goes again even if nothing changes. Before, it was missing until the
+  next change.
+
 ## What changes in other records when this is accepted
 
 | Record | Change |
@@ -276,7 +301,7 @@ decided by [other figures](../reference/tcp-and-udp-for-the-pen.md).
 | Threat model, 35 | Everything under "No old square stays", "Wiped, not covered" and "More memory on the PC". To "Not covered": WPF's small copies, the layer's finished pictures, a graphics card that hangs |
 | Threat model, 36 | Tiles count as pictures in every limit. More than 2 on their way only with the queue; then up to 4 may still arrive after an end |
 | Threat model, 37 | Typing, the length of words and of a password show by the rhythm, today too. Size tells how much changes, in steps, and only between a new app and a new PC |
-| `spec-v0.md` | The format is in it since step 2, marked as not used yet. The rest of the proposal follows with its steps |
+| `spec-v0.md` | The format is in it since step 2, and since step 3 that the agent sends it. The rest of the proposal follows with its steps |
 | `PRIVACY.md` | "Somebody near your network can't see the pictures, but can see when and roughly how much your screen changes. From that they can guess that you are typing and about how many characters." **True today already,** so it needn't wait for tiles |
 
 ## Not checked

@@ -95,6 +95,12 @@ MARKS = {
     # Pictures in tiles (ADR 0023).
     "the tiles' format": b"TilesCodec\0",
     "the tiles' canvas": b"PictureCanvas\0",
+    "the changed tiles in pieces": b"TilePieces\0",
+    "what the client still needs of a view": b"ViewTiles\0",
+    "the fixed sizes": b"PictureSizes\0",
+    "what writes the pictures": b"PictureWriter\0",
+    "a picture's size for the figures": b"SentPicture\0",
+    "the figures of what was sent": b"SentFigures\0",
     # The record of lost strokes.
     "the start option for lost strokes": "--log-lost-strokes".encode("utf-16-le"),
     "the lost strokes' file name": "umbrapen-lost-strokes.log".encode("utf-16-le"),

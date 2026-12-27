@@ -59,6 +59,12 @@ internal sealed class MirrorAgreement(
 
     public bool IsEnded => _ended;
 
+    /// <summary>
+    /// Whether the pen is held until the iPad has shown a picture from after the touch. Only a whole one gives it back, so
+    /// no tiles go meanwhile (ADR 0023, "What gives the pen back").
+    /// </summary>
+    public bool NeedsWholePicture => _isBlind;
+
     /// <summary>Whether the iPad ever answered a picture. Before that there is nothing to go on with.</summary>
     public bool HasShown => _hasShown;
 

@@ -12,7 +12,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 all=(message envelope picture handshake pairing session)
 usage() {
   echo "usage: fuzz.sh [--seconds N] [--release] [--replay|--reduce TARGET FILE | TARGET...]" >&2
-  echo "targets: ${all[*]}" >&2
+  echo "targets: ${all[*]}, and without --release: tiles" >&2
   exit 2
 }
 
@@ -26,15 +26,18 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
+# Only the development build has the tiles.
+targets=("${all[@]}")
+if [ "$configuration" = Debug ]; then targets+=(tiles); fi
 input=""
 if [ "$way" != fuzz ]; then
   [ $# -eq 2 ] && [ -f "$2" ] || usage
   input="$2"
   set -- "$1"
 fi
-[ $# -gt 0 ] || set -- "${all[@]}"
+[ $# -gt 0 ] || set -- "${targets[@]}"
 for target in "$@"; do
-  [[ " ${all[*]} " == *" $target "* ]] || usage
+  [[ " ${targets[*]} " == *" $target "* ]] || usage
 done
 [ "$(id -u)" -ne 0 ] || { echo "Run it as an ordinary user: the container runs as you" >&2; exit 1; }
 

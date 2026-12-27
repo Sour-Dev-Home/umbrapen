@@ -60,6 +60,22 @@ public sealed class ServerMirroringTests : IDisposable
     }
 
     // A used code pairs nobody any more, but stays for its 2 minutes, to tell a second device why it can't.
+    [Theory]
+    [InlineData(Message.Hello.TakesTiles, 0, true)]
+    [InlineData(0, Message.Hello.TakesTiles, false)]
+    public void The_first_Hello_decides_whether_the_iPad_gets_tiles(ushort first, ushort second, bool takesTiles)
+    {
+        Enable();
+        var client = Activate();
+        Hello(client, first);
+        Hello(client, second);
+        client.Send(_server, _world.PenFrame);
+
+        Assert.True(_server.AnswerMirroring(Ask(), show: true));
+
+        Assert.Equal(takesTiles, _server.CurrentMirroring!.TakesTiles);
+    }
+
     [Fact]
     public void An_iPad_that_has_just_been_paired_can_be_shown_the_monitor_at_once()
     {
@@ -798,7 +814,7 @@ public sealed class ServerMirroringTests : IDisposable
         return client;
     }
 
-    private void Hello(TestClient client) =>
-        client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
+    private void Hello(TestClient client, ushort capabilities = 0) =>
+        client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, capabilities, 1024, 768));
 }
 #endif

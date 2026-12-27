@@ -34,6 +34,9 @@ static ReadOnlySpanAction Target(string name) => name switch
     "message" => MessageTarget.Run,
     "envelope" => EnvelopeTarget.Run,
     "picture" => PictureTarget.Run,
+#if DEBUG
+    "tiles" => TilesTarget.Run,
+#endif
     "handshake" => HandshakeTarget.Run,
     "pairing" => PairingTarget.Run,
     "session" => SessionTarget.Run,

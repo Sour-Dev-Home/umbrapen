@@ -89,6 +89,9 @@ public sealed class PictureShrinker
         ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride, PenRegion part) =>
         Write(source, sourceStride, destination, destinationStride, part, isCounted: true);
 
+    /// <summary>Which tiles of the new picture changed since the last <see cref="TakeTiles"/>.</summary>
+    public ChangedTiles Changed => _tiles;
+
     /// <summary>For the figures: how much of the new picture was changed since the last call.</summary>
     public PictureTiles TakeTiles() => _tiles.Take();
 

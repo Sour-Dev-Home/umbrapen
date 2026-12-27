@@ -309,7 +309,7 @@ So the window comes back only when neither reason holds, and a test does just th
 
 1. **Forbidden marks.** `scripts/guards/check_release.py` does this for all of mirroring today, and `scripts/check.sh` runs it (line 119).
    New marks: the type names `PageFiles` and `PairingLink`, `index.html`, `text/html`, the delay table's types. **Until step 14 every mark of mirroring stays forbidden;** steps 14 to 16 each allow only what they move. After that
-   these are still forbidden: `--mirror-test`, `--mirror-screen`, `MirrorOption`, `MadeUpPictures`, `MirrorTimings`, `MirrorStage`, `MirrorSkip`, `PictureFacts`, `TileFigures`, `ChangedTiles`, `PictureTiles`, `DesktopMove`, `GetFrameDirtyRects`, `GetFrameMoveRects`, and everything of the file of lost strokes. A list of
+   these are still forbidden: `--mirror-test`, `--mirror-screen`, `MirrorOption`, `MadeUpPictures`, `MirrorTimings`, `MirrorStage`, `MirrorSkip`, `PictureFacts`, `TileFigures`, `SentFigures`, `SentPicture`, `ChangedTiles`, `PictureTiles`, `DesktopMove`, `GetFrameDirtyRects`, `GetFrameMoveRects`, and everything of the file of lost strokes. A list of
    forbidden names misses what nobody thought of, so also:
 2. **The only allowed paths and options.** The guard reads the texts of **every** `Umbrapen*.dll`. It reads .NET's own list of texts in the
    file; a search through the raw bytes finds noise that looks like paths, as a try on two release builds showed. Texts that begin with `/`: `/pen`, from step 16 on `/mirror`, each only in the network's DLL, and

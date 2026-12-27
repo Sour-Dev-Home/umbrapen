@@ -96,26 +96,35 @@ public sealed class ChangedTiles(int width, int height)
     /// </summary>
     public bool TryTake(out PenRegion piece)
     {
-        piece = default;
-        var first = _marks.AsSpan().IndexOf(true);
+        if (!TryTake(_marks, _columns, out piece))
+            return false;
+        var (left, top) = (piece.Left * Side, piece.Top * Side);
+        piece = new PenRegion(
+            left, top, Math.Min(piece.Width * Side, width - left), Math.Min(piece.Height * Side, height - top));
+        return true;
+    }
+
+    /// <summary>The same for the marks of any grid, and in its squares.</summary>
+    internal static bool TryTake(Span<bool> marks, int columns, out PenRegion squares)
+    {
+        squares = default;
+        var first = marks.IndexOf(true);
         if (first < 0)
             return false;
-        var (top, left) = Math.DivRem(first, _columns);
-        var rest = _marks.AsSpan(first, _columns - left);
+        var (top, left) = Math.DivRem(first, columns);
+        var rest = marks.Slice(first, columns - left);
         var end = rest.IndexOf(false);
         var across = end < 0 ? rest.Length : end;
         var bottom = top;
-        for (; bottom < _rows; bottom++)
+        for (; bottom < marks.Length / columns; bottom++)
         {
-            var below = _marks.AsSpan((bottom * _columns) + left, across);
+            var below = marks.Slice((bottom * columns) + left, across);
             if (below.Contains(false))
                 break;
             below.Clear();
         }
 
-        piece = new PenRegion(
-            left * Side, top * Side, Math.Min((left + across) * Side, width) - (left * Side),
-            Math.Min(bottom * Side, height) - (top * Side));
+        squares = new PenRegion(left, top, across, bottom - top);
         return true;
     }
 
@@ -144,7 +153,15 @@ public sealed class ChangedTiles(int width, int height)
             pixels / ((double)width * height));
     }
 
-    private static int Across(int pixels) => (pixels + Side - 1) / Side;
+    /// <summary>Row by row.</summary>
+    internal ReadOnlySpan<bool> Marks => _marks;
+
+    internal int Columns => _columns;
+
+    internal int Rows => _rows;
+
+    /// <summary>How many tiles so many pixels take.</summary>
+    internal static int Across(int pixels) => (pixels + Side - 1) / Side;
 
     private bool IsMarked(int column, int row) => column < _columns && row < _rows && _marks[(row * _columns) + column];
 }
