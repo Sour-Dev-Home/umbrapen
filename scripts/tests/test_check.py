@@ -283,7 +283,8 @@ class CheckCommand(unittest.TestCase):
         """Stub steps that all pass, the hooks, and a stub gitleaks outside the repository; everything staged."""
         self.bin = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.bin, ignore_errors=True)
-        for name in ("tests/test_guards", "tests/test_check", "tests/test_package", "tests/test_store_package",
+        for name in ("tests/test_guards", "tests/test_check", "tests/test_package", "tests/test_sandbox_kit",
+                     "tests/test_store_package",
                      "tests/test_firewall_package", "guards/check_sources", "guards/check_private",
                      "guards/check_files", "guards/check_release", "guards/check_self_contained",
                      "guards/check_capture", "guards/check_crypto_import", "guards/check_ports"):
