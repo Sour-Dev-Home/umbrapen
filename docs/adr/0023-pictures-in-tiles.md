@@ -1,7 +1,8 @@
 # 0023. The PC sends its screen in tiles: only the squares that changed
 
 - Status: **Proposed** (2026-12-26). Built so far: step 2, the format and both codecs (2026-12-27), and step 3 without full colour: the PC
-  sends tiles to a client that says it takes them, which none does yet ("Step 3 as built").
+  sends tiles to a client that says it takes them ("Step 3 as built"). Step 4, the iPad's half, is written and hasn't run on an iPad
+  ("Step 4 as written").
   Step 1 is built too: its shrinking was measured with made-up pictures (row 1 of the steps) and it was reviewed for security, both on
   2026-12-27. It hasn't run on a real screen or graphics card yet. Nothing was tried for this record itself
 - **Decided by the maintainer:** tiles are the main goal for the picture (2026-12-26). Marked **M** below, yes to both on 2026-12-27: packet
@@ -172,7 +173,8 @@ They can't read the content. They see how large each packet is and when it goes,
 > changes and about one for whole pictures. Hiding the rhythm too would cost about 8 ms on average for each small change, and a steady stream of data.
 
 **The third way can follow without a new app,** because the one build prepares it: the app answers an empty packet at the same point of
-the display's cycle as tiles (`spec-v0.md`, "Tiles"), or the time of the answer would tell the two apart. How well that hides them is tested
+the display's cycle as tiles (`spec-v0.md`, "Tiles"), or the time of the answer would tell the two apart. **As written, the app doesn't do
+that yet:** it answers tiles sooner, and which of the two changes is open ("Step 4 as written"). How well that hides them is tested
 before anybody relies on it. The random time at the end matters, because a fixed one would show exactly when typing stopped.
 
 **Also visible with either way, and not put to the maintainer one by one:** the time of an answer hints at how much was opened. "Paused" and keep-alives are known by
@@ -217,9 +219,17 @@ Each is one pull request with its own security review, and in development builds
 | 3 | The PC sends tiles to a client with the bit: canvas, pieces, padding. | `ScreenPictures`, `PictureJpeg`, new `Core/Pictures/TilePieces`, `IPictureSource`, `MirrorSocket`, `Mirroring`, `SessionServer`, `MadeUpPictures`, `check_release.py` | A made-up iPad paints what it gets: after random changes, with slow answers and refused rounds, it equals the PC's last picture. Whole after each of the named cases. Packets only in the fixed sizes, backdrops included, and after a large picture a small one's padding is all zeros. **Neither tiles nor an empty packet give the pen back.** A client without the bit gets today's bytes. All memory is empty after each end, also in the middle of a round, and while a wait for the screen hangs all but the copy on the card. **From the review of step 2:** (a) no type 4 is sealed when the canvas's header reaches outside the agreed area, when the view changed since, or when the last look at monitor and lock finds something after the pieces were made (`MirrorSocket.Encode` looks at each picture's header today, and a type 4 has none). (b) One named limit for the largest JPEG, tested at it and one over: `PictureJpeg.Bytes` and `MirrorSocket` allow 999,948 bytes, `EncodePadded` 999,941. (c) One function gives the fixed sizes, with the seal's 29 bytes in it, because the encoders' `length` is the content's: the sealed length is tested at all 19 sizes, one byte under and one over. (d) If full colour comes with direct calls to Windows' encoder, those calls and the memory they keep get a security look, and `JpegKindTests` covers what that encoder makes | Compressing a stroke takes under 1.5 ms | The made-up iPad, today's app unchanged |
 | 4 | **The one app build:** the canvas, the bit, taking up to 4, the answer to empty packets, `ScreenFrames`, times per packet | The app; `ScreenFrames` in the core | All pieces or none. No answer when nothing could be drawn. Wiped at each end, also with the graphics chip refusing every command, and after 3 s without a view on a still screen. A tile without a canvas closes the connection. An empty packet is answered at the display's next update | By hand: no seams or stale squares in Krita, a browser and a dark editor; **nothing of the screen in the app switcher, after a lock, a pause and a connection lost in the middle of a stroke** | New app only. Today's goes on working |
 | 5 | Tuning: tile size, quality, 60 %, pieces | Named values on the PC | As step 3, with other values | **On film: at least 8 ms less for the stroke** (0016's rule); the pen's own network time (slowest 5 %) no worse | New app |
-| 5b | Only if "no room" is a frequent reason: up to 4 on their way, with the queue | `Mirroring` | Three and four packets of mixed kinds: the pen comes back only with the whole picture's own answer, and the 3 s count from the oldest | The slowest 5 % of rounds get faster, the pen's own network time no worse | New app |
+| 5b | Only if "no room" is a frequent reason: up to 4 on their way, with the queue. **64,000 + 64,000 bytes leave no room even for a keep-alive or "paused", so `KeepAliveDue`, `PausedDue` and `TrySeal` must apply the byte rule too** | `Mirroring` | Three and four packets of mixed kinds: the pen comes back only with the whole picture's own answer, and the 3 s count from the oldest | The slowest 5 % of rounds get faster, the pen's own network time no worse | New app |
 | 6 | Sharp when still | `ScreenPictures`, `ChangedTiles` | Still for 300 ms: each changed tile once more, never twice. A new change goes first. Each packet has exactly 64 KB | It looks better and nobody sees it switch | New app |
 | 7 | Following the iPad's frame | `Mirroring`, `MirrorSocket` | With a made-up clock, packets arrive before the frame, also when the clocks drift | 4 ms less on film | New app |
+
+**Step 0's result, for drawing:** the maintainer drew in Krita for two minutes on 2026-12-27, 1,164 pictures. At the median 0.5 % of the 64-pixel
+tiles changed, at the slowest 5 % 6.1 %, and 1 % of the pictures changed over 60 %. A picture had 199 KB at the median. **So the tiles go
+on.** The figures are from the measurements that a development build of the PC program saves (commit e0803a5 with the change of
+[0022](0022-windows-drawn-without-the-graphics-card.md)), **so without step 1.** Two minutes of typing and of scrolling are still missing.
+
+**What it hints at for step 1:** Windows reported 95 % of the monitor as changed at the median. If that stays so, step 1 reads nearly
+everything in Krita and saves little of "Make" (8.8 ms at the median there). Step 1b has its own condition, zooming after step 1, which isn't measured yet.
 
 **Where to stop.** After step 0 if drawing changes most of the picture. After step 3 if the made-up iPad shows under 8 ms of
 gain: then no app build. After step 5 when the PC's part is under 6 ms and an answer comes within 3 ms of a keep-alive's: the rest is the
@@ -290,6 +300,25 @@ day: nothing critical or important, and 5 minor points, all worked in.
   The other older lines (Make, Compress, Seal and Send) still show times and counts from the first picture on, as 0016 accepts.
 - **A change for today's app too:** a picture that was made but not sealed goes again even if nothing changes. Before, it was missing until the
   next change.
+
+### Step 4 as written
+
+On 2026-12-27. **No compiler has seen the parts that use UIKit or Metal, and no iPad has run any of it.** Not reviewed for security yet.
+
+- **The processor paints, the chip only copies. That differs from "How" above.** The pieces are decoded straight into the canvas, which is one
+  piece of memory that both can reach. Then one command copies all of it into the layer's next picture. The direct write that "doesn't
+  synchronize" is no danger here, because the next piece is painted only after that command has ended. So there are no buffers for copying to
+  wipe, and no program of ours runs on the chip. The price: the whole canvas is copied each time, up to 14.7 MB for 1920 × 1920.
+- **Nothing is presented before the command has ended without an error,** instead of when it is scheduled. So a failed one never shows.
+- **The other way** makes a new picture object from a copy of the same canvas. A switch beside the measurements changes between the two and
+  begins the connection anew. The app counts for each packet the painting, the handing over and the whole time since it arrived.
+- **A canvas ends** at a pause, at every end and with a whole picture that no tiles follow. When the app is hidden it waits 50 ms at most for
+  what still paints or copies, so for a decoder too, not only for the chip.
+- **The 3 s without a view** count for whole pictures from an older PC as well.
+- **An empty packet** is answered at the end of the display's next update, or after 0.1 s when none is told of, as behind a sheet. **Tiles are answered
+  as soon as they are handed over, as pictures always were, and not at an update. So the time still tells the two apart.** That does no harm while no
+  empty ones are sent. Before the third way of "What somebody near the Wi-Fi sees", it has to be decided which of the two changes.
+- **`ScreenFrames` isn't in it,** although row 4 names it: nothing on the PC reads it before step 7.
 
 ## What changes in other records when this is accepted
 

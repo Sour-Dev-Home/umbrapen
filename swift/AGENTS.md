@@ -31,7 +31,8 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
   `docs/protocol/vectors/`, `PairingCode` runs `pairing-codes.json`, the handshake and channel
   `noise/cacophony-nnpsk0.json` and `noise/session.json`, the pictures `pictures.json`, `tiles.json` and `noise/mirroring.json`.
 - **`Capabilities.takesTiles` is for an app that does all that `PictureEvent.tiles` says,** or the PC takes an old picture for the
-  present one. No PC sends tiles yet (ADR 0023).
+  present one. Only a development build of the PC program sends tiles yet (ADR 0023). An app that lets packets wait asks
+  `PictureReader.mayBeOnTheirWay`, with the sizes of those it holds itself and the new one.
 
 ## The pen, the fingers and the bar
 

@@ -22,7 +22,8 @@ public enum PictureEvent: Sendable, Equatable {
     /// `canvas` with that picture's. Decode all pieces and compare each one's size, ask `isCurrent(_:)`, paint them into that
     /// picture and show them all at once, then call `handled(_:)`. If one can't be decoded, show none and do as for a
     /// picture. **Without pieces** paint nothing, and call `handled(_:)` at the display's next update, when pieces that
-    /// came now would have been answered: the time must not tell that it was empty.
+    /// came now would have been answered: the time must not tell that it was empty. **The app answers pieces sooner than that
+    /// today, so the time does tell** (ADR 0023, "Step 4 as written": open).
     case tiles(PictureTiles, PictureToken)
     /// Remove the last picture and its backdrop from the screen and from memory, don't only cover them, and then call
     /// `handled(_:)`.
@@ -47,8 +48,7 @@ public struct PictureStep: Sendable, Equatable {
 /// seal two different answers. Keep it so.
 ///
 /// **No picture is skipped, also when a newer one waits already.** The PC takes the answer to a picture of the view as "it is on
-/// the screen": after a pause or a loss it then gives the pen back. The one that waits comes with the next `handled(_:)`, and
-/// there is never more than one.
+/// the screen": after a pause or a loss it then gives the pen back. The next one that waits comes with the next `handled(_:)`.
 ///
 /// A class, because a copy would use a counter again with the same key. Not `Sendable`, so the compiler keeps it in one place
 /// at a time. That should be the main actor, where the app draws; only the decoding belongs elsewhere.
@@ -57,8 +57,20 @@ public final class PictureReader {
     /// ever held in memory.
     public static let maxPacketBytes = PictureChannel.Side.agent.maxPacketBytes
 
-    /// The agent's own limit of packets on their way, keep-alives included.
-    private static let maxUnanswered = 2
+    /// Whether the PC may have packets of these sizes on their way at once, as they came and keep-alives included (spec-v0 §5,
+    /// "Tiles", "On their way"): two of any size, or up to four that are small together. **An app that lets packets wait before it
+    /// hands them over asks this too,** or a PC that doesn't keep to it could fill its memory. It passes the sizes of those it holds
+    /// itself, with the new one. Those that it has handed over the reader counts.
+    public static func mayBeOnTheirWay(_ packetBytes: [Int]) -> Bool {
+        if packetBytes.count <= maxOfAnySize { return true }
+        // Each alone first, so that the sum can't overflow.
+        return packetBytes.count <= maxSmall && packetBytes.allSatisfy { $0 <= maxSmallBytesTogether }
+            && packetBytes.reduce(0, +) <= maxSmallBytesTogether
+    }
+
+    private static let maxOfAnySize = 2
+    private static let maxSmall = 4
+    private static let maxSmallBytesTogether = 128_000
 
     /// A packet that passed every check, and what is left to do for its answer.
     private enum Taken {
@@ -74,7 +86,7 @@ public final class PictureReader {
     private let channel: PictureChannel
     private let owner = PictureToken.Owner()
     /// What was taken and isn't answered yet, the oldest first.
-    private var waiting: [Taken] = []
+    private var waiting: [(taken: Taken, packetBytes: Int)] = []
     /// Of the last whole picture that was taken, also while that one still waits: packets are checked in their order.
     private var canvas: PictureCanvas?
     /// Whether the app has been given the oldest one that waits.
@@ -104,11 +116,12 @@ public final class PictureReader {
     /// Bytes that can't be taken end it for good.
     public func receive(_ packet: [UInt8]) -> PictureStep {
         guard !isStopped else { return PictureStep() }
-        guard nextAnswer > 0, waiting.count < Self.maxUnanswered, let bytes = channel.open(packet),
-            case .success(let content) = PictureCodec.decode(bytes), let taken = take(content)
+        guard nextAnswer > 0, Self.mayBeOnTheirWay(waiting.map(\.packetBytes) + [packet.count]),
+            let bytes = channel.open(packet), case .success(let content) = PictureCodec.decode(bytes),
+            let taken = take(content)
         else { return fail() }
         silentSinceUs = nil
-        waiting.append(taken)
+        waiting.append((taken, packet.count))
         return goOn()
     }
 
@@ -182,7 +195,7 @@ public final class PictureReader {
         var step = PictureStep()
         while !isHandedOver, let content = waiting.first {
             let token = PictureToken(owner: owner, number: nextAnswer)
-            switch content {
+            switch content.taken {
             case .picture(let picture): step.event = .picture(picture, token)
             case .tiles(let tiles): step.event = .tiles(tiles, token)
             case .paused: step.event = .paused(token)
