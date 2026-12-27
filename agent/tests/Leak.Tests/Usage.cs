@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Umbrapen.Leak.Tests;
 
 /// <summary>What this process holds now, after everything that nobody needs any more is gone.</summary>
-/// <param name="ManagedBytes">What .NET's objects take.</param>
+/// <param name="ManagedBytes">What .NET's objects took at the last collection.</param>
 /// <param name="NativeBytes">All other memory of the process: what Windows, WPF and the encoder take.</param>
 /// <param name="Handles">Files, sockets, events, threads and other handles.</param>
 /// <param name="Threads">Threads, with those of the thread pool.</param>
@@ -26,7 +26,12 @@ internal readonly partial record struct Usage(
             GC.WaitForPendingFinalizers();
         }
 
-        var managed = GC.GetTotalMemory(forceFullCollection: true);
+        // Collects until nothing more goes. What it gives isn't used. It was up to 3 MB too low while something pinned
+        // kept its place among the newest objects, and it counts what other threads took since the collection, rubbish
+        // too. What the collection itself found is right in both cases (GrowthTests).
+        _ = GC.GetTotalMemory(forceFullCollection: true);
+        var heap = GC.GetGCMemoryInfo(GCKind.FullBlocking);
+        var managed = heap.HeapSizeBytes - heap.FragmentedBytes;
         using var process = Process.GetCurrentProcess();
         // Without what .NET has taken from Windows for its objects: it gives that back when it likes.
         var native = process.PrivateMemorySize64 - GC.GetGCMemoryInfo().TotalCommittedBytes;

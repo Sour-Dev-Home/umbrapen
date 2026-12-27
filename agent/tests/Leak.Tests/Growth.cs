@@ -23,6 +23,11 @@ internal sealed class Growth(double bytesEach, double nativeBytesEach) : IDispos
     private const int MaxRounds = 5;
     private const int Longer = 4;
 
+    // Memory can come once, late: the test of mirroring once had 2 MB of buffers more for a while. To tell it from a
+    // list, look so far ahead that a list would have grown again: one that is full takes twice its room, and a
+    // Dictionary up to 2.4 times. The price: a large leak that is rare, such as once in 180 pairings, can pass too.
+    private const double UntilItGrowsAgain = 2.5;
+
     // How many handles, threads and the like may come and go by themselves between two measurements, however many
     // repetitions there are: with more of them, a leak in only a few is seen too.
     private const double CountInAll = 10;
@@ -68,22 +73,28 @@ internal sealed class Growth(double bytesEach, double nativeBytesEach) : IDispos
         // Twice as long as it seems to need: a cache that still fills up in the shorter run would hide a small leak.
         Repeat(2 * few, once);
         HashSet<string>? outside = null;
-        List<Figure>? first = null;
+        var held = new List<(int Number, List<Figure> Figures)>();
         List<Figure>? last = null;
         var report = "";
         for (var round = 0; round < MaxRounds && outside is not { Count: 0 }; round++)
         {
             var before = Measure(few);
+            held.Add((_number, before));
             Repeat(few, once);
             var middle = Measure(few);
+            held.Add((_number, middle));
             Repeat(Longer * few, once);
             var after = Measure(few);
             var each = ForEach(few, before, middle, after);
-            first ??= before;
-            var times = (Longer + 1) * few;
             var now = last is null
                 ? Outside(each)
-                : Outside(each, Since(last, after, times), Since(first, after, times * (round + 1)));
+                : Outside(
+                    each,
+                    Since(last, after, (Longer + 1) * few),
+                    [
+                        .. held.Where((one, i) => i == 0 || _number >= UntilItGrowsAgain * one.Number)
+                            .Select(one => Since(one.Figures, after, _number - one.Number)),
+                    ]);
             outside = outside is null ? [.. now] : [.. outside.Intersect(now)];
             last = after;
             report += "\n" + string.Join(", ", each.Select(
@@ -123,11 +134,13 @@ internal sealed class Growth(double bytesEach, double nativeBytesEach) : IDispos
     /// </param>
     /// <param name="all">
     /// All rounds together, which may not grow either. A list doubles its room now and then, and a round without that
-    /// wouldn't show what is added to it.
+    /// wouldn't show what is added to it. Counted from the first measurement, and for memory also from each later
+    /// one that is long enough ago (<see cref="UntilItGrowsAgain"/>): what came once is level from one of them on.
     /// </param>
     private static IEnumerable<string> Outside(
-        List<Figure> each, List<Figure>? round = null, List<Figure>? all = null) =>
-        each.Where((one, i) => !(one.IsWithin || round?[i].IsWithin == true) || all?[i].Value > one.Limit)
+        List<Figure> each, List<Figure>? round = null, List<List<Figure>>? all = null) =>
+        each.Where((one, i) => !(one.IsWithin || round?[i].IsWithin == true)
+                || all?.Take(one.MayComeOnce ? all.Count : 1).All(since => since[i].Value > one.Limit) == true)
             .Select(one => one.Name);
 
     private void Repeat(int times, Action<int> once)
@@ -173,8 +186,8 @@ internal sealed class Growth(double bytesEach, double nativeBytesEach) : IDispos
         return
         [
             new("objects that must be gone", countEach, watched), new("links", countEach, Links()),
-            new("managed bytes", bytesEach, usage.ManagedBytes),
-            new("native bytes", nativeBytesEach, usage.NativeBytes),
+            new("managed bytes", bytesEach, usage.ManagedBytes) { MayComeOnce = true },
+            new("native bytes", nativeBytesEach, usage.NativeBytes) { MayComeOnce = true },
             new("handles", countEach, usage.Handles), new("threads", countEach, usage.Threads),
             new("GDI objects", countEach, usage.Drawing), new("USER objects", countEach, usage.Windows),
             new("timers", countEach, usage.Timers), new("bytes on the disk", bytesEach, files),
@@ -186,6 +199,11 @@ internal sealed class Growth(double bytesEach, double nativeBytesEach) : IDispos
     /// <param name="Value">How much there is, or how much for one repetition.</param>
     private readonly record struct Figure(string Name, double Limit, double Value)
     {
+        /// <summary>
+        /// Whether one jump that stays is no leak. Only for memory: no such jump of anything else has been seen.
+        /// </summary>
+        public bool MayComeOnce { get; init; }
+
         public bool IsWithin => Math.Abs(Value) <= Limit;
     }
 }
