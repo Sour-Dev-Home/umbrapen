@@ -2,8 +2,11 @@
 # The one check command, for people, agents and CI (harness plan, item 1).
 #   public  needs no secrets: script tests, source headers, protocol vectors and icons. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
-#   package the self-contained release for x64 PCs, which brings its own .NET: built, then searched. By hand, before a
+#   package the self-contained release for x64 PCs, which brings its own .NET: built, searched, packed as an .msix with a
+#           made-up identity, and that searched too. Nothing is signed, installed or uploaded. By hand, before a
 #           release: fast, full and CI leave it out because of its time and its downloads.
+#   package store   the same with the real identity, from a file that git ignores (agent/packaging/release/README.md).
+#           Only for a clean worktree whose full check passed.
 #   web     the Safari prototype page only: frozen install without install scripts, type check, tests, build.
 #           CI's `web` job runs this.
 #   site    the website umbrapen.com only: the same steps as web, and whether what publishes it can be
@@ -29,8 +32,14 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 stage="${1:-}"
 case "$stage" in
   public | agent | package | web | site | swift | fast | full) ;;
-  *) echo "usage: check.sh public|agent|package|web|site|swift|fast|full" >&2; exit 2 ;;
+  *) echo "usage: check.sh public|agent|package [store]|web|site|swift|fast|full" >&2; exit 2 ;;
 esac
+# A misspelt word must not quietly make the other kind of package.
+package_kind=test
+if [ "$stage" = package ] && [ "$#" -gt 1 ]; then
+  if [ "$#" -ne 2 ] || [ "$2" != store ]; then echo "usage: check.sh package [store]" >&2; exit 2; fi
+  package_kind=store
+fi
 
 # On Windows `python3` can be the Store's stub, which isn't Python. Not even tried: it can hang for good.
 py=python3
@@ -48,6 +57,7 @@ core_client="" # The container of the core's test program, while it may exist.
 sides=()       # The process groups of the sides that may still run.
 record=""      # Where a full check records its pass.
 verdict_given=0
+packing=0      # While a package is there that no guard has passed.
 
 remove_record() {
   if [ -n "$record" ]; then rm -f "$record"; fi
@@ -64,6 +74,9 @@ clean_up() {
   for note in "$scratch"/containers/*; do
     if [ -e "$note" ]; then timeout 30 docker rm --force "${note##*/}" >/dev/null 2>&1 || true; fi
   done
+  if [ "$packing" -eq 1 ] && ! rm -rf agent/artifacts/package; then
+    echo "delete agent/artifacts/package by hand: it holds a package that no guard has passed"
+  fi
   # A folder that can't be removed changes neither the exit code nor the last line.
   rm -rf "$scratch" 2>/dev/null || true
   if [ "$verdict_given" -eq 0 ]; then
@@ -226,6 +239,19 @@ package_steps() {
   local app=src/App/Umbrapen.App.csproj own=-p:SelfContainedRelease=true
   local published=agent/artifacts/publish/Umbrapen.App/release_win-x64
   local assets=agent/artifacts/obj/Umbrapen.App/project.assets.json
+  local msix="agent/artifacts/package/Umbrapen-$package_kind.msix" unchecked=agent/artifacts/package/unchecked.msix
+  # First of all, so that no older package is left for somebody to upload after a failure.
+  # Nor an older list of what the guards read. It lies outside the release's folder, or it would be a file too many there.
+  local list=agent/artifacts/release-list.json
+  step "package: no older package" rm -rf agent/artifacts/package "$list"
+  # Asked again on the finished package. Here it only saves a long build.
+  if [ "$last_failed" -eq 0 ] && [ "$package_kind" = store ]; then
+    step "package: the full check of this tree" "$py" scripts/guards/check_package.py --tree
+  fi
+  if [ "$last_failed" -ne 0 ]; then
+    echo "skip  package: every other step"
+    return
+  fi
   agent_restore
   if [ "$last_failed" -eq 0 ]; then step "package: lock files" package_lock_files; fi
   # Before any build, because a package can bring code that runs in one.
@@ -250,8 +276,23 @@ package_steps() {
     return
   fi
   step "package: what a release holds" "$py" scripts/guards/check_release.py \
-    agent/src/App/bin/Debug/net10.0-windows "$published"
-  step "package: what a clean PC needs" "$py" scripts/guards/check_self_contained.py "$published" "$assets"
+    agent/src/App/bin/Debug/net10.0-windows "$published" --list "$list"
+  step "package: what a clean PC needs" "$py" scripts/guards/check_self_contained.py "$published" "$assets" \
+    --list "$list"
+  # Any failure so far, not only the last step's.
+  if [ "$failed" -ne 0 ]; then
+    echo "skip  package: the .msix"
+    return
+  fi
+  # From here on clean_up deletes the folder, whatever ends the script. It holds a package that nobody checked, and while it
+  # is made a manifest with the identity too. After a kill -9, its name still says that it is unchecked.
+  packing=1
+  step "package: the .msix" "$py" agent/packaging/release/make_package.py "$published" "$unchecked" "--$package_kind"
+  if [ "$last_failed" -eq 0 ]; then
+    step "package: what the .msix holds" "$py" scripts/guards/check_package.py "$unchecked" "$list" "--$package_kind"
+  fi
+  if [ "$last_failed" -eq 0 ]; then step "package: its final name" mv "$unchecked" "$msix"; fi
+  if [ "$last_failed" -eq 0 ]; then packing=0; fi
 }
 
 # pnpm_in FOLDER ARGUMENT...: from the folder itself, whose package.json pins pnpm.
@@ -526,6 +567,7 @@ fi
 script_steps() {
   step "guard tests" "$py" scripts/tests/test_guards.py
   step "check tests" "$py" scripts/tests/test_check.py
+  step "package guard tests" "$py" scripts/tests/test_package.py
   step "package test: manifest and script" "$py" scripts/tests/test_store_package.py
   step "firewall test: manifest and script" "$py" scripts/tests/test_firewall_package.py
   step "source headers" guard check_sources.py docs/raw-sources
