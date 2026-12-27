@@ -318,9 +318,9 @@ So the window comes back only when neither reason holds, and a test does just th
 3. **No other way to switch something on.** No `Umbrapen*.dll` of a release calls for the command line in a second place or for an environment
    variable. Today `GetCommandLineArgs` is only in `Agent.cs:71`, inside `#if DEBUG`, and a search for `GetEnvironmentVariable` in `agent/src` finds
    nothing.
-4. **No path of the PC that built it.** All six `Umbrapen*.dll` of the existing release builds hold one: where the `.pdb` lay. Under a user's folder that
+4. **No path of the PC that built it.** Before step 1, all six `Umbrapen*.dll` of a release build held one: where the `.pdb` lay. Under a user's folder that
    publishes an account name, which rule 5 of `AGENTS.md` forbids. The compiler [writes it there itself][dotnet] and can write another text
-   instead (step 1).
+   instead (step 1). A release build now makes no `.pdb` at all, and the guard refuses one.
 5. **The only allowed files.** A list of every file in the package. An extra one fails: a page, a script, a `.pdb`.
 6. **Each DLL says "Release".** .NET writes the build's name into the file; the existing release builds have it. This is weak alone: a release built with
    the `DEBUG` symbol still says "Release". Marks 1 to 3 catch that one.
