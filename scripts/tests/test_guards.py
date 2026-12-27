@@ -175,9 +175,13 @@ class PortCase(unittest.TestCase):
                     self.assertEqual(check_ports.main([file]), 1)
                 for name in names:
                     self.assertIn(f": {name} can open a port", out.getvalue())
+            # Tracked and new files, as check.sh lists them. A walk could meet a folder that a build beside it removes.
+            sources = subprocess.run(
+                ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate", "--", "agent/src"],
+                capture_output=True, encoding="utf-8", check=True).stdout.split("\0")
+            self.assertLessEqual(set(files), set(sources))
             with contextlib.redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(check_ports.main([p.as_posix() for p in pathlib.Path("agent/src").rglob("*.cs")
-                                                   if not {"bin", "obj"} & set(p.parts)]), 0, out.getvalue())
+                self.assertEqual(check_ports.main([s for s in sources if s]), 0, out.getvalue())
 
 
 class CryptoImportCase(unittest.TestCase):
