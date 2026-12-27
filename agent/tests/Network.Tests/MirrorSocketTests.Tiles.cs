@@ -218,6 +218,7 @@ public sealed partial class MirrorSocketTests
             await mirror.AnswerAsync();
         }
 
+        var paused = 0;
         if (beginsInPieces)
         {
             // These are refused.
@@ -231,10 +232,14 @@ public sealed partial class MirrorSocketTests
             mirror.Later(20);
             await Listening.Eventually(() => pictures.Refusals == 1);
             await mirror.PongAsync();
+            // It goes at once, and then every second. Taken later, it would leave one in front of the picture.
+            Assert.Equal([3], await mirror.ReceiveAsync());
+            await mirror.AnswerAsync();
+            paused = 1;
         }
 
         // The third "paused" goes only after the answer to the first one.
-        for (var paused = 0; paused < 3;)
+        while (paused < 3)
         {
             mirror.Later(1_000);
             await mirror.PongAsync();

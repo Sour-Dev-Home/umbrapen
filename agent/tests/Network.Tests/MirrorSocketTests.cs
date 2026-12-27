@@ -1530,11 +1530,23 @@ public sealed partial class MirrorSocketTests
             Assert.Equal(before, Listening.Server.DroppedPackets);
         }
 
-        /// <summary>The pen's session stays alive. While paused no frame gets through that would show it.</summary>
-        public Task PongAsync()
+        /// <summary>
+        /// The pen's session stays alive. It returns once the server has heard it: this clock doesn't wait for a packet that a
+        /// busy PC hasn't read yet, and 3 s without one end the session. While paused no frame gets through that would show
+        /// it, but a ping is answered.
+        /// </summary>
+        public async Task PongAsync()
         {
             var now = (ulong)Listening.World.NowMicros;
-            return Listening.SendAsync(_pen, _client.Seal(seq => new Message.Pong(seq, now, now, now)));
+            await Listening.SendAsync(_pen, _client.Seal(seq => new Message.Pong(seq, now, now, now)));
+            await Listening.SendAsync(_pen, _client.Seal(seq => new Message.Ping(seq, now)));
+            while (true)
+            {
+                var packet = await Listening.ReceiveAsync(_pen);
+                Assert.NotNull(packet);
+                if (_client.Open(packet) is Message.Pong answer && answer.PingUs == now)
+                    return;
+            }
         }
 
         public Task TouchAsync()
