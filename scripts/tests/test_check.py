@@ -1038,6 +1038,7 @@ class CheckCommand(unittest.TestCase):
             [self.bash, "-c",
              'set -m\n'  # Otherwise bash starts it deaf to INT.
              'bash scripts/check.sh full & check=$!\n'
+             'exec 2>/dev/null\n'  # For this shell only: on Linux it would say "[1]+ Exit 143" between the last two lines.
              'for _ in {1..600}; do [ ! -s "$1" ] || break; sleep 0.1; done\n'
              f'kill -{signal} "$check"; wait "$check"; echo "code $?"\n'
              'if kill -0 "$(cat "$1")" 2>/dev/null; then echo "still there"; fi',
