@@ -34,7 +34,11 @@ internal sealed partial class Connection(
     /// <summary>Where the port is open, or was last: an iPad can come back to that address only.</summary>
     private NetworkAdapter? _adapter;
     private HashSet<string> _knownKeys = [];
+    /// <summary>When those were read. A key that is new since then was paired after it.</summary>
+    private long _knownSinceUs;
     private readonly Dictionary<string, long> _lastSeenUs = [];
+    /// <summary>When it last looked whether the port is needed, and the server's count of departures then.</summary>
+    private (long AtUs, long Departures) _lastLook;
     private bool _disposed;
 
     private OpenPort? Port => _ports.Open;
@@ -69,8 +73,10 @@ internal sealed partial class Connection(
 
             if (returning is not null)
                 WaitOnlyFor(returning);
-            _knownKeys = Keys();
+            KnowKeys(Keys());
             // From here on it is about the new iPad, and the port closes as it always did for one.
+            if (_waiting is { } waiting)
+                _ = IsLetInBy(waiting, server.Status);
             _waiting = null;
             // Under the same lock, so that no Tick finds the port open and without a code.
             return new PairingStart.Ready(PairingLink.Create(Port!.Page, server.ShowPairingCode()));
@@ -115,7 +121,8 @@ internal sealed partial class Connection(
                 // Asked for while the pen is off after a lock, so its time hasn't begun: this port was from before the
                 // click, and a later look opens a new one.
                 var asked = _waiting is { UntilUs: null } && !server.Status.IsPaused ? _waiting : null;
-                Close();
+                // None: an iPad that is cut here, or that connects in this moment, keeps its key.
+                Close(ByeReason.None);
                 _waiting = asked;
                 _pauses.Forget();
                 return;
@@ -191,8 +198,10 @@ internal sealed partial class Connection(
     {
         _lastSeenUs.Clear();
         _lastSeenUs[key] = clock.NowMicros;
-        _knownKeys = Keys();
+        KnowKeys(Keys());
     }
+
+    private void KnowKeys(HashSet<string> keys) => (_knownKeys, _knownSinceUs) = (keys, clock.NowMicros);
 
     private bool IsNeeded()
     {
@@ -200,23 +209,58 @@ internal sealed partial class Connection(
         if (status.IsPaused)
             return false;
         var nowUs = clock.NowMicros;
+        var look = _lastLook;
+        // Without a tick it hasn't found a sleep yet, so the next look still has to.
+        if (!status.HasMissedTicks)
+            _lastLook = (nowUs, status.Departures);
         var keys = Keys();
-        // A device that was just paired connects a moment later, so a new key counts as seen.
+        // A device that was just paired connects a moment later, so a new key counts as seen. Not now: the PC may have slept
+        // since it was paired.
         foreach (var added in keys.Except(_knownKeys))
-            _lastSeenUs[added] = nowUs;
-        _knownKeys = keys;
+            _lastSeenUs[added] = _knownSinceUs;
+        KnowKeys(keys);
+        // Before a removed iPad is forgotten: another one may have come in its 2 minutes, before it was removed.
+        var wasLetIn = status.Start is { } began && IsLetInWithoutWait(began);
+        foreach (var removed in _lastSeenUs.Keys.Except(keys).ToList())
+            _lastSeenUs.Remove(removed);
         if (status.ConnectedKeyId is { } connected)
         {
-            _lastSeenUs[Convert.ToHexString(connected)] = nowUs;
+            // It came since FollowWaiting looked. The next look finds out whether the wait still held by then.
+            if (_waiting is not null)
+                return true;
+            if (!wasLetIn && status is { Pairing: PairingStep.None, Start: { } start })
+            {
+                // Not when only a code was cancelled or the 2 minutes ran out in that second: nothing to explain.
+                if (start.Departures != look.Departures || start.InDoubtBeforeUs > look.AtUs)
+                    SayInterrupted(status);
+                return false;
+            }
+
             _pauses.Forget();
-            _waiting = null;
+            // It may be a session from before a sleep, which must not count as seen now. The look after the tick knows.
+            if (status.HasMissedTicks)
+                return true;
+            _lastSeenUs[Convert.ToHexString(connected)] = nowUs;
         }
 
-        // A removed device can't come back, so nothing waits for it.
         return status.Pairing != PairingStep.None
             || (keys.Count > 0 && nowUs < WaitsUntilUs)
-            || _lastSeenUs.Any(seen => keys.Contains(seen.Key) && nowUs - seen.Value < PatienceUs);
+            || IsAnyExpected(keys, nowUs);
     }
+
+    /// <summary>
+    /// Whether an iPad was here less than 2 minutes before that. A removed one can't come back, so nothing waits for it.
+    /// </summary>
+    private bool IsAnyExpected(HashSet<string> keys, long atUs) =>
+        _lastSeenUs.Any(seen => keys.Contains(seen.Key) && atUs - seen.Value < PatienceUs);
+
+    /// <summary>
+    /// Whether the port was open for this session when it began, other than for a wait: for a code, or because an iPad was
+    /// here less than 2 minutes before (ADR 0012), also one that was removed since the last look. After a sleep the port is
+    /// still open until the next look.
+    /// </summary>
+    private bool IsLetInWithoutWait(SessionStart start) =>
+        start.HadCode || _lastSeenUs.Values.Any(seenUs => start.AtUs - seenUs < PatienceUs);
 
     /// <param name="only">The one adapter that will do, or null for any.</param>
     /// <param name="keepsBroken">Whether an open port stays also when it takes no connections.</param>
@@ -237,6 +281,7 @@ internal sealed partial class Connection(
             return problem;
         try
         {
+            _lastLook = (clock.NowMicros, server.Status.Departures);
             (_ports, _adapter) = (_ports with { Open = parts.Listen(adapter) }, adapter);
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
@@ -302,13 +347,13 @@ internal sealed partial class Connection(
     };
 
     /// <summary>Also ends the pen session and the pairing. That can take the listener 2 s.</summary>
-    private void Close()
+    private void Close(ByeReason reason = ByeReason.Finished)
     {
         var ports = _ports;
         _ports = new Ports(null, ports.Refused);
         _waiting = null;
         _lastSeenUs.Clear();
-        ports.Open?.Listener.Dispose();
+        ports.Open?.Close(reason);
     }
 
     /// <param name="Open">The open port, or null.</param>

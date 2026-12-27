@@ -55,7 +55,7 @@ internal sealed class TestNetwork
         IsBroken = false;
         var count = _count = new Count();
         return new OpenPort(
-            new Uri($"http://{adapter.Address}:47810/"), new Listener(this, server), () => IsBroken, () => count.Refused);
+            new Uri($"http://{adapter.Address}:47810/"), reason => Close(server, reason), () => IsBroken, () => count.Refused);
     });
 
     private sealed class Count
@@ -65,14 +65,17 @@ internal sealed class TestNetwork
         public RefusedSenders Refused { get => _refused; set => _refused = value; }
     }
 
-    /// <summary>Ends what the real one ends.</summary>
-    private sealed class Listener(TestNetwork network, SessionServer server) : IDisposable
+    /// <summary>Ends what the real one ends, in its order.</summary>
+    private void Close(SessionServer server, ByeReason reason)
     {
-        public void Dispose()
+        OnClose?.Invoke();
+        OpenPorts--;
+        try
         {
-            network.OnClose?.Invoke();
-            network.OpenPorts--;
-            server.Disconnect(ByeReason.Finished);
+            server.Disconnect(reason);
+        }
+        finally
+        {
             server.HidePairingCode();
         }
     }

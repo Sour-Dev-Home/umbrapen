@@ -1070,6 +1070,7 @@ public sealed partial class WindowModelTests : IDisposable
         }
 
         _network.Network = new HomeNetwork.NotPrivate();
+        ButtonsSettle();
         _window.AddDevice();
         Shows("home-public", _window.Notice!, "Open network settings");
         _network.Network = new HomeNetwork.Found(TestNetwork.Home);

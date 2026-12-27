@@ -388,7 +388,9 @@ public sealed partial class WaitingTests : IDisposable
     {
         Pair(DeviceId);
         _connection.StartWaiting();
-        _world.NowMicros += 599_999_999;
+        // With the server's ticks: without them it would be a sleep, which ends the wait.
+        Later(TenMinutes - 1);
+        _world.NowMicros += 999_999;
         Connect(DeviceId);
         _world.NowMicros += 1;
 

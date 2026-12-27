@@ -267,6 +267,7 @@ public sealed partial class WindowModelTests
         _window.OpenPen();
         Assert.Same(ground.Colour, ground.Background);
         _window.SetPaused(false);
+        ButtonsSettle();
         _window.ConnectDevice();
         Refresh();
         // Longer than the way takes.

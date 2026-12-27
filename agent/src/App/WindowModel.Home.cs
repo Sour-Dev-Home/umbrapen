@@ -8,7 +8,10 @@ internal sealed partial class WindowModel
         get;
         private set
         {
-            if (value != field)
+            // These two have the same buttons.
+            var isSame = value == field
+                || (value is HomeState.Idle or HomeState.Open && field is HomeState.Idle or HomeState.Open);
+            if (!isSame)
                 _homeSinceUs = _clock.NowMicros;
             Set(ref field, value);
         }

@@ -34,6 +34,14 @@ internal sealed class Visit(Line line, byte[] keyId, byte[] key, bool isPairing,
     /// <summary>On the PC the session is over, so nothing of it may count any more.</summary>
     public bool IsOver { get; set; }
 
+    /// <summary>
+    /// When it began, no wait, no code and no iPad that was just here had the port open: the next look must end it.
+    /// </summary>
+    public bool IsTooLate { get; set; }
+
+    /// <summary>Whether the PC may take it for one like that, until its next look.</summary>
+    public bool MayBeSentAway { get; set; }
+
     /// <summary>When the PC last took a packet.</summary>
     public long HeardUs { get; set; } = nowUs;
 

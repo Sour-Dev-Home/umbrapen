@@ -303,10 +303,14 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     }
 
     /// <summary>
-    /// Shows a new QR code, or why no iPad could use it. Not while paused, when no device could use it either.
+    /// Shows a new QR code, or why no iPad could use it. Not while paused, when no device could use it either, and not
+    /// right after "Show the code" took the place of "Go on".
     /// </summary>
     public void AddDevice()
     {
+        // Before Refresh, as in ConnectDevice. In the other states "Add iPad" stands beside the button that changed.
+        if (Page == WindowPage.Home && Home == HomeState.Add && IsButtonNew)
+            return;
         Refresh();
         // Before the check, so that no input falls between the two.
         var fromUs = _clock.NowMicros;

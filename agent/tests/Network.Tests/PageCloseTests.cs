@@ -33,6 +33,25 @@ public sealed class PageCloseTests
         Assert.Equal((byte)ByeReason.Finished, bye.Reason);
     }
 
+    /// <summary>For an iPad that came a second too early (ADR 0018): it takes this for a lost connection.</summary>
+    [Fact]
+    public async Task Closing_without_a_goodbye_ends_the_session_and_the_connection_only()
+    {
+        using var listening = new Listening();
+        var (socket, client) = await listening.ActivateAsync();
+        var late = listening.NewClient();
+        listening.Listener.Stopping.Register(() => listening.World.Activate(listening.Server, late));
+        var reading = Listening.DrainAsync(socket);
+
+        listening.Listener.Close(ByeReason.None);
+
+        Assert.Equal(2, listening.World.Ends);
+        foreach (var packet in await reading)
+            client.Send(packet);
+        Assert.Empty(client.Messages().OfType<Message.Bye>());
+        Assert.Empty(late.Messages().OfType<Message.Bye>());
+    }
+
     [Fact]
     public async Task Quitting_sends_back_soon_before_the_port_closes()
     {

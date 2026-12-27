@@ -131,6 +131,7 @@ public sealed partial class WindowModelTests
 
         // All that the first page can have to say at once.
         _window.GoHome();
+        ButtonsSettle();
         _window.ConnectDevice();
         _window.Report("The pen settings couldn't be read, so Umbrapen is using the standard ones, "
             + "with finger taps and the iPad's buttons off.");

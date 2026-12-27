@@ -57,6 +57,7 @@ public sealed partial class WindowModelTests
     public void What_happens_next_takes_the_place_of_stopped_waiting(string what)
     {
         WaitsUntilTheTimeRunsOut();
+        ButtonsSettle();
 
         switch (what)
         {
@@ -127,7 +128,8 @@ public sealed partial class WindowModelTests
         Assert.NotEqual(StoppedWords, _window.HomeText);
     }
 
-    private const string InterruptedWords = "The PC was locked, asleep or busy. Click Connect iPad to try again.";
+    private const string InterruptedWords =
+        "The PC was locked, asleep or busy, or Windows asked for permission. Click Connect iPad to try again.";
     private const string NotReadyWords = "The PC wasn't ready for over a minute. Click Connect iPad to try again.";
 
     /// <summary>Found by a day in random order: the click was lost, and the window went back without a word.</summary>
@@ -350,6 +352,95 @@ public sealed partial class WindowModelTests
         Assert.Equal((HomeState.Idle, 0), (_window.Home, _network.OpenPorts));
     }
 
+    /// <summary>"Connect iPad" takes the place of both, and the second click would open the port.</summary>
+    [Theory]
+    [InlineData("Stop waiting")]
+    [InlineData("Go on")]
+    public void A_double_click_on_the_button_before_Connect_iPad_opens_nothing(string button)
+    {
+        PairWithoutConnecting();
+        if (button == "Stop waiting")
+        {
+            _window.ConnectDevice();
+            ButtonsSettle();
+            _window.StopWaiting();
+        }
+        else
+        {
+            _window.SetPaused(true);
+            ButtonsSettle();
+            _window.PressPause();
+        }
+
+        var opened = _network.Opened.Count;
+        Assert.Equal((HomeState.Idle, 0), (_window.Home, _network.OpenPorts));
+
+        _world.NowMicros += (TooSoonMs - 1) * World.Ms;
+        // A look in between doesn't begin the time again.
+        Refresh();
+        _window.ConnectDevice();
+        _connection.Tick();
+        Assert.Equal((HomeState.Idle, 0, false), (_window.Home, _network.OpenPorts, _connection.IsWaiting));
+        Assert.Equal(opened, _network.Opened.Count);
+
+        _world.NowMicros += World.Ms;
+        _window.ConnectDevice();
+        Assert.Equal((HomeState.Waiting, 1), (_window.Home, _network.OpenPorts));
+    }
+
+    /// <summary>Without a paired iPad, "Show the code" takes the place of "Go on".</summary>
+    [Fact]
+    public void A_double_click_on_Go_on_shows_no_code()
+    {
+        _window.SetPaused(true);
+        ButtonsSettle();
+        _window.PressPause();
+        Assert.Equal(HomeState.Add, _window.Home);
+
+        _world.NowMicros += (TooSoonMs - 1) * World.Ms;
+        _window.AddDevice();
+        Assert.Equal((WindowPage.Home, 0), (_window.Page, _network.OpenPorts));
+
+        _world.NowMicros += World.Ms;
+        _window.AddDevice();
+        Assert.Equal((WindowPage.Code, 1), (_window.Page, _network.OpenPorts));
+    }
+
+    [Fact]
+    public void The_window_says_why_an_iPad_was_cut_that_came_after_a_lock()
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        _server.SessionChanged();
+        ConnectPaired();
+        Refresh();
+        Assert.Equal(HomeState.Connected, _window.Home);
+
+        _connection.Tick();
+        Refresh();
+
+        Assert.Equal((HomeState.Idle, "Stopped waiting", InterruptedWords), Says());
+    }
+
+    /// <summary>It was the same button all the time, so the click was meant for it.</summary>
+    [Fact]
+    public void Connect_iPad_works_in_the_moment_in_which_the_port_closes_by_itself()
+    {
+        PairWithoutConnecting();
+        _window.AddDevice();
+        _window.GoHome();
+        ButtonsSettle();
+        Refresh();
+        Assert.Equal(HomeState.Open, _window.Home);
+        _connection.Tick();
+        Refresh();
+        Assert.Equal(HomeState.Idle, _window.Home);
+
+        _window.ConnectDevice();
+
+        Assert.Equal((HomeState.Waiting, 1), (_window.Home, _network.OpenPorts));
+    }
+
     [Fact]
     public void Pause_works_at_once_but_Go_on_not_right_after_it()
     {
@@ -433,6 +524,15 @@ public sealed partial class WindowModelTests
     {
         Assert.True(((IDeviceKeys)_store).TryAdd([.. Enumerable.Repeat((byte)7, 16)], new byte[32], "iPad"));
         Refresh();
+        ButtonsSettle();
+    }
+
+    /// <summary>As much time as it takes until a button in the place of another one can be pressed.</summary>
+    private void ButtonsSettle()
+    {
+        _world.NowMicros += TooSoonMs * World.Ms;
+        // Or this time would count for a gap in the ticks.
+        _server.Tick();
     }
 
     private TestClient ConnectPaired()

@@ -23,6 +23,7 @@ internal sealed partial class SessionServer
         {
             var facts = _published.Value;
             var nowUs = clock.NowMicros;
+            var hasMissedTicks = nowUs - facts.LastTickUs > LongestTickGapUs;
             return new ServerStatus(
                 facts.IsPaused, facts.ConnectedKeyId?.ToArray(),
                 facts.Pairing == PairingStep.None && nowUs <= facts.CodeUntilUs ? PairingStep.Code : facts.Pairing,
@@ -31,8 +32,8 @@ internal sealed partial class SessionServer
                 // Asked again, so that nothing is said between an unlock and the tick that sees it.
                 facts.IsDesktopClosed && !desktop.IsOpen,
                 facts.IsAwaitingSleep, IsSeenStalled(facts.LastTickUs, nowUs),
-                facts.IsWithheld || nowUs - facts.LastTickUs > LongestTickGapUs, facts.Withholdings, facts.Sessions,
-                facts.Departures, facts.InDoubtBeforeUs);
+                facts.IsWithheld || hasMissedTicks, facts.Withholdings, facts.Sessions, facts.Departures,
+                facts.InDoubtBeforeUs, facts.Start, hasMissedTicks);
         }
     }
 
@@ -73,6 +74,7 @@ internal sealed partial class SessionServer
             Sessions = _sessions,
             Departures = _departures,
             InDoubtBeforeUs = _inDoubtBeforeUs,
+            Start = _active?.Start,
             LastTickUs = _lastTickUs,
         };
         if (facts != _published.Value)
@@ -130,6 +132,8 @@ internal sealed partial class SessionServer
         public long Departures { get; init; }
 
         public long InDoubtBeforeUs { get; init; }
+
+        public SessionStart? Start { get; init; }
 
         public long LastTickUs { get; init; }
     }

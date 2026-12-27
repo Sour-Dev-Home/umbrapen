@@ -1,11 +1,12 @@
 # 0018. Waiting 10 minutes for an iPad that is already paired
 
-- Status: **Proposed** (2026-12-22). The maintainer decided the goal the same day: Umbrapen may open its port for 10
+- Status: **Accepted** by the maintainer (2026-12-26). They decided the goal on 2026-12-22: Umbrapen may open its port for 10
   minutes at the start, or on "Connect iPad", without a new code, for paired iPads only; and it says "back soon" when it
-  quits, so that the iPad's page keeps its key for up to 10 more minutes. The details below are the implementation's, and
-  they need a security review. **On 2026-12-25 the maintainer said yes to them, to count once that review has passed** (step 8b of
-  [`release-listener-plan.md`](../release-listener-plan.md)), and decided that a release doesn't wait at the start, only after "Connect iPad"
-  ([0020](0020-what-a-release-listens-for.md))
+  quits, so that the iPad's page keeps its key for up to 10 more minutes. On 2026-12-25 they said yes to the details, to count once their
+  security review has passed (step 8b of [`release-listener-plan.md`](../release-listener-plan.md)), and decided that a release doesn't wait
+  at the start, only after "Connect iPad" ([0020](0020-what-a-release-listens-for.md)). The review took place on 2026-12-26: it found the
+  design safe, and two mistakes that the two rows marked "added 2026-12-26" for a double-click and a late iPad mend. **Those two rows are
+  the implementation's.** What a release changes in these texts comes with step 9
 - Deciders: the maintainer
 - Extends: [0012](0012-when-and-where-the-agent-listens.md), whose other conditions all still apply, and
   [0011](0011-security-model-noise-pairing-and-limits.md)
@@ -17,12 +18,17 @@ waits, and "Stopped waiting" once the 10 minutes are over without an iPad. The 1
 begin when the pen works again. A lock, a change of user, a sleep after the click, a pause, "Stop waiting", removing the
 last iPad and a move to another network end it.
 
-**Still open,** because that yes doesn't name it, though the rows of 2026-12-26 below say it:
-- A stall of the PC, a remote desktop and a message that is new to us end the click too.
-- A lock and an unlock between two ticks, with the message of the lock lost, don't end it.
-- Late news of waking or unlocking closes a port that is already open for the click, and the 10 minutes begin again.
-- Without a usable network at the click, or after a start, the network that is there when the port opens counts.
-- The words in the window when a wait ends by itself.
+**Also decided by the maintainer on 2026-12-26,** yes to all eight details of the security review. In all of them only an iPad that is
+already paired can use the connection.
+- **The click is cancelled, and they click again:** the PC freezes for more than a second, someone connects by remote desktop, or Windows
+  asks for an administrator's permission. A message of Windows that is new to us does the same; that follows from the rule "in doubt it
+  closes" and is not the maintainer's own word.
+- **The click still counts:** the PC was locked and unlocked within a fraction of a second and Windows never reported it; there was no
+  network at the click, and the home network appears within 70 seconds; the PC briefly changes to another network and comes back before the
+  port opens.
+- **What they notice:** when Windows reports waking or unlocking late, the port closes for about a second and the 10 minutes start again.
+  A port that was still open closes briefly when they click while the pen is off, except within 2 minutes after the iPad lost its
+  connection. When waiting ends by itself, the window says so and why.
 
 ## Context
 
@@ -39,21 +45,24 @@ or the PC started again, or once the iPad was away for over 2 minutes, a paired 
 | "Add iPad" | **Ends the 10 minutes.** The port then closes with the code, as always | Going on afterwards | After "Cancel", one more click on "Connect iPad" | — |
 | A pause | **Ends it for good.** Resuming brings back only the iPad that was connected at a pause, for 2 minutes (ADR 0012) | Going on after resuming | One click | — |
 | A lock, a sleep, another user, or an administrator prompt on the secure desktop | **Ends it for good,** by the rule that ends a pairing code (threat 30), also when it was over before anyone looked. More than 1 s without the server's tick counts as a sleep, as it does there. The 2 minutes after a lost connection go on as before | Going on after unlocking: nobody may be at the PC any more | One click after unlocking or after an administrator prompt | It is annoying in use |
+| An iPad that connects after a lock, another user or a sleep has ended the wait, and before the connection has looked (added 2026-12-26) | **Its connection is cut at that look,** within about a second, and the port closes. Without a goodbye: it may be the user's own iPad, a second too early, so it keeps its key and goes on trying as after a lost connection. **Not cut:** one that connected before that, also when it comes back with a new connection at once; one in the 2 minutes after a lost connection, also when that iPad was removed since the last look; and one that only the late news below preceded. **The same without a wait,** when the port was open for an iPad that was connected before a sleep of over 2 minutes, or for a code that a lock, a sleep or "Cancel" had ended: gone for over 2 minutes means a click ([0012](0012-when-and-where-the-agent-listens.md)). The maintainer was told on 2026-12-26 that their iPad therefore always needs a click after such a sleep. One that came while the code's 2 minutes ran stays | Leaving it connected, as until 2026-12-26: a paired iPad that was stolen could have the pen after the unlock. Refusing it at the handshake: the server knows nothing of the wait | It can be connected until that look: normally for up to about a second and without the pen, but **longer and with the pen when Windows answers slowly,** because the look waits for it (a known gap, finding 4 of the review of 2026-12-26). A stall of the server for over a second counts as a sleep here too | — |
 | "Connect iPad" while the pen is off, as just after a lock or a sleep | **The click counts.** The window waits at once and offers "Stop waiting". The port doesn't open for the click before that; one that was open from before closes, except in the 2 minutes after a lost connection. **The 10 minutes begin when the pen is free** and the port opens. Everything in this table that ends a wait ends this one too | Forgetting it without a word, as until 2026-12-26 | — | — |
 | How long such a click waits | **70 s,** whatever the server's ticks do. The pen is off for up to 60 s after a sleep that Windows gave up | No limit of its own: the port could open much later, when nobody expects it | One click | — |
 | News of a sleep or a stall after the click | **If it was surely over at the click, the click stays** and the 10 minutes begin again when the pen is free: a gap in the ticks that ended within 1 s of the click, or the message that the PC woke up or was unlocked, within those 70 s and without such a gap. **Anything else ends it:** a lock, another user, a remote desktop, and a message that is new to us | Ending every one: a click right after waking or unlocking was lost | A click during a longer stall is lost, and the window says so. If the PC is locked and unlocked again between two ticks (normally 0.1 s, up to 1 s on a busy PC) and the message of the lock never arrives, the click stays | — |
-| What the window says when a wait ends by itself | **"Stopped waiting"** and why: no iPad came, "The PC was locked, asleep or busy", or "The PC wasn't ready for over a minute". Nothing once an iPad has come since the click, however short its visit | Going back without a word | — | — |
+| What the window says when a wait ends by itself | **"Stopped waiting"** and why: no iPad came, "The PC was locked, asleep or busy, or Windows asked for permission", or "The PC wasn't ready for over a minute". Nothing once an iPad has come since the click, however short its visit. **But when an iPad was cut because it came after a lock or a sleep** (the row above), the window says so with the same words, also when nobody had clicked. Nothing after "Stop waiting" | Going back without a word | — | — |
 | A start while the PC is locked | **Opens nothing,** also not after unlocking | Waiting for the unlock | One click | Umbrapen starts with Windows by itself |
 | Removing iPads | **The last one ends it.** With others left it goes on for those | — | — | — |
 | The network or the firewall says no | **As for "Add iPad":** nothing opens and the window says why, also at the start. A change of network ends the wait, also between the click and the open port. It counts from when Umbrapen gets to the click, normally at once and up to a few seconds later. Without a usable network at the click, the one that is there when the port opens counts | Saying nothing at the start | A notice at each start on a public network. A start remembers no network until its port was open | — |
 | An error that nobody expected | **Ends the wait and closes the port,** so that no later look opens it after all | Trying again: the port could open hours later | One click | — |
 | "Stop waiting", or a lock before the port is open | **Also forgets an iPad from an earlier pause,** so that the next pause and resume don't open the port for it. Not from a pause within the last second: the next resume then opens it for up to 2 minutes, as after any pause (ADR 0012) | — | — | — |
 | "Stop waiting" | **Closes the port at once,** but leaves an iPad alone that has connected in that moment | Closing then too: the goodbye would make the page forget its key | — | — |
+| A button that has only just appeared (added 2026-12-26) | **"Connect iPad", "Show the code", "Stop waiting" and "Go on" ignore a click in the first half second** after they took another button's place, however it is made: mouse, keyboard or screen reader. "Pause" always counts | Taking the second click of a double-click on "Stop waiting" or "Go on" for "Connect iPad" or "Show the code": the port opened again | A real click within that half second is lost, without a word | — |
 | The pen | "Connect iPad" ignores clicks within 2 s of pen input, as "Add iPad" does (threat 28). "Stop waiting" doesn't: it only takes access away | — | — | — |
 
 The connection looks once a second, so the end of the 10 minutes, a pause, a lock and a removal close the port within
 about a second. A paused server answers nothing in that second, a removed key gets no answer, and a locked PC takes no
-pen input. On waking, a paired iPad can get an answer until that first look.
+pen input. On waking, a paired iPad can get an answer, and a session, until that first look, which cuts it if the click or
+the last connected iPad is too long ago. When the look comes before the server's first tick, the next one does it.
 
 ## "Back soon"
 
@@ -82,6 +91,7 @@ What the page does is in `web/src/session/client.ts` and tested against a fake a
 |---|---|
 | The iPad slept, or Safari was in the background, while Umbrapen was closed and started again | **Yes, if Safari kept the page** `[NEEDS VERIFICATION: for how long it does]`. The session was over before Umbrapen closed (3 s of silence), so no goodbye was said. The page tries when it is visible again |
 | The iPad was away for over 2 minutes and Umbrapen kept running | The same: "Connect iPad", then wake the iPad |
+| The PC cut it because it connected just after a lock or a sleep had ended the wait | **Only after "Connect iPad" is clicked again,** and for the page within about 2 minutes: then it gives up and forgets its key. The app never gives up |
 | Umbrapen crashed or was killed, or the PC lost power, with the page open | **Only within about 2 minutes:** 8 tries with waits of 91.5 s in all and up to 5 s each. Then the page gives up and forgets its key. Waking the page during that time costs no try |
 | **Umbrapen was closed normally while the iPad was connected** | **Yes, within 10 minutes** of closing it, also when the iPad slept in the meantime ("Back soon"). Later: no. Tried by the maintainer on 2026-12-22 (iPad Air 3): after Quit and a new start the iPad came back without a code within about 17 s, and the pen drew |
 | **The PC was shut down or restarted, or the user signed out, while the iPad was connected** | **Yes, within 10 minutes, if the goodbye gets out** `[NEEDS VERIFICATION: that Windows leaves Umbrapen the time and the network for it]`. If not, it is as after a crash: about 2 minutes |

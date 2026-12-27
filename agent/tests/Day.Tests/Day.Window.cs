@@ -11,6 +11,9 @@ internal sealed partial class Day
     private const string UntilRestart = "only until a restart";
     private const string NotRemoved = "NOT removed";
 
+    // How long a button in the place of another one ignores clicks.
+    private const long ButtonsSettleUs = 500 * DayClock.Ms;
+
     private void AddAnIpad()
     {
         if (ShowCode() is not { } code)
@@ -84,6 +87,7 @@ internal sealed partial class Day
     private string? ShowCode()
     {
         PutPencilsDown();
+        LookAtTheButtons();
         if (!IsUserFree)
             return null;
         Umbrapen.Click(() =>
@@ -195,7 +199,10 @@ internal sealed partial class Day
         // Only the first page has the button.
         if (Window.Page != WindowPage.Home)
             Cancel();
-        Umbrapen.Click(() =>
+        LookAtTheButtons();
+        if (!IsUserFree || !Window.CanConnect)
+            return;
+        ClickTwice(() =>
         {
             Window.ConnectDevice();
             // The window may only now have seen an iPad that is connected.
@@ -205,6 +212,49 @@ internal sealed partial class Day
             if (pc.IsInTheWay && Window.Notice is not null)
                 Refused();
         });
+    }
+
+    /// <summary>Nobody means a button that they haven't seen for half a second.</summary>
+    private void LookAtTheButtons()
+    {
+        // Something may change them again and again, but not for so long.
+        for (var i = 0; i < 1_000 && pc.Clock.NowMicros - Umbrapen.ButtonsSinceUs < ButtonsSettleUs; i++)
+            pc.Pass(Pc.StepUs);
+    }
+
+    /// <summary>
+    /// Sometimes a double-click, whose second click lands on the button that took the first one's place. "Pause" is left
+    /// out: that one counts at once.
+    /// </summary>
+    private void ClickTwice(Action click)
+    {
+        var before = MainButton(Window.Home);
+        Umbrapen.Click(click);
+        if (!OneIn(3) || MainButton(Window.Home) == before)
+            return;
+        // Less than half a second.
+        pc.Pass(_random.Next(0, 45) * Pc.StepUs);
+        Umbrapen.Click(() =>
+        {
+            Action? second = Window.Home switch
+            {
+                HomeState.Waiting => Window.StopWaiting,
+                HomeState.Idle or HomeState.Open => Window.ConnectDevice,
+                HomeState.Paused => Window.PressPause,
+                HomeState.Add => Window.AddDevice,
+                _ => null,
+            };
+            if (second is null)
+                return;
+            var (home, port) = (Window.Home, Umbrapen.Port);
+            second();
+            pc.Judge.Test(
+                Rule.SecondClickDoesNothing, Window.Home == home && Umbrapen.Port == port,
+                $"It shows {Window.Home} after {home}");
+        });
+
+        // These two have the same one, "Connect iPad".
+        static HomeState MainButton(HomeState home) => home == HomeState.Open ? HomeState.Idle : home;
     }
 
     /// <summary>The window said why no iPad can connect.</summary>
@@ -217,9 +267,10 @@ internal sealed partial class Day
     private void StopWaiting()
     {
         pc.Pass(DayClock.Second);
+        LookAtTheButtons();
         if (Window.WaitingText is null)
             return;
-        Umbrapen.Click(() =>
+        ClickTwice(() =>
         {
             Window.StopWaiting();
             pc.Truth.ClickEnded();
@@ -284,7 +335,7 @@ internal sealed partial class Day
             GoOn();
     }
 
-    private void GoOn() => Umbrapen.Click(() =>
+    private void GoOn() => ClickTwice(() =>
     {
         Window.SetPaused(false);
         pc.Truth.Resumed();

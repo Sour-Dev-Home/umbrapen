@@ -49,7 +49,7 @@ internal sealed record ConnectionParts(
 
     /// <summary>What a <see cref="Connection"/> needs of a listener.</summary>
     internal static OpenPort Of(PageListener listener) => new(
-        new Uri(listener.Origin + "/"), listener, () => listener.IsBroken,
+        new Uri(listener.Origin + "/"), listener.Close, () => listener.IsBroken,
         () => new RefusedSenders(listener.TurnedAway, listener.TurnedAwayFromOutside));
 
 #if DEBUG
