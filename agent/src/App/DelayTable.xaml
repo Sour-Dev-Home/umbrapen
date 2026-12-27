@@ -130,6 +130,10 @@
     </WrapPanel>
     <TextBlock Text="{Binding Notes}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
     <TextBlock Text="{Binding TapsText}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
-    <TextBlock Text="{Binding MirrorText}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
+    <StackPanel Margin="{StaticResource GapAbove}"
+                Visibility="{Binding MirrorText, Converter={StaticResource ShownIn}}">
+      <TextBlock Text="Picture" Style="{StaticResource Heading}" />
+      <TextBlock Text="{Binding MirrorText}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
+    </StackPanel>
   </StackPanel>
 </UserControl>

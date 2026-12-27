@@ -1,4 +1,5 @@
 #if DEBUG
+using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Pictures;
 using Umbrapen.Core.Protocol;
@@ -76,21 +77,30 @@ internal sealed class ScreenPictures : INamedPictureSource
         return _capture.WaitForChange(isMoved ? LookOnlyMs : LookAtViewEveryMs, out loss) || (isMoved && loss is null);
     }
 
+    public PictureFacts Facts { get; private set; }
+
+    public bool KnowsView => _header.View != 0;
+
     // Windows tells of a change anywhere on the monitor. One outside the view makes no picture, but a new backdrop.
     public bool Draw(long nowUs, out PictureLoss? loss)
     {
-        _ = _capture.Read(_take, out loss);
+        // Without a new picture of the screen only the view moved.
+        Facts = _capture.Read(_take, out loss) ? _capture.Facts : default;
         if (loss is not null || !_hasArea)
             return false;
         var view = _view();
         if (!ReferenceEquals(view, _shown))
             _shrinker = Show(view);
         // No known view: the number 0 is a backdrop's.
-        if (_header.View == 0)
+        if (!KnowsView)
             return false;
         var from = ((_part.Top - _agreed.Area.Top) * _areaStride)
             + ((_part.Left - _agreed.Area.Left) * BytesPerPixel);
-        var isNew = _shrinker.Write(_area.AsSpan(from), _areaStride, _picture.Pixels, _picture.Stride);
+        var isNew = _shrinker.Write(
+            _area.AsSpan(from), _areaStride, _picture.Pixels, _picture.Stride, out var tiles);
+        // Before the first picture of a view the buffer holds another one's, or nothing.
+        if (_isSent)
+            Facts = Facts with { Tiles = tiles };
         return isNew || !_isSent;
     }
 
@@ -117,6 +127,8 @@ internal sealed class ScreenPictures : INamedPictureSource
 
     public void Dispose()
     {
+        // Not in Clear, which another thread may call.
+        Facts = default;
         try
         {
             _capture.Dispose();

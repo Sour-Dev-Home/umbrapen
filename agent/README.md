@@ -241,7 +241,8 @@ code can't be captured".
    picture. Lines from before the pictures keep their colour.
 3. **On the iPad,** top right, only while the pictures run: "Open ms" (decrypting one picture), "Decode ms", "Draw ms",
    all medians. The text has a solid ground; it is easy to read in light and in dark mode.
-4. **On the PC,** under "Measurements", below the table: make, compress, seal, send and answered (handed over to the iPad's answer).
+4. **On the PC,** under "Measurements", below the table, under "Picture": make, compress, seal, send and answered (handed over
+   to the iPad's answer), and what the pictures were like. "Start again" clears it, "Save to a file" saves it.
 
 **Every end.** Start it again for each, with the question each time. The picture and the sign go away at once, and
 nothing comes back by itself:

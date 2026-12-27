@@ -1,6 +1,8 @@
 #if DEBUG
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pen;
+using Umbrapen.Platform;
 using Umbrapen.Platform.Capture;
 using Umbrapen.Session.Sessions;
 
@@ -144,6 +146,99 @@ public sealed class ScreenCaptureTests : IDisposable
         Assert.Null(loss);
     }
 
+    [Fact]
+    public void After_the_first_picture_it_knows_the_time_the_frames_and_the_reported_share()
+    {
+        _desktop.Dirty = [new DesktopRect { Right = 64, Bottom = 48 }];
+        TakeOne();
+        // The first one tells of a time before the capture began.
+        Assert.Equal(default, _capture.Facts);
+
+        // An eighth of 64 by 48 changed, and a quarter moved.
+        _desktop.Dirty =
+        [
+            new DesktopRect { Left = 16, Top = 24, Right = 32, Bottom = 36 },
+            new DesktopRect { Left = 40, Right = 56, Bottom = 12 },
+        ];
+        _desktop.Moved = [new DesktopMove { FromX = 5, To = new DesktopRect { Right = 32, Bottom = 24 } }];
+        _desktop.Info = new FrameInfo { LastPresentTime = Stopwatch.GetTimestamp(), AccumulatedFrames = 3 };
+        var beforeUs = new SystemClock().NowMicros;
+        TakeOne();
+
+        Assert.Equal((3, 0.375), (_capture.Facts.Frames, _capture.Facts.Reported01));
+        // The program's own clock, or the time that a picture waited would be nonsense.
+        Assert.InRange(_capture.Facts.PresentedUs!.Value, beforeUs - 1_000_000, beforeUs);
+    }
+
+    [Theory]
+    [InlineData(1, 0, 1.0)] // More than the monitor, as when areas overlap.
+    [InlineData(300, 0, null)] // More than there is room for.
+    [InlineData(1, FakeDesktop.AccessLost, null)]
+    public void What_Windows_reports_never_ends_the_pictures(int areas, int result, double? expected)
+    {
+        TakeOne();
+        _desktop.Dirty = [.. Enumerable.Repeat(new DesktopRect { Right = 640, Bottom = 480 }, areas)];
+        _desktop.AreasResult = result;
+
+        TakeOne();
+
+        Assert.Equal((1, expected), (_capture.Facts.Frames, _capture.Facts.Reported01));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(FakeDesktop.AccessLost)] // The first list came and the second didn't.
+    public void No_place_of_a_change_stays_and_the_end_leaves_no_facts(int result)
+    {
+        TakeOne();
+        _desktop.Dirty = [new DesktopRect { Left = 16, Right = 32, Bottom = 12 }];
+        _desktop.Moved = [new DesktopMove { FromX = 5, To = new DesktopRect { Right = 32, Bottom = 24 } }];
+        _desktop.MovedResult = result;
+        var wereThere = false;
+        _desktop.WhileReporting = () => wereThere = _capture.HasAreas;
+
+        TakeOne();
+
+        // The control.
+        Assert.True(wereThere);
+        Assert.False(_capture.HasAreas);
+        Assert.NotEqual(default, _capture.Facts);
+        _capture.Dispose();
+        Assert.Equal(default, _capture.Facts);
+    }
+
+    /// <summary>
+    /// Our own part only: Windows' two calls can't be timed here. Not part of a normal run:
+    /// <c>Umbrapen.App.Tests -explicit only -showLiveOutput</c>.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public void Adding_up_the_most_areas_costs_less_than_a_twentieth_of_a_millisecond()
+    {
+        const int Rounds = 1_000;
+        var took = new double[Rounds];
+        TakeOne();
+        _desktop.Dirty = [.. Enumerable.Repeat(new DesktopRect { Right = 1, Bottom = 1 }, 256)];
+        _desktop.Moved = [.. Enumerable.Repeat(new DesktopMove { To = new DesktopRect { Right = 1, Bottom = 1 } }, 256)];
+        var (from, round) = (0L, 0);
+        _desktop.WhileReporting = () => from = Stopwatch.GetTimestamp();
+        _desktop.WhileMapping = () => took[round] = Stopwatch.GetElapsedTime(from).TotalMicroseconds;
+
+        for (; round < Rounds; round++)
+            TakeOne();
+
+        Array.Sort(took);
+        TestContext.Current.TestOutputHelper!.WriteLine(
+            $"256 areas and 256 moves: median {took[Rounds / 2]:F1} µs, p95 {took[Rounds * 95 / 100]:F1} µs");
+        Assert.InRange(took[Rounds / 2], 0, 50);
+    }
+
+    private void TakeOne()
+    {
+        Assert.True(_capture.WaitForChange(out _));
+        Assert.True(_capture.Read((_, _) => { }, out var loss));
+        Assert.Null(loss);
+    }
+
     [Theory]
     [InlineData(FakeDesktop.AccessLost)]
     [InlineData(unchecked((int)0x887A_0005))] // DXGI_ERROR_DEVICE_REMOVED
@@ -276,6 +371,23 @@ public sealed class ScreenCaptureTests : IDisposable
         Assert.Equal(PictureLoss.Unknown, loss);
         Assert.False(_desktop.IsHeld);
         Assert.Equal(["map", "release"], _desktop.Steps);
+    }
+
+    [Fact]
+    public void While_Windows_is_asked_what_changed_the_copy_is_still_empty()
+    {
+        TakeOne();
+        _desktop.Paint((_, _) => 0xFF12_3456);
+        var asked = 0;
+        _desktop.WhileReporting = () =>
+        {
+            asked++;
+            AssertCutIsEmpty();
+        };
+
+        TakeOne();
+
+        Assert.Equal(1, asked);
     }
 
     [Theory]

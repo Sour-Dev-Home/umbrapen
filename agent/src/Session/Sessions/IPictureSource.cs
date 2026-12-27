@@ -1,4 +1,5 @@
 #if DEBUG
+using Umbrapen.Core.Delay;
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Session.Sessions;
@@ -36,6 +37,12 @@ internal interface IPictureSource : IDisposable
     /// that reaches outside the agreed area ends the mirroring, and that picture isn't sent.
     /// </summary>
     bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg);
+
+    /// <summary>For the figures: what it knows about the picture that <see cref="Draw"/> made last.</summary>
+    PictureFacts Facts => default;
+
+    /// <summary>For the figures: whether the last <see cref="Draw"/> knew the view. Without one there is no picture.</summary>
+    bool KnowsView => true;
 
     /// <summary>
     /// Whether there is a backdrop to make, for what a moving view uncovers before its own picture is there. Never

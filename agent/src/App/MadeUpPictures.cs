@@ -60,6 +60,8 @@ internal sealed class MadeUpPictures : INamedPictureSource
         _page.CopyTo(_pixels.AsSpan());
     }
 
+    public bool KnowsView => _header.View != 0;
+
     public bool Draw(long nowUs, out PictureLoss? loss)
     {
         loss = null;
@@ -70,7 +72,7 @@ internal sealed class MadeUpPictures : INamedPictureSource
         if (isMoved)
             Show(view);
         // No known view: the number 0 is a backdrop's.
-        if (_header.View == 0)
+        if (!KnowsView)
             return false;
         if (intoUs >= MovingUs)
             return isMoved;

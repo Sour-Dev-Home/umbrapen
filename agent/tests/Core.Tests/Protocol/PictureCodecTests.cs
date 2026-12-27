@@ -33,6 +33,9 @@ public class PictureCodecTests
             Assert.Equal(isPaused, PictureCodec.IsPaused(bytes));
             if (!reencodes)
                 return;
+#if DEBUG
+            Assert.Equal(!isPaused, PictureCodec.IsKeepAlive(bytes));
+#endif
             Assert.Equal(
                 bytes.Length, isPaused ? PictureCodec.EncodePaused(made) : PictureCodec.EncodeKeepAlive(made));
         }

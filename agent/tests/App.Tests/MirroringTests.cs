@@ -277,22 +277,32 @@ public sealed class MirroringTests
     }
 
     [Fact]
-    public void The_window_shows_the_mirroring_times_and_no_file_holds_them()
+    public void The_window_and_the_file_show_the_mirroring_figures_and_start_again_clears_them()
     {
         var timings = new MirrorTimings();
         var model = new DelayModel(
             new DelayStats(), new DelayFiles(Path.GetTempPath(), TimeProvider.System, _ => { }),
-            mirrorTimes: timings.Text);
+            mirror: timings);
         var changed = new List<string?>();
         model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
-        Assert.Equal("", model.MirrorText);
+        Assert.Null(model.MirrorText);
+        Assert.DoesNotContain("Mirroring", model.Write(new DateOnly(2027, 1, 1)), StringComparison.Ordinal);
         timings.Add(MirrorStage.Compress, 12_000);
+        timings.Skip(MirrorSkip.NoRoom);
 
         model.Refresh();
 
         Assert.Contains("Compress: p50 12.0", model.MirrorText, StringComparison.Ordinal);
         Assert.Contains(nameof(DelayModel.MirrorText), changed);
-        Assert.DoesNotContain("Compress", model.Write(new DateOnly(2027, 1, 1)), StringComparison.Ordinal);
+        // All of it, at the end.
+        Assert.Equal(timings.Text(), model.MirrorText);
+        Assert.EndsWith($"\n\n{timings.Text()}\n", model.Write(new DateOnly(2027, 1, 1)), StringComparison.Ordinal);
+
+        model.StartAgain();
+
+        Assert.Equal("", timings.Text());
+        Assert.Null(model.MirrorText);
+        Assert.DoesNotContain("Mirroring", model.Write(new DateOnly(2027, 1, 1)), StringComparison.Ordinal);
     }
 }
 #endif

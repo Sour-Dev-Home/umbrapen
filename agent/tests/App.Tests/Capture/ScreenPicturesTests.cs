@@ -88,6 +88,46 @@ public sealed class ScreenPicturesTests
         pictures.Dispose();
     }
 
+    [Fact]
+    public void It_knows_about_a_picture_of_a_new_frame_and_nothing_about_a_moved_view()
+    {
+        var area = new PenRegion(0, 0, 200, 100);
+        var view = new PenView(1, area, area, ViewFingers.Two);
+        using var desktop = new FakeDesktop(200, 100);
+        desktop.Paint((_, _) => Outside);
+        using var pictures = new ScreenPictures(Scope(200, 100, area), _ => desktop, () => view);
+        _ = Take(pictures);
+        Assert.Null(pictures.Facts.Tiles);
+
+        // Two pixels in 4 by 2 tiles of 64, of which the last row is 36 high.
+        desktop.Paint((x, y) => (x, y) is (0, 0) or (127, 99) ? Inside : Outside);
+        _ = Take(pictures);
+        Assert.Equal((1, 2), (pictures.Facts.Frames, pictures.Facts.Tiles!.Value.Pieces));
+        Assert.Equal(0.25, pictures.Facts.Tiles.Value.Changed01);
+
+        // Another view on a still screen comes from no new frame of the screen.
+        desktop.Result = FakeDesktop.WaitTimeout;
+        view = new PenView(2, area, new PenRegion(0, 0, 100, 50), ViewFingers.Two);
+        _ = Take(pictures);
+        Assert.Equal(default, pictures.Facts);
+    }
+
+    [Fact]
+    public void At_the_end_nothing_is_known_about_the_last_picture()
+    {
+        var area = new PenRegion(0, 0, 200, 100);
+        using var desktop = new FakeDesktop(200, 100);
+        var pictures = WholeOf(Scope(200, 100, area), desktop);
+        _ = Take(pictures);
+        desktop.Paint((_, _) => Inside);
+        _ = Take(pictures);
+        Assert.NotEqual(default, pictures.Facts);
+
+        pictures.Dispose();
+
+        Assert.Equal(default, pictures.Facts);
+    }
+
     [Theory]
     [InlineData(1920, 1080, 480, 270, 960, 540, 960, 540)] // Sharper than the whole: nothing is left out.
     [InlineData(3840, 2160, 801, 501, 2880, 1620, 1920, 1080)] // Still shrunk.

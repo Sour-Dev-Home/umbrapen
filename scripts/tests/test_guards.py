@@ -635,7 +635,9 @@ class ReleaseCase(unittest.TestCase):
         for name in (b"MayMakePicture", b"IPictureSource", b"MirrorTimings", b"MirrorStage", b"MirrorOption",
                      b"MirrorSocket", b"MadeUpPictures", b"MirrorQuestionPage", b"MirrorSign", b"AskToMirror",
                      b"ScreenPictures", b"ScreenCapture", b"DuplicatedMonitor", b"DuplicateOutput",
-                     b"AcquireNextFrame", b"GraphicsDevice"):
+                     b"AcquireNextFrame", b"GraphicsDevice", b"PictureFacts", b"ChangedTiles",
+                     b"PictureTiles", b"TileFigures", b"MirrorSkip", b"GetFrameDirtyRects", b"GetFrameMoveRects",
+                     b"DesktopMove"):
             with self.subTest(name):
                 (self.release / "Umbrapen.Network.dll").write_bytes(b"MZ\0" + name + b"\0")
                 self.assertNotEqual(self.check(), [])
