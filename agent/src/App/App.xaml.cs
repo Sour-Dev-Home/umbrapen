@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Umbrapen.Core;
 using Umbrapen.Platform;
@@ -30,6 +32,11 @@ internal sealed partial class App : Application
     private DispatcherTimer? _refresh;
     private Action? _stopOutline;
     private int _isOpening;
+
+    // Before the first window (ADR 0022). On the graphics card WPF makes a device for the windows and another one for the
+    // outline, 512 handles each with a graphics driver we measured, and more seem to stay after the monitor was off
+    // [NEEDS VERIFICATION]. Pictures for the iPad never went this way.
+    public App() => RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 
     /// <summary>Whether the real agent runs, with its pen, tray icon and window. Never in a test.</summary>
     public bool HasAgent => _agent is not null;
