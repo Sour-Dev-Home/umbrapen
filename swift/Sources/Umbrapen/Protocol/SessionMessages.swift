@@ -202,3 +202,20 @@ public enum MirrorSignalKind: UInt8, Sendable {
     case touch = 1
     case stop = 2
 }
+
+/// In the pen session: when the iPad's display changes, so that the PC can send pictures in time for it (ADR 0023, step 7). It does
+/// nothing with it yet.
+public struct ScreenFrames: Sendable, Equatable {
+    /// One such moment, on the session's clock.
+    public var frameUs: UInt64
+    /// From one to the next.
+    public var everyUs: UInt32
+
+    public init(frameUs: UInt64, everyUs: UInt32) {
+        self.frameUs = frameUs
+        self.everyUs = everyUs
+    }
+
+    /// Another rhythm is refused.
+    var isAllowed: Bool { (4_000...50_000).contains(everyUs) }
+}

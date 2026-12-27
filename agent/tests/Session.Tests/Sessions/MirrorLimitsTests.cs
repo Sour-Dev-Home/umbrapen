@@ -73,6 +73,7 @@ public sealed class MirrorLimitsTests : IDisposable
         _iPad.Finger(ageMs: 251);
         _iPad.Pencil(PenPhase.Down, ageMs: 251);
         _iPad.Client!.Send(Server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1920, 1080));
+        _iPad.Client.Send(Server, seq => new Message.ScreenFrames(seq, (ulong)_iPad.World.NowMicros, 16_667));
         _iPad.Show();
         // The two taps took 400 ms.
         _iPad.Pass(599);

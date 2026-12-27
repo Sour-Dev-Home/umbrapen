@@ -1870,6 +1870,47 @@
   "reencodes": false
  },
  {
+  "name": "screen frames, 60 a second",
+  "hex": "004314000100000040420f00000000001b410000",
+  "message": {
+   "seq": 1,
+   "type": "ScreenFrames",
+   "frame_us": "1000000",
+   "every_us": 16667
+  }
+ },
+ {
+  "name": "screen frames, the shortest way between two",
+  "hex": "004314000100000040420f0000000000a00f0000",
+  "message": {
+   "seq": 1,
+   "type": "ScreenFrames",
+   "frame_us": "1000000",
+   "every_us": 4000
+  }
+ },
+ {
+  "name": "screen frames, the longest",
+  "hex": "004314000100000040420f000000000050c30000",
+  "message": {
+   "seq": 1,
+   "type": "ScreenFrames",
+   "frame_us": "1000000",
+   "every_us": 50000
+  }
+ },
+ {
+  "name": "screen frames with bytes appended by a newer minor version",
+  "hex": "004315000100000040420f00000000008d20000007",
+  "message": {
+   "seq": 1,
+   "type": "ScreenFrames",
+   "frame_us": "1000000",
+   "every_us": 8333
+  },
+  "reencodes": false
+ },
+ {
   "name": "pen frame drawn on view 5",
   "hex": "0010370001000000030040420f0000000000010060f0ffff0000803e0000403f0000003f0000803f000040400000c07f01000700000005",
   "message": {

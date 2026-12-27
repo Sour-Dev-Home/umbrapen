@@ -25,6 +25,18 @@ extension ClientSession {
         }
     }
 
+    /// Tells the PC when the display changes: once a second at most, and only while a picture shows and new ones come. `frameUs` is one
+    /// such moment on the session's clock, `everyUs` the time from one to the next, 4,000 to 50,000. False when it wasn't sent: it
+    /// is dropped while too much is waiting, because the pen comes first, and never sent later.
+    @discardableResult
+    public func sendScreenFrames(frameUs: UInt64, everyUs: UInt32) -> Bool {
+        run {
+            let frames = ScreenFrames(frameUs: frameUs, everyUs: everyUs)
+            guard frames.isAllowed, case .pen(let session) = state else { return false }
+            return session.send(.screenFrames(frames))
+        }
+    }
+
     /// Whether the last stop reached the PC isn't known, so it goes out in every session with it that begins.
     @discardableResult
     func sendOwedStop() -> Bool {

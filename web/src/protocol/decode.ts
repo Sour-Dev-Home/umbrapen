@@ -123,6 +123,8 @@ function fixedBody(type: number, seq: number, r: Reader): Message | undefined {
       return { type: "PictureShown", seq, shown: r.u64() };
     case MessageType.MirrorSignal:
       return { type: "MirrorSignal", seq, timeUs: r.u64(), kind: r.u8() };
+    case MessageType.ScreenFrames:
+      return { type: "ScreenFrames", seq, frameUs: r.u64(), everyUs: r.u32() };
     default:
       return undefined;
   }
@@ -168,6 +170,8 @@ function check(m: Message): DecodeError | undefined {
       return holds(m.agentKey.some((byte, i) => byte !== m.clientKey[i]));
     case "MirrorSignal":
       return holds(Object.values<number>(MirrorSignalKind).includes(m.kind));
+    case "ScreenFrames":
+      return holds(m.everyUs >= 4_000 && m.everyUs <= 50_000);
     default:
       return undefined;
   }

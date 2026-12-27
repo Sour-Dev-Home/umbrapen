@@ -75,9 +75,11 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
 - **An app that applies its own pen feel passes `Capabilities.ownPenFeel`** (ADR 0017). It then sends a pressure above 0 for
   every touch that draws, and 0 for one that is too light. `onCurve` tells it the PC's curve, at most once in each session and
   right after `.connected`. An older PC tells none and still puts its own curve on top.
+  The iPad app doesn't use it: its feel starts on Normal.
 - **`onMirroring` tells of offers and ends, `sendMirrorSignal` sends a touch or a stop.** `ClientSession` itself repeats a stop
   in each new session with that PC and takes no offer from it for 2 s after it, so the app can't forget it. It doesn't know
   when the user stops mirroring on the PC: that shows only on the picture connection.
+- **`sendScreenFrames` tells when the display changes,** once a second at most and only while pictures come: the app counts that.
 - **For a scanned code the app calls `scan()`, not `pair()`:** it keeps a stored pairing and takes only the address. At
   `asksToPairAgain` the yes is `pairWithScannedCode()` and the no is `connect()`. Its `needsUpdate` can be forged: it adds words
   to the question and decides nothing.

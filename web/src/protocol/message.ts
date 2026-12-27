@@ -37,6 +37,7 @@ export const MessageType = {
   MirrorOffer: 0x40,
   PictureShown: 0x41,
   MirrorSignal: 0x42,
+  ScreenFrames: 0x43,
 } as const;
 
 export const PenPhase = { Hover: 0, Down: 1, Move: 2, Up: 3, Cancel: 4, Leave: 5 } as const;
@@ -133,6 +134,8 @@ export type Message = { seq: number } & (
   | { type: "MirrorOffer"; mirroring: number; agentKey: Uint8Array; clientKey: Uint8Array }
   | { type: "PictureShown"; shown: bigint }
   | { type: "MirrorSignal"; timeUs: bigint; kind: number }
+  // When the client's display changes. Only the app sends it.
+  | { type: "ScreenFrames"; frameUs: bigint; everyUs: number }
 );
 
 export type DecodeError =

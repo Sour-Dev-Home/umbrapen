@@ -94,6 +94,7 @@ internal static class Vectors
         ],
         Message.PictureShown m => [("shown", U64(m.Shown))],
         Message.MirrorSignal m => [("t_us", U64(m.TimeUs)), ("kind", (int)m.Kind)],
+        Message.ScreenFrames m => [("frame_us", U64(m.FrameUs)), ("every_us", m.EveryUs)],
         _ => throw new ArgumentException($"No vector format for {message.GetType().Name}", nameof(message)),
     };
 

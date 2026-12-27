@@ -30,4 +30,5 @@ public enum MessageBody: Sendable, Equatable {
     case mirrorOffer(MirrorOffer)
     case pictureShown(PictureShown)
     case mirrorSignal(MirrorSignal)
+    case screenFrames(ScreenFrames)
 }

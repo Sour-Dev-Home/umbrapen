@@ -71,6 +71,7 @@ Little-endian. Every message starts with an 8-byte header:
 | 0x40 | `MirrorOffer` | agent → client | `mirroring u32, agent_key 32 bytes, client_key 32 bytes` (68 bytes): the start of one mirroring (§5, "Mirroring") |
 | 0x41 | `PictureShown` | client → agent | `shown u64`. Only on the picture connection (§5, "Mirroring") |
 | 0x42 | `MirrorSignal` | client → agent | `t_us u64, kind u8 (1 touch, 2 stop)`: in the pen session, while a mirroring runs or is paused (§5, "Mirroring") |
+| 0x43 | `ScreenFrames` | client → agent | `frame_us u64, every_us u32` (12 bytes): in the pen session, when the client's display changes (below) |
 
 **Sample** (inside `PenFrame`, 34 bytes): `dt_us i32` (relative to the frame's `sent_us`), `x f32, y f32, pressure f32,
 altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
@@ -86,7 +87,7 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
   `end` 0.35 to 1, `power` 0.25 to 4, points from left to right, and neighbours and the corners (0, 0) and (1, 1) at least 0.04
   apart in `along` and 0.001 in `up` (less 0.00001 for rounding). **A curve that is cut short, holds a NaN, has more than 6
   points or breaks a limit is no curve,** and the rest of the message counts: this is the one exception to rules 4 and 5
-  below. The app takes the first `HelloAck`'s of each session. A client that doesn't know the curve skips it by rule 6.
+  below. The Swift core tells an app the first `HelloAck`'s of each session, and the iPad app doesn't use it. A client that doesn't know the curve skips it by rule 6.
 - `ButtonEvent.phase`: 1 began, 2 ended. Only a squeeze has 1; any other kind with 1 is `OutOfRange`.
 - **A `ButtonEvent` names a gesture, never a key or a command.** The agent decides what a gesture does
   ([ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md)). In a finger tap, `t_us` is when the last finger lifted.
@@ -120,6 +121,11 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 - **A `MirrorOffer`'s two keys differ;** equal ones are `OutOfRange`, because both sides would use the same nonces.
 - **A `MirrorSignal`** of another `kind` is `OutOfRange`. `t_us` is when the finger or the Pencil went down, or when the
   stop was pressed. It has no `caps` bit, and an agent without mirroring ignores it.
+- **A `ScreenFrames`** says when the client's display changes: `frame_us` is one such moment on the client's own clock, up to a few
+  changes ahead, and `every_us` the time from one to the next, 4,000 to 50,000. Anything else is `OutOfRange`. The client sends it
+  once a second at most, and only while a picture shows and new ones come. It has no `caps` bit. **The agent reads and checks it and
+  does nothing with it yet** (step 7 of [ADR 0023](../adr/0023-pictures-in-tiles.md)); it's no touch and no answer. It isn't part of
+  `PictureShown`, because an answer depends on its counter alone: the same counter and key must never seal two different ones.
 
 **Diagnostics.** What the client measured about itself since the `Diagnostics` before: never positions, pressure, text
 or anything about a single sample. The body is `waited_frames u16, max_queued_bytes u32, untimed_waits u16,
@@ -689,9 +695,9 @@ whole tiles, compressed by itself. A *whole picture* is a type 1 with a `view` t
 - **`count` 0** says nothing about the screen. To the agent it is a keep-alive in every way. It needs no canvas, and its `view` and
   `canvas` mean nothing.
 - **The answer** covers the whole packet. It goes out once all pieces were painted without an error and shown together; if that fails, the
-  client wipes and closes. For `count` 0 it goes out at the display update at which pieces that came at that moment would
-  have been answered, or at once while there is no canvas, so that its time doesn't tell that the packet was empty. **The iPad app answers
-  pieces sooner than that today, so the time does tell:** open in ADR 0023, "Step 4 as written".
+  client wipes and closes. **For `count` 0 it goes out after as long as pieces in an 8,000-byte packet took lately,** so that its time
+  hardly tells that the packet was empty, or at once while there is no canvas. An answer to pieces never waits for that (ADR 0023,
+  "Step 4 as written").
 - **No answer to a type 4 ends a hold of the pen** after a pause or a loss, whatever its `count`: only that to a whole picture does.
 
 **A decoder checks,** before it reserves memory for the data or decodes anything, in this order. Sums are made in at least 32 bits,

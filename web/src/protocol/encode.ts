@@ -78,6 +78,8 @@ function bodyBytes(m: Message): number {
       return 8;
     case "MirrorSignal":
       return 9;
+    case "ScreenFrames":
+      return 12;
   }
 }
 
@@ -177,6 +179,10 @@ function writeBody(m: Message, w: Writer): void {
     case "MirrorSignal":
       w.u64(m.timeUs);
       w.u8(m.kind);
+      break;
+    case "ScreenFrames":
+      w.u64(m.frameUs);
+      w.u32(m.everyUs);
       break;
   }
 }

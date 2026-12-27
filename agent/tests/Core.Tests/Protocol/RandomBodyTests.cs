@@ -11,11 +11,13 @@ namespace Umbrapen.Core.Tests.Protocol;
 public sealed class RandomBodyTests
 {
     private const int HeaderBytes = 8;
+    private const byte ScreenFrames = 0x43;
 
     // Those of spec-v0 §3.
     private static readonly byte[] Types =
     [
         0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x20, 0x21, 0x30, 0x40, 0x41, 0x42,
+        ScreenFrames,
     ];
 
     public static TheoryData<int> Seeds => LongRun.Seeds(3);
@@ -43,6 +45,10 @@ public sealed class RandomBodyTests
                 for (var at = HeaderBytes; at < bytes.Length; at++)
                     bytes[at] = (byte)(random.Next(3) == 0 ? random.Next(4) : 0);
             }
+
+            // Its range is too narrow for four random bytes.
+            if (bytes.Length >= HeaderBytes + 12 && bytes[1] == ScreenFrames)
+                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(HeaderBytes + 8), random.Next(60_000));
 
             var before = GC.GetAllocatedBytesForCurrentThread();
             var isRead = Codec.TryDecode(bytes, out var message, out var error);

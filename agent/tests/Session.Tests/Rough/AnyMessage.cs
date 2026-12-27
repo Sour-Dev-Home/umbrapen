@@ -13,7 +13,7 @@ internal static class AnyMessage
     private static readonly byte[] Types =
     [
         0x01, 0x02, 0x03, 0x04, 0x05, 0x10, 0x10, 0x10, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x20, 0x21, 0x30,
-        0x40, 0x41, 0x42, 0x00, 0x06, 0x7F, 0xFF,
+        0x40, 0x41, 0x42, 0x43, 0x00, 0x06, 0x7F, 0xFF,
     ];
 
     /// <summary>At least a header, and never more than one packet holds.</summary>
@@ -75,6 +75,7 @@ internal static class AnyMessage
         10 => new Message.HelloAck(seq, 0, 1, 1, 1),
         11 => new Message.PictureShown(seq, (ulong)random.NextInt64()),
         12 when random.Next(20) == 0 => new Message.Bye(seq, (byte)random.Next(256)),
+        13 => new Message.ScreenFrames(seq, Time(random, nowUs), (uint)random.Next(4_000, 50_001)),
         _ => Frame(random, seq, nowUs, view),
     };
 
