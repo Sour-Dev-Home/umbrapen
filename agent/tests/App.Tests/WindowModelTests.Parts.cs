@@ -238,22 +238,23 @@ public sealed partial class WindowModelTests
         var clock = new System.Diagnostics.Stopwatch();
 
         // It starts from where it was, also when its colours change in the same moment.
-        ground.Resources["StateGlide"] = new Duration(TimeSpan.FromSeconds(3));
+        // WPF's own clock moves it, also while a busy PC lets this thread wait. So slow that DrainUntil gives up first.
+        ground.Resources["StateGlide"] = new Duration(TimeSpan.FromSeconds(20));
+        var before = ColourNow();
         _window.SetPaused(true);
         Refresh();
         Assert.Equal(PencilPose.Lifted, pencil.Pose);
         Assert.Equal(start, pencil.Now);
         Assert.NotSame(ground.Colour, ground.Background);
 
-        // Halfway it turns around without a jump, and so does the colour.
-        clock.Restart();
-        DrainUntil(() => clock.ElapsedMilliseconds > 1_200);
-        var halfway = (pencil.Now, ((SolidColorBrush)ground.Background).Color);
-        Assert.NotEqual(start, halfway.Now);
-        Assert.NotEqual(lifted, halfway.Now);
+        // On its way it turns around without a jump, and so does the colour.
+        DrainUntil(() => pencil.Now != start && ColourNow() != before);
+        var onTheWay = (pencil.Now, ColourNow());
+        Assert.NotEqual(lifted, pencil.Now);
+        Assert.NotEqual(((SolidColorBrush)ground.Colour!).Color, ColourNow());
         _window.SetPaused(false);
         Refresh();
-        Assert.Equal(halfway, (pencil.Now, ((SolidColorBrush)ground.Background).Color));
+        Assert.Equal(onTheWay, (pencil.Now, ColourNow()));
 
         ground.Resources.Remove("StateGlide");
         clock.Restart();
@@ -282,6 +283,8 @@ public sealed partial class WindowModelTests
         Refresh();
         Assert.Equal(lifted, pencil.Now);
         Assert.Same(ground.Colour, ground.Background);
+
+        Color ColourNow() => ((SolidColorBrush)ground.Background).Color;
 
         void ItEndsAt(PencilPlace end)
         {
