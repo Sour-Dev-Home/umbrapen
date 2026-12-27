@@ -48,7 +48,7 @@ public sealed class MirroringTests : IDisposable
         Bind();
         Assert.True(Send());
         Assert.True(_mirroring.TryReceive(Shown(1), _connection));
-        Assert.DoesNotContain("Answered", _timings.Text(), StringComparison.Ordinal);
+        Assert.Equal(0, _timings.CountOf(MirrorStage.Answered));
 
         // A keep-alive behind a picture, and a picture behind a keep-alive.
         Assert.True(SendPicture(_world.NowMicros));
@@ -58,7 +58,7 @@ public sealed class MirroringTests : IDisposable
         Assert.True(_mirroring.TryReceive(Shown(3), _connection));
         Assert.True(_mirroring.TryReceive(Shown(4), _connection));
 
-        Assert.Matches("Answered: p50 [0-9.]+, p95 [0-9.]+ ms, 2(\n|$)", _timings.Text());
+        Assert.Equal(2, _timings.CountOf(MirrorStage.Answered));
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class MirroringTests : IDisposable
         var text = _timings.Text();
 
         Assert.Contains("\nKeep-alive answered: p50 8.0, p95 8.0 ms, 1", text, StringComparison.Ordinal);
-        Assert.Contains("\nAnswered: p50 30.0, p95 30.0 ms, 1", text, StringComparison.Ordinal);
+        Assert.Equal(1, _timings.CountOf(MirrorStage.Answered));
     }
 
     [Fact]
@@ -292,6 +292,46 @@ public sealed class MirroringTests : IDisposable
         Assert.False(_agreement.HoldsInput(_world.NowMicros));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // It says nothing, but it is answered all the same.
+    public void Tiles_that_the_iPad_shows_do_not_give_the_pen_back(bool hasPieces)
+    {
+        Bind();
+        Later(600_000);
+        _agreement.WentDark(_world.NowMicros);
+        _agreement.Touched(_world.NowMicros, _world.NowMicros);
+        Assert.True(_agreement.HoldsInput(_world.NowMicros));
+        Assert.True(SendTiles(hasPieces));
+
+        Assert.True(_mirroring.TryReceive(Shown(1), _connection));
+
+        Assert.True(_agreement.HoldsInput(_world.NowMicros));
+        Assert.False(_agreement.HasShown);
+        Assert.True(SendPicture(_world.NowMicros));
+        Assert.True(_mirroring.TryReceive(Shown(2), _connection));
+        Assert.False(_agreement.HoldsInput(_world.NowMicros));
+    }
+
+    [Fact]
+    public void Tiles_are_timed_apart_from_whole_pictures()
+    {
+        Bind();
+        for (var i = 0ul; i < 20; i++)
+        {
+            Assert.True(SendPicture(_world.NowMicros));
+            Later(30);
+            Assert.True(_mirroring.TryReceive(Shown((2 * i) + 1), _connection));
+            Assert.True(SendTiles());
+            Later(10);
+            Assert.True(_mirroring.TryReceive(Shown((2 * i) + 2), _connection));
+        }
+
+        var text = _timings.Text();
+        Assert.Contains("\nAnswered: p50 30.0, p95 30.0 ms, 20", text, StringComparison.Ordinal);
+        Assert.Contains("\nTiles answered: p50 10.0, p95 10.0 ms, 20", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Nothing_is_sent_before_the_iPad_has_opened_the_connection()
     {
@@ -473,6 +513,15 @@ public sealed class MirroringTests : IDisposable
     private bool SendPaused() => _mirroring.TrySeal([3], new byte[64], pictureFromUs: null, out _);
 
     private bool SendPicture(long fromUs) => _mirroring.TrySeal(World.Picture(), new byte[64], fromUs, out _);
+
+    private bool SendTiles(bool hasPieces = true)
+    {
+        var tiles = new byte[TilesCodec.HeaderBytes + TilesCodec.EntryBytes + 1];
+        TilePiece[] pieces = hasPieces ? [new TilePiece(0, 0, 1, 1, 1)] : [];
+        var length = TilesCodec.HeaderBytes + (pieces.Length * (TilesCodec.EntryBytes + 1));
+        TilesCodec.Encode(new TilesHeader(1, 1), pieces, new byte[pieces.Length], length, tiles);
+        return _mirroring.TrySeal(tiles.AsSpan(0, length), _packet, _world.NowMicros, out _);
+    }
 
     private byte[] Shown(ulong shown)
     {

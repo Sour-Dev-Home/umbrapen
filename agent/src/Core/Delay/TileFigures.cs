@@ -11,9 +11,6 @@ namespace Umbrapen.Core.Delay;
 /// </summary>
 internal sealed class TileFigures
 {
-    // Over this a whole picture would go (ADR 0023, "When a whole picture goes").
-    private const double MostTiles01 = 0.6;
-
     // More than half of the 900 tiles of 1920 by 1920 pixels can't lie apart.
     private const int MostPieces = 450;
 
@@ -29,7 +26,7 @@ internal sealed class TileFigures
         _changedOfDouble.Add(MirrorTimings.InShareSteps(tiles.ChangedOfDouble01));
         _pieces.Add(tiles.Pieces);
         _covered.Add(MirrorTimings.InShareSteps(tiles.Covered01));
-        if (tiles.Changed01 > MostTiles01)
+        if (tiles.Changed01 > TilePieces.MostTiles01)
             _nearlyWhole++;
     }
 

@@ -119,7 +119,7 @@ public static class PictureCodec
     }
 
 #if DEBUG
-    /// <summary>For a client that takes tiles: with the longer header, and filled up with zeros. Not used yet.</summary>
+    /// <summary>For a client that takes tiles: with the longer header, and filled up with zeros.</summary>
     /// <param name="picture">The header.</param>
     /// <param name="jpeg">The image.</param>
     /// <param name="length">Of the content with its padding.</param>

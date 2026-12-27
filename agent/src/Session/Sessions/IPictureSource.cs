@@ -38,6 +38,31 @@ internal interface IPictureSource : IDisposable
     /// </summary>
     bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg);
 
+    /// <summary>
+    /// The same for only what changed since the last picture of this view that was <see cref="Sealed"/> (ADR 0023). False when
+    /// a whole one must go. Asked only for a client that takes tiles and has a canvas.
+    /// </summary>
+    /// <param name="picture">The header that a whole one would have.</param>
+    /// <param name="pieces">Where they lie and how long they are.</param>
+    /// <param name="data">Their JPEGs, one after another.</param>
+    bool TryCompressTiles(
+        out PictureHeader picture, out ReadOnlyMemory<TilePiece> pieces, out ReadOnlyMemory<byte> data)
+    {
+        (picture, pieces, data) = (default, default, default);
+        return false;
+    }
+
+    /// <summary>
+    /// What was compressed last, whole or in tiles, was sealed. Or it wasn't, or the iPad may have no canvas any more: then the
+    /// next one is whole, and it is there at the next <see cref="WaitForChange"/>. Never about a backdrop.
+    /// </summary>
+    void Sealed(bool isSealed)
+    {
+    }
+
+    /// <summary>Whether what was drawn last is of the view that the iPad covers now. It must not wait.</summary>
+    bool ShowsPresentView => true;
+
     /// <summary>For the figures: what it knows about the picture that <see cref="Draw"/> made last.</summary>
     PictureFacts Facts => default;
 

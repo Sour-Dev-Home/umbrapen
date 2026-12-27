@@ -18,7 +18,7 @@ public abstract record Message(uint Seq)
 
         public bool HasOwnPenFeel => (Capabilities & OwnPenFeel) != 0;
 
-        /// <summary>Not used yet. A client without it must never get tiles: it would answer them and show nothing.</summary>
+        /// <summary>No client sets it yet. One without it must never get tiles: it would answer them and show nothing.</summary>
         public bool CanTakeTiles => (Capabilities & TakesTiles) != 0;
     }
 

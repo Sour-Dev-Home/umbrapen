@@ -17,6 +17,9 @@ public enum MirrorStage
     /// <summary>From handing a picture over to the iPad's answer.</summary>
     Answered,
 
+    /// <summary>The same for a packet with only what changed.</summary>
+    TilesAnswered,
+
     /// <summary>The same for a keep-alive of one byte that nothing else was on its way with.</summary>
     KeepAliveAnswered,
 }
@@ -60,6 +63,7 @@ public sealed class MirrorTimings
     private readonly Histogram _kb = new(KbEdges);
     private readonly Histogram _reported = new(ShareEdges);
     private readonly TileFigures _tiles = new();
+    private readonly SentFigures _sent = new();
 
     // Pictures that stand for one frame of the screen, for two, and for more.
     private readonly long[] _frames = new long[3];
@@ -95,6 +99,13 @@ public sealed class MirrorTimings
             _stages[(int)stage].Add(InSteps(us));
     }
 
+    /// <summary>How many times are written down for a stage. For the tests: <see cref="Text"/> leaves some out.</summary>
+    public long CountOf(MirrorStage stage)
+    {
+        lock (_turn)
+            return _stages[(int)stage].Part().Count;
+    }
+
     /// <summary>A picture was made.</summary>
     /// <param name="facts">What its source knows about it.</param>
     /// <param name="fromUs">When its making began, on the agent's clock.</param>
@@ -114,6 +125,13 @@ public sealed class MirrorTimings
             if (facts.Tiles is { } tiles)
                 _tiles.Add(tiles);
         }
+    }
+
+    /// <summary>A picture went to a client that takes tiles, whole or in pieces.</summary>
+    public void AddSent(in SentPicture picture)
+    {
+        lock (_turn)
+            _sent.Add(picture);
     }
 
     /// <summary>All of the screen was read again, to find what Windows hadn't named as changed (ADR 0023).</summary>
@@ -149,6 +167,7 @@ public sealed class MirrorTimings
             foreach (var histogram in (ReadOnlySpan<Histogram>)[.. _stages, _gaps, _kb, _reported])
                 histogram.Clear();
             _tiles.Clear();
+            _sent.Clear();
             Array.Clear(_frames);
             Array.Clear(_skips);
             (_skip, _pictureUs, _movingUs, _movingGaps, _fullReads, _finds) = (null, null, 0, 0, 0, 0);
@@ -162,7 +181,16 @@ public sealed class MirrorTimings
         lock (_turn)
         {
             for (var i = 0; i < _stages.Length; i++)
-                AddTimes(text, NameOf((MirrorStage)i), _stages[i], "");
+            {
+                // Not from the first answer on: the time hints at how much one change held. This makes that harder to
+                // see, not impossible, and the other lines still show their counts from the first picture on.
+                if ((MirrorStage)i is not (MirrorStage.Answered or MirrorStage.TilesAnswered)
+                    || _stages[i].Part().Count >= FewestPictures)
+                {
+                    AddTimes(text, NameOf((MirrorStage)i), _stages[i], "");
+                }
+            }
+
             AddTimes(text, "Between pictures", _gaps, " (pauses over 1 s left out)");
             if (_movingUs > 0)
             {
@@ -192,6 +220,7 @@ public sealed class MirrorTimings
             }
 
             _tiles.Write(text);
+            _sent.Write(text);
             if (_fullReads >= FewestPictures)
             {
                 // Rounded as the shares of tiles are, but up: a single find says that the lists can't be trusted.
@@ -215,6 +244,7 @@ public sealed class MirrorTimings
     private static string NameOf(MirrorStage stage) => stage switch
     {
         MirrorStage.Waited => "Waited since the last change",
+        MirrorStage.TilesAnswered => "Tiles answered",
         MirrorStage.KeepAliveAnswered => "Keep-alive answered",
         _ => stage.ToString(),
     };

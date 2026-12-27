@@ -227,7 +227,8 @@ internal sealed partial class SessionServer
     private bool OfferMirroring(Active active, MirrorAgreement agreement, long nowUs)
     {
         _offeredUs = nowUs;
-        var mirroring = Mirroring.Create(clock, MirrorTimings, agreement, out var agentKey, out var clientKey);
+        var mirroring = Mirroring.Create(
+            clock, MirrorTimings, agreement, out var agentKey, out var clientKey, active.TakesTiles == true);
         try
         {
             var offer = active.Link.Send(
@@ -262,6 +263,9 @@ internal sealed partial class SessionServer
             CryptographicOperations.ZeroMemory(clientKey);
         }
     }
+
+    // The first Hello of a session decides for all of it (spec-v0 §5, "Tiles").
+    static partial void NoteTiles(Active active, Message.Hello hello) => active.TakesTiles ??= hello.CanTakeTiles;
 
     partial void HoldForMirrorQuestion(ref bool isHeld) => isHeld |= _mirrorQuestion is not null;
 

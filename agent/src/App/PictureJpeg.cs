@@ -3,6 +3,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Umbrapen.Core.Pen;
+using Umbrapen.Core.Pictures;
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.App;
@@ -49,9 +51,8 @@ internal sealed unsafe class PictureJpeg
     /// <summary>Blue, green, red and a byte without meaning. A picture fills the upper left corner.</summary>
     public Span<byte> Pixels => new(_pixels, Length);
 
-    /// <summary>Where the JPEG goes. Never larger than what fits in a packet, and never moved.</summary>
-    public byte[] Bytes { get; } =
-        GC.AllocateArray<byte>(PictureCodec.MaxBytes - PictureCodec.HeaderBytes, pinned: true);
+    /// <summary>Where the JPEG goes, or those of the pieces. Never larger than what fits in a packet, and never moved.</summary>
+    public byte[] Bytes { get; } = GC.AllocateArray<byte>(PictureSizes.MaxJpegBytes, pinned: true);
 
     /// <summary>Compresses the corner. False when it doesn't fit in a packet, however poor the quality.</summary>
     public bool TryMake(int width, int height, out ReadOnlyMemory<byte> jpeg)
@@ -59,18 +60,32 @@ internal sealed unsafe class PictureJpeg
         var corner = new CroppedBitmap(_bitmap, new Int32Rect(0, 0, width, height));
         foreach (var quality in _qualities)
         {
-            using var target = new Target(Bytes);
-            var encoder = new JpegBitmapEncoder { QualityLevel = quality };
-            encoder.Frames.Add(BitmapFrame.Create(corner));
-            encoder.Save(target);
-            if (target.IsTooSmall)
+            if (!TryMake(corner, quality, 0, out var length))
                 continue;
-            jpeg = Bytes.AsMemory(0, (int)target.Position);
+            jpeg = Bytes.AsMemory(0, length);
             return true;
         }
 
         jpeg = default;
         return false;
+    }
+
+    /// <summary>
+    /// Compresses a part, as <see cref="PieceMaker"/> says. Only at the first quality: when that doesn't fit, a whole picture
+    /// goes, and it has the others.
+    /// </summary>
+    public bool TryMakePart(PenRegion place, int at, out int length) => TryMake(
+        new CroppedBitmap(_bitmap, new Int32Rect(place.Left, place.Top, place.Width, place.Height)), _qualities[0], at,
+        out length);
+
+    private bool TryMake(BitmapSource pixels, int quality, int at, out int length)
+    {
+        using var target = new Target(Bytes, at);
+        var encoder = new JpegBitmapEncoder { QualityLevel = quality };
+        encoder.Frames.Add(BitmapFrame.Create(pixels));
+        encoder.Save(target);
+        length = target.IsTooSmall ? 0 : (int)target.Position;
+        return !target.IsTooSmall;
     }
 
     /// <summary>From any thread, but not while a picture is written or compressed.</summary>
@@ -85,7 +100,7 @@ internal sealed unsafe class PictureJpeg
     /// Drops what doesn't fit. A stream that grew would leave its old memory behind, uncleared, and one that throws would
     /// do so through WPF's own code.
     /// </summary>
-    private sealed class Target(byte[] buffer) : MemoryStream(buffer, 0, buffer.Length, writable: true)
+    private sealed class Target(byte[] buffer, int at) : MemoryStream(buffer, at, buffer.Length - at, writable: true)
     {
         public bool IsTooSmall { get; private set; }
 

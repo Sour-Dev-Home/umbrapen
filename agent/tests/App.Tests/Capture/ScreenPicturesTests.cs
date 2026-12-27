@@ -11,7 +11,7 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.App.Tests.Capture;
 
 /// <summary>From a monitor that doesn't exist to a JPEG. Colours are 0xAARRGGBB.</summary>
-public sealed class ScreenPicturesTests
+public sealed partial class ScreenPicturesTests
 {
     // As far apart as they can be, so that a trace of the outside would show, also after the compression.
     private const uint Inside = 0xFF10_2040;
@@ -321,7 +321,7 @@ public sealed class ScreenPicturesTests
 
         var (_, jpeg) = Take(pictures);
 
-        Assert.InRange(jpeg.Length, 100_000, PictureCodec.MaxBytes - PictureCodec.HeaderBytes);
+        Assert.InRange(jpeg.Length, 100_000, PictureSizes.MaxJpegBytes);
         Assert.Equal((1920, 1080), Decode(jpeg).Size);
         pictures.Dispose();
     }

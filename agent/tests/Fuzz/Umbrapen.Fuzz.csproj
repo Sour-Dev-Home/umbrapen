@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../../../docs/protocol/vectors/*valid.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../docs/protocol/vectors/tiles.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../docs/protocol/vectors/noise/session.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

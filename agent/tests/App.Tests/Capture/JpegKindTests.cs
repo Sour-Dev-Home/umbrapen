@@ -1,4 +1,6 @@
 #if DEBUG
+using System.IO;
+using System.Windows.Media.Imaging;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
@@ -29,6 +31,45 @@ public sealed class JpegKindTests
         Assert.True(picture.TryMake(width, height, out var jpeg));
 
         AssertBaseline(jpeg.Span);
+    }
+
+    [Fact]
+    public void Pieces_are_baseline_jpegs_of_their_own_size_one_after_another()
+    {
+        var picture = new PictureJpeg(1000, 700);
+        new Random(1).NextBytes(picture.Pixels);
+
+        Assert.True(picture.TryMakePart(new PenRegion(64, 128, 192, 64), 0, out var first));
+        var before = picture.Bytes.AsSpan(0, first).ToArray();
+        // At the right and lower edge of the picture a tile is cut.
+        Assert.True(picture.TryMakePart(new PenRegion(960, 640, 40, 60), first, out var second));
+
+        Assert.Equal(before, picture.Bytes.AsSpan(0, first).ToArray());
+        AssertPiece(picture.Bytes.AsSpan(0, first), 192, 64);
+        AssertPiece(picture.Bytes.AsSpan(first, second), 40, 60);
+        Assert.False(picture.Bytes.AsSpan(first + second).ContainsAnyExcept((byte)0));
+
+        static void AssertPiece(ReadOnlySpan<byte> jpeg, int width, int height)
+        {
+            AssertBaseline(jpeg);
+            var decoded = new JpegBitmapDecoder(
+                new MemoryStream(jpeg.ToArray()), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+            Assert.Equal((width, height), (decoded.PixelWidth, decoded.PixelHeight));
+        }
+    }
+
+    [Fact]
+    public void A_piece_that_does_not_fit_is_refused_and_leaves_what_is_before_it()
+    {
+        var picture = new PictureJpeg(640, 640);
+        new Random(1).NextBytes(picture.Pixels);
+        var at = picture.Bytes.Length - 1_000;
+        picture.Bytes.AsSpan(0, at).Fill(0xAB);
+
+        Assert.False(picture.TryMakePart(new PenRegion(0, 0, 640, 640), at, out var length));
+
+        Assert.Equal(0, length);
+        Assert.False(picture.Bytes.AsSpan(0, at).ContainsAnyExcept((byte)0xAB));
     }
 
     [Fact]

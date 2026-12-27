@@ -13,7 +13,7 @@ using Umbrapen.Session.Tests.Sessions;
 namespace Umbrapen.Network.Tests;
 
 /// <summary>The picture connection at <c>/mirror</c>, over loopback, with made-up pictures and a simulated clock.</summary>
-public sealed class MirrorSocketTests
+public sealed partial class MirrorSocketTests
 {
     private const long Ms = World.Ms;
 
@@ -67,7 +67,7 @@ public sealed class MirrorSocketTests
         mirror.Later(20);
         await mirror.ReceiveAsync();
         // The answer and the second picture cross: the agent may still be handling it.
-        await Listening.Eventually(() => mirror.Timings.Text().Contains("Answered", StringComparison.Ordinal));
+        await Listening.Eventually(() => mirror.Timings.CountOf(MirrorStage.Answered) > 0);
         var text = mirror.Timings.Text();
         foreach (var stage in new[] { "Make", "Compress", "Seal", "Send" })
             Assert.Contains(stage, text, StringComparison.Ordinal);
@@ -802,7 +802,7 @@ public sealed class MirrorSocketTests
         await mirror.AnswerAsync();
         mirror.Later(20);
 
-        Assert.Equal(0, await mirror.PicturesUntilClosedAsync());
+        await mirror.NoPictureUntilClosedAsync();
         await Listening.Eventually(() => !failed.IsEmpty);
         Assert.True(mirror.Mirroring.IsEnded);
     }
@@ -843,7 +843,7 @@ public sealed class MirrorSocketTests
 
         mirror.Later(20);
 
-        Assert.Equal(0, await mirror.PicturesUntilClosedAsync());
+        await mirror.NoPictureUntilClosedAsync();
         Assert.Equal(made + 1, mirror.Pictures.Made);
         Assert.True(mirror.Mirroring.IsEnded);
     }
@@ -988,9 +988,9 @@ public sealed class MirrorSocketTests
         await mirror.AnswerAsync();
         await mirror.AnswerAsync();
         // The iPad's answer to a backdrop is no answer to a picture.
-        await Listening.Eventually(() => mirror.Timings.Text().Contains("Answered", StringComparison.Ordinal));
+        await Listening.Eventually(() => mirror.Timings.CountOf(MirrorStage.Answered) > 0);
         await Task.Delay(Settle, Listening.Patience());
-        Assert.Matches("Answered: [^\n]* 2(\n|$)", mirror.Timings.Text());
+        Assert.Equal(2, mirror.Timings.CountOf(MirrorStage.Answered));
     }
 
     [Theory]
@@ -1019,7 +1019,7 @@ public sealed class MirrorSocketTests
 
         await mirror.AnswerAsync();
         // Else the look at 20 ms can come before the answer, and this clock never brings another.
-        await Listening.Eventually(() => Regex.IsMatch(mirror.Timings.Text(), "Answered: [^\n]* 16(\n|$)"));
+        await Listening.Eventually(() => mirror.Timings.CountOf(MirrorStage.Answered) == 16);
         // The last look took a turn only if there was something to look at. Without one the backdrop is due at once.
         if (isAsked)
             mirror.Later(20);
@@ -1066,7 +1066,7 @@ public sealed class MirrorSocketTests
 
         mirror.Later(20);
 
-        Assert.Equal(0, await mirror.PicturesUntilClosedAsync());
+        await mirror.NoPictureUntilClosedAsync();
         Assert.Equal(1, mirror.Pictures.Backdrops);
         Assert.True(mirror.Mirroring.IsEnded);
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
@@ -1270,7 +1270,7 @@ public sealed class MirrorSocketTests
             WhileMaking?.Invoke();
             Interlocked.Increment(ref _made);
             picture = Header ?? new PictureHeader(1, 64, 48, 0, 0, 1, 1);
-            jpeg = IsLarge ? new byte[PictureCodec.MaxBytes - PictureCodec.HeaderBytes] : Jpeg;
+            jpeg = IsLarge ? new byte[PictureSizes.MaxJpegBytes] : Jpeg;
             return true;
         }
 
@@ -1356,7 +1356,7 @@ public sealed class MirrorSocketTests
         public static async Task<Mirror> StartAsync(
             ListenerLimits? limits = null, Action<Exception>? onError = null, Action<Exception>? failed = null,
             Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null, MirrorScope? agreed = null,
-            Func<bool>? signSaysSeen = null)
+            Func<bool>? signSaysSeen = null, TiledPictures? tiled = null, bool takesTiles = true)
         {
             var listening = new Listening(limits, onError: onError);
             var pictures = new FakePictures();
@@ -1371,12 +1371,26 @@ public sealed class MirrorSocketTests
                     return pictures;
                 },
                 () => listening.World.Reach, signSaysSeen, timings, failed, turns, lost);
+            if (tiled is not null)
+            {
+                // For a test that asks for a header before it is opened.
+                tiled.Agreed = listening.World.Reach!.Value;
+                listening.Server.EnableMirroring(
+                    scope =>
+                    {
+                        tiled.Agreed = scope;
+                        return tiled;
+                    },
+                    () => listening.World.Reach, signSaysSeen, timings, failed, turns, lost);
+            }
+
+            var capabilities = tiled is not null && takesTiles ? Message.Hello.TakesTiles : default;
             // Past the first second, during which the pen is withheld and nothing is offered.
             for (var i = 0; i < 20; i++)
                 listening.Server.Tick();
             var (pen, client) = await listening.ActivateAsync();
             await Listening.SendAsync(pen, client.Seal(seq => new Message.Hello(
-                seq, 0, 0, ClientKind.Web, default, 1024, 768)));
+                seq, 0, 0, ClientKind.Web, capabilities, 1024, 768)));
             _ = await MessageAsync<Message.HelloAck>();
             Assert.True(listening.Server.AnswerMirroring(listening.Server.AskToMirror()!, show: true));
             var offer = await MessageAsync<Message.MirrorOffer>();
@@ -1455,21 +1469,25 @@ public sealed class MirrorSocketTests
             }
         }
 
-        /// <summary>Reads until the connection is gone, and counts the pictures that still came.</summary>
-        public async Task<int> PicturesUntilClosedAsync()
+        /// <summary>Reads until the connection is gone, and fails at the first picture that still comes.</summary>
+        public async Task NoPictureUntilClosedAsync()
         {
-            var pictures = 0;
             try
             {
                 while (true)
                 {
-                    Assert.True(PictureCodec.TryDecode(await ReceiveAsync(), out var picture, out _, out _));
-                    pictures += picture is null ? 0 : 1;
+                    var inside = await ReceiveAsync();
+                    // At once: a connection that sends what it mustn't may stay open as well.
+                    if (TilesCodec.IsTiles(inside))
+                        Assert.Fail("Tiles were sent though a check before the sealing had to refuse them");
+                    Assert.True(PictureCodec.TryDecode(inside, out var picture, out _, out _));
+                    if (picture is not null)
+                        Assert.Fail("A picture was sent though a check before the sealing had to refuse it");
                 }
             }
             catch (WebSocketException)
             {
-                return pictures;
+                // Closed, as it should be.
             }
         }
 

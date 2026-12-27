@@ -74,9 +74,24 @@ public sealed class MirrorTimingsTests(ITestOutputHelper output)
     public void The_longest_one_is_not_kept_more_exactly_than_a_step()
     {
         // Past the last bucket the figure is the longest one itself.
-        _timings.Add(MirrorStage.Answered, 123_401);
+        _timings.Add(MirrorStage.Send, 123_401);
 
-        Assert.Equal("Answered: p50 123.5, p95 123.5 ms, 1", Line("Answered"));
+        Assert.Equal("Send: p50 123.5, p95 123.5 ms, 1", Line("Send"));
+    }
+
+    [Theory]
+    [InlineData(MirrorStage.Answered, "Answered")]
+    [InlineData(MirrorStage.TilesAnswered, "Tiles answered")]
+    public void Answers_to_pictures_are_not_told_for_fewer_than_20(MirrorStage stage, string name)
+    {
+        for (var i = 0; i < 19; i++)
+            _timings.Add(stage, 10 * Ms);
+        Assert.Equal("", _timings.Text());
+        Assert.Equal(19, _timings.CountOf(stage));
+
+        _timings.Add(stage, 10 * Ms);
+
+        Assert.Equal($"{name}: p50 10.0, p95 10.0 ms, 20", Line(name));
     }
 
     [Fact]
@@ -202,19 +217,21 @@ public sealed class MirrorTimingsTests(ITestOutputHelper output)
     [Fact]
     public void Reset_forgets_everything_the_last_picture_too()
     {
-        foreach (var stage in Enum.GetValues<MirrorStage>())
-            _timings.Add(stage, Ms);
         foreach (var why in Enum.GetValues<MirrorSkip>())
             _timings.Skip(why);
         for (var i = 0; i < 20; i++)
         {
+            foreach (var stage in Enum.GetValues<MirrorStage>())
+                _timings.Add(stage, Ms);
             _timings.Describe(new PictureFacts(0, 1, 0.3, new PictureTiles(0.7, 0.8, 3, 0.7)), 0, 200_000);
             PictureAfter(16);
             _timings.AddFullRead(hasFound: true);
+            _timings.AddSent(new SentPicture(300_000, 320_000, 0, 1));
+            _timings.AddSent(new SentPicture(5_000, 8_000, 2, 0.1));
         }
 
-        // All 18 kinds of line and the heading, so that none is forgotten here.
-        Assert.Equal(19, _timings.Text().Split('\n').Length);
+        // All 23 kinds of line and the heading, so that none is forgotten here.
+        Assert.Equal(24, _timings.Text().Split('\n').Length);
 
         _timings.Reset();
 
@@ -224,6 +241,39 @@ public sealed class MirrorTimingsTests(ITestOutputHelper output)
         for (var i = 0; i < 20; i++)
             _timings.Describe(new PictureFacts(Tiles: new PictureTiles(0.1, 0.1, 1, 0.1)), 0, 1);
         Assert.EndsWith(": 0 %, 20", Line("Pictures with"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void What_was_sent_tells_how_often_a_whole_picture_went_and_the_sizes()
+    {
+        for (var i = 0; i < 20; i++)
+            _timings.AddSent(new SentPicture(300_001, 320_000, 0, 1));
+        for (var i = 0; i < 60; i++)
+            _timings.AddSent(new SentPicture(i < 50 ? 5_000 : 60_000, i < 50 ? 8_000 : 64_000, i < 50 ? 2 : 32, 0.125));
+
+        Assert.Equal("Sent whole: 25 %, only what changed: 75 %, about 80", Line("Sent"));
+        // One more doesn't show.
+        _timings.AddSent(new SentPicture(5_000, 8_000, 2, 0.125));
+        Assert.Equal("Sent whole: 25 %, only what changed: 75 %, about 80", Line("Sent"));
+        Assert.Equal(
+            "Size of a whole picture: p50 301, p95 301 KB, filled up to p50 320, p95 320 KB", Line("Size of a whole"));
+        Assert.Equal(
+            "Size of only what changed: p50 5, p95 60 KB, filled up to p50 8, p95 64 KB", Line("Size of only"));
+        Assert.Equal(
+            "Pieces in one packet: p50 2, p95 32, covering p50 12.5, p95 12.5 % of the picture", Line("Pieces in"));
+    }
+
+    [Theory]
+    [InlineData(19, 0)]
+    [InlineData(10, 9)]
+    public void What_was_sent_is_not_told_for_fewer_than_20_pictures(int wholes, int inPieces)
+    {
+        for (var i = 0; i < wholes; i++)
+            _timings.AddSent(new SentPicture(300_000, 320_000, 0, 1));
+        for (var i = 0; i < inPieces; i++)
+            _timings.AddSent(new SentPicture(5_000, 8_000, 2, 0.1));
+
+        Assert.Equal("", _timings.Text());
     }
 
     /// <summary>

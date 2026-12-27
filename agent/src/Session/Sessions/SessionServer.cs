@@ -698,6 +698,7 @@ internal sealed partial class SessionServer(
                     new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs, pen.CurveForClient));
                 if (ack is not null)
                     active.Peer.Send(ack);
+                NoteTiles(active, hello);
                 active.SaidHello = true;
                 break;
             case Message.PenFrame frame:
@@ -851,6 +852,9 @@ internal sealed partial class SessionServer(
     // Before anything reaches the pen: a touch wakes paused pictures, and does nothing else then.
     partial void FollowMirroring(Active active, Message? message, long nowUs, ref bool isHeld);
 
+    // Whether pictures may go in tiles to this client.
+    static partial void NoteTiles(Active active, Message.Hello hello);
+
     // Around the wait for the lock, which a hung injection may hold: the mark comes first (ADR 0016, "Ending").
     partial void StopPicturesNow(LogEvent why);
 
@@ -887,6 +891,11 @@ internal sealed partial class SessionServer(
 
         /// <summary>Whether the device said how large its surface is.</summary>
         public bool SaidHello { get; set; }
+
+#if DEBUG
+        /// <summary>Whether it takes pictures in tiles, or null before it said so.</summary>
+        public bool? TakesTiles { get; set; }
+#endif
 
         /// <summary>The view that the device was last told of.</summary>
         public PenView? ToldView { get; set; }

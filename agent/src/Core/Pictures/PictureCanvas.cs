@@ -6,7 +6,7 @@ namespace Umbrapen.Core.Pictures;
 
 /// <summary>
 /// The grid of tiles over the lasting picture that the iPad keeps of a view (ADR 0023). It begins with a whole picture and
-/// holds no pixels. Nothing uses it yet, and in development builds only.
+/// holds no pixels. In development builds only.
 /// </summary>
 public sealed class PictureCanvas
 {

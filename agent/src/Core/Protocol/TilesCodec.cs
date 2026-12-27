@@ -11,7 +11,7 @@ public readonly record struct TilePiece(byte Column, byte Row, byte Columns, byt
 
 /// <summary>
 /// A packet with only the tiles that changed (spec-v0 §5, "Tiles"; ADR 0023). What depends on the canvas is checked by
-/// <see cref="PictureCanvas"/>. Nothing sends it yet, and in development builds only, as mirroring is.
+/// <see cref="PictureCanvas"/>. Only for a client that takes tiles, and in development builds only, as mirroring is.
 /// </summary>
 public static class TilesCodec
 {

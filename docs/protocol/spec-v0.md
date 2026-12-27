@@ -627,7 +627,7 @@ keep-alive or "paused", each one higher.
 | 1 | A picture | `type u8, header_length u8, view u8, width u16, height u16, left f32, top f32, right f32, bottom f32`, then the JPEG (at least 1 byte) |
 | 2 | Keep-alive | `type u8`, nothing after it |
 | 3 | Paused | `type u8`, nothing after it. The client wipes the last picture, then answers |
-| 4 | Tiles | See "Tiles" below. Not used yet |
+| 4 | Tiles | See "Tiles" below. Only for a client with `caps` bit 8 |
 
 - `header_length` counts the header's bytes from `type`: 23 as written here. A newer minor version appends fields and
   sends a larger number; the receiver ignores the extra bytes, as with a message's (§3), and the JPEG starts after them.
@@ -649,10 +649,10 @@ keep-alive or "paused", each one higher.
 
 ### Tiles
 
-**Not used yet.** Both codecs read and write this, and the Swift reader checks it, but no client says that it takes tiles and the agent
-sends none ([ADR 0023](../adr/0023-pictures-in-tiles.md), step 2). A release's agent has none of it, but for reading the longer
-header and for the name of `caps` bit 8 (`Hello.TakesTiles` and `CanTakeTiles`), which nothing there asks for. Until something sends
-it, it may change.
+**No client takes it yet.** A development build of the agent sends this to a client that says it takes tiles
+([ADR 0023](../adr/0023-pictures-in-tiles.md), step 3), and only made-up ones in tests do. The Swift reader checks it, but no app uses that. A
+release's agent has none of it, but for reading the longer header and for the name of `caps` bit 8 (`Hello.TakesTiles` and
+`CanTakeTiles`), which nothing there asks for. Until an app takes it, it may change.
 
 The *canvas* is the lasting picture that the client keeps of a view. A *tile* is a square of its grid. A *piece* is a rectangle of
 whole tiles, compressed by itself. A *whole picture* is a type 1 with a `view` that isn't 0.
@@ -710,7 +710,7 @@ piece fails, none is shown.**
 and the last look at the monitor and the lock (ADR 0016) comes after the pieces are made. A type 4 names no area itself, so nothing else
 would notice. If one fails, it isn't sent, and the next picture is a whole one or none.
 
-**Sizes** (decided on 2026-12-27, for the step that sends them). Each type 1 and 4 to a client with the bit is padded inside the seal. As sealed, it has
+**Sizes** (decided on 2026-12-27). Each type 1 and 4 to a client with the bit is padded inside the seal. As sealed, it has
 8,000, 16,000, 32,000 or 64,000 bytes, a multiple of 64,000 up to 960,000, or exactly 1,000,000. Keep-alives and "paused" aren't
 padded. A packet of the later sharpening always has 64,000. **Padding is zeros,** written anew for each packet. The receiver doesn't
 look at it.

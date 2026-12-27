@@ -1,9 +1,6 @@
 #if DEBUG
-using System.IO;
-using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Umbrapen.Core.Pen;
+using Umbrapen.Core.Pictures;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
 
@@ -19,7 +16,6 @@ internal sealed class MadeUpPictures : INamedPictureSource
     private const int Height = 1080;
     private const int BytesPerPixel = 4;
     private const int Stride = Width * BytesPerPixel;
-    private const int Quality = 75; // As measured for ADR 0016.
 
     // The made-up writing: lines of specks, which compress about as badly as a screen full of text.
     private const int LineEveryPx = 24;
@@ -35,15 +31,20 @@ internal sealed class MadeUpPictures : INamedPictureSource
 
     private readonly byte[] _page = new byte[Stride * Height];
     private readonly byte[] _pixels = new byte[Stride * Height];
-    private readonly MemoryStream _jpeg = new(PictureCodec.MaxBytes);
+    private readonly PictureJpeg _picture = new(Width, Height);
     private readonly MirrorScope _agreed;
     private readonly Func<PenView?> _view;
     private readonly Backdrop _backdrop;
     private PenView? _shown;
-    private Int32Rect _part = new(0, 0, Width, Height);
+    private PenRegion _part;
     private PictureHeader _header;
     private long? _startUs;
     private bool _isSent;
+    private bool _isRefused;
+
+    // Where the picture of the view changed: with the last drawing, and since it was sent.
+    private ChangedTiles _changes;
+    private ViewTiles _tiles;
 
     public static string WhatItShows => "This test version sends only made-up pictures, not your screen.";
 
@@ -55,14 +56,28 @@ internal sealed class MadeUpPictures : INamedPictureSource
     {
         (_agreed, _view) = (agreed, view);
         _backdrop = new Backdrop(agreed, Width, Height);
-        Show(view());
+        (_changes, _tiles) = Show(view());
         WritePage();
         _page.CopyTo(_pixels.AsSpan());
     }
 
     public bool KnowsView => _header.View != 0;
 
+    public bool ShowsPresentView => ReferenceEquals(_view(), _shown);
+
     public bool Draw(long nowUs, out PictureLoss? loss)
+    {
+        if (!DrawPage(nowUs, out loss))
+            return false;
+        _changes.CopyPart(
+            _pixels.AsSpan((_part.Top * Stride) + (_part.Left * BytesPerPixel)), Stride,
+            new PenRegion(0, 0, _part.Width, _part.Height), _picture.Pixels, _picture.Stride);
+        _tiles.Add(_changes);
+        _changes.Clear();
+        return true;
+    }
+
+    private bool DrawPage(long nowUs, out PictureLoss? loss)
     {
         loss = null;
         _startUs ??= nowUs;
@@ -70,12 +85,12 @@ internal sealed class MadeUpPictures : INamedPictureSource
         var view = _view();
         var isMoved = !ReferenceEquals(view, _shown);
         if (isMoved)
-            Show(view);
+            (_changes, _tiles) = Show(view);
         // No known view: the number 0 is a backdrop's.
         if (!KnowsView)
             return false;
         if (intoUs >= MovingUs)
-            return isMoved;
+            return isMoved || _isRefused;
 
         // The square's rows are put back, and drawn again further right.
         _page.AsSpan(SquareTopPx * Stride, SquarePx * Stride).CopyTo(_pixels.AsSpan(SquareTopPx * Stride));
@@ -88,18 +103,28 @@ internal sealed class MadeUpPictures : INamedPictureSource
 
     public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg)
     {
-        var bitmap = BitmapSource.Create(Width, Height, 96, 96, PixelFormats.Bgr32, null, _pixels, Stride);
-        var encoder = new JpegBitmapEncoder { QualityLevel = Quality };
-        encoder.Frames.Add(BitmapFrame.Create(new CroppedBitmap(bitmap, _part)));
-        _jpeg.SetLength(0);
-        encoder.Save(_jpeg);
         picture = _header;
-        jpeg = _jpeg.GetBuffer().AsMemory(0, (int)_jpeg.Length);
-        return _isSent = true;
+        _isRefused = false;
+        return _isSent = _picture.TryMake(_part.Width, _part.Height, out jpeg);
+    }
+
+    public bool TryCompressTiles(
+        out PictureHeader picture, out ReadOnlyMemory<TilePiece> pieces, out ReadOnlyMemory<byte> data)
+    {
+        picture = _header;
+        var isMade = _tiles.TryMake(_picture.TryMakePart, out pieces, out var length);
+        data = _picture.Bytes.AsMemory(0, length);
+        return isMade;
+    }
+
+    public void Sealed(bool isSealed)
+    {
+        _tiles.Sealed(isSealed);
+        (_isSent, _isRefused) = (isSealed, !isSealed);
     }
 
     public BackdropNeed Backdrop =>
-        _isSent && _part != new Int32Rect(0, 0, Width, Height) ? _backdrop.Need : BackdropNeed.None;
+        _isSent && _part != new PenRegion(0, 0, Width, Height) ? _backdrop.Need : BackdropNeed.None;
 
     public bool TryMakeBackdrop(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
         _backdrop.TryMake(_pixels, Stride, out picture, out jpeg);
@@ -107,33 +132,38 @@ internal sealed class MadeUpPictures : INamedPictureSource
     public void Clear()
     {
         _backdrop.Clear();
-        foreach (var buffer in Buffers)
-            Array.Clear(buffer);
+        _picture.Clear();
+        _changes.Clear();
+        _tiles.Clear();
+        Array.Clear(_page);
+        Array.Clear(_pixels);
     }
 
-    public void Dispose()
-    {
-        Clear();
-        _jpeg.Dispose();
-    }
+    public void Dispose() => Clear();
 
-    /// <summary>All that holds a picture here. WPF makes a copy of its own, which nobody can clear.</summary>
+    /// <summary>
+    /// All that holds a picture here. The last two are WPF's memory, so these are copies of them. WPF's encoder may keep more,
+    /// which nobody can clear.
+    /// </summary>
     internal IReadOnlyList<byte[]> Buffers =>
-        [_page, _pixels, _jpeg.GetBuffer(), _backdrop.Jpeg, _backdrop.Pixels.ToArray()];
+        [_page, _pixels, _picture.Bytes, _backdrop.Jpeg, _picture.Pixels.ToArray(), _backdrop.Pixels.ToArray()];
 
-    /// <summary>The page lies over the agreed area, so the view shows a part of the page.</summary>
-    private void Show(PenView? view)
+    /// <summary>
+    /// The page lies over the agreed area, so the view shows a part of the page. Gives the marks for a picture of its size.
+    /// </summary>
+    private (ChangedTiles Changes, ViewTiles Tiles) Show(PenView? view)
     {
         _shown = view;
         var (number, part) = _agreed.Shown(view);
         var area = _agreed.Area;
         var (left, width) = Along(part.Left - area.Left, part.Width, area.Width, Width);
         var (top, height) = Along(part.Top - area.Top, part.Height, area.Height, Height);
-        _part = new Int32Rect(left, top, width, height);
+        _part = new PenRegion(left, top, width, height);
         _header = _agreed.Header(number, part, (ushort)width, (ushort)height);
-        _isSent = false;
-        if (_part == new Int32Rect(0, 0, Width, Height))
+        (_isSent, _isRefused) = (false, false);
+        if (_part == new PenRegion(0, 0, Width, Height))
             _backdrop.Forget();
+        return (new ChangedTiles(width, height), new ViewTiles(width, height));
 
         static (int From, int Size) Along(int from, int size, int of, int page)
         {

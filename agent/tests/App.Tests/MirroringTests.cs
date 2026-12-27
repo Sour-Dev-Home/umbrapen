@@ -127,6 +127,41 @@ public sealed class MirroringTests
     }
 
     [Fact]
+    public void Only_the_moving_square_goes_after_a_whole_made_up_picture()
+    {
+        using var pictures = new MadeUpPictures(Whole, () => AllOfIt);
+        Assert.True(pictures.Draw(0, out _));
+        Assert.False(pictures.TryCompressTiles(out _, out _, out _));
+        Assert.True(pictures.TryCompress(out _, out var whole));
+        var wholeBytes = whole.Length;
+        pictures.Sealed(true);
+
+        Assert.True(pictures.Draw(Second / 60, out _));
+        Assert.True(pictures.TryCompressTiles(out var header, out var pieces, out var data));
+
+        Assert.Equal(new PictureHeader(1, 1920, 1080, 0, 0, 1, 1), header);
+        Assert.InRange(data.Length, 1, wholeBytes / 3);
+        // The square is from pixel 420 to 660 down, so in the rows of tiles 6 to 10.
+        Assert.All(pieces.ToArray(), piece => Assert.True(piece.Row >= 6 && piece.Row + piece.Rows <= 11));
+        Assert.Equal(data.Length, pieces.ToArray().Sum(piece => piece.Length));
+    }
+
+    [Fact]
+    public void A_made_up_picture_that_was_refused_goes_again_whole_while_it_stands_still()
+    {
+        using var pictures = new MadeUpPictures(Whole, () => AllOfIt);
+        Assert.True(pictures.Draw(0, out _));
+        Assert.True(pictures.TryCompress(out _, out _));
+        pictures.Sealed(false);
+
+        Assert.True(pictures.Draw(21 * Second, out _));
+        Assert.False(pictures.TryCompressTiles(out _, out _, out _));
+        Assert.True(pictures.TryCompress(out _, out _));
+        pictures.Sealed(true);
+        Assert.False(pictures.Draw(21 * Second, out _));
+    }
+
+    [Fact]
     public async Task It_is_made_on_a_thread_that_has_no_window()
     {
         var length = 0;
@@ -155,8 +190,8 @@ public sealed class MirroringTests
 
         pictures.Dispose();
 
-        // As they were, and asked again: the backdrop's pixels are WPF's memory, so the list has only a copy of them.
-        Assert.All(buffers.SkipLast(1), buffer => Assert.False(buffer.AsSpan().ContainsAnyExcept((byte)0)));
+        // As they were, and asked again: the last two are WPF's memory, so the list has only copies of them.
+        Assert.All(buffers.SkipLast(2), buffer => Assert.False(buffer.AsSpan().ContainsAnyExcept((byte)0)));
         Assert.All(pictures.Buffers, buffer => Assert.False(buffer.AsSpan().ContainsAnyExcept((byte)0)));
         Assert.False(jpeg.Span.ContainsAnyExcept((byte)0));
     }

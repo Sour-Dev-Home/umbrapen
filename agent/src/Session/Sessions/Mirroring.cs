@@ -59,9 +59,11 @@ internal sealed class Mirroring
     private Content _newest;
 
     private Mirroring(
-        uint number, IClock clock, MirrorTimings? timings, MirrorAgreement agreement, PictureChannel channel)
+        uint number, IClock clock, MirrorTimings? timings, MirrorAgreement agreement, PictureChannel channel,
+        bool takesTiles)
     {
         (Number, _clock, _timings, Agreement, _channel) = (number, clock, timings, agreement, channel);
+        TakesTiles = takesTiles;
         _deadlineUs = clock.NowMicros + OfferLastsUs;
     }
 
@@ -71,6 +73,9 @@ internal sealed class Mirroring
         Other,
         Picture,
         Paused,
+
+        /// <summary>Only what changed. It counts for the figures as a picture, but its answer never gives the pen back.</summary>
+        Tiles,
 
         /// <summary>
         /// A keep-alive that went while nothing waited for its answer. It counts as <see cref="Other"/>, but its answer is
@@ -86,6 +91,9 @@ internal sealed class Mirroring
 
     /// <summary>The monitor that the user agreed to show.</summary>
     public MirrorScope Agreed => Agreement.Agreed;
+
+    /// <summary>Whether the client may get only what changed. Another one would answer it and show nothing.</summary>
+    public bool TakesTiles { get; }
 
     /// <summary>For the thread that sends, which clears them at the end.</summary>
     public PictureBuffers Buffers { get; } = new();
@@ -115,13 +123,16 @@ internal sealed class Mirroring
     /// <param name="agreement">What the user agreed to.</param>
     /// <param name="agentKey">Seals what the agent sends.</param>
     /// <param name="clientKey">Seals what the iPad sends.</param>
+    /// <param name="takesTiles">Whether the client said that it takes tiles.</param>
     public static Mirroring Create(
-        IClock clock, MirrorTimings? timings, MirrorAgreement agreement, out byte[] agentKey, out byte[] clientKey)
+        IClock clock, MirrorTimings? timings, MirrorAgreement agreement, out byte[] agentKey, out byte[] clientKey,
+        bool takesTiles = false)
     {
         var number = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(sizeof(uint)));
         agentKey = RandomNumberGenerator.GetBytes(SealingKey.KeyBytes);
         clientKey = RandomNumberGenerator.GetBytes(SealingKey.KeyBytes);
-        return new Mirroring(number, clock, timings, agreement, PictureChannel.ForAgent(number, agentKey, clientKey));
+        return new Mirroring(
+            number, clock, timings, agreement, PictureChannel.ForAgent(number, agentKey, clientKey), takesTiles);
     }
 
     /// <summary>
@@ -233,16 +244,17 @@ internal sealed class Mirroring
     /// Seals one packet, or refuses: ended, over, not bound, or two on their way already. While paused nothing but
     /// "paused" passes, and otherwise everything but that.
     /// </summary>
-    /// <param name="plaintext">A picture, a backdrop, a keep-alive or "paused".</param>
+    /// <param name="plaintext">A picture, whole or in tiles, a backdrop, a keep-alive or "paused".</param>
     /// <param name="destination">The packet.</param>
     /// <param name="pictureFromUs">
-    /// When the making of a picture of the view began, and null for all else. Only the answer to a picture of the view
-    /// gives the pen back, and only if its header names a view: a backdrop never does.
+    /// When the making of a picture of the view began, and null for all else. Only the answer to a whole picture of the view
+    /// gives the pen back, and only if its header names a view: a backdrop never does, and nor do tiles.
     /// </param>
     /// <param name="length">Of the packet.</param>
     public bool TrySeal(ReadOnlySpan<byte> plaintext, Span<byte> destination, long? pictureFromUs, out int length)
     {
         var content = PictureCodec.IsPaused(plaintext) ? Content.Paused
+            : pictureFromUs is not null && TilesCodec.IsTiles(plaintext) ? Content.Tiles
             : pictureFromUs is not null && PictureCodec.TryDecode(plaintext, out var picture, out _, out _)
                 && picture is { View: not 0 } ? Content.Picture : Content.Other;
         length = 0;
@@ -263,7 +275,7 @@ internal sealed class Mirroring
 
             _sent++;
             (_newestUs, _newest) = (nowUs, content);
-            if (content == Content.Picture && pictureFromUs is { } fromUs)
+            if (content is Content.Picture or Content.Tiles && pictureFromUs is { } fromUs)
                 _timings?.AddPicture(fromUs);
 
             return true;
@@ -329,6 +341,10 @@ internal sealed class Mirroring
             else if (_oldest == Content.Paused)
             {
                 Agreement.WentDark(nowUs);
+            }
+            else if (_oldest == Content.Tiles)
+            {
+                _timings?.Add(MirrorStage.TilesAnswered, nowUs - _oldestUs);
             }
             else if (_oldest == Content.LoneKeepAlive)
             {

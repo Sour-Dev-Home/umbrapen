@@ -47,6 +47,13 @@ internal sealed class ScreenPictures : INamedPictureSource
     private PictureHeader _header;
     private bool _isSent;
 
+    // What a client that takes tiles still needs of this view, and what compresses it.
+    private ViewTiles _tiles;
+    private readonly PieceMaker _make;
+
+    // Whether the last picture was refused, so that the next one goes even if nothing changes.
+    private bool _isRefused;
+
     // The time of the last call that had one, and when a picture fitted in no packet.
     private long _nowUs;
     private long? _failedUs;
@@ -75,7 +82,8 @@ internal sealed class ScreenPictures : INamedPictureSource
         _picture = new PictureJpeg(
             Math.Min(width, PictureCodec.MaxSidePixels), Math.Min(height, PictureCodec.MaxSidePixels));
         _backdrop = new Backdrop(agreed, width, height);
-        _shrinker = Show(view());
+        _make = _picture.TryMakePart;
+        (_shrinker, _tiles) = Show(view());
         _changes = new ChangedTiles(width, height);
         _take = (pixels, stride, part) =>
         {
@@ -89,7 +97,7 @@ internal sealed class ScreenPictures : INamedPictureSource
         // What CatchUp found waits for no new picture of the screen, and nor does one that couldn't be sent.
         var isUnsent = _failedUs is { } failedUs && _nowUs - failedUs >= AgainAfterUs;
         var isDue = _hasArea
-            && (!ReferenceEquals(_view(), _shown) || (KnowsView && (isUnsent || !_changes.IsClear)));
+            && (!ShowsPresentView || (KnowsView && (isUnsent || _isRefused || !_changes.IsClear)));
         return _capture.WaitForChange(isDue ? LookOnlyMs : LookAtViewEveryMs, out loss) || (isDue && loss is null);
     }
 
@@ -108,6 +116,8 @@ internal sealed class ScreenPictures : INamedPictureSource
 
     public bool KnowsView => _header.View != 0;
 
+    public bool ShowsPresentView => ReferenceEquals(_view(), _shown);
+
     // Windows tells of a change anywhere on the monitor. One outside the view makes no picture, but a new backdrop.
     public bool Draw(long nowUs, out PictureLoss? loss)
     {
@@ -120,11 +130,12 @@ internal sealed class ScreenPictures : INamedPictureSource
             return false;
         var view = _view();
         if (!ReferenceEquals(view, _shown))
-            _shrinker = Show(view);
+            (_shrinker, _tiles) = Show(view);
         // No known view: the number 0 is a backdrop's.
         if (!KnowsView)
             return false;
         var isNew = Shrink();
+        _tiles.Add(_shrinker.Changed);
         var tiles = _shrinker.TakeTiles();
         // Before the first picture of a view the buffer holds another one's, or nothing.
         if (_isSent && isRead)
@@ -178,7 +189,26 @@ internal sealed class ScreenPictures : INamedPictureSource
         // One that didn't fit isn't on the iPad, so the next one goes even if it is the same.
         _isSent = _picture.TryMake(_shrinker.Width, _shrinker.Height, out jpeg);
         _failedUs = _isSent ? null : _nowUs;
+        _isRefused = false;
         return _isSent;
+    }
+
+    public bool TryCompressTiles(
+        out PictureHeader picture, out ReadOnlyMemory<TilePiece> pieces, out ReadOnlyMemory<byte> data)
+    {
+        picture = _header;
+        var isMade = _tiles.TryMake(_make, out pieces, out var length);
+        data = _picture.Bytes.AsMemory(0, length);
+        return isMade;
+    }
+
+    public void Sealed(bool isSealed)
+    {
+        _tiles.Sealed(isSealed);
+        (_isSent, _isRefused) = (isSealed, !isSealed);
+        // Tiles can go through after a whole picture that fitted in no packet.
+        if (isSealed)
+            _failedUs = null;
     }
 
     /// <summary>None for a view of the whole area: its own picture shows all that a backdrop would.</summary>
@@ -192,6 +222,7 @@ internal sealed class ScreenPictures : INamedPictureSource
         Array.Clear(_area);
         _changes.Clear();
         _shrinker.Clear();
+        _tiles.Clear();
         _picture.Clear();
         _backdrop.Clear();
         // Not from here: only the thread that waits for the screen may use the graphics card.
@@ -224,10 +255,10 @@ internal sealed class ScreenPictures : INamedPictureSource
     internal ScreenCapture Capture => _capture;
 
     /// <summary>Whether no place of a change is left.</summary>
-    internal bool HasNoMarks => _changes.IsClear && _shrinker.IsClear && _backdrop.HasNoMarks;
+    internal bool HasNoMarks => _changes.IsClear && _shrinker.IsClear && _tiles.IsClear && _backdrop.HasNoMarks;
 
-    /// <summary>Turns to another view, and gives what makes its pictures. A picture of one is never sent for another.</summary>
-    private PictureShrinker Show(PenView? view)
+    /// <summary>Turns to another view, and gives what makes its pictures and its tiles. A picture of one is never sent for another.</summary>
+    private (PictureShrinker Shrinker, ViewTiles Tiles) Show(PenView? view)
     {
         _shown = view;
         (var number, _part) = _agreed.Shown(view);
@@ -235,10 +266,11 @@ internal sealed class ScreenPictures : INamedPictureSource
             _backdrop.Forget();
         // Null only in the constructor.
         _shrinker?.Clear();
+        _tiles?.Clear();
         var shrinker = new PictureShrinker(_part.Width, _part.Height, PictureCodec.MaxSidePixels);
         _header = _agreed.Header(number, _part, (ushort)shrinker.Width, (ushort)shrinker.Height);
-        (_isSent, _isWhole, _failedUs) = (false, false, null);
-        return shrinker;
+        (_isSent, _isWhole, _isRefused, _failedUs) = (false, false, false, null);
+        return (shrinker, new ViewTiles(shrinker.Width, shrinker.Height));
     }
 }
 #endif
