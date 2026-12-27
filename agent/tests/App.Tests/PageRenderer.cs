@@ -17,13 +17,27 @@ internal sealed class PageRenderer
     private const int PageHeight = 561;
     private const double Dpi = 144;
 
+    // The window of the page before this one. A window belongs to its thread.
+    [ThreadStatic]
+    private static MainWindow? _before;
+
     private readonly Border _page;
+    private bool _isLetGo;
 
     public PageRenderer(WindowModel model, int width = PageWidth, int height = PageHeight)
     {
         var window = new MainWindow(model);
         var content = (UIElement)window.Content;
         window.Content = null;
+        // The program has one window. WPF keeps each one that isn't closed and dresses all of them at every change of
+        // theme, so hundreds would take gigabytes and minutes.
+        if (_before is { } before)
+        {
+            before.IsQuitting = true;
+            before.Close();
+        }
+
+        _before = window;
         _page = Page(content, width, height);
         _page.DataContext = model;
     }
@@ -47,12 +61,25 @@ internal sealed class PageRenderer
         RootVisual = _page,
     };
 
+    /// <summary>
+    /// For a test that is done with this page. Otherwise the page follows the model for good, and WPF lays it out again
+    /// whenever another one is drawn: with hundreds of them that took minutes and gigabytes. From then on it can't be
+    /// drawn or judged: an empty page has no faults.
+    /// </summary>
+    public void LetGo()
+    {
+        _isLetGo = true;
+        _page.DataContext = null;
+        _page.Child = null;
+    }
+
     /// <summary>Whether paper was dark in the last picture.</summary>
     public bool IsDark { get; private set; }
 
     /// <summary>Saves the page as a PNG beside the tests, and gives the texts on it.</summary>
     public IReadOnlyList<string> Render(string name)
     {
+        ObjectDisposedException.ThrowIf(_isLetGo, this);
         var size = new Size(_page.Width, _page.Height);
         Arrange();
 
@@ -164,7 +191,11 @@ internal sealed class PageRenderer
         part.TransformToAncestor(_page).TransformBounds(new Rect(part.RenderSize));
 
     /// <summary>The visible parts of this kind, after a picture was taken.</summary>
-    public IEnumerable<T> All<T>() => AllIn<T>(_page);
+    public IEnumerable<T> All<T>()
+    {
+        ObjectDisposedException.ThrowIf(_isLetGo, this);
+        return AllIn<T>(_page);
+    }
 
     /// <summary>The visible button with this text.</summary>
     public ButtonBase Named(string text) => Assert.Single(All<ButtonBase>(), b => b.Content is string own && own == text);

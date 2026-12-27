@@ -16,7 +16,7 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
   use the loopback address. It can stand in for an iPad, so no product names it.
 - **CI runs the tests on macOS alone** (`.github/workflows/swift.yml`), with CryptoKit as on the iPad. The format, the Linux build
   and the meeting with the agent aren't in CI yet, so run the check before every hand-back.
-- **Fix the format:** by hand the `docker run` line of `swift_in_container` in `scripts/check.sh`, without the two `:ro`
+- **Fix the format:** by hand `docker run --rm` with what `swift_in_container` in `scripts/check.sh` gives to `run_container`, without the two `:ro`
   of `Package.swift` and `swift`, and with
   `format --in-place --recursive --configuration swift/.swift-format Package.swift swift`.
 - **No UIKit, and one dependency:** swift-crypto, on Linux only. It builds on Linux and on Apple systems. Foundation only in

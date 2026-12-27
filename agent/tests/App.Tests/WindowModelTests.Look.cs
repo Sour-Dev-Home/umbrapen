@@ -97,6 +97,7 @@ public sealed partial class WindowModelTests
             // One page at a time, with its one headline.
             Assert.Equal(hasHeadline ? 1 : 0, renderer.All<Headline>().Count());
             Fine(renderer, $"{name}, {theme}");
+            renderer.LetGo();
         }
 
         // The smallest window. Then one on a monitor of 1920 x 1080 at 225 % scaling, whose taskbar leaves 432. And both
@@ -112,6 +113,7 @@ public sealed partial class WindowModelTests
             var renderer = page(width, height);
             _ = renderer.Render($"{name}-{size}");
             Fine(renderer, $"{name}, {size}", mainOnly: textScale > 1);
+            renderer.LetGo();
         }
 
         Look.ReadTextScale = () => 1;
@@ -267,9 +269,21 @@ public sealed partial class WindowModelTests
         }
     }
 
+    private static void APageLetGoIsNotJudged()
+    {
+        var page = new PageRenderer(new TextBlock { Text = "Words" });
+        Assert.Equal("Words", Assert.Single(page.All<TextBlock>()).Text);
+        page.LetGo();
+        Assert.Throws<ObjectDisposedException>(() => page.Render("let-go"));
+        Assert.Throws<ObjectDisposedException>(page.All<TextBlock>);
+        Assert.Throws<ObjectDisposedException>(page.Unreadable);
+        Assert.Throws<ObjectDisposedException>(() => page.Misplaced());
+    }
+
     private void TheLook()
     {
         Look.ReadTextScale = () => 1;
+        APageLetGoIsNotJudged();
         TheTokensAreReadable();
         AContrastThemeKeepsWindowsColours();
         AnOpenPageFollowsTheTheme();

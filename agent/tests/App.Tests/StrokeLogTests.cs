@@ -148,9 +148,25 @@ public sealed class StrokeLogTests : IDisposable
     public void At_most_ten_losses_a_second_are_written_and_the_count_always()
     {
         var time = new PassedTime();
+        using var hasWritten = new SemaphoreSlim(0);
         var written = new List<string>();
-        using (var log = new StrokeLog(written.Add, time, quitLimit: Limit))
+        using (var log = new StrokeLog(
+            line =>
+            {
+                written.Add(line);
+                hasWritten.Release();
+            },
+            time,
+            quitLimit: Limit))
         {
+            // The writer asks the clock twice for each line, so the clock may only move while the writer has none.
+            void PassAfterLines(int lines, int milliseconds)
+            {
+                for (var i = 0; i < lines; i++)
+                    Assert.True(hasWritten.Wait(Limit, TestContext.Current.CancellationToken));
+                time.Pass(TimeSpan.FromMilliseconds(milliseconds));
+            }
+
             ushort stroke = 0;
             void LoseMany(int strokes)
             {
@@ -159,10 +175,10 @@ public sealed class StrokeLogTests : IDisposable
             }
 
             LoseMany(4);
-            time.Pass(TimeSpan.FromMilliseconds(600));
+            PassAfterLines(4, 600);
             LoseMany(20);
             // A second after the first four, but not after the six that followed them.
-            time.Pass(TimeSpan.FromMilliseconds(400));
+            PassAfterLines(6, 400);
             LoseMany(20);
             log.Watch.End();
         }

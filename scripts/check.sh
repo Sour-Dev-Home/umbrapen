@@ -16,7 +16,13 @@
 #   full    fast and swift, plus gitleaks over the staged changes and the full history. Records the pass for the staged
 #           tree. Only that record is a passed full check, not the exit code: when Docker doesn't answer, swift is
 #           skipped and nothing is recorded, but the code is 0, for PCs without Docker. The last line says so.
-# Every step runs even after a failure; the last line is the verdict.
+# Every step runs even after a failure; the last line is the verdict. The seconds after a step's name are its own time.
+#
+# A full check runs two sides at once: what is built and tested on this PC (agent, web, site), and beside it the script
+# tests and then Swift in its container. Never more than two: the PC once froze under parallel test runs. The first
+# side's output is shown as it comes, the second one's as a block after it. What needs both sides comes after them.
+# So run one full check at a time on one PC, through a gate for heavy commands if there is one.
+# After an outright kill of this script (kill -9), wait for the step still under way, or stop it, before starting again.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -33,28 +39,104 @@ case "$(command -v python3)" in
   *) "$py" -c '' >/dev/null 2>&1 || py=python ;;
 esac
 
+scratch="$(mktemp -d)"
+mkdir "$scratch/containers"
+file_list="$scratch/files"
+core_command="$scratch/core-command"
+step_now="$scratch/step" # The step under way, for a side that ends in the middle of one.
+core_client="" # The container of the core's test program, while it may exist.
+sides=()       # The process groups of the sides that may still run.
+record=""      # Where a full check records its pass.
+verdict_given=0
+
+remove_record() {
+  if [ -n "$record" ]; then rm -f "$record"; fi
+}
+
+# Also after Ctrl+C or a kill, but for one that no program can catch. It stops only what this run started: the sides,
+# whose groups hold the programs that they started, and the containers that this run noted.
+clean_up() {
+  local code=$? side note
+  trap '' INT TERM HUP
+  for side in ${sides[@]+"${sides[@]}"}; do kill -TERM -- "-$side" 2>/dev/null || true; done
+  for side in ${sides[@]+"${sides[@]}"}; do wait "$side" 2>/dev/null || true; done
+  if [ -n "$core_client" ]; then docker rm --force "$core_client" >/dev/null 2>&1 || true; fi
+  for note in "$scratch"/containers/*; do
+    if [ -e "$note" ]; then timeout 30 docker rm --force "${note##*/}" >/dev/null 2>&1 || true; fi
+  done
+  # A folder that can't be removed changes neither the exit code nor the last line.
+  rm -rf "$scratch" 2>/dev/null || true
+  if [ "$verdict_given" -eq 0 ]; then
+    remove_record || true
+    echo "check $stage: FAILED (it ended early)"
+  fi
+  exit "$code"
+}
+trap clean_up EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+# The last line of every run. clean_up says it when the script ends without one.
+verdict() {
+  echo "check $stage: $1"
+  verdict_given=1
+}
+
 failed=0
 step() {
-  local name="$1"
+  local name="$1" start=$SECONDS
   shift
+  # A side whose main script was killed outright starts nothing more.
+  kill -0 "$$" 2>/dev/null || exit 1
+  printf '%s\n' "$name" > "$step_now"
   if "$@"; then
-    echo "ok    $name"
+    echo "ok    $name ($((SECONDS - start)) s)"
     last_failed=0
   else
-    echo "FAIL  $name"
+    echo "FAIL  $name ($((SECONDS - start)) s)"
+    printf '%s\n' "$name" >> "$scratch/failed"
     last_failed=1
     failed=1
   fi
 }
 
-file_list="$(mktemp)"
-core_command="$(mktemp)"
-core_client="" # The container of the core's test program, while it may exist.
-clean_up() {
-  rm -f "$file_list" "$core_command"
-  if [ -n "$core_client" ]; then docker rm --force "$core_client" >/dev/null 2>&1 || true; fi
+# start_side NAME FUNCTION: runs the function beside this script, as a process group of its own so that clean_up can stop
+# all of it. It hands back what the steps after it need to know, in a last line that only a side that got to its end writes.
+start_side() {
+  set -m
+  (
+    set +m
+    file_list="$scratch/$1.files"
+    step_now="$scratch/$1.step"
+    "$2"
+    echo "ended failed=$failed agent_built=$agent_built swift_built=$swift_built swift_skipped=$swift_skipped" \
+      > "$scratch/$1.end"
+  ) < /dev/null &
+  sides+=("$!")
+  set +m
 }
-trap clean_up EXIT
+
+# end_side NAME PROCESS: waits for a side and takes over what it found. A side that was killed, never started or ended
+# anywhere but at its end is a failure, whatever it printed.
+end_side() {
+  local code=0 end=""
+  wait "$2" || code=$?
+  if [ -f "$scratch/$1.end" ]; then end="$(< "$scratch/$1.end")"; fi
+  if [ "$code" -ne 0 ] ||
+    ! [[ $end =~ ^ended\ failed=([01])\ agent_built=([01])\ swift_built=([01])\ swift_skipped=([01])$ ]]; then
+    side_problems+=("the $1 side ended early (code $code), in: $(cat "$scratch/$1.step" 2>/dev/null || echo "no step")")
+    failed=1
+    # What it had started may still run.
+    kill -TERM -- "-$2" 2>/dev/null || true
+    return
+  fi
+  if [ "${BASH_REMATCH[1]}" -eq 1 ]; then failed=1; fi
+  if [ "${BASH_REMATCH[2]}" -eq 1 ]; then agent_built=1; fi
+  if [ "${BASH_REMATCH[3]}" -eq 1 ]; then swift_built=1; fi
+  if [ "${BASH_REMATCH[4]}" -eq 1 ]; then swift_skipped=1; fi
+}
+side_problems=()
 
 # guard SCRIPT [PATH...]: runs a guard on tracked and new files, so a file is checked before it is staged.
 # No files at all means a wrong path, not a pass.
@@ -225,6 +307,27 @@ swift_lock_file() {
 # Docker Desktop wants a Windows path, which only Git Bash's pwd can give.
 swift_folder() { pwd -W 2>/dev/null || pwd; }
 
+# 128 random bits for a container's name, so that the clean-up can only find this run's: Git Bash and WSL can share one
+# Docker, and their shells can have the same number. Docker's filter finds parts of a name, so never an empty or short one.
+random_name() {
+  local chance
+  chance="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" || return 1
+  [ "${#chance}" -eq 32 ] || return 1
+  printf '%s-%s\n' "$1" "$chance"
+}
+
+# run_container ARGUMENT...: `docker run --rm` with a name that is noted while it may exist. A container goes on when the
+# docker command that started it is killed, so clean_up removes what is noted. MSYS_NO_PATHCONV: Git Bash would turn a
+# path in the container, such as /src, into a Windows path.
+run_container() {
+  local name code=0
+  name="$(random_name umbrapen-check)" || return 1
+  : > "$scratch/containers/$name" || return 1
+  MSYS_NO_PATHCONV=1 docker run --rm --name "$name" "$@" || code=$?
+  rm -f "$scratch/containers/$name"
+  return "$code"
+}
+
 # What runs inside: git alone. A tag can be moved, so its commit must be the pinned one.
 # shellcheck disable=SC2016 # the container's shell expands it
 swift_clone_pinned='while [ $# -gt 0 ]; do
@@ -250,7 +353,7 @@ swift_fetch_packages() {
   # in which it doesn't find the new commits.
   rm -rf .build/packages .build/repositories .build/checkouts .build/workspace-state.json || return 1
   mkdir -p .build/packages/new || return 1
-  MSYS_NO_PATHCONV=1 docker run --rm --pull never --network bridge --memory 1g --memory-swap 1g --cpus 2 \
+  run_container --pull never --network bridge --memory 1g --memory-swap 1g --cpus 2 \
     --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp -e GIT_TERMINAL_PROMPT=0 \
     -v "$(swift_folder)/.build/packages/new:/packages" -w /packages \
     "$swift_image" sh -euc "$swift_clone_pinned" sh "${pinned[@]}" || return 1
@@ -262,10 +365,10 @@ swift_fetch_packages() {
 swift_in_container() {
   local folder
   folder="$(swift_folder)"
-  # MSYS_NO_PATHCONV: Git Bash would turn /src into a Windows path. As this user, who owns .build/.
+  # As this user, who owns .build/.
   # GIT_CONFIG: SwiftPM asks git for the packages' addresses, and git takes the fetched copies. Docker Desktop shows them
   # as another user's, which git refuses unless told otherwise.
-  MSYS_NO_PATHCONV=1 docker run --rm --pull never --network none --memory 4g --memory-swap 4g --cpus 4 \
+  run_container --pull never --network none --memory 4g --memory-swap 4g --cpus 4 \
     --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -e GIT_CONFIG_COUNT=2 -e "GIT_CONFIG_KEY_0=url./src/$swift_packages/.insteadOf" \
     -e GIT_CONFIG_VALUE_0=https://github.com/apple/ -e GIT_CONFIG_KEY_1=safe.directory -e 'GIT_CONFIG_VALUE_1=*' \
@@ -286,6 +389,7 @@ swift_image_present() {
 docker_runs() { timeout 15 docker version --format '{{.Server.Version}}' >/dev/null 2>&1; }
 
 swift_skipped=0
+swift_built=0
 swift_steps() {
   if ! docker_runs; then
     echo "skip  swift: every step (Docker didn't answer)"
@@ -308,8 +412,8 @@ swift_steps() {
     echo "skip  swift: tests (they would run the previous build)"
     return
   fi
+  swift_built=1
   step "swift: tests" swift_in_container test --skip-build --quiet --force-resolved-versions
-  core_steps
 }
 
 # The container of the Swift test program, one argument to a line. The C# test starts it and is its whole network: it
@@ -323,12 +427,8 @@ core_client_command() {
 }
 
 core_tests() {
-  local said left chance code=0
-  # 128 random bits, so that the clean-up can only find this run's container: Git Bash and WSL can share one Docker, and
-  # their shells can have the same number. Docker's filter finds parts of a name, so never an empty or short one.
-  chance="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" || return 1
-  [ "${#chance}" -eq 32 ] || return 1
-  core_client="umbrapen-core-client-$chance"
+  local said left code=0
+  core_client="$(random_name umbrapen-core-client)" || return 1
   core_client_command > "$core_command" || return 1
   # Without `dotnet test`, whose child processes would outlive the time limit.
   said="$(UMBRAPEN_CORE_CLIENT="$core_command" agent_in_time exec \
@@ -355,6 +455,8 @@ agent_in_time() { (cd agent && timeout --kill-after=10 "${UMBRAPEN_CORE_SECONDS:
 
 # The Swift core against the agent (docs/native-app-plan.md, step 4). In a full run the agent is built already.
 core_steps() {
+  # Without a build of the core there is nothing to run, and its failed or skipped step has said so.
+  if [ "$swift_built" -eq 0 ]; then return; fi
   if [ "$agent_built" -eq 0 ] && [ "$stage" = swift ]; then
     agent_restore
     if [ "$last_failed" -eq 0 ]; then
@@ -402,14 +504,14 @@ all_staged() {
   [ -z "$changes" ] && ! grep -q '^[^H]' <<< "$flags"
 }
 
-# The old record goes first, so a failed or interrupted run never leaves one behind.
+# The old record goes first, so a failed or interrupted run never leaves one behind. Both remove it at their end too:
+# another run of the same tree may have written it meanwhile.
 tree=""
-record=""
 clean=0
 if [ "$stage" = full ]; then
   tree="$(git write-tree)"
   record="$(git rev-parse --git-path check-full)/$tree"
-  rm -f "$record"
+  remove_record
   if all_staged; then clean=1; fi
 fi
 
@@ -417,11 +519,11 @@ local_stage=0
 case "$stage" in fast | full) local_stage=1 ;; esac
 
 if [ "$local_stage" -eq 1 ] && ! hooks_installed; then
-  echo "check $stage: FAILED"
+  verdict FAILED
   exit 1
 fi
 
-if [ "$stage" = public ] || [ "$local_stage" -eq 1 ]; then
+script_steps() {
   step "guard tests" "$py" scripts/tests/test_guards.py
   step "check tests" "$py" scripts/tests/test_check.py
   step "package test: manifest and script" "$py" scripts/tests/test_store_package.py
@@ -435,19 +537,61 @@ if [ "$stage" = public ] || [ "$local_stage" -eq 1 ]; then
   step "protocol vectors" "$py" docs/protocol/vectors/make_vectors.py --check
   step "session vectors" "$py" docs/protocol/vectors/noise/make_session_vectors.py --check
   step "icons" "$py" agent/icons/make_icons.py --check
-fi
-if [ "$stage" = public ] || [ "$stage" = swift ] || [ "$local_stage" -eq 1 ]; then
+}
+crypto_import_step() {
   step "swift: one file imports the crypto library" guard check_crypto_import.py Package.swift \
     ':(icase)Package@swift-*.swift' swift
-fi
-if [ "$stage" = agent ] || [ "$local_stage" -eq 1 ]; then agent_steps; fi
-if [ "$stage" = package ]; then package_steps; fi
-if [ "$stage" = web ] || [ "$local_stage" -eq 1 ]; then pnpm_steps web; fi
-if [ "$stage" = site ] || [ "$local_stage" -eq 1 ]; then
+}
+site_steps() {
   pnpm_steps site
   pnpm_install site/publish # Wrangler alone. Only .github/workflows/website-release.yml runs it.
-fi
-if [ "$stage" = swift ] || [ "$stage" = full ]; then swift_steps; fi
+}
+
+# The two sides of a full check. The script tests, which are light, come before Swift, so that the .NET tests that measure
+# time or memory run beside them and not beside Swift's build, which takes 4 processors for minutes when nothing is built.
+pc_side() {
+  agent_steps
+  pnpm_steps web
+  site_steps
+}
+scripts_and_swift_side() {
+  script_steps
+  crypto_import_step
+  swift_steps
+}
+
+case "$stage" in
+  public)
+    script_steps
+    crypto_import_step
+    ;;
+  agent) agent_steps ;;
+  package) package_steps ;;
+  web) pnpm_steps web ;;
+  site) site_steps ;;
+  swift)
+    crypto_import_step
+    swift_steps
+    core_steps
+    ;;
+  fast)
+    script_steps
+    crypto_import_step
+    pc_side
+    ;;
+  full)
+    start_side "scripts and swift" scripts_and_swift_side > "$scratch/second" 2>&1
+    second=$!
+    start_side "agent, web and site" pc_side
+    end_side "agent, web and site" "$!"
+    echo "----- what ran beside it: scripts and swift"
+    end_side "scripts and swift" "$second"
+    cat "$scratch/second"
+    echo "----- after both"
+    sides=()
+    core_steps
+    ;;
+esac
 if [ "$local_stage" -eq 1 ]; then
   step "personal information and local paths" guard check_private.py
   step "signing material and file size" guard check_files.py
@@ -458,16 +602,20 @@ if [ "$stage" = full ]; then
   step "gitleaks, full history" gitleaks git --redact --no-banner --ignore-gitleaks-allow .
 fi
 
-if [ "$failed" -ne 0 ]; then
-  echo "check $stage: FAILED"
+# A failed step leaves its name in the file too, so a pass needs both the file and the variable to say so.
+if [ "$failed" -ne 0 ] || [ -e "$scratch/failed" ]; then
+  if [ -e "$scratch/failed" ]; then sed 's/^/failed: /' "$scratch/failed"; fi
+  if [ "${#side_problems[@]}" -gt 0 ]; then printf 'failed: %s\n' "${side_problems[@]}"; fi
+  remove_record
+  verdict FAILED
   exit 1
 fi
 if [ "$swift_skipped" -eq 1 ]; then
   if [ "$stage" = swift ]; then
-    echo "check swift: NOT CHECKED (Docker didn't answer)"
+    verdict "NOT CHECKED (Docker didn't answer)"
     exit 1
   fi
-  echo "check $stage: other steps passed, NOT RECORDED (swift was skipped: Docker didn't answer)"
+  verdict "other steps passed, NOT RECORDED (swift was skipped: Docker didn't answer)"
   exit 0
 fi
 if [ "$stage" = full ]; then
@@ -477,8 +625,8 @@ if [ "$stage" = full ]; then
     echo "check full: PASSED" > "$record"
   else
     # gitleaks never read the unstaged content, so this must not look like a full pass.
-    echo "check full: steps passed, NOT RECORDED (unstaged changes, or files changed during the run)"
+    verdict "steps passed, NOT RECORDED (unstaged changes, or files changed during the run)"
     exit 0
   fi
 fi
-echo "check $stage: PASSED"
+verdict PASSED

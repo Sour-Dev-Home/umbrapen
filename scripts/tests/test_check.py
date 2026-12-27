@@ -936,6 +936,179 @@ class CheckCommand(unittest.TestCase):
             self.assertEqual(self.run_check(stage)[0], 0)
         self.assertEqual(self.docker_calls(), [])
 
+    # A full check runs two sides at once: agent, web and site; and the script tests, then swift.
+
+    def first_in(self, stub: str, line: str) -> None:
+        """Makes a stub do this before anything else it does."""
+        path = self.bin / stub
+        path.write_text(path.read_text(encoding="utf-8").replace("\n", f"\n{line}\n", 1), encoding="utf-8",
+                        newline="\n")
+
+    def assert_full_fails(self, *reasons: str) -> str:
+        """Not recorded, not even when the same tree passed before, and the last lines say why."""
+        record = self.tmp / ".git" / "check-full" / self.git("write-tree")
+        record.parent.mkdir(exist_ok=True)
+        record.write_text("check full: PASSED\n", encoding="utf-8")
+        code, out = self.run_check("full")
+        self.assertEqual(code, 1, out)
+        lines = out.rstrip().splitlines()
+        self.assertEqual(lines[-1], "check full: FAILED", out)
+        self.assertEqual(sorted(line for line in lines if line.startswith("failed: ")),
+                         sorted(f"failed: {reason}" for reason in reasons), out)
+        self.assertEqual(self.records(), [])
+        return out
+
+    def test_the_two_sides_run_beside_each_other(self):
+        self.make_passing_repo()
+        # The first script test waits for the agent's side, which one after another would come later.
+        log = (self.bin / "dotnet.txt").as_posix()
+        self.write("scripts/tests/test_guards.py",
+                   f"import os, time\nend = time.monotonic() + 30\nwhile not os.path.exists('{log}'):\n"
+                   "    assert time.monotonic() < end\n    time.sleep(0.05)\n")
+        self.git("add", "-A")
+        code, out = self.run_check("full")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.records(), [self.git("write-tree")])
+
+    def test_a_failure_on_either_side_or_on_both_fails_the_full_check_and_is_named_at_the_end(self):
+        self.make_passing_repo()
+        self.set_dotnet(failing="test")
+        self.assert_full_fails("agent: tests")
+        self.set_docker(failing="test")
+        self.assert_full_fails("agent: tests", "swift: tests")
+        self.set_dotnet()
+        self.assert_full_fails("swift: tests")
+
+    def test_a_side_that_is_killed_fails_the_full_check_and_the_other_one_ends(self):
+        # A side is a process group of its own, so its stub can kill all of it and nothing else.
+        self.make_passing_repo()
+        self.first_in("dotnet", '[ "$1" != format ] || kill -KILL 0')
+        out = self.assert_full_fails("the agent, web and site side ended early (code 137), in: agent: format")
+        self.assertIn("ok    swift: tests", out)
+        self.assertNotIn("exec", self.subcommands())
+        self.set_dotnet()
+        self.first_in("docker", '[[ " $* " != *" build "* ]] || kill -KILL 0')
+        (self.bin / "dotnet.txt").unlink()
+        out = self.assert_full_fails("the scripts and swift side ended early (code 137), in: swift: build")
+        self.assertIn("ok    site: build", out)
+        self.assertNotIn("exec", self.subcommands())
+
+    def test_a_side_that_stops_quietly_or_says_nothing_fails_the_full_check(self):
+        script = (ROOT / "scripts" / "check.sh").read_text(encoding="utf-8")
+        for side, function in (("agent, web and site", "pc_side"), ("scripts and swift", "scripts_and_swift_side")):
+            with self.subTest(side):
+                self.make_passing_repo()
+                self.assertEqual(script.count(f"\n{function}() {{\n"), 1)
+                self.write("scripts/check.sh", script.replace(f"\n{function}() {{\n", f"\n{function}() {{\n  exit 0\n"))
+                self.git("add", "-A")
+                self.assert_full_fails(f"the {side} side ended early (code 0), in: no step")
+
+    def test_the_core_meets_the_agent_only_after_both_sides(self):
+        self.make_passing_repo()
+        self.first_in("docker", '[[ " $* " != *" test "* ]] || { sleep 2; echo "|swift-tested" >> "${0%/*}/dotnet.txt"; }')
+        self.first_in("pnpm", 'sleep 0.3; echo "|site-done" >> "${0%/*}/dotnet.txt"')
+        self.assertEqual(self.run_check("full")[0], 0)
+        calls = self.subcommands()
+        self.assertIn("swift-tested", calls)
+        self.assertEqual((calls[-1], calls.count("exec")), ("exec", 1))
+
+    def test_no_test_of_the_agent_runs_in_a_full_check_when_one_names_the_capture(self):
+        self.make_passing_repo()
+        self.write("scripts/guards/check_capture.py", "raise SystemExit(1)\n")
+        self.git("add", "-A")
+        self.assert_full_fails("agent: no screen capture in tests")
+        self.assertEqual(self.dotnet_calls(), [])
+
+    def test_the_sides_are_shown_one_after_the_other_with_the_seconds_of_each_step(self):
+        self.make_passing_repo()
+        self.first_in("pnpm", "sleep 0.3")
+        out = self.run_check("full")[1]
+        steps = re.findall(r"^ok    (.+) \(\d+ s\)$", out, re.MULTILINE)
+        self.assertEqual(len(steps), len(re.findall(r"^ok ", out, re.MULTILINE)), out)
+        first = steps.index("site/publish: frozen install")
+        self.assertEqual({name.split(":")[0] for name in steps[:first + 1]}, {"agent", "web", "site", "site/publish"})
+        self.assertEqual(steps[first + 1], "guard tests")
+        self.assertLess(steps.index("swift: tests"), steps.index("swift: the core against the agent"))
+
+    def stop_during(self, signal: str, stub: str, command: str, seconds: int = 20) -> tuple[str, bool]:
+        """Sends the signal to a full check while the stub runs this command. Gives the output, and whether the stub was
+        still there afterwards."""
+        self.first_in(stub, f'[[ " $* " != *" {command} "* ]] || {{ echo "$*" > "${{0%/*}}/during"; echo $$ > "${{0%/*}}/busy"; sleep {seconds}; }}')
+        done = subprocess.run(
+            [self.bash, "-c",
+             'set -m\n'  # Otherwise bash starts it deaf to INT.
+             'bash scripts/check.sh full & check=$!\n'
+             'exec 2>/dev/null\n'  # For this shell only: on Linux it would say "[1]+ Exit 143" between the last two lines.
+             'for _ in {1..600}; do [ ! -s "$1" ] || break; sleep 0.1; done\n'
+             f'kill -{signal} "$check"; wait "$check"; echo "code $?"\n'
+             'if kill -0 "$(cat "$1")" 2>/dev/null; then echo "still there"; fi',
+             "bash", (self.bin / "busy").as_posix()],
+            cwd=self.tmp, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return done.stdout, "still there" in done.stdout
+
+    def test_a_stopped_check_takes_its_programs_and_containers_along(self):
+        self.make_passing_repo()
+        out, is_left = self.stop_during("TERM", "docker", "build")
+        self.assertIn("check full: FAILED (it ended early)\ncode 143\n", out)
+        self.assertFalse(is_left)
+        self.assertEqual(self.records(), [])
+        # The container of that build by its name, and no other.
+        removed = [c for c in self.docker_calls() if c.startswith("rm ")]
+        name = re.search(r" --name (umbrapen-check-[0-9a-f]{32}) ", (self.bin / "during").read_text(encoding="utf-8"))
+        self.assertEqual(removed, [f"rm --force {name[1]}"])
+
+        (self.bin / "busy").unlink()
+        self.set_docker()
+        out, is_left = self.stop_during("TERM", "dotnet", "build")
+        self.assertIn("check full: FAILED (it ended early)\ncode 143\n", out)
+        self.assertFalse(is_left)
+
+    def test_ctrl_c_and_a_closed_terminal_stop_a_check_too(self):
+        for signal, code in (("INT", 130), ("HUP", 129)):
+            with self.subTest(signal):
+                self.make_passing_repo()
+                out, is_left = self.stop_during(signal, "dotnet", "build")
+                self.assertIn(f"check full: FAILED (it ended early)\ncode {code}\n", out)
+                self.assertFalse(is_left)
+                self.assertEqual(self.records(), [])
+
+    def test_a_clean_up_that_fails_changes_neither_the_exit_code_nor_the_last_line(self):
+        self.make_passing_repo()
+        # It removes the folder, so that the test leaves none behind, and then says that it couldn't.
+        # An exported function, because Git Bash puts its own programs before the stubs.
+        log = self.bin / "rm.txt"
+        self.env["BASH_FUNC_rm%%"] = (
+            f'() {{ command rm "$@"; [ "${{FUNCNAME[1]-}}" != clean_up ] || {{ echo "rm: busy" | tee -a "{log.as_posix()}" >&2; return 1; }}; }}')
+        code, out = self.run_check("full")
+        self.assertEqual((code, out.rstrip().splitlines()[-1]), (0, "check full: PASSED"), out)
+        self.assertEqual(self.records(), [self.git("write-tree")])
+        out = self.stop_during("TERM", "dotnet", "build")[0]
+        self.assertIn("check full: FAILED (it ended early)\ncode 143\n", out)
+        self.assertEqual(log.read_text(encoding="utf-8"), "rm: busy\n" * 2)
+
+    def test_a_failed_or_stopped_check_removes_a_record_that_another_run_wrote_meanwhile(self):
+        self.make_passing_repo()
+        record = self.tmp / ".git" / "check-full" / self.git("write-tree")
+        write = f'mkdir -p "{record.parent.as_posix()}"; echo "check full: PASSED" | tee "{record.as_posix()}" > "${{0%/*}}/wrote"'
+        self.set_gitleaks(1)
+        self.first_in("gitleaks", write)
+        code, out = self.run_check("full")
+        self.assertEqual((code, out.rstrip().splitlines()[-1]), (1, "check full: FAILED"), out)
+        self.assertTrue((self.bin / "wrote").exists())
+        self.assertEqual(self.records(), [])
+
+        (self.bin / "wrote").unlink()
+        self.first_in("dotnet", write)
+        self.assertIn("code 143\n", self.stop_during("TERM", "dotnet", "build")[0])
+        self.assertTrue((self.bin / "wrote").exists())
+        self.assertEqual(self.records(), [])
+
+    def test_after_the_main_script_is_killed_outright_a_side_starts_nothing_more(self):
+        self.make_passing_repo()
+        self.stop_during("KILL", "dotnet", "format", seconds=3)  # Returns when nobody can write its output any more.
+        self.assertEqual(self.subcommands(), ["restore", "format"])
+        self.assertEqual(self.records(), [])
+
 
 class SendBranch(unittest.TestCase):
     """Runs a copy of send-branch.sh whose project is a scratch repository. Nothing leaves this PC."""
