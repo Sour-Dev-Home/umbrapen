@@ -16,8 +16,11 @@ internal sealed class DelayModel : INotifyPropertyChanged
     private static readonly string[] Names =
     [
         "Pencil to page", "Page: build frame", "Page: encrypt and send", "Waiting to send", "Network", "PC: checks",
-        "PC: waiting", "Windows", "Total",
+        "PC: waiting", "Windows", "Total", "Total, newest points",
     ];
+
+    // The rows after these are totals, which are no stages.
+    private const int StageCount = 8;
 
     private const int NetworkRow = 4;
 
@@ -48,7 +51,7 @@ internal sealed class DelayModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>One row for each stage, then the total.</summary>
+    /// <summary>One row for each stage, then the total of all samples and that of each frame's newest one.</summary>
     public IReadOnlyList<DelayRow> Rows => _rows;
 
     /// <summary>What the rows don't say.</summary>
@@ -118,14 +121,14 @@ internal sealed class DelayModel : INotifyPropertyChanged
         DelayPart[] parts =
         [
             delay.Event, delay.Build, delay.Encrypt, delay.Wait, network, delay.Checks, delay.Lock, delay.Inject,
-            delay.Total,
+            delay.Total, delay.Newest,
         ];
         var slowest = Slowest(parts);
         for (var i = 0; i < parts.Length; i++)
         {
             var name = i == NetworkRow && waited ? "Network, less waiting" : Names[i];
             // The agent's own stages are too short for one decimal.
-            var format = i is > NetworkRow and < 8 ? "F2" : "F1";
+            var format = i is > NetworkRow and < StageCount ? "F2" : "F1";
             _rows[i].Show(Cells(name, parts[i], format, i == slowest));
         }
 
@@ -186,12 +189,11 @@ internal sealed class DelayModel : INotifyPropertyChanged
     // Taken off figure by figure, the waiting can be more than the whole. It alone takes nothing below zero.
     private static long Less(long networkUs, long waitUs) => Math.Max(networkUs - waitUs, Math.Min(networkUs, 0));
 
-    // The last one is the total, which is no stage.
     private static int Slowest(ReadOnlySpan<DelayPart> parts)
     {
         var slowest = -1;
         var p95Us = 0L;
-        for (var i = 0; i < parts.Length - 1; i++)
+        for (var i = 0; i < StageCount; i++)
         {
             if (parts[i].P95Us > p95Us)
                 (slowest, p95Us) = (i, parts[i].P95Us);

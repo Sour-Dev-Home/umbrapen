@@ -61,8 +61,23 @@ internal interface IPictureSource : IDisposable
     }
 
     /// <summary>
+    /// Looks again at all of the last picture of the screen, when that is due, so that nothing old stays (ADR 0023). It makes
+    /// no picture: what it finds is there at the next <see cref="WaitForChange"/>. Asked in every turn, also while no
+    /// picture may be made.
+    /// </summary>
+    /// <param name="nowUs">The time, on the clock of <see cref="Draw"/>.</param>
+    /// <param name="loss">As in <see cref="Draw"/>.</param>
+    /// <returns>Null when it wasn't due, or else, for the figures, whether something had changed that Windows hadn't named.</returns>
+    bool? CatchUp(long nowUs, out PictureLoss? loss)
+    {
+        loss = null;
+        return null;
+    }
+
+    /// <summary>
     /// Leaves nothing of a picture in the source's own memory. From any thread and more than once, also while
-    /// <see cref="WaitForChange"/> hangs and after the end, but never during the other calls.
+    /// <see cref="WaitForChange"/> hangs and after the end, but never during the other calls. What it has on the graphics card
+    /// goes as soon as that wait returns, because only the thread that waits may use the card.
     /// </summary>
     void Clear();
 }

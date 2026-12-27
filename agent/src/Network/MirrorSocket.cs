@@ -166,7 +166,7 @@ internal sealed class MirrorSocket(
     private void Send(WebSocket socket, CancellationToken abort)
     {
         WaitHandle? turns = null;
-        // At the end, another thread clears what a wait for the screen that hangs would keep.
+        // At the end, another thread clears what a wait for the screen that hangs would keep, but for the graphics card's.
         // Not a task: nobody waits for it, so an error in it would never be heard of.
         using var clearing = abort.Register(() => ThreadPool.QueueUserWorkItem(_ => Clear()));
         try
@@ -275,8 +275,17 @@ internal sealed class MirrorSocket(
                 Look?.Invoke();
             else if (mirroring.KeepAliveDue(nowUs))
                 length = PictureCodec.EncodeKeepAlive(inside);
-            return length > 0
+            var isSent = length > 0
                 && SealAndSend(socket, inside.AsSpan(0, length), packet, isPicture ? nowUs : null, abort);
+            // After the packet, so that it holds up no picture that is ready. An end clears what it would read.
+            if (!mirroring.IsEnded)
+            {
+                if (source.CatchUp(nowUs, out var loss) is { } hasFound)
+                    timings?.AddFullRead(hasFound);
+                _ = IsLost(loss);
+            }
+
+            return isSent;
         }
     }
 

@@ -13,6 +13,7 @@ internal static class DelayNotes
             Invariant($"Network and Total may be off by up to ±{Ms(delay.ClockErrorUs)} ms: ")
                 + "the PC estimates the iPad's clock.",
             "Waiting can't see the buffers of iPadOS and Windows.",
+            "Points come in groups. Total counts all of them, the row below it only the newest of each group.",
         ];
         if (lessWaiting)
             lines.Add("Network is shown less waiting, row by row: approximate.");

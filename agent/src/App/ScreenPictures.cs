@@ -22,6 +22,9 @@ internal sealed class ScreenPictures : INamedPictureSource
     private const int LookAtViewEveryMs = 15;
     private const int LookOnlyMs = 1;
 
+    // The same picture will hardly fit the next time, and compressing it takes tens of milliseconds.
+    private const long AgainAfterUs = 1_000_000;
+
     private readonly MirrorScope _agreed;
     private readonly Func<PenView?> _view;
     private readonly ScreenCapture _capture;
@@ -30,15 +33,26 @@ internal sealed class ScreenPictures : INamedPictureSource
     // The agreed area as it was last seen, in full size. Pinned, so that the garbage collector leaves no copy elsewhere.
     private readonly byte[] _area;
     private readonly int _areaStride;
+
+    // Where the area changed since the picture of the view was brought up to date.
+    private readonly ChangedTiles _changes;
     private readonly PictureJpeg _picture;
     private readonly Backdrop _backdrop;
     private bool _hasArea;
+    private bool _isAreaNew;
 
     private PenView? _shown;
     private PenRegion _part;
     private PictureShrinker _shrinker;
     private PictureHeader _header;
     private bool _isSent;
+
+    // The time of the last call that had one, and when a picture fitted in no packet.
+    private long _nowUs;
+    private long? _failedUs;
+
+    // Whether the picture shows all of this view, but for what is marked.
+    private bool _isWhole;
 
     public static string WhatItShows =>
         "This is your real screen, live. The iPad can see all that shows on it: other programs' windows, "
@@ -62,19 +76,32 @@ internal sealed class ScreenPictures : INamedPictureSource
             Math.Min(width, PictureCodec.MaxSidePixels), Math.Min(height, PictureCodec.MaxSidePixels));
         _backdrop = new Backdrop(agreed, width, height);
         _shrinker = Show(view());
-        _take = (pixels, stride) =>
+        _changes = new ChangedTiles(width, height);
+        _take = (pixels, stride, part) =>
         {
-            for (var y = 0; y < height; y++)
-                pixels.Slice(y * stride, _areaStride).CopyTo(_area.AsSpan(y * _areaStride));
+            _isAreaNew |= _changes.CopyPart(pixels, stride, part, _area, _areaStride);
             _hasArea = true;
-            _backdrop.Changed();
         };
     }
 
     public bool WaitForChange(out PictureLoss? loss)
     {
-        var isMoved = _hasArea && !ReferenceEquals(_view(), _shown);
-        return _capture.WaitForChange(isMoved ? LookOnlyMs : LookAtViewEveryMs, out loss) || (isMoved && loss is null);
+        // What CatchUp found waits for no new picture of the screen, and nor does one that couldn't be sent.
+        var isUnsent = _failedUs is { } failedUs && _nowUs - failedUs >= AgainAfterUs;
+        var isDue = _hasArea
+            && (!ReferenceEquals(_view(), _shown) || (KnowsView && (isUnsent || !_changes.IsClear)));
+        return _capture.WaitForChange(isDue ? LookOnlyMs : LookAtViewEveryMs, out loss) || (isDue && loss is null);
+    }
+
+    public bool? CatchUp(long nowUs, out PictureLoss? loss)
+    {
+        _nowUs = nowUs;
+        if (!_capture.ReadRest(nowUs, _take, out loss))
+            return null;
+        // All that Windows named is in the area already.
+        var hasFound = _isAreaNew;
+        TellBackdrop();
+        return hasFound;
     }
 
     public PictureFacts Facts { get; private set; }
@@ -84,8 +111,11 @@ internal sealed class ScreenPictures : INamedPictureSource
     // Windows tells of a change anywhere on the monitor. One outside the view makes no picture, but a new backdrop.
     public bool Draw(long nowUs, out PictureLoss? loss)
     {
-        // Without a new picture of the screen only the view moved.
-        Facts = _capture.Read(_take, out loss) ? _capture.Facts : default;
+        _nowUs = nowUs;
+        // Without a new picture of the screen only the view moved, or the last picture wasn't sent.
+        var isRead = _capture.Read(nowUs, _take, out loss);
+        Facts = isRead ? _capture.Facts : default;
+        TellBackdrop();
         if (loss is not null || !_hasArea)
             return false;
         var view = _view();
@@ -94,21 +124,61 @@ internal sealed class ScreenPictures : INamedPictureSource
         // No known view: the number 0 is a backdrop's.
         if (!KnowsView)
             return false;
-        var from = ((_part.Top - _agreed.Area.Top) * _areaStride)
-            + ((_part.Left - _agreed.Area.Left) * BytesPerPixel);
-        var isNew = _shrinker.Write(
-            _area.AsSpan(from), _areaStride, _picture.Pixels, _picture.Stride, out var tiles);
+        var isNew = Shrink();
+        var tiles = _shrinker.TakeTiles();
         // Before the first picture of a view the buffer holds another one's, or nothing.
-        if (_isSent)
+        if (_isSent && isRead)
             Facts = Facts with { Tiles = tiles };
         return isNew || !_isSent;
+    }
+
+    /// <summary>Brings the picture up to date: all of it for a new view, and then only what changed in the area.</summary>
+    private bool Shrink()
+    {
+        var view = new PenRegion(
+            _part.Left - _agreed.Area.Left, _part.Top - _agreed.Area.Top, _part.Width, _part.Height);
+        var source = _area.AsSpan((view.Top * _areaStride) + (view.Left * BytesPerPixel));
+        if (!_isWhole)
+        {
+            _changes.Clear();
+            _isWhole = true;
+            return _shrinker.WritePart(
+                source, _areaStride, _picture.Pixels, _picture.Stride, new PenRegion(0, 0, view.Width, view.Height));
+        }
+
+        var isNew = false;
+        while (_changes.TryTake(out var piece))
+        {
+            var (left, top) = (Math.Max(piece.Left, view.Left), Math.Max(piece.Top, view.Top));
+            var right = Math.Min(piece.Left + piece.Width, view.Left + view.Width);
+            var bottom = Math.Min(piece.Top + piece.Height, view.Top + view.Height);
+            // One beside the view needs nothing: a view that goes there is made whole.
+            if (left < right && top < bottom)
+            {
+                isNew |= _shrinker.WritePart(
+                    source, _areaStride, _picture.Pixels, _picture.Stride,
+                    new PenRegion(left - view.Left, top - view.Top, right - left, bottom - top));
+            }
+        }
+
+        return isNew;
+    }
+
+    /// <summary>Passes on where the area changed, while the marks are still there.</summary>
+    private void TellBackdrop()
+    {
+        if (_isAreaNew)
+            _backdrop.Changed(_changes);
+        _isAreaNew = false;
     }
 
     public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg)
     {
         picture = _header;
         // One that didn't fit isn't on the iPad, so the next one goes even if it is the same.
-        return _isSent = _picture.TryMake(_shrinker.Width, _shrinker.Height, out jpeg);
+        _isSent = _picture.TryMake(_shrinker.Width, _shrinker.Height, out jpeg);
+        _failedUs = _isSent ? null : _nowUs;
+        return _isSent;
     }
 
     /// <summary>None for a view of the whole area: its own picture shows all that a backdrop would.</summary>
@@ -120,9 +190,12 @@ internal sealed class ScreenPictures : INamedPictureSource
     public void Clear()
     {
         Array.Clear(_area);
+        _changes.Clear();
         _shrinker.Clear();
         _picture.Clear();
         _backdrop.Clear();
+        // Not from here: only the thread that waits for the screen may use the graphics card.
+        _capture.WipeSoon();
     }
 
     public void Dispose()
@@ -139,7 +212,7 @@ internal sealed class ScreenPictures : INamedPictureSource
         }
     }
 
-    /// <summary>All that holds a picture here, besides the capture's own copy, which is empty between two pictures.</summary>
+    /// <summary>All that holds a picture here, besides the capture's two copies, which it empties itself.</summary>
     internal ReadOnlySpan<byte> Pixels => _picture.Pixels;
 
     internal byte[] Jpeg => _picture.Bytes;
@@ -147,6 +220,11 @@ internal sealed class ScreenPictures : INamedPictureSource
     internal byte[] Area => _area;
 
     internal Backdrop BehindView => _backdrop;
+
+    internal ScreenCapture Capture => _capture;
+
+    /// <summary>Whether no place of a change is left.</summary>
+    internal bool HasNoMarks => _changes.IsClear && _shrinker.IsClear && _backdrop.HasNoMarks;
 
     /// <summary>Turns to another view, and gives what makes its pictures. A picture of one is never sent for another.</summary>
     private PictureShrinker Show(PenView? view)
@@ -159,7 +237,7 @@ internal sealed class ScreenPictures : INamedPictureSource
         _shrinker?.Clear();
         var shrinker = new PictureShrinker(_part.Width, _part.Height, PictureCodec.MaxSidePixels);
         _header = _agreed.Header(number, _part, (ushort)shrinker.Width, (ushort)shrinker.Height);
-        _isSent = false;
+        (_isSent, _isWhole, _failedUs) = (false, false, null);
         return shrinker;
     }
 }

@@ -10,6 +10,7 @@ namespace Umbrapen.Core.Delay;
 /// <param name="Lock">Waiting for the session server's lock.</param>
 /// <param name="Inject">The injection call.</param>
 /// <param name="Total">Touch to the return of the injection call.</param>
+/// <param name="Newest">The same for the newest sample of each frame only.</param>
 /// <param name="Injected">Samples that were given to the pen.</param>
 /// <param name="Repeats">Samples that only kept a still pen down. They are in no other figure.</param>
 /// <param name="TooOld">Samples of frames outside the age limit. They are in no other figure.</param>
@@ -26,5 +27,5 @@ namespace Umbrapen.Core.Delay;
 /// <param name="Gc">The garbage collector's pauses in the agent.</param>
 public readonly record struct DelaySummary(
     DelayPart Event, DelayPart Build, DelayPart Encrypt, DelayPart Wait, DelayPart Network, DelayPart Checks,
-    DelayPart Lock, DelayPart Inject, DelayPart Total, long Injected, long Repeats, long TooOld, long NotInjected,
-    long BelowZero, long NoEstimate, double? RateHz, double? JitterUs, PageFigures Page, long ClockErrorUs, GcPauses Gc);
+    DelayPart Lock, DelayPart Inject, DelayPart Total, DelayPart Newest, long Injected, long Repeats, long TooOld,
+    long NotInjected, long BelowZero, long NoEstimate, double? RateHz, double? JitterUs, PageFigures Page, long ClockErrorUs, GcPauses Gc);

@@ -1,4 +1,6 @@
 #if DEBUG
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pen;
 using Umbrapen.Platform.Capture;
@@ -58,10 +60,22 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
 
     public Action? WhileMapping { get; set; }
 
+    /// <summary>After each result was decided.</summary>
+    public Action? WhileMapped { get; set; }
+
     public Action? WhileReleasing { get; set; }
+
+    /// <summary>At the first end, while the device is still there.</summary>
+    public Action? WhileEnding { get; set; }
 
     /// <summary>"map", "release" and "unmap", in the order they came. A test adds its own.</summary>
     public List<string> Steps { get; } = [];
+
+    /// <summary>
+    /// The threads that called the monitor, the card's context or their end. What a test itself does with
+    /// <see cref="Device"/> doesn't count.
+    /// </summary>
+    public ConcurrentDictionary<int, string> Threads { get; } = [];
 
     public int Asked { get; private set; }
 
@@ -92,8 +106,11 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
     public void Paint(PenRegion area, uint inside, uint outside) => Paint((x, y) =>
         area.Contains(new PenRegion(x, y, 1, 1)) ? inside : outside);
 
+    private void Note([CallerMemberName] string call = "") => Threads.TryAdd(Environment.CurrentManagedThreadId, call);
+
     public int Acquire(int waitMs, out FrameInfo info, out nint texture)
     {
+        Note();
         Assert.False(IsHeld);
         Asked++;
         WaitedMs = waitMs;
@@ -108,6 +125,7 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
 
     public int ReleaseFrame()
     {
+        Note();
         Assert.True(IsHeld);
         IsHeld = false;
         Steps.Add("release");
@@ -126,6 +144,7 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
 
     private int Give<T>(T[] list, Span<T> areas, out int count)
     {
+        Note();
         Assert.True(IsHeld);
         count = 0;
         if (AreasResult != 0)
@@ -137,16 +156,49 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
         return 0;
     }
 
+    /// <summary>
+    /// Whether a texture of the same device is all zeros, also one that only the graphics card reaches. Adds no steps.
+    /// </summary>
+    public bool IsEmpty(nint texture)
+    {
+        var shape = GraphicsDevice.ShapeOf(texture);
+        Assert.Equal(0, Device.CreateReadable(shape.Width, shape.Height, out var copy));
+        try
+        {
+            Device.CopyArea(texture, new PenRegion(0, 0, shape.Width, shape.Height), copy);
+            Assert.Equal(0, Device.Map(copy, out var pixels, out var stride));
+            var isEmpty = true;
+            for (var y = 0; y < shape.Height; y++)
+                isEmpty &= !new Span<byte>((byte*)pixels + ((long)y * stride), shape.Width * 4).ContainsAnyExcept((byte)0);
+            Device.Unmap(copy);
+            return isEmpty;
+        }
+        finally
+        {
+            Marshal.Release(copy);
+        }
+    }
+
+    public void CopyArea(nint from, PenRegion area, nint to, int left = 0, int top = 0)
+    {
+        Note();
+        Device.CopyArea(from, area, to, left, top);
+    }
+
     public int Map(nint texture, out nint pixels, out int stride)
     {
+        Note();
         Steps.Add("map");
         WhileMapping?.Invoke();
         (pixels, stride) = (0, 0);
-        return MapResult == 0 ? Device.Map(texture, out pixels, out stride) : MapResult;
+        var result = MapResult == 0 ? Device.Map(texture, out pixels, out stride) : MapResult;
+        WhileMapped?.Invoke();
+        return result;
     }
 
     public void Unmap(nint texture)
     {
+        Note();
         Steps.Add("unmap");
         Device.Unmap(texture);
     }
@@ -158,6 +210,8 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
         // By the capture and once more by the test, which also ends one that no capture took.
         if (_isDisposed)
             return;
+        Note();
+        WhileEnding?.Invoke();
         Leaked = Marshal.Release(_texture);
         Device.Dispose();
         _isDisposed = true;

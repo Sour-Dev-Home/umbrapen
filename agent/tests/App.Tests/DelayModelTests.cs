@@ -27,7 +27,7 @@ public sealed class DelayModelTests
         Assert.Equal(
             [
                 "Pencil to page", "Page: build frame", "Page: encrypt and send", "Waiting to send", "Network",
-                "PC: checks", "PC: waiting", "Windows", "Total",
+                "PC: checks", "PC: waiting", "Windows", "Total", "Total, newest points",
             ],
             _model.Rows.Select(r => r.Name));
         Assert.All(_model.Rows, r => Assert.Equal(("–", "0", false), (r.P50, r.Count, r.IsSlowest)));
@@ -64,6 +64,18 @@ public sealed class DelayModelTests
         Assert.Equal("0.04", _model.Rows[5].P50);
         Assert.Equal("0.13", _model.Rows[7].Max);
         Assert.Equal("12.0", _model.Rows[8].P50);
+    }
+
+    [Fact]
+    public void The_newest_points_have_a_total_of_their_own_that_is_never_the_slowest_stage()
+    {
+        _stats.Record(0, 4 * Ms, 0, Ms, 7 * Ms);
+        _stats.RecordNewest(3 * Ms, 4 * Ms, 0, Ms, 7 * Ms);
+
+        _model.Refresh();
+
+        Assert.Equal(("12.0", "9.0", "1"), (_model.Rows[8].P50, _model.Rows[9].P50, _model.Rows[9].Count));
+        Assert.Equal(["Network"], _model.Rows.Where(r => r.IsSlowest).Select(r => r.Name));
     }
 
     // Waiting is taken off percentile by percentile, so it can take off more than there is.

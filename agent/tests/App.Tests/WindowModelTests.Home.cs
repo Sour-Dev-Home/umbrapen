@@ -115,7 +115,7 @@ public sealed partial class WindowModelTests
             "measurements",
             [
                 "Measurements", "Delay", "Stage", "typical", "slow", "slowest 1\u00A0%", "longest", "count",
-                "Network (slowest)", "Total", "Start again", "Save to a file", "Open folder", "Back",
+                "Network (slowest)", "Total", "Total, newest points", "Start again", "Save to a file", "Open folder", "Back",
             ]);
         // Without mirroring there is no heading over nothing.
         Assert.DoesNotContain("Picture", new PageRenderer(_window).Render("measurements-no-picture"));
@@ -128,7 +128,7 @@ public sealed partial class WindowModelTests
         var table = new PageRenderer(_window);
         _ = table.Render("measurements-rows");
         var rows = table.All<ListBoxItem>().ToList();
-        Assert.Equal(9, rows.Count);
+        Assert.Equal(10, rows.Count);
         Assert.All(rows, row => Assert.True(row.Focusable));
         Assert.StartsWith(
             "Network, the slowest stage", AutomationProperties.GetName(rows[4]), StringComparison.Ordinal);

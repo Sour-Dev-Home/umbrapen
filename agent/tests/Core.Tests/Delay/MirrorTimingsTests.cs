@@ -180,6 +180,25 @@ public sealed class MirrorTimingsTests(ITestOutputHelper output)
         Assert.Contains("Waited", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(19, 19, null, 0)] // Too few to tell.
+    [InlineData(20, 0, "0 %", 20)]
+    [InlineData(20, 5, "25 %", 20)]
+    [InlineData(300, 1, "1 %", 300)] // One is never rounded away.
+    [InlineData(304, 0, "0 %", 300)] // Their number tells how often something happened, so not exactly.
+    [InlineData(25, 0, "0 %", 30)]
+    public void Full_reads_tell_how_often_Windows_had_not_named_a_change(int reads, int finds, string? share, int about)
+    {
+        for (var i = 0; i < reads; i++)
+            _timings.AddFullRead(hasFound: i < finds);
+
+        Assert.Equal(
+            share is null
+                ? ""
+                : $"Mirroring:\nFull reads that found what Windows had not named: {share} (rounded up), about {about}",
+            _timings.Text());
+    }
+
     [Fact]
     public void Reset_forgets_everything_the_last_picture_too()
     {
@@ -191,10 +210,11 @@ public sealed class MirrorTimingsTests(ITestOutputHelper output)
         {
             _timings.Describe(new PictureFacts(0, 1, 0.3, new PictureTiles(0.7, 0.8, 3, 0.7)), 0, 200_000);
             PictureAfter(16);
+            _timings.AddFullRead(hasFound: true);
         }
 
-        // All 17 kinds of line and the heading, so that none is forgotten here.
-        Assert.Equal(18, _timings.Text().Split('\n').Length);
+        // All 18 kinds of line and the heading, so that none is forgotten here.
+        Assert.Equal(19, _timings.Text().Split('\n').Length);
 
         _timings.Reset();
 

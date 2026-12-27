@@ -1,6 +1,7 @@
 #if DEBUG
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Umbrapen.Core.Pen;
 
 namespace Umbrapen.Core.Pictures;
 
@@ -24,6 +25,8 @@ public sealed class PictureShrinker
     private readonly int _fromHeight;
     private readonly Share[] _columns;
     private readonly Share[] _rows;
+    private readonly int[] _columnStarts;
+    private readonly int[] _rowStarts;
 
     // Pinned, so that the garbage collector leaves no copy of a row elsewhere when it moves things.
     private readonly ushort[] _sums;
@@ -39,6 +42,7 @@ public sealed class PictureShrinker
         var longer = Math.Max(width, height);
         (Width, Height) = longer <= maxSide ? (width, height) : (Fit(width), Fit(height));
         (_columns, _rows) = (Shares(width, Width), Shares(height, Height));
+        (_columnStarts, _rowStarts) = (Starts(_columns, Width), Starts(_rows, Height));
         _sums = GC.AllocateArray<ushort>(width * BytesPerPixel, pinned: true);
         _row = GC.AllocateArray<uint>(Width, pinned: true);
         _tiles = new ChangedTiles(Width, Height);
@@ -60,43 +64,68 @@ public sealed class PictureShrinker
     /// <param name="destination">The new picture.</param>
     /// <param name="destinationStride">Bytes from one of its rows to the next. What lies between them stays.</param>
     public bool Write(ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride) =>
-        Write(source, sourceStride, destination, destinationStride, isCounted: false);
+        Write(source, sourceStride, destination, destinationStride, All, isCounted: false);
 
     /// <summary>The same, and counts for the figures how much of the new picture differs from what the buffer held.</summary>
     public bool Write(
         ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride, out PictureTiles tiles)
     {
-        var isNew = Write(source, sourceStride, destination, destinationStride, isCounted: true);
-        tiles = _tiles.Take();
+        var isNew = WritePart(source, sourceStride, destination, destinationStride, All);
+        tiles = TakeTiles();
         return isNew;
     }
 
+    /// <summary>
+    /// The same where only a part of the old picture changed since the last call. Every new pixel that covers some of it is
+    /// made anew, from all the old ones that it covers, so the bytes are those of a whole <c>Write</c> (ADR 0023, step 1).
+    /// What changed is kept for <see cref="TakeTiles"/>.
+    /// </summary>
+    /// <param name="source">The whole old picture.</param>
+    /// <param name="sourceStride">Bytes from one of its rows to the next.</param>
+    /// <param name="destination">The whole new picture.</param>
+    /// <param name="destinationStride">Bytes from one of its rows to the next.</param>
+    /// <param name="part">Of the old picture. It must lie inside.</param>
+    public bool WritePart(
+        ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride, PenRegion part) =>
+        Write(source, sourceStride, destination, destinationStride, part, isCounted: true);
+
+    /// <summary>For the figures: how much of the new picture was changed since the last call.</summary>
+    public PictureTiles TakeTiles() => _tiles.Take();
+
+    private PenRegion All => new(0, 0, _fromWidth, _fromHeight);
+
     private bool Write(
-        ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride, bool isCounted)
+        ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride, PenRegion part,
+        bool isCounted)
     {
+        if (!All.Contains(part))
+            throw new ArgumentOutOfRangeException(nameof(part));
         var isNew = false;
-        var rowBytes = Width * BytesPerPixel;
+        // When nothing is shrunk these are the part's own edges.
+        var (left, right) = Touched(part.Left, part.Width, _fromWidth, Width);
+        var (top, bottom) = Touched(part.Top, part.Height, _fromHeight, Height);
+        var (oldLeft, oldRight) = Touched(left, right - left, Width, _fromWidth);
+        var rowBytes = (right - left) * BytesPerPixel;
         var isAsItIs = (Width, Height) == (_fromWidth, _fromHeight);
-        var next = 0;
-        for (var y = 0; y < Height; y++)
+        for (var y = top; y < bottom; y++)
         {
             scoped ReadOnlySpan<byte> row;
             if (isAsItIs)
             {
-                row = source.Slice(y * sourceStride, rowBytes);
+                row = source.Slice((y * sourceStride) + (left * BytesPerPixel), rowBytes);
             }
             else
             {
-                next = AddRows(source, sourceStride, y, next);
-                AddColumns();
-                row = MemoryMarshal.AsBytes(_row.AsSpan());
+                AddRows(source, sourceStride, y, oldLeft, oldRight);
+                AddColumns(left, right);
+                row = MemoryMarshal.AsBytes(_row.AsSpan(left, right - left));
             }
 
-            var place = destination.Slice(y * destinationStride, rowBytes);
+            var place = destination.Slice((y * destinationStride) + (left * BytesPerPixel), rowBytes);
             if (row.SequenceEqual(place))
                 continue;
             if (isCounted)
-                _tiles.CopyRow(row, place, y);
+                _tiles.CopyRow(row, place, y, left);
             else
                 row.CopyTo(place);
             isNew = true;
@@ -104,6 +133,10 @@ public sealed class PictureShrinker
 
         return isNew;
     }
+
+    /// <summary>The first pixel, and the one after the last, that share a spot with a part of the other picture's side.</summary>
+    private static (int First, int End) Touched(int start, int length, int from, int to) =>
+        ((int)((long)start * to / from), (int)((((long)start + length) * to + from - 1) / from));
 
     /// <summary>Leaves nothing of the last rows.</summary>
     public void Clear()
@@ -113,35 +146,36 @@ public sealed class PictureShrinker
         _tiles.Clear();
     }
 
-    /// <summary>The weighted sum of the old rows that a new one covers. Returns the next share.</summary>
-    private int AddRows(ReadOnlySpan<byte> source, int stride, int y, int next)
+    /// <summary>The weighted sum of the old rows that a new one covers, for the old columns from one up to another.</summary>
+    private void AddRows(ReadOnlySpan<byte> source, int stride, int y, int left, int right)
     {
-        _sums.AsSpan().Fill(Half);
-        for (; next < _rows.Length && _rows[next].New == y; next++)
+        var (first, length) = (left * BytesPerPixel, (right - left) * BytesPerPixel);
+        _sums.AsSpan(first, length).Fill(Half);
+        foreach (var share in _rows.AsSpan(_rowStarts[y].._rowStarts[y + 1]))
         {
-            var row = source.Slice(_rows[next].Old * stride, _fromWidth * BytesPerPixel);
-            var weight = (ushort)_rows[next].Weight;
+            var row = source.Slice((share.Old * stride) + first, length);
+            var weight = (ushort)share.Weight;
             var i = 0;
             for (; i <= row.Length - Vector<byte>.Count; i += Vector<byte>.Count)
             {
                 Vector.Widen(new Vector<byte>(row[i..]), out var low, out var high);
-                var second = i + Vector<ushort>.Count;
-                (new Vector<ushort>(_sums, i) + (low * weight)).CopyTo(_sums, i);
+                var place = first + i;
+                var second = place + Vector<ushort>.Count;
+                (new Vector<ushort>(_sums, place) + (low * weight)).CopyTo(_sums, place);
                 (new Vector<ushort>(_sums, second) + (high * weight)).CopyTo(_sums, second);
             }
 
             for (; i < row.Length; i++)
-                _sums[i] += (ushort)(row[i] * weight);
+                _sums[first + i] += (ushort)(row[i] * weight);
         }
-
-        return next;
     }
 
-    private void AddColumns()
+    /// <summary>The new pixels from one column up to another.</summary>
+    private void AddColumns(int left, int right)
     {
         var old = MemoryMarshal.Cast<ushort, ulong>(_sums.AsSpan());
-        var (sum, at) = (EachHalf, 0);
-        foreach (var share in _columns)
+        var (sum, at) = (EachHalf, left);
+        foreach (var share in _columns.AsSpan(_columnStarts[left].._columnStarts[right]))
         {
             if (share.New != at)
             {
@@ -182,6 +216,16 @@ public sealed class PictureShrinker
         }
 
         return [.. shares];
+    }
+
+    /// <summary>Where the shares of each new pixel begin, and after the last one their end. Each has at least one.</summary>
+    private static int[] Starts(Share[] shares, int to)
+    {
+        var starts = new int[to + 1];
+        starts[to] = shares.Length;
+        for (var i = shares.Length - 1; i >= 0; i--)
+            starts[shares[i].New] = i;
+        return starts;
     }
 
     private readonly record struct Share(int New, int Old, int Weight);

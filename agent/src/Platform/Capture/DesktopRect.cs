@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Umbrapen.Platform.Capture;
 
-/// <summary>RECT, windef.h: an area that changed. Only its size is used, never its place.</summary>
+/// <summary>RECT, windef.h: an area that changed. Its place says only where to look, and is forgotten after it.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct DesktopRect
 {

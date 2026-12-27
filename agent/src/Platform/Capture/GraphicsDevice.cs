@@ -24,6 +24,7 @@ internal sealed unsafe partial class GraphicsDevice : IDisposable
     public const uint Software = 5;
 
     private const uint SdkVersion = 7; // D3D11_SDK_VERSION, d3d11.h
+    private const uint OnCard = 0; // D3D11_USAGE_DEFAULT, d3d11.h, line 1219 of the same SDK
     private const uint Staging = 3; // D3D11_USAGE_STAGING, d3d11.h
     private const uint CpuReadsAndWrites = 0x2_0000 | 0x1_0000; // D3D11_CPU_ACCESS_READ and _WRITE, d3d11.h
     private const uint ReadAndWrite = 3; // D3D11_MAP_READ_WRITE, d3d11.h
@@ -52,7 +53,16 @@ internal sealed unsafe partial class GraphicsDevice : IDisposable
             : null;
 
     /// <summary>Makes a texture in memory that the processor can read and clear.</summary>
-    public int CreateReadable(int width, int height, out nint texture)
+    public int CreateReadable(int width, int height, out nint texture) =>
+        Create(width, height, Staging, CpuReadsAndWrites, out texture);
+
+    /// <summary>
+    /// Makes a texture on the graphics card that only <see cref="CopyArea"/> reaches. What it holds at first, Windows leaves
+    /// open.
+    /// </summary>
+    public int CreateOnCard(int width, int height, out nint texture) => Create(width, height, OnCard, 0, out texture);
+
+    private int Create(int width, int height, uint usage, uint access, out nint texture)
     {
         var description = new TextureDescription
         {
@@ -62,8 +72,8 @@ internal sealed unsafe partial class GraphicsDevice : IDisposable
             ArraySize = 1,
             Format = Bgra8,
             Samples = 1,
-            Usage = Staging,
-            CpuAccess = CpuReadsAndWrites,
+            Usage = usage,
+            CpuAccess = access,
         };
         nint made = 0;
         var result = ((delegate* unmanaged<nint, TextureDescription*, nint, nint*, int>)Call(_device, CreateTexture2D))(
@@ -81,10 +91,15 @@ internal sealed unsafe partial class GraphicsDevice : IDisposable
     }
 
     /// <summary>
-    /// Copies an area to the upper left corner of another texture. The area must lie inside the first one: Windows
-    /// leaves open what happens otherwise. The copy only begins here; <see cref="Map"/> waits for it.
+    /// Copies an area to a place in another texture. It must lie inside both: Windows leaves open what happens otherwise.
+    /// The copy only begins here; <see cref="Map"/> waits for it, of either texture.
     /// </summary>
-    public void CopyArea(nint from, PenRegion area, nint to)
+    /// <param name="from">The texture with the area.</param>
+    /// <param name="area">Where it lies there.</param>
+    /// <param name="to">The other texture.</param>
+    /// <param name="left">Where the area's upper left corner goes.</param>
+    /// <param name="top">The same.</param>
+    public void CopyArea(nint from, PenRegion area, nint to, int left = 0, int top = 0)
     {
         var box = new Box
         {
@@ -95,7 +110,8 @@ internal sealed unsafe partial class GraphicsDevice : IDisposable
             Back = 1,
         };
         ((delegate* unmanaged<nint, nint, uint, uint, uint, uint, nint, uint, Box*, void>)
-            Call(_context, CopySubresourceRegion))(_context, to, 0, 0, 0, 0, from, 0, &box);
+            Call(_context, CopySubresourceRegion))(
+                _context, to, 0, (uint)left, (uint)top, 0, from, 0, &box);
     }
 
     /// <summary>The pixels of a texture from <see cref="CreateReadable"/>, until <see cref="Unmap"/>.</summary>
