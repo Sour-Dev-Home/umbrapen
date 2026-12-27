@@ -12,10 +12,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zlib
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "guards"))
+import building_pc  # noqa: E402
 import check_capture  # noqa: E402
 import check_crypto_import  # noqa: E402
 import check_files  # noqa: E402
@@ -276,6 +278,14 @@ class PackageCase(unittest.TestCase):
 class ReleaseCase(unittest.TestCase):
     """The release guard on made-up build folders."""
 
+    # Invented, as everything here is.
+    REPOSITORY = r"C:\quix\feather"
+    ACCOUNT = "zebulonq"
+    PROFILE = r"C:\Users\zebulonq"
+    PC = "QUIXPC-77"
+    NAME_IN_OTHERS = "a file of others holds a name of the building PC"
+    MICROSOFT = rb"C:\a\_work\1\s\artifacts\apphost.pdb" + b"\0"
+
     def setUp(self) -> None:
         tmp = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
@@ -283,26 +293,343 @@ class ReleaseCase(unittest.TestCase):
         for folder in (self.debug, self.release):
             folder.mkdir(parents=True)
             for dll, mark in check_release.REQUIRED.values():
-                (folder / dll).write_bytes(b"nothing of note\0" + mark)
-        path = b"\0" + rb"C:\made\up\Umbrapen.pdb" + b"\0"
+                (folder / dll).write_bytes(b"MZ nothing of note\0" + mark)
+            (folder / "Umbrapen.exe").write_bytes(b"MZ\0" + self.MICROSOFT)
+        path = b"\0" + self.REPOSITORY.encode() + rb"\Umbrapen.pdb" + b"\0"
         for folder in (self.debug, self.release):
             for dll in ("Umbrapen.Core.dll", "Umbrapen.Network.dll"):
-                (folder / dll).write_bytes(b"nothing of note")
+                (folder / dll).write_bytes(b"MZ nothing of note")
         for dll in self.debug.glob("*.dll"):
             dll.write_bytes(dll.read_bytes() + path)
-        (self.debug / "Umbrapen.pdb").write_bytes(path)
+            # As in a clone without a remote: no path in it.
+            dll.with_suffix(".pdb").write_bytes(b"BSJB nothing of note")
         words = "".join(check_release.WORDS.values()).encode("utf-16-le")
         (self.debug / "Umbrapen.Network.dll").write_bytes(b"".join(check_release.MARKS.values()) + words + path)
+        # What a self-contained release holds of others.
+        (self.release / "coreclr.dll").write_bytes(b"MZ\0" + self.MICROSOFT)
+        (self.release / "cs").mkdir()
+        (self.release / "cs" / "Made.resources.dll").write_bytes(b"MZ nothing of note")
+        (self.release / "Umbrapen.deps.json").write_text("{}", encoding="utf-8")
+        (self.debug / "Umbrapen.deps.json").write_text("{}", encoding="utf-8")
+        self.apphost = tmp / "apphost.exe"
+        self.apphost.write_bytes(b"MZ of the SDK\0" + self.MICROSOFT)
+
+    def values(self, **changed: str) -> dict[str, set[str]]:
+        real = {"repository": self.REPOSITORY, "profile": self.PROFILE, "account": self.ACCOUNT, "pc": self.PC}
+        real |= changed
+        return {building_pc.REPOSITORY: {real["repository"]}, building_pc.PROFILE: {real["profile"]},
+                building_pc.ACCOUNT: {real["account"]}, building_pc.PC: {real["pc"]}}
+
+    def check(self, **changed: str) -> list[str]:
+        search = building_pc.Search(self.values(**changed))
+        return check_release.check(self.debug, self.release, search, [self.apphost])
+
+    def run_main(self, *argv: str) -> tuple[int, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with (contextlib.redirect_stdout(out), contextlib.redirect_stderr(err),
+              mock.patch.object(building_pc, "values", lambda root: self.values()),
+              mock.patch.object(check_release, "sdk_apphosts", lambda: [self.apphost])):
+            code = check_release.main(list(argv) or [str(self.debug), str(self.release)])
+        return code, out.getvalue() + err.getvalue()
+
+    def assert_nothing_told(self, text: str) -> None:
+        for value in ("quix", "feather", "zebulon", "_work", str(self.debug.parents[1])):
+            self.assertNotIn(value.lower(), text.lower())
 
     def test_a_release_without_mirroring_passes(self):
-        self.assertEqual(check_release.check(self.debug, self.release), [])
+        # Also the clone without a remote: no .pdb of the Debug build holds a path here.
+        self.assertEqual(self.check(), [])
+        self.assertEqual(self.run_main(), (0, ""))
+
+    def test_a_debug_build_without_a_pdb_fails_the_control(self):
+        (self.debug / "Umbrapen.Core.pdb").unlink()
+        self.assertEqual(self.check(), ["the Debug build has no .pdb for Umbrapen.Core.dll"])
+
+    def test_any_pdb_in_the_release_is_found(self):
+        for name, content in (("Umbrapen.pdb", b"BSJB"), ("Other.PDB", b"x"), ("cs/Other.pdb", b"x"),
+                              ("Other.txt", b"BSJB hidden"), ("Other.dll", b"Microsoft C/C++ MSF 7.00\r\n")):
+            with self.subTest(name):
+                (self.release / name).write_bytes(content)
+                self.assertIn(f"the release holds a .pdb: {name}", self.check())
+                (self.release / name).unlink()
+
+    def embedded_pdb(self, content: bytes) -> bytes:
+        packer = zlib.compressobj(wbits=-15)
+        packed = packer.compress(content) + packer.flush()
+        return b"MZ\0MPDB" + len(content).to_bytes(4, "little") + packed
+
+    def test_a_pdb_packed_into_a_dll_is_found_or_searched(self):
+        clean, telling = b"BSJB" + b"\0" * 50, b"BSJB" + self.PROFILE.encode() + b"\\x"
+        (self.release / "Other.dll").write_bytes(self.embedded_pdb(clean))
+        self.assertEqual(self.check(), [])
+        (self.release / "Other.dll").write_bytes(self.embedded_pdb(telling))
+        self.assertEqual(self.check(), ["Other.dll holds the profile folder of the building PC",
+                                        self.NAME_IN_OTHERS])
+        # The mark alone, as in .NET's own reader of such files.
+        (self.release / "Other.dll").write_bytes(b"MZ\0MPDB\0\0\0\0 nothing packed")
+        self.assertEqual(self.check(), [])
+        # One with a long table before its first byte, as a big one has, and the same one cut short.
+        mixed = b"".join(bytes([n % 251]) * (1 + n * n % 7) for n in range(4000))
+        whole = self.embedded_pdb(telling + mixed)
+        (self.release / "Other.dll").write_bytes(whole)
+        self.assertEqual(len(self.check()), 2)
+        (self.release / "Other.dll").write_bytes(whole[:-200])
+        self.assertEqual(self.check(), ["the guard can't read the .pdb packed into Other.dll"])
+        (self.release / "Other.dll").unlink()
+        (self.release / "Umbrapen.Core.dll").write_bytes(self.embedded_pdb(clean))
+        self.assertEqual(self.check(), ["the release holds a .pdb: packed into Umbrapen.Core.dll"])
+
+    def test_a_short_match_in_a_runtime_file_is_no_finding(self):
+        for text in ("F:\\12", "F:\\12\\x", "D:\\a\\libsodium\\made.pdb"):
+            for coding in ("utf-8", "utf-16-le"):
+                with self.subTest(text, coding=coding):
+                    (self.release / "coreclr.dll").write_bytes(b"MZ\0" + text.encode(coding) + b"\0\0")
+                    self.assertEqual(self.check(), [])
+
+    def test_a_real_value_in_a_file_of_others_is_found_and_not_told(self):
+        cases = {
+            "the profile folder": [r"C:\Users\zebulonq\made.c", "c:/USERS/ZebulonQ/made.c", r"C:\\Users\\zebulonq\\m",
+                                   "/c/Users/zebulonq", "file:///C:/Users/zebulonq/x", r"xC:\Users\zebulonqmore"],
+            "the repository folder": [r"C:\quix\feather\obj", "C:/QUIX/feather", r"C:\\quix\\feather"],
+            "the account name": ["zebulonq", "by ZEBULONQ.", "myzebulonqfolder"],
+            "the PC's name": ["quixpc-77", r"\\QUIXPC-77\c$"],
+        }
+        for kind, texts in cases.items():
+            for text in texts:
+                for coding in ("utf-8", "utf-16-le"):
+                    for name in ("coreclr.dll", "cs/Made.resources.dll", "Umbrapen.Core.dll"):
+                        with self.subTest(text, coding=coding, name=name):
+                            kept = (self.release / name).read_bytes()
+                            (self.release / name).write_bytes(b"MZ\0" + text.encode(coding) + b"\0\0")
+                            code, out = self.run_main()
+                            (self.release / name).write_bytes(kept)
+                            self.assertEqual(code, 1)
+                            told = f"{name} holds {kind} of the building PC"
+                            if "name" in kind and not name.startswith("Umbrapen"):
+                                told = self.NAME_IN_OTHERS
+                                self.assertEqual(out, told + "\n")
+                            self.assertIn(told + "\n", out)
+                            self.assert_nothing_told(out)
+
+    def test_names_in_files_of_others_are_one_line_without_a_file(self):
+        # Which files of .NET hold a word, and how many, would tell the word.
+        for name, text in (("coreclr.dll", self.ACCOUNT), ("More.dll", self.ACCOUNT),
+                           ("cs/Made.resources.dll", self.PC)):
+            (self.release / name).write_bytes(b"MZ\0" + text.encode())
+        (self.release / "Clean.dll").write_bytes(b"MZ nothing of note")
+        self.assertEqual(self.run_main(), (1, self.NAME_IN_OTHERS + "\n"))
+        # What the docstring names for finding them on one's own PC.
+        search = building_pc.Search(self.values())
+        self.assertEqual(check_release.files_with_a_name(self.release, search),
+                         ["More.dll", "coreclr.dll", "cs/Made.resources.dll"])
+
+    def test_a_file_name_with_a_name_in_it_is_never_shown(self):
+        # Also a name that is too short or too common to search for in a file.
+        refused = "the guard can't read (a name that isn't shown): a compressed or unknown kind of file"
+        for account, pc, names in (("zeb", "QUIXPC-77", ("zeb/zeb-notes.zip", "ZEBRA.zip")),
+                                   ("anna", "QUIXPC-77", ("annas.zip", "anna1.dll")),
+                                   ("zebulonq", "Desktop", ("my-desktop.zip",))):
+            for name in names:
+                with self.subTest(name):
+                    (self.release / name).parent.mkdir(exist_ok=True)
+                    (self.release / name).write_bytes(b"PK")
+                    self.assertEqual(self.check(account=account, pc=pc), [refused])
+                    (self.release / name).unlink()
+        # As a web address writes it.
+        (self.release / "Zo%C3%ABq.zip").write_bytes(b"PK")
+        self.assertEqual(self.check(account="Zoëq"), [refused, self.NAME_IN_OTHERS])
+
+    def test_letters_beyond_a_to_z_are_found_in_every_spelling(self):
+        for text in (r"C:\Users\Zoë Quix\x", r"C:\Users\ZOË QUIX\x", r"C:\\Users\\Zo\u00eb Quix\\x",
+                     "file:///C:/Users/Zo%C3%AB%20Quix/x"):
+            for coding in ("utf-8", "utf-16-le"):
+                with self.subTest(text, coding=coding):
+                    (self.release / "coreclr.dll").write_bytes(b"MZ\0" + text.encode(coding))
+                    self.assertEqual(self.check(profile=r"C:\Users\Zoë Quix", account="Zoë Quix"),
+                                     ["coreclr.dll holds the profile folder of the building PC",
+                                      self.NAME_IN_OTHERS])
+
+    def test_a_short_or_everyday_name_is_searched_as_part_of_a_path(self):
+        note = "the account name is short or an everyday word: searched only as part of a path"
+        for account in ("a", "zeb", "user", "Admin", "Administrator"):
+            with self.subTest(account):
+                changed = {"account": account, "profile": "D:\\Users\\" + account}
+                self.assertEqual(building_pc.Search(self.values(**changed)).notes, [note])
+                text = f"a user, an administrator, zeb, C:\\Users\\{account}more, \\a\\ "
+                (self.release / "coreclr.dll").write_bytes(b"MZ\0" + text.encode() + text.encode("utf-16-le"))
+                self.assertEqual(self.check(**changed), [])
+                for coding in ("utf-8", "utf-16-le"):
+                    (self.release / "coreclr.dll").write_bytes(b"MZ\0" + f"E:\\users\\{account}\\x".encode(coding))
+                    self.assertEqual(self.check(**changed), [self.NAME_IN_OTHERS])
+
+    def test_a_short_or_everyday_pc_name_is_searched_as_a_share(self):
+        note = "the PC's name is short or an everyday word: searched only as part of a path"
+        for pc in ("pc", "Desktop"):
+            with self.subTest(pc):
+                self.assertEqual(building_pc.Search(self.values(pc=pc)).notes, [note])
+                (self.release / "coreclr.dll").write_bytes(b"MZ\0" + f"a {pc} https://{pc}/made \\{pc}\\up".encode())
+                self.assertEqual(self.check(pc=pc), [])
+                for coding in ("utf-8", "utf-16-le"):
+                    (self.release / "coreclr.dll").write_bytes(b"MZ\0\0" + f"\\\\{pc}\\made".encode(coding))
+                    self.assertEqual(self.check(pc=pc), [self.NAME_IN_OTHERS])
+
+    def test_a_name_of_middle_length_is_a_word_of_its_own(self):
+        for coding in ("utf-8", "utf-16-le"):
+            (self.release / "coreclr.dll").write_bytes(b"MZ\0" + "Hosanna annalen".encode(coding))
+            self.assertEqual(self.check(account="anna"), [])
+            (self.release / "coreclr.dll").write_bytes(b"MZ\0" + "by Anna_x".encode(coding))
+            self.assertEqual(self.check(account="anna"), [self.NAME_IN_OTHERS])
+
+    def test_a_note_is_printed_and_does_not_fail(self):
+        with mock.patch.object(self, "ACCOUNT", "a"), mock.patch.object(self, "PROFILE", r"C:\Users\a"):
+            code, out = self.run_main()
+        self.assertEqual((code, out), (0, "note: the account name is short or an everyday word:"
+                                          " searched only as part of a path\n"))
+
+    def test_a_search_that_can_not_be_trusted_fails(self):
+        short = building_pc.Search(self.values(repository="F:\\12")).problems
+        self.assertEqual(short, ["the path of the repository folder is too short to search for:"
+                                 " build in a folder with a longer one"])
+        unknown = building_pc.Search({**self.values(), building_pc.ACCOUNT: set()}).problems
+        self.assertEqual(unknown, ["the account name of this PC is unknown, so the release can't be searched for it"])
+        with mock.patch.object(building_pc.Search, "kinds_in", lambda self, content: []):
+            blind = building_pc.Search(self.values()).problems
+        self.assertEqual(len(blind), 4)
+        self.assertIn("the search misses the PC's name in a made-up text", blind)
+        # And the guard hands them on.
+        self.assertIn(short[0], self.check(repository="F:\\12"))
+
+    def test_a_debug_build_of_another_folder_fails_the_control(self):
+        self.assertEqual(self.check(repository=r"C:\quix\other"),
+                         [f"the search misses the repository folder in {dll} of the Debug build" for dll in
+                          ("Umbrapen.Core.dll", "Umbrapen.Network.dll", "Umbrapen.Platform.dll", "Umbrapen.dll")])
+
+    def test_the_values_of_this_pc_are_known(self):
+        found = building_pc.values(ROOT)
+        # assertTrue, so that a failure prints no value.
+        self.assertTrue(all(found[kind] for kind in building_pc.KINDS))
+        self.assertTrue(str(ROOT) in found[building_pc.REPOSITORY])
+
+    def test_microsofts_path_is_allowed_in_the_program_alone(self):
+        for name in ("Umbrapen.Core.dll", "cs/Umbrapen.exe"):
+            with self.subTest(name):
+                for folder in (self.debug, self.release):
+                    (folder / name).parent.mkdir(exist_ok=True)
+                kept = (self.release / name).read_bytes() if (self.release / name).exists() else None
+                (self.release / name).write_bytes(b"MZ\0" + self.MICROSOFT)
+                if kept is None:
+                    (self.debug / name).write_bytes(b"MZ")
+                self.assertEqual(self.check(), [f"the release holds a path of the building PC, in {name}"])
+                if kept is not None:
+                    (self.release / name).write_bytes(kept)
+
+    def test_a_path_in_the_program_must_be_the_apphosts_own(self):
+        finding = ["the release holds a path of the building PC, in Umbrapen.exe"]
+        for coding in ("utf-8", "utf-16-le"):
+            for text in (r"C:\a\_work\1\s\artifacts\other.pdb", r"C:\a\_work\1\s\artifacts\apphost.pdb;D:\made\up",
+                         r"C:\a\_work\1\s\artifacts\apphost.pd", r"D:\made\up\x"):
+                with self.subTest(text, coding=coding):
+                    (self.release / "Umbrapen.exe").write_bytes(b"MZ\0" + self.MICROSOFT + text.encode(coding)
+                                                                + b"\0\0")
+                    self.assertEqual(self.check(), finding)
+        # The same in UTF-16, when the apphost has its path that way.
+        wide = self.MICROSOFT.decode().encode("utf-16-le")
+        self.apphost.write_bytes(b"MZ\0\0" + self.MICROSOFT + wide)
+        for content, problems in ((wide, []), (wide.replace(b"p\0h\0o\0s\0t", b"o\0t\0h\0e\0r"), finding)):
+            (self.release / "Umbrapen.exe").write_bytes(b"MZ\0\0" + content)
+            self.assertEqual(self.check(), problems)
+        (self.release / "Umbrapen.exe").write_bytes(b"MZ\0" + self.MICROSOFT)
+        self.apphost.write_bytes(b"MZ of another SDK")
+        self.assertEqual(self.check(), finding)
+        self.apphost.unlink()
+        self.assertEqual(self.check(), finding + ["no apphost of the SDK found to compare Umbrapen.exe with"])
+
+    def test_a_real_value_in_the_program_is_found_even_if_the_apphost_has_it(self):
+        content = b"MZ\0" + self.PROFILE.encode() + b"\\x\0"
+        (self.release / "Umbrapen.exe").write_bytes(content)
+        self.apphost.write_bytes(content)
+        self.assertIn("Umbrapen.exe holds the profile folder of the building PC", self.check())
+
+    def test_the_sdks_apphost_is_looked_for_where_dotnet_is(self):
+        dotnet = self.release.parents[1] / "dotnet"
+        places = [dotnet / "sdk/10.0.1/AppHostTemplate/apphost.exe",
+                  dotnet / "packs/Microsoft.NETCore.App.Host.win-x64/10.0.1/runtimes/win-x64/native/apphost.exe",
+                  dotnet / "packages/microsoft.netcore.app.host.win-x64/10.0.1/runtimes/win-x64/native/apphost.exe"]
+        for place in places:
+            place.parent.mkdir(parents=True)
+            place.write_bytes(b"MZ")
+        with mock.patch.dict(os.environ, {"DOTNET_ROOT": str(dotnet), "NUGET_PACKAGES": str(dotnet / "packages")}):
+            found = check_release.sdk_apphosts()
+        self.assertTrue(set(places) <= set(found))
+
+    def test_a_file_that_the_guard_can_not_read_fails(self):
+        gzip = b"\x1f\x8b\x08\0made"
+        for name, content in (("made.zip", b"PK\3\4"), ("made.dll", gzip), ("made.json", gzip), ("made.txt", b"a\0b"),
+                              ("made.br", b"x"), ("made", b"x"), ("page/index.html", b"<p>"), ("made.dll", b"")):
+            with self.subTest(name, content=content):
+                (self.release / name).parent.mkdir(exist_ok=True)
+                (self.release / name).write_bytes(content)
+                self.assertEqual(self.check(), [f"the guard can't read {name}: a compressed or unknown kind of file"])
+                (self.release / name).unlink()
+
+    def test_a_program_with_files_packed_into_it_fails(self):
+        for start, problems in ((bytes(8), []), (b"\1" + bytes(7), ["the guard can't read Umbrapen.exe:"
+                                                                    " other files are packed into it"])):
+            with self.subTest(start):
+                (self.release / "Umbrapen.exe").write_bytes(b"MZ" + start + check_release.BUNDLE)
+                self.assertEqual(self.check(), problems)
+
+    def test_a_link_in_the_release_fails(self):
+        for name, isdir in (("made.dll", False), ("made", True)):
+            with self.subTest(name):
+                try:
+                    (self.release / name).symlink_to(self.debug if isdir else self.apphost, target_is_directory=isdir)
+                except OSError:
+                    self.skipTest("this account may not make links")
+                self.assertEqual(self.check(), [f"the guard can't read {name}: a link to somewhere else"])
+                (self.release / name).unlink()
+
+    def test_a_junction_in_the_release_fails(self):
+        if os.name != "nt":
+            self.skipTest("junctions are of Windows")
+        import _winapi
+        _winapi.CreateJunction(str(self.debug), str(self.release / "made"))
+        self.addCleanup(os.rmdir, self.release / "made")
+        self.assertEqual(self.check(), ["the guard can't read made: a link to somewhere else"])
+
+    def test_a_telling_file_name_is_found_and_not_told(self):
+        (self.release / "zebulonq.dll").write_bytes(b"zip")
+        code, out = self.run_main()
+        self.assertEqual((code, out.splitlines()),
+                         (1, ["the guard can't read (a name that isn't shown): a compressed or unknown kind of file",
+                              self.NAME_IN_OTHERS]))
+
+    def test_an_error_tells_nothing(self):
+        def refuse(*_: object) -> bytes:
+            raise PermissionError(13, "refused", self.PROFILE)
+        with mock.patch.object(pathlib.Path, "read_bytes", refuse):
+            code, out = self.run_main()
+        self.assertEqual((code, out), (1, "the guard stopped on an error: PermissionError\n"))
+        code, out = self.run_main("one", "two", self.PROFILE)
+        self.assertEqual((code, out), (1, "the guard stopped on an error: ValueError\n"))
+
+    def test_an_empty_or_wrong_folder_fails(self):
+        empty = self.release.parents[1] / "zebulonq" / "net"
+        self.assertEqual(self.run_main(str(self.debug), str(empty)),
+                         (1, "Release build: no Umbrapen.dll. Build the app first\n"))
+        empty.mkdir(parents=True)
+        for folders in ((self.debug, empty), (self.debug, self.debug), (self.release, self.release),
+                        (self.release, self.debug)):
+            code, out = self.run_main(*map(str, folders))
+            self.assertEqual(code, 1)
+            self.assert_nothing_told(out)
 
     def test_each_mark_in_the_release_is_named(self):
         for name, mark in check_release.MARKS.items():
             with self.subTest(name):
                 (self.release / "Umbrapen.Network.dll").write_bytes(b"before" + mark + b"after")
                 # A mark that ends like another, as a .NET name may be stored, names both.
-                self.assertIn(f"the release holds {name}", check_release.check(self.debug, self.release))
+                self.assertIn(f"the release holds {name}", self.check())
 
     def test_each_mirroring_type_in_the_release_is_found(self):
         for name in (b"MayMakePicture", b"IPictureSource", b"MirrorTimings", b"MirrorStage", b"MirrorOption",
@@ -310,15 +637,15 @@ class ReleaseCase(unittest.TestCase):
                      b"ScreenPictures", b"ScreenCapture", b"DuplicatedMonitor", b"DuplicateOutput",
                      b"AcquireNextFrame", b"GraphicsDevice"):
             with self.subTest(name):
-                (self.release / "Umbrapen.Network.dll").write_bytes(b"\0" + name + b"\0")
-                self.assertNotEqual(check_release.check(self.debug, self.release), [])
+                (self.release / "Umbrapen.Network.dll").write_bytes(b"MZ\0" + name + b"\0")
+                self.assertNotEqual(self.check(), [])
 
     def test_the_record_of_lost_strokes_in_the_release_is_found(self):
         for mark in (b"StrokeLine\0", b"StrokeLog\0", b"StrokeFile\0",
                      "--log-lost-strokes".encode("utf-16-le"), "umbrapen-lost-strokes.log".encode("utf-16-le")):
             with self.subTest(mark):
-                (self.release / "Umbrapen.Core.dll").write_bytes(b"\0" + mark)
-                self.assertNotEqual(check_release.check(self.debug, self.release), [])
+                (self.release / "Umbrapen.Core.dll").write_bytes(b"MZ\0" + mark)
+                self.assertNotEqual(self.check(), [])
 
     def test_a_path_of_the_building_pc_in_the_release_is_found(self):
         paths = [
@@ -329,8 +656,8 @@ class ReleaseCase(unittest.TestCase):
         for path in paths:
             for coding in ("utf-8", "utf-16-le"):
                 with self.subTest(path, coding=coding):
-                    (self.release / "Umbrapen.Core.dll").write_bytes(b"\0\0" + path.encode(coding) + b"\0\0")
-                    self.assertEqual(check_release.check(self.debug, self.release),
+                    (self.release / "Umbrapen.Core.dll").write_bytes(b"MZ\0\0" +path.encode(coding) + b"\0\0")
+                    self.assertEqual(self.check(),
                                      ["the release holds a path of the building PC, in Umbrapen.Core.dll"])
 
     def test_a_neutral_path_and_a_web_address_are_no_path_of_the_building_pc(self):
@@ -340,40 +667,59 @@ class ReleaseCase(unittest.TestCase):
         for text in texts:
             for coding in ("utf-8", "utf-16-le"):
                 with self.subTest(text, coding=coding):
-                    (self.release / "Umbrapen.Core.dll").write_bytes(b"\0\0" + text.encode(coding) + b"\0\0")
-                    self.assertEqual(check_release.check(self.debug, self.release), [])
+                    (self.release / "Umbrapen.Core.dll").write_bytes(b"MZ\0\0" +text.encode(coding) + b"\0\0")
+                    self.assertEqual(self.check(), [])
 
-    def test_a_path_in_a_release_pdb_is_found(self):
-        (self.release / "Umbrapen.pdb").write_bytes(b'{"documents":{"D:\\\\made\\\\*":"https://made.example/*"}}')
-        self.assertEqual(check_release.check(self.debug, self.release),
-                         ["the release holds a path of the building PC, in Umbrapen.pdb"])
+    def test_a_path_in_our_own_json_is_found(self):
+        (self.release / "Umbrapen.deps.json").write_bytes(b'{"D:\\\\made\\\\*":"https://made.example/*"}')
+        self.assertEqual(self.check(), ["the release holds a path of the building PC, in Umbrapen.deps.json"])
 
-    def test_a_release_without_a_dll_of_the_debug_build_fails(self):
-        (self.release / "Umbrapen.Core.dll").unlink()
-        self.assertEqual(check_release.check(self.debug, self.release), ["the release has no Umbrapen.Core.dll"])
+    def test_a_release_without_a_file_of_the_debug_build_fails(self):
+        for name in ("Umbrapen.Core.dll", "Umbrapen.exe"):
+            with self.subTest(name):
+                kept = (self.release / name).read_bytes()
+                (self.release / name).unlink()
+                self.assertEqual(self.check(), [f"the release has no {name}"])
+                (self.release / name).write_bytes(kept)
 
     def test_a_release_file_that_the_debug_build_lacks_fails(self):
-        for name in ("Umbrapen.More.dll", "Umbrapen.More.pdb"):
-            with self.subTest(name):
-                (self.release / name).write_bytes(b"nothing of note")
-                self.assertEqual(check_release.check(self.debug, self.release), [f"the Debug build has no {name}"])
-                (self.release / name).unlink()
+        (self.release / "Umbrapen.More.dll").write_bytes(b"MZ nothing of note")
+        self.assertEqual(self.check(), ["the Debug build has no Umbrapen.More.dll"])
+
+    def test_an_older_build_in_a_folder_of_the_release_is_explained(self):
+        (self.release / "win-x64").mkdir()
+        for name in ("Umbrapen.dll", "Umbrapen.Core.dll"):
+            (self.release / "win-x64" / name).write_bytes(b"MZ nothing of note")
+        self.assertEqual(self.check(), ["the release holds files of ours in win-x64/ that the Debug build has not."
+                                        " If an older build left them, delete that folder and build again"])
+
+    def test_an_older_build_in_a_folder_of_debug_is_no_control(self):
+        # Today's Debug DLLs don't hold the mark any more, the older ones do. Also when both builds left such a folder.
+        (self.debug / "win-x64").mkdir()
+        old = self.debug / "win-x64" / "Umbrapen.Network.dll"
+        now = self.debug / "Umbrapen.Network.dll"
+        old.write_bytes(now.read_bytes())
+        old.with_suffix(".pdb").write_bytes(b"BSJB")
+        now.write_bytes(now.read_bytes().replace(b"MirrorSocket\0", b""))
+        missed = "the search misses the picture connection in the Debug build"
+        self.assertEqual(self.check(), [missed, "the release misses files of ours in win-x64/ that the Debug build has."
+                                                " If an older build left them, delete that folder and build again"])
+        (self.release / "win-x64").mkdir()
+        (self.release / "win-x64" / "Umbrapen.Network.dll").write_bytes(b"MZ nothing of note")
+        self.assertEqual(self.check(), [missed])
 
     def test_each_debug_file_must_show_its_path(self):
-        for name in ("Umbrapen.Core.dll", "Umbrapen.pdb"):
-            with self.subTest(name):
-                kept = (self.debug / name).read_bytes()
-                (self.debug / name).write_bytes(b"nothing of note")
-                self.assertEqual(check_release.check(self.debug, self.release),
-                                 [f"the search misses a path of the building PC in {name} of the Debug build"])
-                (self.debug / name).write_bytes(kept)
+        (self.debug / "Umbrapen.Core.dll").write_bytes(b"MZ nothing of note")
+        self.assertEqual(self.check(),
+                         ["the search misses a path of the building PC in Umbrapen.Core.dll of the Debug build",
+                          "the search misses the repository folder in Umbrapen.Core.dll of the Debug build"])
 
     def test_the_delay_table_in_the_release_is_found(self):
         for name in (b"DelayModel", b"DelayFiles", b"DelayNotes", b"DelayRow", b"DelayCells", b"DelayTable",
                      b"MeasurementsPage", b"DelayTimeColumn"):
             with self.subTest(name):
-                (self.release / "Umbrapen.dll").write_bytes(b"\0LeaveOutHeap\0" + name + b"\0")
-                self.assertNotEqual(check_release.check(self.debug, self.release), [])
+                (self.release / "Umbrapen.dll").write_bytes(b"MZ\0LeaveOutHeap\0" + name + b"\0")
+                self.assertNotEqual(self.check(), [])
 
     def test_the_camera_app_named_in_the_release_is_found(self):
         # A page keeps its words as UTF-8, code as UTF-16.
@@ -381,29 +727,29 @@ class ReleaseCase(unittest.TestCase):
             with self.subTest(coding):
                 (self.release / "Umbrapen.Core.dll").write_bytes(b"\0" + "its Camera app".encode(coding))
                 self.assertIn("the release holds the Camera app named",
-                              check_release.check(self.debug, self.release))
+                              self.check())
 
     def test_a_release_without_the_crash_report_flag_fails(self):
         for name, (dll, _) in check_release.REQUIRED.items():
             with self.subTest(name):
                 kept = (self.release / dll).read_bytes()
                 (self.release / dll).write_bytes(b"nothing of note")
-                self.assertIn(f"the release misses {name}", check_release.check(self.debug, self.release))
+                self.assertIn(f"the release misses {name}", self.check())
                 (self.release / dll).write_bytes(kept)
 
     def test_a_search_that_misses_the_debug_build_fails(self):
         for dll in self.debug.glob("*.dll"):
             dll.write_bytes(b"nothing of note")
-        (self.debug / "Umbrapen.pdb").unlink()
-        found = check_release.check(self.debug, self.release)
+        found = self.check()
         files = len(list(self.debug.glob("*.dll")))
+        # Each file misses two things: a path of any PC, and the repository's folder.
         self.assertEqual(len(found), len(check_release.MARKS) + len(check_release.WORDS)
-                         + len(check_release.REQUIRED) + files)
+                         + len(check_release.REQUIRED) + 2 * files)
         self.assertIn("the search misses a path of the building PC in Umbrapen.dll of the Debug build", found)
 
     def test_a_missing_build_fails(self):
         (self.release / "Umbrapen.dll").unlink()
-        self.assertEqual(check_release.check(self.debug, self.release),
+        self.assertEqual(self.check(),
                          ["Release build: no Umbrapen.dll. Build the app first"])
 
 

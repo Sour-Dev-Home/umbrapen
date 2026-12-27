@@ -5,22 +5,41 @@ report flag (docs/release-listener-plan.md, steps 1, 3, 4 and 6).
 
 Usage: check_release.py [DEBUG_DIR RELEASE_DIR]  (the defaults are the app's build folders)
 
-Searches the built Umbrapen*.dll files, and for paths the Umbrapen*.pdb files too. The Debug build is the control
-(AGENTS.md, rule 2): each mark must be found there, or a zero hit in the release would mean nothing. It can't see
-whether the Debug build is older than the sources of the release, so build both from the same sources, as check.sh does.
+Searches every file of the release folder, which may be a self-contained one, with .NET and other files of others:
+- Ours (Umbrapen*): no mark of the list below, and nothing that looks like a path of any PC. Umbrapen.exe is the SDK's
+  apphost with another name, so it may hold the path where Microsoft built that, if an apphost here has the same text.
+- All files, also of others: no value of this PC (building_pc.py). Theirs hold paths of the PCs that built them.
+- No .pdb, by name or by how it starts. One packed into a DLL of others is unpacked and searched, in ours it is refused.
+- A link, and a file of a kind that isn't listed as readable, such as an archive, is refused.
 
-What the path search doesn't see in a .pdb: the names of the source files, which are stored in pieces, and anything
-compressed. It does see the list that SourceLink writes, which the compiler's PathMap doesn't reach. A Debug build
-has that list only in a clone that knows its GitHub address; without it the control fails.
+The Debug build is the control (AGENTS.md, rule 2): each mark, a path and this repository's folder must be found there,
+and a .pdb beside each of our DLLs, or a zero hit in the release would mean nothing. So run it on the PC and in the
+folder that built both. It can't see whether the Debug build is older than the sources of the release, so build both
+from the same sources, as check.sh does.
+
+What it doesn't see: something compressed or encrypted inside a DLL other than a .pdb or a bundle, such as the text in a
+PNG; a packed .pdb that is damaged where it starts, which looks like the mark alone; source file names in a packed .pdb,
+which are stored in pieces; and what building_pc.py names, such as the main repository's folder in a worktree.
+
+It prints no value, no path and no text of an error, because a public log may hold its output. For a name of this PC in
+files of others it doesn't say which files or how many: .NET's files are public, and the list of those that hold a word
+tells the word. To find them, on your own PC only and never in a log, run in scripts/guards:
+    python -c "import check_release as c; print(c.files_with_a_name())"
 """
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
+import shutil
 import sys
+import zlib
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
+import building_pc
+
+HERE = pathlib.Path(__file__).absolute()
+ROOT = HERE.resolve().parents[2]
 APP_BIN = ROOT / "agent" / "src" / "App" / "bin"
 FRAMEWORK = "net10.0-windows"
 
@@ -109,10 +128,113 @@ PATHS = (
     re.compile(rb"(?<![\\A-Za-z0-9._])\\{2,}" + _SHARE + rb"\\+" + _SHARE + rb"\\+" + _PART),
     re.compile(rb"(?<!\\\x00)(?:\\\x00){2,}" + _WIDE_SHARE + rb"(?:\\\x00)+" + _WIDE_SHARE + rb"(?:\\\x00)+" + _WIDE),
 )
+# From the start of a text to the control sign after it. PATHS are UTF-8 and UTF-16 in turn.
+_END = re.compile(rb"[^\x00-\x1f]*[\x00-\x1f]")
+_WIDE_END = re.compile(rb"(?:[^\x00-\x1f]\x00|[\x00-\xff][\x01-\xff])*[\x00-\x1f]\x00", re.DOTALL)
 
 
-def contents_of(folder: pathlib.Path, pattern: str = "Umbrapen*.dll") -> dict[str, bytes]:
-    return {file.name: file.read_bytes() for file in sorted(folder.glob(pattern))}
+# Kinds of files whose bytes can be searched as they are, and how each starts. Anything else is refused, also what is
+# compressed as a whole: look at what a new kind may hold before you add it.
+_APPLE = (b"!<arch>\n", b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe")
+READABLE = {".dll": (b"MZ",), ".exe": (b"MZ",), ".so": (b"\x7fELF",), ".a": _APPLE, ".dylib": _APPLE}
+TEXTS = (".json", ".txt")  # In UTF-8.
+UNREADABLE = "a compressed or unknown kind of file"
+
+# How a .pdb starts, whatever its name: .NET's own kind, and Windows' older one.
+PDB_STARTS = (b"BSJB", b"Microsoft C/C++ ")
+# A .pdb packed into a DLL: this mark, the size as 4 bytes, and the .pdb, compressed.
+PACKED_PDB = b"MPDB"
+# In every apphost. The 8 bytes before it are zero, or say where the files start that are packed into the program.
+BUNDLE = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae")
+
+PROGRAM = "Umbrapen.exe"
+HIDDEN = "(a name that isn't shown)"
+
+
+def files_in(folder: pathlib.Path) -> tuple[dict[str, pathlib.Path], list[str]]:
+    """The files by their path in the folder, and the links, which nothing follows. Fails on a folder it can't read."""
+    def stop(error: OSError) -> None:
+        raise error
+
+    files, links = {}, []
+    is_junction = getattr(os.path, "isjunction", os.path.islink)  # Python 3.12 has it.
+    for place, folders, names in os.walk(folder, onerror=stop):
+        for name in sorted([*folders, *names]):
+            path = pathlib.Path(place, name)
+            relative = path.relative_to(folder).as_posix()
+            if path.is_symlink() or is_junction(path):
+                links.append(relative)
+            elif name in names:
+                files[relative] = path
+        folders[:] = [name for name in folders if pathlib.Path(place, name).relative_to(folder).as_posix() not in links]
+    return dict(sorted(files.items())), links
+
+
+def is_ours(file: str) -> bool:
+    return file.rpartition("/")[2].lower().startswith("umbrapen")
+
+
+def is_pdb(file: str, content: bytes = b"") -> bool:
+    return file.lower().endswith(".pdb") or content.startswith(PDB_STARTS)
+
+
+def why_unreadable(file: str, content: bytes) -> str | None:
+    kind = pathlib.PurePosixPath(file).suffix.lower()
+    if kind in TEXTS:
+        try:
+            content.decode("utf-8")
+        except UnicodeDecodeError:
+            return UNREADABLE
+        return UNREADABLE if b"\0" in content else None
+    if not content.startswith(READABLE.get(kind, ())):
+        return UNREADABLE
+    place = content.find(BUNDLE)
+    if place >= 0 and any(content[max(place - 8, 0):place]):
+        return "other files are packed into it"
+    return None
+
+
+def packed_pdbs(content: bytes) -> list[bytes | None]:
+    """The .pdb files packed into a DLL, and None for one that can't be unpacked."""
+    found: list[bytes | None] = []
+    for mark in re.finditer(PACKED_PDB, content):
+        start = mark.end() + 4
+        size = int.from_bytes(content[mark.end():start], "little")
+        try:
+            # The first bytes tell a real one from a program that only names the mark, as .NET's own reader does. The
+            # table before the first byte can take about 300 bytes.
+            if zlib.decompressobj(-15).decompress(content[start:start + 1024], 4) != PDB_STARTS[0]:
+                continue
+        except zlib.error:
+            continue
+        try:
+            unpacked = zlib.decompressobj(-15).decompress(content[start:], size + 1)
+        except zlib.error:
+            unpacked = b""
+        found.append(unpacked if len(unpacked) == size else None)
+    return found
+
+
+def sdk_apphosts() -> list[pathlib.Path]:
+    """The program files of the SDK, one of which became Umbrapen.exe: of the SDK itself, its packs and NuGet's."""
+    dotnet = [pathlib.Path(root) for root in [os.environ.get("DOTNET_ROOT")] if root]
+    dotnet += [pathlib.Path(program).resolve().parent for program in [shutil.which("dotnet")] if program]
+    packages = pathlib.Path(os.environ.get("NUGET_PACKAGES") or pathlib.Path.home() / ".nuget" / "packages")
+    found = [host for root in dotnet for host in root.glob("sdk/*/AppHostTemplate/apphost.exe")]
+    in_a_pack = "*/runtimes/*/native/apphost.exe"
+    found += [host for root in dotnet for host in root.glob(f"packs/Microsoft.NETCore.App.Host.*/{in_a_pack}")]
+    return found + list(packages.glob(f"microsoft.netcore.app.host.*/{in_a_pack}"))
+
+
+def texts_with_a_path(content: bytes) -> list[bytes]:
+    """Each path, up to the end of its text and with the sign that ends it."""
+    found = []
+    for index, path in enumerate(PATHS):
+        end = _WIDE_END if index % 2 else _END
+        for match in path.finditer(content):
+            stop = end.match(content, match.start())
+            found.append(content[match.start():stop.end() if stop else len(content)])
+    return found
 
 
 def found_in(contents: dict[str, bytes]) -> set[str]:
@@ -125,23 +247,100 @@ def with_a_path(contents: dict[str, bytes]) -> list[str]:
     return [dll for dll, content in contents.items() if any(path.search(content) for path in PATHS)]
 
 
-def check(debug: pathlib.Path, release: pathlib.Path) -> list[str]:
-    for folder in (debug, release):
+def problems_of_each_file(files: dict[str, pathlib.Path], search: building_pc.Search) -> list[str]:
+    """What no file of a release may be or hold, ours or of others."""
+    problems = []
+    others_hold_a_name = False
+    for file, path in files.items():
+        content = path.read_bytes()
+        name = shown(file, search)
+        packed = packed_pdbs(content)
+        if is_pdb(file, content):
+            problems.append(f"the release holds a .pdb: {name}")
+        elif why := why_unreadable(file, content):
+            problems.append(f"the guard can't read {name}: {why}")
+        # One of ours would show our sources. One of others can't be taken out, so it is unpacked and searched.
+        if packed and is_ours(file):
+            problems.append(f"the release holds a .pdb: packed into {name}")
+        if None in packed:
+            problems.append(f"the guard can't read the .pdb packed into {name}")
+        in_it = kinds_of(file, content, packed, search)
+        if not is_ours(file) and in_it & set(building_pc.NAMES):
+            others_hold_a_name = True
+            in_it -= set(building_pc.NAMES)
+        problems += [f"{name} holds {kind} of the building PC" for kind in building_pc.KINDS if kind in in_it]
+    # Once for all of them: which files, or how many, would tell the name.
+    return problems + (["a file of others holds a name of the building PC"] if others_hold_a_name else [])
+
+
+def kinds_of(file: str, content: bytes, packed: list[bytes | None], search: building_pc.Search) -> set[str]:
+    return {kind for some in (file.encode("utf-8", "surrogatepass"), content, *filter(None, packed))
+            for kind in search.kinds_in(some)}
+
+
+def files_with_a_name(release: pathlib.Path | None = None, search: building_pc.Search | None = None) -> list[str]:
+    """For a look on one's own PC, never for a log: the files of others that hold the account's or the PC's name."""
+    search = search or building_pc.Search(building_pc.values(HERE.parents[2]))
+    files, _ = files_in(release or APP_BIN / "Release" / FRAMEWORK)
+    contents = ((file, path.read_bytes()) for file, path in files.items() if not is_ours(file))
+    return [file for file, content in contents
+            if kinds_of(file, content, packed_pdbs(content), search) & set(building_pc.NAMES)]
+
+
+def shown(file: str, search: building_pc.Search) -> str:
+    """The file's name for a public log: not one that tells a value, and no signs that a log would act on."""
+    return ascii(file)[1:-1] if search.may_show(file) else HIDDEN
+
+
+def missing_files(missing: set[str], fault: str, whose: str, search: building_pc.Search) -> list[str]:
+    """Each file by its name, but one line for a folder: an older build for one kind of PC leaves one, as win-x64."""
+    folders = sorted({file.rpartition("/")[0] for file in missing if "/" in file})
+    return [f"{fault} no {shown(file, search)}" for file in sorted(missing) if "/" not in file] + [
+        f"the release {whose.replace('FOLDER', shown(folder, search) + '/')}. If an older build left them, delete that"
+        " folder and build again" for folder in folders]
+
+
+def paths_in_the_program(content: bytes, apphosts: list[pathlib.Path]) -> list[str]:
+    """The SDK's apphost, which becomes Umbrapen.exe, holds the path where Microsoft built it. Only the same text, up to
+    its end, is allowed, and only in that file."""
+    texts = texts_with_a_path(content)
+    hosts = [host.read_bytes() for host in apphosts if host.is_file()]
+    if all(any(text in host for host in hosts) for text in texts):
+        return []
+    return [f"the release holds a path of the building PC, in {PROGRAM}"] + (
+        [] if hosts else [f"no apphost of the SDK found to compare {PROGRAM} with"])
+
+
+def check(debug: pathlib.Path, release: pathlib.Path, search: building_pc.Search,
+          apphosts: list[pathlib.Path]) -> list[str]:
+    for build, folder in (("Debug", debug), ("Release", release)):
         if not (folder / "Umbrapen.dll").is_file():
-            return [f"{folder.parent.name} build: no Umbrapen.dll. Build the app first"]
-    of_debug, of_release = contents_of(debug), contents_of(release)
-    in_debug, in_release = found_in(of_debug), found_in(of_release)
+            return [f"{build} build: no Umbrapen.dll. Build the app first"]
+    debug_files, _ = files_in(debug)
+    release_files, links = files_in(release)
+    of_debug, of_release = ({file: path.read_bytes() for file, path in files.items()
+                             if is_ours(file) and not is_pdb(file)} for files in (debug_files, release_files))
+    # The control looks only at the folder itself. All our DLLs with code are there, also in a build for one kind of PC,
+    # whose folder is given as a whole. A folder in it can be of an older build, with marks that today's DLLs lack.
+    in_debug = found_in({file: content for file, content in of_debug.items() if "/" not in file})
+    in_release = found_in(of_release)
     forbidden = [*MARKS, *WORDS]
-    problems = [f"the search misses {name} in the Debug build" for name in forbidden if name not in in_debug]
-    problems += [f"the release has no {dll}" for dll in sorted(of_debug.keys() - of_release.keys())]
-    # Where the files may hold a path: the DLLs, and the .pdb files, which the compiler writes beside them.
-    paths_debug = of_debug | contents_of(debug, "Umbrapen*.pdb")
-    paths_release = of_release | contents_of(release, "Umbrapen*.pdb")
-    problems += [f"the Debug build has no {file}" for file in sorted(paths_release.keys() - paths_debug.keys())]
-    # Each Debug file holds its own path, so a miss in one of them means the search doesn't see that file.
-    seen = with_a_path(paths_debug)
-    problems += [f"the search misses a path of the building PC in {file} of the Debug build"
-                 for file in paths_debug if file not in seen]
+    problems = search.problems + [f"the search misses {name} in the Debug build"
+                                  for name in forbidden if name not in in_debug]
+    problems += missing_files((of_debug.keys() | {PROGRAM}) - of_release.keys(), "the release has",
+                              "misses files of ours in FOLDER that the Debug build has", search)
+    problems += missing_files(of_release.keys() - of_debug.keys(), "the Debug build has",
+                              "holds files of ours in FOLDER that the Debug build has not", search)
+    # The controls. Each Debug DLL says where its .pdb lay, so a miss in one of them means the search doesn't see that
+    # file. And its .pdb must be there, or finding none in the release would mean nothing.
+    dlls = [file for file in of_debug if file.lower().endswith(".dll")]
+    seen = with_a_path(of_debug)
+    problems += [f"the search misses a path of the building PC in {shown(file, search)} of the Debug build"
+                 for file in dlls if file not in seen]
+    problems += [f"the search misses {building_pc.REPOSITORY} in {shown(file, search)} of the Debug build"
+                 for file in dlls if building_pc.REPOSITORY not in search.kinds_in(of_debug[file])]
+    problems += [f"the Debug build has no .pdb for {shown(file, search)}"
+                 for file in dlls if file[:-len(".dll")] + ".pdb" not in debug_files]
     for name, (dll, mark) in REQUIRED.items():
         if mark not in of_debug.get(dll, b""):
             problems.append(f"the search misses {name} in the Debug build")
@@ -149,14 +348,24 @@ def check(debug: pathlib.Path, release: pathlib.Path) -> list[str]:
             problems.append(f"the release misses {name}")
     problems += [f"the release holds {name}" for name in forbidden if name in in_release]
     # The path itself isn't printed: it can name the account.
-    return problems + [f"the release holds a path of the building PC, in {file}"
-                       for file in with_a_path(paths_release)]
+    problems += [f"the release holds a path of the building PC, in {shown(file, search)}"
+                 for file in with_a_path(of_release) if file != PROGRAM]
+    problems += paths_in_the_program(of_release.get(PROGRAM, b""), apphosts)
+    problems += [f"the guard can't read {shown(link, search)}: a link to somewhere else" for link in links]
+    return problems + problems_of_each_file(release_files, search)
 
 
 def main(argv: list[str]) -> int:
-    debug, release = map(pathlib.Path, argv) if argv else (APP_BIN / "Debug" / FRAMEWORK,
-                                                           APP_BIN / "Release" / FRAMEWORK)
-    problems = check(debug, release)
+    try:
+        debug, release = map(pathlib.Path, argv) if argv else (APP_BIN / "Debug" / FRAMEWORK,
+                                                               APP_BIN / "Release" / FRAMEWORK)
+        search = building_pc.Search(building_pc.values(HERE.parents[2]))
+        problems = check(debug, release, search, sdk_apphosts())
+    except Exception as error:  # Any error: its text and its traceback can hold a path, and a log may be public.
+        print(f"the guard stopped on an error: {type(error).__name__}")
+        return 1
+    for note in search.notes:
+        print(f"note: {note}")
     for problem in problems:
         print(problem)
     return 1 if problems else 0
