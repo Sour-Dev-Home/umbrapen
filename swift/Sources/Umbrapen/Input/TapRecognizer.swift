@@ -113,10 +113,15 @@ struct TapRecognizer {
         isPenTouching = isTouching
     }
 
-    /// The connection changed: no tap made or begun before that is sent, nor one that begins right after it.
-    mutating func quiet(_ nowUs: UInt64) {
+    /// No tap made or begun before this is sent.
+    mutating func drop() {
         held = nil
         isSpoiled = true
+    }
+
+    /// The connection changed: the same, and none begins right after it.
+    mutating func quiet(_ nowUs: UInt64) {
+        drop()
         quietSinceUs = nowUs
     }
 

@@ -124,9 +124,13 @@ struct PinchRecognizer {
     }
 
     /// What the fingers that are down did so far stays, and nothing more comes of them.
+    mutating func end() {
+        finish(.end(nil))
+    }
+
     mutating func turnMove(on isOn: Bool) {
         isMoveOn = isOn
-        finish(.end(nil))
+        end()
     }
 
     /// `contactPt` is the contact's longer side, 0 when nobody says.

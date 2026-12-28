@@ -80,6 +80,16 @@ public final class DrawingInput {
         get { view.isMotionReduced }
         set { view.isMotionReduced = newValue }
     }
+    /// What fingers may do on this iPad. The app sets it at the start and whenever the user changes it, also in the middle of
+    /// a touch: a gesture then ends where it is, a glide too, and what is down counts again once all fingers have lifted. It
+    /// outlasts a session. The app goes on passing every touch: one that it holds back is missing where a resting hand is told
+    /// from a finger. Forgotten: only the PC's switches count.
+    public var fingerSwitches = FingerSwitches() {
+        didSet {
+            if fingerSwitches.undoAndRedo != oldValue.undoAndRedo { taps.drop() }
+            view.allowHere(fingerSwitches, nowUs)
+        }
+    }
     /// Whether the PC hasn't confirmed `shownPart` yet: the app may draw an outline around it until then. The pen still draws
     /// in the PC's own view, so a touch of the Pencil brings that back.
     public var isPartUnanswered: Bool { view.isUnanswered }
@@ -135,7 +145,7 @@ public final class DrawingInput {
         builder.tick(nowUs)
         sendFrames()
         sendWish()
-        if let tap = taps.poll(nowUs) { session.sendTap(tap.kind, timeUs: tap.timeUs) }
+        if let tap = taps.poll(nowUs), fingerSwitches.undoAndRedo { session.sendTap(tap.kind, timeUs: tap.timeUs) }
     }
 
     // MARK: Touches
