@@ -22,6 +22,9 @@ internal sealed partial class RunningUmbrapen
     private const long OpensWithinUs = 3 * DayClock.Second;
 
     private Packet? _delivering;
+
+    // Whose touch waits for its time (ADR 0014, "The hover before a touch"). The pen's own tick sends it.
+    private Packet? _waiting;
     private NetworkAdapter? _portPlace;
     private long? _neededSinceUs;
     private bool _hasSaidWhy;
@@ -52,11 +55,41 @@ internal sealed partial class RunningUmbrapen
             $"{what} moved for a session that is over");
         judge.Require(Rule.UpWhilePaused, !truth.IsPaused, $"{what} moved");
         judge.Require(
-            Rule.UpWhileLocked, truth.HeldTicks == 0 && !truth.HaveTicksStopped,
+            // One that waits was taken a moment ago, when the ticks still came.
+            Rule.UpWhileLocked, truth.HeldTicks == 0 && (!truth.HaveTicksStopped || packet == _waiting),
             $"{what} moved, {truth.HeldTicks} ticks too early");
         judge.Require(
             Rule.NothingDuringAQuestion, Server.Status.Pairing is PairingStep.None or PairingStep.Code,
             $"{what} moved");
+    }
+
+    /// <summary>
+    /// Keeps the packet that began the touch that waits. A later one of the same stroke doesn't take its place.
+    /// </summary>
+    private void NoteWaiting(Packet packet)
+    {
+        if (!_pen.HoldsTouch)
+            _waiting = null;
+        else if (_waiting is null || (StrokeOf(packet) is { } stroke && stroke != StrokeOf(_waiting)))
+            _waiting = packet;
+
+        static ushort? StrokeOf(Packet packet) => (packet.What as Message.PenFrame)?.Stroke;
+    }
+
+    /// <summary>The pen moves by itself only for a touch that waits, and every rule still holds for that one.</summary>
+    private void TickPen()
+    {
+        _delivering = _waiting;
+        try
+        {
+            _pen.Tick();
+        }
+        finally
+        {
+            _delivering = null;
+            if (!_pen.HoldsTouch)
+                _waiting = null;
+        }
     }
 
     private void TellTick() => _pc.Truth.Tick(_pc.IsOpen);

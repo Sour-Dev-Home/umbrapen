@@ -23,26 +23,33 @@ internal sealed partial class PenInput : IPenInput
     // The figures of the session before stay readable until the next one says something. Server calls only.
     private bool _isOver;
 
-    // The frame being measured.
-    private Action<ulong, bool>? _report;
-    private ulong _sentUs;
-    private long _receivedUs;
-    private long? _ageUs;
-    private long _checksUs;
-    private long _lockUs;
-    private long _clockErrorUs;
-    private int _injected;
-    private int _repeats;
-    private ulong _lastSampleUs;
-    private long _lastInjectedUs;
-    private bool _mayBeRepeat;
+    // The frame being measured. The same object again and again, so that a frame allocates nothing, unless it waits.
+    private FrameFigures? _figures;
 
-    public PenInput(IPenSink sink, PenRegion region, IClock clock, DelayStats? delay = null)
+    // Those of the frames behind a touch that waits.
+    private readonly List<FrameFigures> _waiting = [];
+
+    /// <param name="sink">The pen. It belongs to the caller.</param>
+    /// <param name="region">The monitor that the pen has.</param>
+    /// <param name="clock">The agent's time.</param>
+    /// <param name="delay">Where the delay figures go, or null to measure nothing.</param>
+    /// <param name="desktop">
+    /// Asked once more before a touch that waited goes out, because the message of a lock can come late. Null for tests
+    /// that have none.
+    /// </param>
+    public PenInput(
+        IPenSink sink, PenRegion region, IClock clock, DelayStats? delay = null, IDesktop? desktop = null)
     {
         (_clock, _delay) = (clock, delay);
         _sink = new TimedSink(sink, clock);
-        _follower = new StrokeFollower(_sink, region);
+        _follower = new StrokeFollower(_sink, region, clock, desktop is null ? null : () => desktop.IsOpen);
     }
+
+    /// <summary>
+    /// Told in how many microseconds <see cref="Tick"/> is wanted for a touch that waits. It holds the pen's lock, so it
+    /// must not wait. Without it, or when it fails, the touch goes out at the next usual tick.
+    /// </summary>
+    public Action<long>? Wake { get; set; }
 
     // Without the pen's lock, so that a sink that is stuck doesn't hold up the window, which reads this through the
     // server's status.
@@ -64,6 +71,16 @@ internal sealed partial class PenInput : IPenInput
         {
             lock (_turn)
                 return _follower.IsStrokeOpen(_clock.NowMicros);
+        }
+    }
+
+    /// <summary>Whether a touch waits for its time. For tests, and it waits for the pen's lock.</summary>
+    public bool HoldsTouch
+    {
+        get
+        {
+            lock (_turn)
+                return _follower.HeldUntilUs is not null;
         }
     }
 
@@ -91,6 +108,7 @@ internal sealed partial class PenInput : IPenInput
                     _follower.ShowView(wanted, nowUs);
                     break;
                 case Message.PenFrame frame:
+                    var heldUntilUs = _follower.HeldUntilUs;
                     try
                     {
                         if (_delay is not null)
@@ -104,6 +122,8 @@ internal sealed partial class PenInput : IPenInput
                         throw;
                     }
 
+                    if (_follower.HeldUntilUs != heldUntilUs)
+                        AskForTick();
                     break;
                 default:
                     // Every sample is injected at once, so an EstimateUpdate has nothing left to change. A finger tap
@@ -126,17 +146,41 @@ internal sealed partial class PenInput : IPenInput
         _delay?.SkipTooOld(frame.Real.Length);
     }
 
-    /// <summary>Raises a pen whose frames stopped coming. Called at least every 10 ms.</summary>
+    /// <summary>
+    /// Raises a pen whose frames stopped coming, and sends a touch that has waited long enough. Called at least every
+    /// 10 ms, and when <see cref="Wake"/> asked for it.
+    /// </summary>
     public void Tick()
     {
         lock (_turn)
-            _follower.Tick(_clock.NowMicros);
+        {
+            _sink.TookUs = 0;
+            try
+            {
+                _follower.Tick(_clock.NowMicros);
+            }
+            finally
+            {
+                FinishWaiting();
+                // Also when this one came a little early.
+                AskForTick();
+            }
+        }
     }
 
     public void Interrupt()
     {
         lock (_turn)
-            _follower.Interrupt();
+        {
+            try
+            {
+                _follower.Interrupt();
+            }
+            finally
+            {
+                FinishWaiting();
+            }
+        }
     }
 
     public void End()
@@ -144,7 +188,14 @@ internal sealed partial class PenInput : IPenInput
         lock (_turn)
         {
             _isOver = true;
-            _follower.End();
+            try
+            {
+                _follower.End();
+            }
+            finally
+            {
+                FinishWaiting();
+            }
         }
     }
 
@@ -155,7 +206,7 @@ internal sealed partial class PenInput : IPenInput
     public void LetGo()
     {
         lock (_turn)
-            _sink.Dispose();
+            _follower.LetGo();
     }
 
     // For the record of lost strokes (PenInput.Watching.cs).
@@ -169,45 +220,11 @@ internal sealed partial class PenInput : IPenInput
         _delay?.Reset();
     }
 
-    private void Measure(Message.PenFrame frame, long nowUs, long? ageUs, in Arrival arrival)
+    /// <summary>For a touch that waits, when no further frame comes.</summary>
+    private void AskForTick()
     {
-        // The network ends where the frame was read: what came after it is the agent's own time.
-        (_sentUs, _receivedUs, _ageUs, _injected, _repeats) =
-            (frame.SentUs, arrival.ReadUs, ageUs - (nowUs - arrival.ReadUs), 0, 0);
-        _checksUs = _clock.NowMicros - arrival.ReadUs - arrival.LockUs;
-        (_lockUs, _clockErrorUs, _sink.TookUs) = (arrival.LockUs, arrival.ClockErrorUs, 0);
-        // What the page sends to keep a still pen down: one Move, stamped when it is sent (frameBuilder.ts, tick).
-        var real = frame.Real.Span;
-        _mayBeRepeat = real.Length == 1 && real[0].Phase == PenPhase.Move && real[0].TimeUs == frame.SentUs;
-        // Made once, so that a frame allocates nothing.
-        _follower.Apply(frame, nowUs, _report ??= Report);
-        // Real samples come oldest first (spec-v0 §3). When Windows didn't take the last one, an older one isn't it.
-        if (_injected > 0 && _lastSampleUs == real[^1].TimeUs)
-        {
-            _delay!.RecordNewest(
-                unchecked((long)_lastSampleUs), unchecked((long)_sentUs), _receivedUs, _lastInjectedUs, _ageUs);
-        }
-
-        _delay!.Skip(frame.Real.Length - _injected - _repeats);
-    }
-
-    private void Report(ulong sampleUs, bool unchanged)
-    {
-        var tookUs = _sink.TookUs;
-        _sink.TookUs = 0;
-        if (_mayBeRepeat && unchanged)
-        {
-            _repeats++;
-            _delay!.Repeat();
-            return;
-        }
-
-        _injected++;
-        (_lastSampleUs, _lastInjectedUs) = (sampleUs, _clock.NowMicros);
-        // Unchecked: the client chooses its clock, and only differences of these two are used, which survive wrapping.
-        _delay!.Record(
-            unchecked((long)sampleUs), unchecked((long)_sentUs), _receivedUs, _lastInjectedUs, _ageUs,
-            new PcTimes(_checksUs, _lockUs, tookUs), _clockErrorUs);
+        if (_follower.HeldUntilUs is { } untilUs)
+            Wake?.Invoke(Math.Max(0, untilUs - _clock.NowMicros));
     }
 
     /// <summary>Remembers when the pen last did anything. Also when Windows refused it or it failed: it may have.</summary>

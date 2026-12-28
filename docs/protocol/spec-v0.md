@@ -201,6 +201,11 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
 10. **A frame of another view is dropped.** Its places are other pixels than the user saw there. It moves nothing and
     doesn't count as an accepted frame, so the watchdog (rule 4) lifts a pen that was left touching; for rule 7 its
     touch still counts. A new view lifts the pen, and what the pen does next on the same stroke draws in the new view.
+11. **Some touches wait 16 ms.** When a touch may come from another part of a program's window, the agent hovers at its place
+    and sends it 16 ms later, with everything that arrived meanwhile right behind it in order. The contact then lasts as
+    long as the Pencil's own did, or 16 ms if that was longer: until then its lift waits too. The stroke counts as open
+    from the start. What takes the pen away drops such a touch, which never goes out later, and ends such a contact at
+    once. When a touch waits, and why: [ADR 0014](../adr/0014-tools-on-the-ipad.md), "The hover before a touch".
 
 ## 5. Session and security envelope
 

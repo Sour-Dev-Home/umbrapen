@@ -42,7 +42,8 @@ public sealed class SyntheticPointerSink : IPenSink
         // An iPad without hover never sends one, and two things need it (docs/reference/target-apps.md). Windows
         // delivers an eraser only when the pen hovered inverted before it touched; otherwise it arrives as the tip.
         // And Krita lost strokes that touched without hovering when the pen was new, or the drawing was. The agent can't
-        // know when a drawing is new, so every stroke hovers.
+        // know when a drawing is new, so every stroke hovers. Some hovered a moment before too (StrokeFollower.Holding.cs),
+        // and hover again here: so it was tried.
         var hoversFirst = _sequence.StartsTouching(state);
         if ((!hoversFirst || TrySend(state with { Contact = PenContact.Hover })) && TrySend(state))
             return true;

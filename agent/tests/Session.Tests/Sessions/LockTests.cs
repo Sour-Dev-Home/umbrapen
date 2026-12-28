@@ -214,6 +214,9 @@ public sealed class LockTests : IDisposable
 
         _server.Tick();
         Send(PenPhase.Down, stroke: 9);
+        // Over a second after the last touch it hovers first (ADR 0014, "The hover before a touch").
+        _world.NowMicros += 16_000;
+        _input.Tick();
         Assert.Equal(PenContact.Contact, _pen.States[^1].Contact);
     }
 

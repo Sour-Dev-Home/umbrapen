@@ -93,6 +93,35 @@ public class TimingTests
         Assert.Equal(after, Volatile.Read(ref calls));
     }
 
+    [Fact]
+    public void A_call_can_be_asked_for_between_two_turns()
+    {
+        var clock = new SystemClock();
+        using var calls = new SemaphoreSlim(0);
+        // Its own turns come far too late for this test.
+        using var timer = new RepeatingTimer("test", 60_000, () => calls.Release(), _ => { });
+        for (var i = 0; i < 3; i++)
+        {
+            var before = clock.NowMicros;
+            timer.WakeAfter(16_000);
+
+            Assert.True(calls.Wait(Patience, TestContext.Current.CancellationToken));
+            Assert.InRange(clock.NowMicros - before, 15_000, long.MaxValue);
+        }
+
+        // Each wish is one call.
+        Assert.False(calls.Wait(50, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void A_wish_after_the_end_does_nothing()
+    {
+        var timer = new RepeatingTimer("test", 60_000, () => { }, _ => { });
+        timer.Dispose();
+
+        timer.WakeAfter(0);
+    }
+
     private static void Count(CountdownEvent calls)
     {
         if (!calls.IsSet)

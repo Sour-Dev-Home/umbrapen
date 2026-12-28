@@ -153,9 +153,13 @@ dotnet run --project tools/PenTest -- self         # draws in its own window and
 dotnet run --project tools/PenTest -- draw krita   # draws in Krita, once it is in front
 ```
 
-Before each step it checks that the chosen window is uncovered and, for `draw`, in front, and stops if not. A window that pops up
+Before each step it checks that the chosen window is uncovered and, for `draw` and `panel`, in front, and stops if not. A window that pops up
 right after a check can still get one tap, so close anything important first. It needs the main monitor to be the
 leftmost and topmost one.
+
+`dotnet run --project tools/PenTest -- panel krita` asks how a stroke must begin so that Krita draws it right after a
+pen tap on a panel. It asks you to rest the mouse on four places, then taps and draws lines for under a minute, and
+prints which row began in which way. Moving the mouse stops it too.
 
 `dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.
 `timer minimised` does the same while a window of its own is minimised, as Umbrapen's may be.
