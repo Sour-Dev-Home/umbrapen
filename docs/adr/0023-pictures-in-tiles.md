@@ -103,8 +103,10 @@ a capture that can't be opened again would end mirroring while somebody only loo
 
 ## The iPad's side
 
-- **A lasting picture.** A whole picture becomes the canvas. The pieces of a packet are opened away from the main thread, one after
-  the other, and nothing shows until the last one is ready. Then all are painted, and the whole canvas is shown in one step.
+- **A lasting picture.** A whole picture becomes the canvas. The pieces of a packet are opened away from the main thread, two at a
+  time when at least two of them are 128 × 128 pixels or more (p), else one after the other (not in a released app yet). Each is
+  painted into the canvas as it is opened; they share no pixel. Nothing shows until the last one is done, and then the whole canvas
+  is shown in one step.
 - **Answered only when it was shown:** the graphics commands ended without an error, and the result was handed to the display. No
   place to draw into, or a command that failed: no answer, wipe, close. The answer doesn't wait for the display's light, as today.
 - **How:** the canvas as one texture on the graphics chip. The pieces are copied in and the texture is drawn in the same batch of
@@ -113,6 +115,7 @@ a capture that can't be opened again would end mirroring while somebody only loo
   which that page allows, so that it moves with the view. **Rejected:** a layer per tile, up to 690 of them, whose edges can show as lines when the view is
   scaled `[NEEDS VERIFICATION]`. A new picture object for each change: simplest, but it may hand the full 11 MB over each
   time `[NEEDS VERIFICATION]`. **The test build tries both this and the texture,** and the simple one wins if it is within 1 ms.
+  It did: the plain way becomes the one at first with the next test build, and the chip way stays as a switch ("Step 4 as written").
 - **While fingers move the view,** the canvas moves along with the backdrop behind it, as today, until the new whole picture replaces it.
 - **Wiped, not covered, at every end:** "paused", hidden, stopped, a lost connection, a piece that can't be opened or shown. In this order:
   1. The layer is emptied and taken off the screen at once, on the main thread. **Nothing depends on a graphics command:** once an app is
@@ -307,15 +310,19 @@ day: nothing critical or important, and 5 minor points, all worked in.
 
 ### Step 4 as written
 
-On 2026-12-27. **No compiler has seen the parts that use UIKit or Metal, and no iPad has run any of it.** Not reviewed for security yet.
+On 2026-12-27, when no compiler had seen the parts that use UIKit or Metal. Not reviewed for security yet. **Since 2026-12-28 the signed
+test build 10 runs on the maintainer's iPad:** the picture was judged good, without seams, and the plain way was faster than the chip way.
 
-- **The processor paints, the chip only copies. That differs from "How" above.** The pieces are decoded straight into the canvas, which is one
+- **In the chip way the processor paints, the chip only copies. That differs from "How" above.** The pieces are decoded straight into the canvas, which is one
   piece of memory that both can reach. Then one command copies all of it into the layer's next picture. The direct write that "doesn't
   synchronize" is no danger here, because the next piece is painted only after that command has ended. So there are no buffers for copying to
   wipe, and no program of ours runs on the chip. The price: the whole canvas is copied each time, up to 14.7 MB for 1920 × 1920.
 - **Nothing is presented before the command has ended without an error,** instead of when it is scheduled. So a failed one never shows.
-- **The other way** makes a new picture object from a copy of the same canvas. A switch beside the measurements changes between the two and
-  begins the connection anew. The app counts for each packet the painting, the handing over and the whole time since it arrived.
+- **The plain way, the one at first from the next test build on,** makes a new picture object from a copy of the same
+  canvas. On the maintainer's iPad it took 35.8 ms from a packet's arrival until its frame should be on the display, against 48.1 ms
+  through the graphics chip (both p50). A switch beside the measurements changes to the chip for comparing and begins the connection
+  anew. The app counts for each packet the painting, the making of the picture, the handing over and the whole time since it arrived,
+  and from 20 packets on their parts and size.
 - **A canvas ends** at a pause, at every end and with a whole picture that no tiles follow. When the app is hidden it waits 50 ms at most for
   what still paints or copies, so for a decoder too, not only for the chip.
 - **The 3 s without a view** count for whole pictures from an older PC as well.
