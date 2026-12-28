@@ -3,14 +3,14 @@
 The pairing holds the PC's address. When the home network gives the PC another one, the iPad can't find it there any more
 ([ADR 0010](adr/0010-transport-websocket-then-udp-then-usb.md), "Open").
 
-**Decided by the maintainer on 2026-12-26. Steps 1 to 5 are built, so way 1; step 6 by hand is open,** and way 2 isn't built. The app's
+**Decided by the maintainer on 2026-12-26. Steps 1 to 5 are built, so way 1; step 6 by hand is open.** Of way 2 only the core's part is built. The app's
 tests for step 5 need a Mac: the check on Windows doesn't run them. It replaces the row "Another address of the PC" in
 [ADR 0019](adr/0019-native-app-through-testflight.md).
 
 1. **Scan again, stay paired.** The iPad takes the new address from a code and keeps its key. In the first release, built first.
 2. **The code stays on the PC** until "Done" or until its 2 minutes end, also after the iPad is back.
-3. **The iPad also searches by itself,** right after that, without multicast. In the first release too, if its own security
-   review finds nothing serious.
+3. **The iPad also searches, without multicast, and only after a tap** (decided on 2026-12-27; before, it was to start by itself).
+   In the first release too. Searching by itself is a later possibility, with a design and a security review of its own.
 
 The details below are proposed, and need the security reviews in the steps.
 
@@ -51,7 +51,7 @@ scanned or the device goes away.
   Until the rule is met it sends no pen, tap, button or view, takes no pictures, doesn't say "Connected" and **doesn't replace a
   stored address.** A WebSocket keeps the order, so there is nothing to wait for. (UDP would need a rule of its own.)
 - **For everything else a missing or different statement counts as "no answer":** the waits between tries go on growing, and the
-  search may start. The app can't tell an old PC program from a device in between that dropped the message.
+  user can search. The app can't tell an old PC program from a device in between that dropped the message.
 - If the PC stated another address, the app tries that one next, once. It comes from the PC itself.
 - **At every address:** a stored one, a scanned one, a found one, and after a new pairing. So a device that got the PC's old
   address is caught too.
@@ -133,46 +133,75 @@ never counts as a silent try.
 | A paired iPad connects while the code shows, also one that nobody scanned with | PC | "Your iPad is connected." "To add another iPad, scan this code. Don't let anyone else scan it." "Cancel" becomes "Done" |
 | The 2 minutes end with that iPad connected | PC | The window goes to its first page. The same, without a word about the code, when a lock or a sleep of the PC ends it early |
 
-## Way 2: the iPad searches by itself
+## Way 2: the iPad searches after a tap
 
-**In short:** when the stored address is silent, the iPad knocks at the addresses of its own network, on the PC's port, **without
+**In short:** after a tap on "Search for my PC" the iPad knocks at the addresses of its own network, on the PC's port, **without
 saying anything.** Only where a door opens does it speak. The PC's port is open only after "Connect iPad", so only then can it be
-found.
+found. **Without a tap nothing is searched.**
 
-**One round:**
+**One tap is one search, of 30 s at most** (decided on 2026-12-27; the plan before had four rounds, 20 s apart). Whoever wants another one taps
+again. So there are no pauses between rounds, nothing goes on unseen, and fewer devices can get the `key_id`.
 
-1. The stored address.
-2. The other addresses of the iPad's network, at most 254, the nearest to the old one first: 32 at a time, 1 s for each, about
-   8 s (worked out, not measured). Each is a bare connection that sends nothing and is closed at once.
-3. Where one opened: a new connection with the WebSocket request. **The `key_id` goes out only if that is accepted.** At most 3
-   devices a round, one after the other, each with the time limits above; one that failed goes to the back of the queue.
-4. The address rule decides.
+1. The other addresses of the iPad's network, at most 253, the nearest to the old one first, and so the old one itself if it is among
+   them: 32 at a time, 1 s for each, about 8 s (worked out, not measured). Each gets exactly one bare connection that sends nothing
+   and is closed at once. Left out are the iPad's own address, the router's if it is known, and the first and last address, which no device has.
+2. Where one opened, at once and while the knocking goes on: one new connection with the WebSocket request. **The `key_id` goes out only
+   if that is accepted.** At most 3 devices in a search, one after the other, each with the time limits above. A device that closes
+   is not tried again. Those that failed come last in the next search, the oldest failure first, so that each gets its turn again.
+3. The address rule decides. **If the PC states another address, that one is tried at once, one time in a search,** and only if the search
+   could have knocked there. It has a place of its own beside the 3 devices.
 
-**It runs without a tap only if all of this is true:**
+**One stored key for each device,** the same in the whole search. With two stored, the next search takes the other one, however many
+usual tries come between. Silence in a search counts against no key.
 
-- The app is on the screen, a PC is stored, and two tries at the stored address got no answer, or none that met the address rule.
-- The iPad is on Wi-Fi or cable. Never on mobile data.
-- **The iPad shows no VPN** (below).
-- The network has home addresses and is a /24 or smaller. In a larger one there is no search, only the scan.
-- **The PC's stored address belongs to this network.** So a café with another range sees nothing.
-- **At most 3 rounds after each arrival** (at once, after 30 s, after 2 minutes) **and 12 a day.** An arrival is when the app comes
-  to the screen, or when the iPad gets onto Wi-Fi or cable while it is there.
+**It begins only if all of this is true:**
 
-**After a tap on "Search for my PC"** 4 rounds run, 20 s apart. That is the way in another home network, such as after a new
-router, where only the fifth condition fails; there the button has "Only in your own network." below it. All conditions but the
-fifth and the last hold after a tap too. Rounds after a tap don't count in the 12 a day; a tap during a search starts nothing new.
+- The user tapped, a PC is stored, and the app is trying to reach it. Not during a pairing, a scan or another search.
+- **The app found the iPad's network to be clear** (below). A VPN or any doubt: no knock.
+- The network has home addresses, and its mask is one from /24 to /30. **In a larger network there is no search,** nor with a mask that
+  isn't one.
+- **At most 3 searches in 10 minutes.** Counted in memory alone: closing the app begins the count anew, but each search needs a tap.
 
-**The search stops** when the PC is found, the app leaves the screen, the network changes, the scanner opens or the PC is removed.
-**Found** means that the address rule is met, or that a device with the stored key's session says, sealed, that another iPad has
-the pen ("busy"). A "busy" doesn't replace the stored address; the app goes on trying where it came from. The app has one PC
-stored; with several, one would follow the other.
+Before each knock the address goes through the same check as every other connection (`AllowedAddresses`).
 
-**Why that is safe enough.** The iPad can't tell a café with the home's range from the home. There, each device gets up to 3
-silent knocks on one port at each arrival. Today the app already sends its `key_id` to whoever has the PC's old address there. New
-is that another device can get it too, if it listens on our port and speaks WebSocket. **In a shared network, such as a school's,
-those are also other people's PCs with Umbrapen:** their iPads send their `key_id` to our PC while its port is open, and ours to
-theirs. A PC doesn't answer an id that it doesn't know. It learns that this iPad uses Umbrapen. It can't connect as
+**The usual tries rest meanwhile.** A search takes their place, and "the app is in front" or "the network is back" (`wake`) begins none.
+When it is over without the PC, they go on with the waits that they had.
+
+**It ends,** and with it every connection, when
+
+- the PC is found, all addresses have had their turn, 3 devices failed, or the 30 s are over;
+- **anything about the network changes,** also to another network with the same addresses, or to a VPN: the app tells the core;
+- iPadOS refuses the local network, or still asks: the first such answer ends it, and it doesn't count among the 3, unless a device
+  was spoken to before;
+- the app leaves the screen, the scanner opens, or the PC is removed.
+
+**Found** means that the address rule is met, or that a device says a goodbye that is sealed with the stored key's session, such as "busy".
+**Every such goodbye ends the knocking, but holds the iPad there only for as long as each try ends with one:** a device in between can
+have passed on a single one. It doesn't replace the stored address. After a try without a goodbye the app is back at the stored address,
+and that device comes last in the next search. While it is held there, a tap on "Search for my PC" does nothing, and the core says so.
+
+**Searching by itself is left for later.** It would need conditions for when it begins, a count that a restart doesn't clear, and a
+security review.
+
+**What it reveals:**
+
+| To whom | What | How much |
+|---|---|---|
+| Each device in the network | A knock on our port, without a byte in it | One for each search: 3 in 10 minutes |
+| The devices that open that port and accept a WebSocket | The `key_id`, so that this iPad uses Umbrapen, and which pairing | **At most 4 for each tap** (3, and one stated address), so 12 in 10 minutes. Beside them, as today, whoever has the stored address |
+| A device that passes on a goodbye | The `key_id` again | At each try for as long as each ends with a goodbye, and once more after the last |
+| Everybody who can listen in the same Wi-Fi | **That this iPad searches:** a connection to every address in a row, on Umbrapen's port. The iPad has to ask the whole network who has each address `[NEEDS VERIFICATION: how iPadOS does it]` | At each search |
+
+**The numbers hold for one run of the app:** the count is in memory alone, so a restart, or a new `ClientSession`, begins it anew.
+
+**Why that is accepted.** The iPad can't tell a café from the home, but the person who taps can, and the button says "Only in your own
+network." **In a shared network, such as a school's, the devices are also other people's PCs with Umbrapen:** their iPads send their
+`key_id` to our PC while its port is open, and ours to theirs. A PC doesn't answer an id that it doesn't know. It can't connect as
 the iPad, and by the address rule it gets no stroke.
+
+**A device in between** can do here what it can do at every address ([above](#the-address-rule)): get the `key_id`, hold things up, and
+have a session without a stroke. New is that it needn't wait at the PC's old address. Accepted, as row 48 of the
+[threat model](threat-model.md).
 
 **What our PC sees of a knock** (`agent/src/Network`):
 
@@ -194,9 +223,13 @@ the iPad, and by the address rule it gets no stroke.
 
 | When | Where | Words |
 |---|---|---|
-| A round runs | iPad | "Connecting. Looking for your PC on this network." |
-| Not found | iPad | **"Can't find your PC".** "On your PC, open Umbrapen and choose Connect iPad, then search again. Or choose Add iPad there and scan the code. This iPad stays paired." Buttons "Search for my PC" and "Scan the code" |
-| No search possible: no Wi-Fi or cable, or a large network | iPad | The same without "then search again", and "Try again" in place of the search button |
+| The PC can't be found, before a search | iPad | **"Can't find your PC".** "On your PC, open Umbrapen and choose Connect iPad, then search for it here. Or choose Add iPad there and scan the code. This iPad stays paired." Buttons "Search for my PC", with "Only in your own network." below it, and "Scan the code" |
+| A search runs | iPad | "Connecting. Looking for your PC on this network." |
+| Not found | iPad | The same as before a search, but "then search again" |
+| No search: the network can't be recognised, such as without Wi-Fi or cable | iPad | **"Can't search here".** "Connect this iPad to the same Wi-Fi as your PC and try again. Or choose Add iPad on your PC and scan the code. This iPad stays paired." Buttons "Try again" and "Scan the code" |
+| No search: the network is too large or doesn't fit | iPad | **"Can't search here".** "This network is too large to search, or an unusual one. On your PC, choose Add iPad and scan the code. This iPad stays paired." Buttons "Scan the code" and "Try again" |
+| No search: 3 in 10 minutes | iPad | **"Enough searching for now".** "You can search again in a few minutes. Or choose Add iPad on your PC and scan the code. This iPad stays paired." Buttons "Scan the code" and "Try again" |
+| iPadOS refuses the local network, or still asks | iPad | As today: "Allow the local network" with the way to Settings |
 | No search because of a VPN | iPad | **"Can't find your PC".** "A VPN may be on. Turn it off on this iPad and try again, or choose Add iPad on your PC and scan the code. This iPad stays paired." Buttons "Try again" and "Scan the code" |
 | The network changed | PC | "The network changed, so your iPad was disconnected. Choose Connect iPad. If it doesn't come back, choose Add iPad and scan the code. It stays paired." The same after "stopped waiting for your iPad" |
 
@@ -228,12 +261,23 @@ Tailscale; its addresses can be of the home type or [100.64 to 100.127][tailscal
 2. **Each connection is tied to that adapter.** iPadOS has a setting for it ([`requiredInterface`][vpn]), and Apple writes that such
    a choice ["supersedes the system routing table"][vpn]. **That isn't enough:** a VPN with `enforceRoutes` or per-app rules
    [overrides it][vpn], and one that takes all networks can include the local one (on iPadOS [it is left out by default][vpn]).
-3. **So with a VPN there is no search, neither by itself nor after a tap.** The app looks before each round and stops when one
-   appears. The price: whoever always has a VPN on uses the scan.
+3. **So with a VPN there is no search.** The app looks right before each one, and every change of the network ends it. The price:
+   whoever always has a VPN on uses the scan.
 
-**How the app sees a VPN is open:** Apple's pages that we read name no way. Candidates are an interface of the type
-["other"][vpn], or a tunnel adapter with an IPv4 address `[NEEDS VERIFICATION: on a real iPad with both kinds of VPN]`. **If the app
-can't tell for sure, it doesn't search.** If no reliable sign is found at all, way 2 isn't released, and way 1 stays.
+**The app doesn't look for a VPN, it looks for a network that it knows.** Apple's pages that we read name no way to see a VPN, so the
+question is turned round. The app tells the core one of three things, and **only "clear" searches:**
+
+| Answer | When |
+|---|---|
+| Clear | **Every active interface is on a short list of kinds known to be harmless,** and exactly one of them is a Wi-Fi or cable adapter with a usable IPv4 address and mask |
+| VPN | An interface shows for certain that one is on |
+| Unknown | Everything else: an interface that isn't on the list, two adapters, an address or a mask that is missing, there twice or can't be read |
+
+- **The list is made on a real iPad, not from memory.** `[NEEDS VERIFICATION: which interfaces an iPad has without any VPN.]` **If iPadOS
+  always keeps tunnel adapters of its own, a list by kind would never say "clear".** Then it needs a sign that tells those from a VPN's, such
+  as whether one has an IPv4 address; without a reliable one, way 2 isn't released, and way 1 stays.
+- **A VPN for single apps may show nothing at all** `[NEEDS VERIFICATION]`. It counts here only if it takes Umbrapen's own
+  connections. Either a real iPad shows that the app sees it, or the maintainer accepts it in writing before way 2 is released.
 
 **Proposed for step 8, not for way 1:** tie the connections to the stored and the scanned address to Wi-Fi or cable too. Then the
 `key_id` doesn't go to a stranger in a company's network that uses the same addresses. First a real iPad has to show that the pen
@@ -242,7 +286,7 @@ still works while the iPad is itself the hotspot that the PC uses.
 ## The steps
 
 Tests first; each new test is seen to fail once. Way 1 is steps 1 to 6, way 2 is 7 to 10. **Built: 1 to 5,** the last in the app and in the
-PC's window. **Open: the part of step 6 by hand.**
+PC's window. **Open: the part of step 6 by hand.** Of way 2, step 7 is built, and no app uses it.
 
 | Step | What | The test it needs |
 |---|---|---|
@@ -252,10 +296,10 @@ PC's window. **Open: the part of step 6 by hand.**
 | 4. The core: the scan | As in way 1 | Key and `key_id` stay. The secret and the name are never sent. A wrong PC, silence, `Refused` and no connection leave the storage as it was. Silence asks, no connection doesn't. A yes pairs with the same code; an expired one says so. Two stored keys with one address move together, and the dead one is still dropped later; with two addresses only one moves. Tries here never count as silent. Storing fails: the pen works, the old address stays |
 | 5. The app, the PC's window, the words | The question comes after the try. "Done". The end of the 2 minutes with the iPad connected. No redirects, no proxy | **A server that answers with a redirect: the app doesn't follow it. With a proxy set on the iPad, the connection still goes straight to the PC,** or fails. Cancel keeps the pairing. The lines on the iPad stay. The pictures use the new address. No text has an address |
 | 6. Security review, then by hand | The false code, silent device included, gets a row in `threat-model.md`; ADR 0019 is changed. The maintainer changes the PC from cable to Wi-Fi and scans | Nothing critical or important. The iPad draws without "Allow", one entry in the list. After removing the iPad on the PC, the scan asks. **Again with a VPN on the PC, on the iPad and on both,** if the maintainer has one: the table above is corrected |
-| 7. The core: whom to try, and when | Rounds, order and limits, with a made-up network and clock | Each condition alone stops the automatic rounds. **Mobile data, a VPN, a doubt about a VPN and a larger range get no knock, also after a tap; a VPN that starts during a round ends it.** The range is never the VPN's. 12 a day also after a restart of the app. At most 3 devices a round get a handshake. Each reason to stop, stops |
-| 8. The app: the knock | Reads its adapter's address and range `[NEEDS VERIFICATION: that iPadOS gives both]`, looks for a VPN, connects tied to the adapter, and closes. The stored and the scanned address are tied to it too | **A device that listens gets not one byte from a knock,** and no `key_id` before it accepts the WebSocket. One that accepts nothing, or never answers, costs no more than the time limits; redirects and proxies as in step 5. On a real iPad: a VPN of each kind is recognised, 32 at a time work, how long a round takes, and **the pen works while the iPad is itself the PC's hotspot** |
-| 9. The PC under knocks | Together with a possible limit on new connections per address ([`release-listener-plan.md`](release-listener-plan.md)). It must leave room for what one iPad needs: a knock and a connection a round, and its usual tries | 254 knocks from one address, one after another and at once. **At once, all above 12 are refused: that is the limit per address at work, not a fault,** and a real search knocks at each PC only once a round. What counts is what follows: the places are free again, no wait has ended, no budget is used up, and the same iPad connects. Again on the release's listener, with the [check at the accept](own-network-check.md) |
-| 10. A security review of its own, then by hand | `PRIVACY.md` says that the app "connects only to the PC whose code you scanned": that becomes untrue and must name the search. A row in `threat-model.md`. The maintainer tries it at home, looks whether the router complains, and turns a VPN on the iPad on: **no search, and the VPN text** | Nothing critical or important, **or way 2 waits for a later release.** The iPad comes back after "Connect iPad" without a scan |
+| 7. The core: whom to try, when, and when to stop | `ClientSession.search`, with a made-up network and clock. No app calls it | Each condition alone stops it: a VPN, a doubt, a larger or broken network, the fourth tap. Each reason to stop, stops, with every knock closed. **254 open doors, and it still ends in time.** At most 3 devices and one stated address get a connection, one each. The usual tries rest. A single goodbye doesn't hold the iPad |
+| 8. The app: the knock and the words | Reads its adapter's address, mask and router `[NEEDS VERIFICATION: that iPadOS gives them]`, says clear, VPN or unknown, connects tied to the adapter, and closes. Tells the core of every change of the network. A knock that iPadOS would try again by itself is closed. The stored and the scanned address are tied to the adapter too. **Before any test build that can search:** the words above, the permission text of iPadOS, which must name the search, and `PRIVACY.md`, which says that the app "connects only to the PC whose code you scanned" | **A device that listens gets not one byte from a knock,** and no `key_id` before it accepts the WebSocket. One that accepts nothing, or never answers, costs no more than the time limits. **The tests for redirects and proxies of step 5, for the knock and for the connection after it.** On a real iPad: which interfaces it has without a VPN, a VPN of each kind gets no search, a refused local network and one that iPadOS still asks about, 32 at a time work, how long a search takes, and **the pen works while the iPad is itself the PC's hotspot** |
+| 9. The PC under knocks | Together with a possible limit on new connections per address ([`release-listener-plan.md`](release-listener-plan.md)). It must leave room for what one iPad needs: a knock and a connection for each search, and its usual tries | 254 knocks from one address, one after another and at once. **At once, all above 12 are refused: that is the limit per address at work, not a fault,** and a real search knocks at each PC only once. What counts is what follows: the places are free again, no wait has ended, no budget is used up, and the same iPad connects. Again on the release's listener, with the [check at the accept](own-network-check.md) |
+| 10. A security review of its own, then by hand | Row 48 of `threat-model.md` is checked against what was built. The maintainer tries it at home, looks whether the router complains, and turns a VPN on the iPad on: **no search, and the VPN text** | Nothing critical or important, **or way 2 waits for a later release.** The iPad comes back after "Connect iPad" without a scan |
 
 **Step 5 must keep to this** (from the security review of steps 3 and 4):
 
@@ -270,6 +314,25 @@ PC's window. **Open: the part of step 6 by hand.**
 - The question never says that this is surely the person's own PC.
 - `tick()` goes on while the question is open: only it drops the secret when the 2 minutes are over.
 
+**Step 8 must keep to this** (from the security review of step 7):
+
+1. `search()` is called only from the button's action. **`onEnd` can run before it returns true,** so the app notes that it searches
+   before the call, and takes that back when it returns false.
+2. `.clear` is built in one place, from a list made on a real iPad, and read fresh before each search. All else is `.unknown`. **For
+   that list the app shows the adapters of the iPad under Measurements,** names and kinds only, no address.
+3. The path monitor runs before the network is read, and its path is compared again after the start. Any change stops the search, also one
+   with the same addresses.
+4. The network and the knocker come from the same reading. The WebSocket after an open door and the one to a stated address are tied
+   to that adapter too.
+5. The session is never called from inside `knock` or `cancel`, except by `onAnswer`. All of it runs on one actor. The core bears a
+   stop from there all the same.
+6. `.localNetworkRefused` is only for iPadOS's own positive sign.
+7. A knock sends no byte and never tries again. One that waits is closed. `cancel()` and `deinit` close it.
+8. No redirects and no proxy, for the knock and for the connection.
+9. One `ClientSession` for the app's life, or the count of searches begins anew.
+10. The words, the permission text and `PRIVACY.md` come before any build that can search.
+11. The VPN for single apps is shown on an iPad, or accepted in writing.
+
 A line in the iPad's log, "Connected at a new address", without the address, tells how often this happens, and whether by scan or
 by search.
 
@@ -277,7 +340,7 @@ by search.
 
 - How the app can tell for sure that a VPN is on. It decides whether way 2 can be released.
 - How VPN programs treat the home network in practice, on the PC and on the iPad.
-- How routers, security programs and Apple's reviewers see the search, and how long a round takes on a real iPad.
+- How routers, security programs and Apple's reviewers see the search, and how long it takes on a real iPad.
 - Whether 1 s is enough for a PC on weak Wi-Fi.
 - How often addresses change for our users.
 

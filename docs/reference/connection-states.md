@@ -42,6 +42,10 @@ stateDiagram-v2
 Stopped with a question: a yes goes on to Pairing, a no back to the stored address
 ([`spec-v0.md`](../protocol/spec-v0.md) §5, "The PC's address").
 
+**A search for the PC** ([`find-the-pc-again.md`](../find-the-pc-again.md), way 2; no app uses it yet) begins in Connecting or Waiting,
+counts as Connecting for 30 s at most, and leads to Connected or Waiting. The walk doesn't search, so no test compares this
+paragraph.
+
 ## Mirroring
 
 It needs the session: whatever takes that away takes the picture away too.
