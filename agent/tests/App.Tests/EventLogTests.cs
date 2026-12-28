@@ -98,8 +98,8 @@ public sealed class EventLogTests : IDisposable
 
         Assert.Equal([LogEvent.Disconnected, LogEvent.Disconnected], File1().Read(UtcNow).Select(e => e.What));
 
-        // And it goes for good.
-        File1().Trim(UtcNow);
+        // And it goes for good. The program tries again later when a scanner has the file open.
+        BusyFile.DoWhenFree(() => File1().Trim(UtcNow));
         Assert.Equal(Good + Good, File.ReadAllText(LogPath));
     }
 
@@ -117,7 +117,8 @@ public sealed class EventLogTests : IDisposable
         Assert.InRange(lines.Count, 1, EventFile.MaxBytes / 26);
         Assert.Equal(LogEvent.Connected, lines[^1].What);
 
-        File1().Add(new EventLine(UtcNow, LogEvent.Paused, StrokeLoss.None), UtcNow);
+        // It is made small first, and only then is the line added: a try that failed has added nothing.
+        BusyFile.DoWhenFree(() => File1().Add(new EventLine(UtcNow, LogEvent.Paused, StrokeLoss.None), UtcNow));
 
         Assert.InRange(new FileInfo(LogPath).Length, 1, EventFile.MaxBytes);
         Assert.Equal(
@@ -133,8 +134,8 @@ public sealed class EventLogTests : IDisposable
             "2026-12-24T11:00:00Z 1 0\n"
                 + string.Concat(Enumerable.Repeat("2026-12-24T11:58:00Z 11 0\n", (EventFile.MaxBytes / 26) - 1)));
 
-        file.Add(new EventLine(UtcNow, LogEvent.Connected, StrokeLoss.None), UtcNow);
-        file.Add(new EventLine(UtcNow, LogEvent.Paused, StrokeLoss.None), UtcNow);
+        BusyFile.DoWhenFree(() => file.Add(new EventLine(UtcNow, LogEvent.Connected, StrokeLoss.None), UtcNow));
+        BusyFile.DoWhenFree(() => file.Add(new EventLine(UtcNow, LogEvent.Paused, StrokeLoss.None), UtcNow));
 
         var lines = file.Read(UtcNow);
         Assert.InRange(new FileInfo(LogPath).Length, EventFile.MaxBytes / 2, EventFile.MaxBytes);
@@ -150,7 +151,7 @@ public sealed class EventLogTests : IDisposable
             LogPath,
             "2026-12-17T11:00:00Z 1 0\n" + string.Concat(Enumerable.Repeat("2026-12-24T11:58:00Z 11 0\n", Newer)));
 
-        File1().Trim(UtcNow);
+        BusyFile.DoWhenFree(() => File1().Trim(UtcNow));
 
         Assert.Equal(Newer, File1().Read(UtcNow).Count);
         Assert.Equal(Newer * 26, new FileInfo(LogPath).Length);

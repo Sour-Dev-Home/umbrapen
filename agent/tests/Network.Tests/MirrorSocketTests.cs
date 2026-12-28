@@ -91,7 +91,14 @@ public sealed partial class MirrorSocketTests
 
         Assert.Equal(2, mirror.Pictures.Made);
         await mirror.AnswerAsync();
-        await mirror.ReceiveAsync();
+        // An answer that lands between the look for a picture and the one for a keep-alive lets a keep-alive go first. That
+        // takes the only place, and the picture goes after the next answer.
+        if (PictureCodec.IsKeepAlive(await mirror.ReceiveAsync()))
+        {
+            await mirror.AnswerAsync();
+            Assert.False(PictureCodec.IsKeepAlive(await mirror.ReceiveAsync()));
+        }
+
         Assert.Equal(3, mirror.Pictures.Made);
     }
 
@@ -375,7 +382,8 @@ public sealed partial class MirrorSocketTests
         // The source is gone before the iPad hears of the pause, and nobody asks it for anything while it lasts.
         Assert.Equal([3], await mirror.ReceiveAsync());
         Assert.True(mirror.Pictures.IsDisposed);
-        AssertEmpty(mirror.Mirroring.Buffers);
+        // Emptied before "paused" is written into them, and once more after it has gone, which may be after it came here.
+        await Listening.Eventually(() => IsEmpty(mirror.Mirroring.Buffers));
         await mirror.AnswerAsync();
         var asked = mirror.Pictures.Asked;
         mirror.Pictures.IsStill = false;
@@ -439,11 +447,10 @@ public sealed partial class MirrorSocketTests
         Assert.True(mirror.Listening.Server.CurrentMirroring!.CanBind);
     }
 
-    private static void AssertEmpty(PictureBuffers buffers)
-    {
-        Assert.False(buffers.Inside.AsSpan().ContainsAnyExcept((byte)0));
-        Assert.False(buffers.Packet.AsSpan().ContainsAnyExcept((byte)0));
-    }
+    private static void AssertEmpty(PictureBuffers buffers) => Assert.True(IsEmpty(buffers));
+
+    private static bool IsEmpty(PictureBuffers buffers) =>
+        !buffers.Inside.AsSpan().ContainsAnyExcept((byte)0) && !buffers.Packet.AsSpan().ContainsAnyExcept((byte)0);
 
     [Fact]
     public async Task Closing_the_listener_closes_the_picture_connection()
