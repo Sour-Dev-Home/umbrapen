@@ -157,6 +157,10 @@ public sealed class PageLeakTests
             // It sends nothing any more.
             desk.Later(4_000);
             Assert.False(desk.Window.IsConnected);
+            // As the port says of every connection that ends, here and in Visit.
+            desk.Server.Ended(client);
+            // Only the iPad that was paired at the start. One more every other time would be just within the limit.
+            Assert.Equal(1, desk.Server.Proofs);
         }
         else
         {
@@ -267,6 +271,7 @@ public sealed class PageLeakTests
         {
             Shows(WindowPage.Question);
             model.Answer(allow: false);
+            desk.Server.Ended(refused);
         }
 
         using (var lost = desk.Asks())
@@ -274,6 +279,7 @@ public sealed class PageLeakTests
             lost.Send(desk.Server, seq => new Message.Bye(seq, 1));
             desk.Refresh();
             Shows(WindowPage.Failed);
+            desk.Server.Ended(lost);
         }
 
         using (var other = desk.Asks())
@@ -290,6 +296,7 @@ public sealed class PageLeakTests
         Shows(WindowPage.Home);
         model.SetPaused(false);
         desk.Later(2_000);
+        desk.Server.Ended(client);
 
         void Shows(WindowPage page)
         {
@@ -303,6 +310,8 @@ public sealed class PageLeakTests
         {
             Links = () => Subscribers.Of(
                     desk.Window, desk.Window.Pen, desk.Window.Delay!, desk.Window.ProblemReport!)
+                // An iPad that is gone, but that the server was never told of, stays with all its keys.
+                + desk.Server.Proofs
                 + Application.Current.Resources.MergedDictionaries.Count + Application.Current.Windows.Count + Timers(),
         };
 
