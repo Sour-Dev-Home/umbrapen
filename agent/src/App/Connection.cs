@@ -208,6 +208,7 @@ internal sealed partial class Connection(
     {
         _expected.Clear();
         _expected[key] = new Expected(clock.NowMicros);
+        _isAwaiting = true;
         KnowKeys(Keys());
     }
 
@@ -255,9 +256,9 @@ internal sealed partial class Connection(
                 new Expected(nowUs, status.IsWithheld ? null : status.Withholdings);
         }
 
-        return status.Pairing != PairingStep.None
-            || (keys.Count > 0 && nowUs < WaitsUntilUs)
-            || IsAnyExpected(keys, nowUs);
+        var isAwaiting = IsAnyExpected(keys, nowUs);
+        _isAwaiting = isAwaiting;
+        return status.Pairing != PairingStep.None || (keys.Count > 0 && nowUs < WaitsUntilUs) || isAwaiting;
     }
 
     /// <summary>
@@ -375,6 +376,7 @@ internal sealed partial class Connection(
         _ports = new Ports(null, ports.Refused);
         _waiting = null;
         _expected.Clear();
+        _isAwaiting = false;
         ports.Open?.Close(reason);
     }
 

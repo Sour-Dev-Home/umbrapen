@@ -1,4 +1,5 @@
 using Umbrapen.Platform;
+using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App;
@@ -24,6 +25,13 @@ internal sealed partial class Connection
     /// <summary>Until when the port is open for any paired iPad, or null.</summary>
     public long? WaitsUntilUs => _waiting?.UntilUs;
 
+    /// <summary>
+    /// Whether the port is open for an iPad that lost its connection, was sent away by a pause or was just paired, and
+    /// for no code: what "Stop waiting" ends without a click before it. As the last look found it.
+    /// </summary>
+    public bool IsAwaiting => _isAwaiting && server.Status.Pairing == PairingStep.None;
+
+    private volatile bool _isAwaiting;
     private volatile WaitEnd _lastEnd;
     private long _sessionsAtClick;
 
@@ -73,18 +81,34 @@ internal sealed partial class Connection
     }
 
     /// <summary>
-    /// "Stop waiting": closes the port, unless an iPad has connected in the meantime, while the wait still held.
+    /// "Stop waiting": closes the port and forgets every iPad that was waited for. One that has connected in the
+    /// meantime, while the wait or its own time still held, stays. A pairing code is left alone.
     /// </summary>
     public void StopWaiting()
     {
         lock (_turn)
         {
-            if (_waiting is not { } waiting)
+            // Also when the port stays or is closed already: a return that no look has seen must not open it.
+            _pauses.Cancel();
+            var waiting = _waiting;
+            var status = server.Status;
+            if (waiting is null && (Port is null || status.Pairing != PairingStep.None))
                 return;
             _waiting = null;
-            var status = server.Status;
-            if (!IsLetInBy(waiting, status))
+            var isStaying = status is { ConnectedKeyId: not null, Start: { } start }
+                && (waiting is null ? IsLetInWithoutWait(start) : IsLetInBy(waiting, status));
+            if (isStaying)
+            {
+                // Only that one is still expected, also for the next look, which would cut one that nothing let in.
+                _expected.Clear();
+                Expect(status);
+                _isAwaiting = false;
+            }
+            // Without a wait, the next look judges one that nothing let in.
+            else if (waiting is not null || status.ConnectedKeyId is null)
+            {
                 CloseWithoutGoodbye();
+            }
         }
     }
 
@@ -134,15 +158,26 @@ internal sealed partial class Connection
     /// </summary>
     private bool IsLetInBy(Waiting waiting, ServerStatus status)
     {
-        if (status is not { ConnectedKeyId: { } connected, Start: { } start }
+        if (status is not { ConnectedKeyId: not null, Start: { } start }
             || (WhyOver(waiting, status) != WaitEnd.None && !IsLetInWithoutWait(start)))
         {
             return false;
         }
 
-        // Not now: it may be from before a sleep, and only the server's next tick ends it.
-        _expected[Convert.ToHexString(connected)] = new Expected(start.AtUs, start.Withholdings);
+        Expect(status);
         return true;
+    }
+
+    /// <summary>Gives the connected iPad its time, from when it came.</summary>
+    private void Expect(ServerStatus status)
+    {
+        // Not now: it may be from before a sleep, and only the server's next tick ends it. With the pen taken away, as
+        // in the second after an unlock, only the short time follows.
+        if (status is { ConnectedKeyId: { } connected, Start: { } start })
+        {
+            _expected[Convert.ToHexString(connected)] =
+                new Expected(start.AtUs, status.IsWithheld ? null : start.Withholdings);
+        }
     }
 
     /// <summary>The window says why that iPad was cut, as if none had come since the click.</summary>

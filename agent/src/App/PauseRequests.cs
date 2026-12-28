@@ -51,6 +51,20 @@ internal sealed class PauseRequests
         }
     }
 
+    /// <summary>
+    /// "Stop waiting": no iPad comes back, also not one that was resumed for since the last <see cref="Take"/>. A pause
+    /// that is still on keeps its own answer: it was made after the screen that was clicked.
+    /// </summary>
+    public void Cancel()
+    {
+        lock (_turn)
+        {
+            // Resume clears it when an iPad is to come back.
+            if (!_isStopAsked)
+                (_returning, _isReturnAsked) = (null, false);
+        }
+    }
+
     /// <summary>The iPad is back, or its time is over. A pause in the meantime keeps its own answer.</summary>
     public void Forget()
     {

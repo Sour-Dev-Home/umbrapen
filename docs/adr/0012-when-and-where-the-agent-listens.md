@@ -40,7 +40,9 @@ code's life. Mirroring keeps its own times (ADR 0016): an iPad away for over a m
 - **A device in between** ([`find-the-pc-again.md`](../find-the-pc-again.md), "What is left for a device in between") gets no new
   way in. While the app is open it could already hold the port open without end. Now one passed-on connection every 10 minutes
   is enough, and the port stays open 10 minutes after the last one.
-- The window says "Waiting for your iPad" in that time and shows no "Stop waiting". "Pause" or quitting closes the port.
+- The window says "Waiting for your iPad" in that time. **Decided by the maintainer on 2026-12-28:** it offers "Stop
+  waiting" there, as after "Connect iPad" ([0018](0018-waiting-for-a-paired-ipad.md)), also in the 2 minutes after a pause.
+  It closes the port at once and forgets every iPad that was waited for, so only a click opens it again.
 
 ## Consequences
 

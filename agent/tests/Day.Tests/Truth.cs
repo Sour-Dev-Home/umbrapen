@@ -75,6 +75,9 @@ internal sealed class Truth(DayClock clock)
     // second is sent away again.
     private bool _isStopDue;
 
+    // A lock or a sleep has taken time from an iPad, and the connection hasn't looked since.
+    private bool _isLookDue;
+
     public Dictionary<string, KeyState> Keys { get; } = [];
 
     public bool IsPaused { get; private set; }
@@ -224,6 +227,36 @@ internal sealed class Truth(DayClock clock)
 
     public void Resumed() => (IsPaused, _isReturnDue) = (false, true);
 
+    /// <summary>
+    /// "Stop waiting": nothing opens without a click from now on, and only an iPad that is connected is still expected.
+    /// </summary>
+    public void StoppedWaiting()
+    {
+        ClickEnded();
+        _returning = null;
+        if (!IsConnected)
+        {
+            PortClosed();
+            return;
+        }
+
+        foreach (var other in _seenUs.Keys.Where(id => id != Current!.Id).ToList())
+        {
+            _seenUs.Remove(other);
+            _lookedAtUs.Remove(other);
+        }
+    }
+
+    /// <summary>
+    /// Whether an iPad may be waited for without a click: a paired one within its time, or one that a pause sent away
+    /// and whose return is due. At the edges, and after a pause, a lock, a sleep or a removal until the connection has
+    /// looked, it says yes for longer.
+    /// </summary>
+    public bool MayAwaitAnIPad => !IsPaused && !IsCodeAlive && (_isStopDue || _removedSeenUs > long.MinValue / 2
+        || (_isReturnDue && _returning is { } returning && IsPaired(returning))
+        || _seenUs.Any(seen => IsPaired(seen.Key)
+            && (_isLookDue || clock.NowMicros - seen.Value <= Away(_longOver, seen.Key) + LookUs)));
+
     /// <summary>The connection has looked at what was asked of it.</summary>
     public void Looked()
     {
@@ -234,7 +267,7 @@ internal sealed class Truth(DayClock clock)
             _longOver.Add(returning);
             _lookedLongOver.Add(returning);
         }
-        (_isStopDue, _isReturnDue, _hasUserLeft) = (false, false, false);
+        (_isStopDue, _isReturnDue, _hasUserLeft, _isLookDue) = (false, false, false, false);
         _removedSeenUs = long.MinValue / 2;
         if (!IsConnected)
             return;
@@ -389,6 +422,7 @@ internal sealed class Truth(DayClock clock)
     private void Hold(int ticks)
     {
         HeldTicks = ticks;
+        _isLookDue = true;
         _longOver.UnionWith(_seenUs.Keys);
         _lookedLongOver.UnionWith(_lookedAtUs.Keys);
         if (Current is { } current)

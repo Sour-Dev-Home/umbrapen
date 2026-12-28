@@ -76,7 +76,7 @@ public sealed partial class WindowModelTests
         _network.RefuseFromOutside();
         Refresh();
         FallsSilent();
-        Assert.Equal(HomeState.Open, _window.Home);
+        Assert.Equal(HomeState.Waiting, _window.Home);
         _window.SetPaused(true);
         _network.RefuseFromOutside();
         Refresh();
@@ -152,7 +152,7 @@ public sealed partial class WindowModelTests
         _connection.Tick();
         _network.RefuseFromOutside();
         Refresh();
-        Assert.Equal((WindowPage.Home, HomeState.Open, null), (_window.Page, _window.Home, _window.KeptOutText));
+        Assert.Equal((WindowPage.Home, HomeState.Waiting, null), (_window.Page, _window.Home, _window.KeptOutText));
         _window.AddDevice();
         _network.RefuseFromOutside();
         Refresh();
@@ -259,7 +259,7 @@ public sealed partial class WindowModelTests
         _network.IsBroken = true;
         FallsSilent();
 
-        Assert.Equal((HomeState.Open, NotAccepting), (_window.Home, _window.KeptOutText));
+        Assert.Equal((HomeState.Waiting, NotAccepting), (_window.Home, _window.KeptOutText));
     }
 
     /// <summary>"Add iPad" would end its connection, so nobody is sent there, and the list says what it would do.</summary>
@@ -509,10 +509,10 @@ public sealed partial class WindowModelTests
 
         Refresh();
         // Not yet: usually the port closes with the code, a moment later.
-        Assert.Equal((HomeState.Open, null), (_window.Home, _window.KeptOutText));
+        Assert.Equal((HomeState.Waiting, null), (_window.Home, _window.KeptOutText));
         _connection.Tick();
         Passes(2_000);
-        Assert.Equal((HomeState.Open, NotAccepting), (_window.Home, _window.KeptOutText));
+        Assert.Equal((HomeState.Waiting, NotAccepting), (_window.Home, _window.KeptOutText));
         _window.CloseWindow();
         Refresh();
         Assert.Equal(NotAccepting, _window.KeptOutText);
@@ -668,6 +668,8 @@ public sealed partial class WindowModelTests
         _server.Disconnect(ByeReason.None);
         _network.IsBroken = false;
         _network.Network = new HomeNetwork.Several();
+        // Ends the wait for the iPad that was lost, and with it "Stop waiting".
+        _connection.Tick();
         Refresh();
         ButtonsSettle();
         _window.ConnectDevice();

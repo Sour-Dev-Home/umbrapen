@@ -266,16 +266,16 @@ internal sealed partial class Day
 
     private void StopWaiting()
     {
-        pc.Pass(DayClock.Second);
+        // Sometimes at once: the connection may not have looked since a pause or what came before.
+        if (!OneIn(3))
+            pc.Pass(DayClock.Second);
         LookAtTheButtons();
         if (Window.WaitingText is null)
             return;
         ClickTwice(() =>
         {
             Window.StopWaiting();
-            pc.Truth.ClickEnded();
-            if (!pc.Truth.IsConnected)
-                pc.Truth.PortClosed();
+            pc.Truth.StoppedWaiting();
         });
     }
 

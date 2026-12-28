@@ -61,7 +61,10 @@ internal sealed partial class RunningUmbrapen
         var (truth, isWaiting) = (_pc.Truth, Window.Home == HomeState.Waiting);
         if (!truth.IsClickOpen)
         {
-            Require(!isWaiting || truth.HasClickJustEnded, "It waits, and nobody asked for it");
+            // Without a click it waits for an iPad that was here, with the port open and no code.
+            Require(
+                !isWaiting || truth.HasClickJustEnded || (Port is not null && truth.MayAwaitAnIPad),
+                "It waits, and nobody asked for it, nor was an iPad just here");
             Require(
                 Window.HomeTitle != "Stopped waiting" || !truth.HasIpadComeSinceClick,
                 "It says that it stopped waiting, and an iPad has come since the click");
@@ -69,7 +72,7 @@ internal sealed partial class RunningUmbrapen
         }
 
         // Over, but the port is still open for an iPad that has only just gone. The window says it after that.
-        if (Window.Home == HomeState.Open && truth.MayStopWaiting)
+        if (Window.Home is HomeState.Open or HomeState.Waiting && truth.MayStopWaiting)
             return;
         if (isWaiting)
         {

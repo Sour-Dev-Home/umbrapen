@@ -9,10 +9,16 @@ internal enum HomeState
     /// <summary>None is connected, and none can connect before the user presses a button.</summary>
     Idle,
 
-    /// <summary>The port is open for a moment, as after a pause, but nobody asked to wait.</summary>
+    /// <summary>
+    /// The port is open for a moment and nothing is waited for, as after a cancelled code, or until the connection has
+    /// looked at what has just happened.
+    /// </summary>
     Open,
 
-    /// <summary>The wait that "Connect iPad" and the start begin (ADR 0018).</summary>
+    /// <summary>
+    /// An iPad can connect and "Stop waiting" ends that: the wait that "Connect iPad" and the start begin (ADR 0018),
+    /// and the time of one that lost its connection, was sent away by a pause or was just paired (ADR 0012).
+    /// </summary>
     Waiting,
 
     /// <summary>An iPad has the pen.</summary>
