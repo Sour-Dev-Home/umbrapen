@@ -101,6 +101,197 @@ public sealed partial class WaitingTests
         Closed();
     }
 
+    /// <summary>"Stop waiting" without a click on "Connect iPad" before it (ADR 0012, 2026-12-28).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Stop_waiting_after_a_lost_connection_closes_the_port_and_keeps_the_pairing(bool saysGoodbye)
+    {
+        LoseTheIPad(saysGoodbye);
+        Later(300);
+        Assert.True(_connection.IsAwaiting);
+
+        _connection.StopWaiting();
+
+        Closed();
+        Later(700);
+        Closed();
+        Assert.Single(_network.Opened);
+        Assert.False(_connection.IsAwaiting);
+        Assert.Single(_store.Devices);
+        Assert.Null(_connection.StartWaiting());
+        Connect(DeviceId);
+        Assert.Equal(DeviceId, _server.Status.ConnectedKeyId);
+    }
+
+    [Fact]
+    public void Stop_waiting_forgets_both_of_two_lost_iPads()
+    {
+        byte[] other = [.. Enumerable.Repeat((byte)8, 16)];
+        LoseTheIPad();
+        Pair(other);
+        Connect(other);
+        Later(1);
+        _server.Disconnect(ByeReason.None);
+        Later(1);
+
+        _connection.StopWaiting();
+
+        Closed();
+        Later(5);
+        Closed();
+    }
+
+    [Fact]
+    public void After_Stop_waiting_no_later_pause_opens_the_port_for_that_iPad()
+    {
+        Pair(DeviceId);
+        _connection.StartWaiting();
+        Connect(DeviceId);
+        Later(1);
+        Pause();
+        Later(1);
+        Resume();
+        Later(1);
+
+        _connection.StopWaiting();
+
+        Closed();
+        Pause();
+        Later(1);
+        Resume();
+        Later(1);
+        Closed();
+    }
+
+    [Fact]
+    public void An_iPad_that_connects_in_the_moment_of_Stop_waiting_stays_connected()
+    {
+        LoseTheIPad();
+        Later(300);
+        Connect(DeviceId);
+
+        _connection.StopWaiting();
+        Later(1);
+
+        Assert.True(_connection.IsOpen);
+        Assert.Equal(DeviceId, _server.Status.ConnectedKeyId);
+    }
+
+    /// <summary>Found by the security review: Ctrl+Alt+P twice between two looks.</summary>
+    [Fact]
+    public void Stop_waiting_cancels_a_return_that_no_look_has_seen()
+    {
+        Pair(DeviceId);
+        _connection.StartWaiting();
+        Connect(DeviceId);
+        Later(1);
+        Pause();
+        Resume();
+
+        _connection.StopWaiting();
+        Later(1);
+
+        Closed();
+    }
+
+    [Fact]
+    public void An_iPad_that_stays_at_Stop_waiting_leaves_no_return_for_the_one_from_the_pause()
+    {
+        byte[] other = [.. Enumerable.Repeat((byte)8, 16)];
+        Pair(DeviceId);
+        Pair(other);
+        _connection.StartWaiting();
+        Connect(DeviceId);
+        Later(1);
+        Pause();
+        Resume();
+        Connect(other);
+
+        _connection.StopWaiting();
+        Later(1);
+        _server.Disconnect(ByeReason.None);
+        Assert.True(_store.Remove(other));
+        Later(1);
+
+        Closed();
+    }
+
+    [Fact]
+    public void Stop_waiting_forgets_the_other_of_two_iPads_when_one_has_just_come_back()
+    {
+        byte[] other = [.. Enumerable.Repeat((byte)8, 16)];
+        LoseTheIPad();
+        Pair(other);
+        Connect(other);
+        Later(1);
+        _server.Disconnect(ByeReason.None);
+        Later(1);
+        Connect(DeviceId);
+
+        _connection.StopWaiting();
+        Later(1);
+        Assert.Equal(DeviceId, _server.Status.ConnectedKeyId);
+        _server.Disconnect(ByeReason.None);
+        Assert.True(_store.Remove(DeviceId));
+        Later(1);
+
+        Closed();
+    }
+
+    [Fact]
+    public void An_iPad_that_nothing_let_in_does_not_stay_at_Stop_waiting()
+    {
+        LoseTheIPad();
+        Later(300);
+        UserGoes("a lock");
+        var client = Client(DeviceId);
+        _world.Activate(_server, client);
+        Assert.NotNull(_server.Status.ConnectedKeyId);
+
+        _connection.StopWaiting();
+        _connection.Tick();
+
+        Closed();
+        Assert.Null(_server.Status.ConnectedKeyId);
+        Assert.DoesNotContain(client.Messages(), message => message is Message.Bye);
+    }
+
+    [Fact]
+    public void Stop_waiting_leaves_a_pairing_code_alone()
+    {
+        LoseTheIPad();
+        Later(300);
+        Assert.IsType<PairingStart.Ready>(_connection.StartPairing());
+        Assert.False(_connection.IsAwaiting);
+
+        _connection.StopWaiting();
+
+        Assert.True(_connection.IsOpen);
+    }
+
+    [Fact]
+    public void Stop_waiting_right_after_an_unlock_leaves_two_minutes_to_an_iPad_that_has_just_come()
+    {
+        LoseTheIPad();
+        _world.IsOpen = false;
+        Later(1);
+        _world.IsOpen = true;
+        _world.NowMicros += 100 * World.Ms;
+        _server.Tick();
+        Assert.True(_server.Status.IsWithheld);
+        Assert.Null(_connection.StartWaiting());
+        Connect(DeviceId);
+
+        _connection.StopWaiting();
+        _server.Disconnect(ByeReason.None);
+
+        Later(119);
+        Assert.True(_connection.IsOpen);
+        Later(2);
+        Closed();
+    }
+
     /// <summary>ADR 0012's other row: what a pause sent away has 2 minutes, not 10.</summary>
     [Theory]
     [InlineData(119, true)]

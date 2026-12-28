@@ -1,3 +1,5 @@
+using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using Umbrapen.Platform;
 using Umbrapen.Session.Sessions;
@@ -520,6 +522,47 @@ public sealed partial class WindowModelTests
         Assert.NotNull(_window.WaitingText);
     }
 
+    [Fact]
+    public void The_window_offers_Stop_waiting_after_a_lost_connection()
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        ConnectPaired();
+        TicksForASecond();
+        Assert.Equal(HomeState.Connected, _window.Home);
+
+        _server.Disconnect(ByeReason.None);
+        TicksForASecond();
+
+        Assert.Equal((HomeState.Waiting, "Waiting for your iPad", WaitingWords), Says());
+        Assert.False(_window.CanConnect);
+
+        ButtonsSettle();
+        _window.StopWaiting();
+
+        Assert.Equal((HomeState.Idle, "No iPad is connected"), (_window.Home, _window.HomeTitle));
+        Assert.Equal(("Not connected", true, 0), (_window.Status, _window.CanConnect, _network.OpenPorts));
+        TicksForASecond();
+        Assert.Equal((HomeState.Idle, 0), (_window.Home, _network.OpenPorts));
+        Assert.Single(_window.Devices);
+    }
+
+    [Fact]
+    public void The_window_does_not_offer_Stop_waiting_while_a_code_shows()
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        ConnectPaired();
+        TicksForASecond();
+        _server.Disconnect(ByeReason.None);
+        TicksForASecond();
+
+        _window.AddDevice();
+
+        Assert.Equal((WindowPage.Code, null), (_window.Page, _window.WaitingText));
+        Assert.NotEqual(HomeState.Waiting, _window.Home);
+    }
+
     private void PairWithoutConnecting()
     {
         Assert.True(((IDeviceKeys)_store).TryAdd([.. Enumerable.Repeat((byte)7, 16)], new byte[32], "iPad"));
@@ -561,6 +604,39 @@ public sealed partial class WindowModelTests
         _world.NowMicros += TooSoonMs * World.Ms;
         Click(Named("Stop waiting"));
         Assert.Null(_window.WaitingText);
+
+        // The same button after a lost connection, without a click before it.
+        ButtonsSettle();
+        // The pictures took a while without a tick: the server has to find the PC ready again.
+        TicksForASecond();
+        TicksForASecond();
+        Click(Named("Connect iPad"));
+        Assert.Equal(1, _network.OpenPorts);
+        ConnectPaired();
+        TicksForASecond();
+        Assert.Equal(HomeState.Connected, _window.Home);
+        _server.Disconnect(ByeReason.None);
+        TicksForASecond();
+        ButtonsSettle();
+        Assert.Equal(HomeState.Waiting, _window.Home);
+        shows("home-lost", ["Waiting for your iPad", "Stop waiting", "Add iPad", "Pause"]);
+        // The size at which the window opens. In the smallest one "Pause" wraps, as after "Connect iPad".
+        var page = new PageRenderer(_window, 384, 561);
+        _ = page.Render("home-lost-row");
+        Button[] row = [Shown("Stop waiting"), Shown("Add iPad"), Shown("Pause")];
+        Button Shown(string text) => page.All<Button>().Single(b => Equals(b.Content, text));
+        // One row, without wrapping.
+        Assert.Single(row.Select(b => page.RectOf(b).Top).Distinct());
+        // The first is where the keyboard goes, and a screen reader says the same word.
+        Assert.Equal("Stop waiting", Assert.Single(page.All<HomePage>()).NextButton()?.Content);
+        Assert.True(row[0] is { Focusable: true, IsTabStop: true });
+        Assert.Equal("Stop waiting", new ButtonAutomationPeer(row[0]).GetName());
+        Assert.DoesNotContain(
+            page.All<Button>(), b => Equals(b.Content, "Connect iPad") && b.Visibility == Visibility.Visible);
+        page.LetGo();
+
+        Click(Named("Stop waiting"));
+        Assert.Equal((HomeState.Idle, 0), (_window.Home, _network.OpenPorts));
         Assert.True(_store.Remove([.. Enumerable.Repeat((byte)7, 16)]));
         Refresh();
 

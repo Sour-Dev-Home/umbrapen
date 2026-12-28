@@ -8,7 +8,8 @@ awake and unlocked.
 1. Connect the iPad and the PC to the same home network, not a guest network or a phone's hotspot. If the app says "Allow
    the local network", allow it.
 2. Read what the PC and the iPad say, and do what the tables below say.
-3. On the PC, choose "Connect iPad" (a paired iPad; the PC waits 10 minutes) or "Add iPad" (a new one).
+3. On the PC, choose "Connect iPad" (a paired iPad; the PC waits 10 minutes) or "Add iPad" (a new one). If the
+   window already shows "Stop waiting", the PC is waiting: just open Umbrapen on your iPad.
 4. If your router or network changed, choose "Add iPad" and scan the new code.
 
 | The iPad says | Do this |

@@ -43,7 +43,7 @@ public sealed partial class WindowModelTests
         _window.SetPaused(false);
         _connection.Tick();
         Refresh();
-        Is(HomeState.Open, "Waiting for your iPad", "Open Umbrapen on your iPad.");
+        Is(HomeState.Waiting, "Waiting for your iPad", WaitingWords);
 
         void Is(HomeState home, string title, string text) =>
             Assert.Equal((home, title, text), (_window.Home, _window.HomeTitle, _window.HomeText));

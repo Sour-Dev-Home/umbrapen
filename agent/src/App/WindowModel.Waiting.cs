@@ -68,7 +68,8 @@ internal sealed partial class WindowModel
     private void FollowWaiting()
     {
         // The connection looks only once a second, and a pause or an iPad ends the wait at once.
-        var isWaiting = !IsPaused && !IsConnected && _connection.IsWaiting;
+        // After a click, or for an iPad that just lost its connection: the same words and buttons.
+        var isWaiting = !IsPaused && !IsConnected && (_connection.IsWaiting || _connection.IsAwaiting);
         WaitingText = isWaiting ? OpenOnTheIPad + ForTheTestPage : null;
         CanConnect = !IsPaused && !IsConnected && !isWaiting && Devices.Count > 0;
     }

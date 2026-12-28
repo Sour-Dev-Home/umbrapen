@@ -162,7 +162,7 @@ public sealed class EventLogTests : IDisposable
     {
         File.WriteAllText(LogPath, "2026-12-24T11:5");
 
-        File1().Add(new EventLine(UtcNow, LogEvent.Connected, StrokeLoss.None), UtcNow);
+        BusyFile.DoWhenFree(() => File1().Add(new EventLine(UtcNow, LogEvent.Connected, StrokeLoss.None), UtcNow));
 
         Assert.Equal(LogEvent.Connected, Assert.Single(File1().Read(UtcNow)).What);
     }
@@ -211,7 +211,7 @@ public sealed class EventLogTests : IDisposable
         // Nor through one that stands where the smaller file is made.
         File.WriteAllText(LogPath, Theirs);
         File.CreateSymbolicLink(LogPath + ".new", target);
-        file.Trim(UtcNow);
+        BusyFile.DoWhenFree(() => file.Trim(UtcNow));
         Assert.Equal(Theirs, File.ReadAllText(target));
         Assert.Single(file.Read(UtcNow));
     }
