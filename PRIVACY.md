@@ -5,12 +5,17 @@ Umbrapen has no accounts, no ads and no tracking. It is not released yet, and th
 ## What goes over the network
 
 Your iPad and your PC talk to each other over your home network. Umbrapen itself sends nothing to us or to anyone else,
-and the app connects only to the PC whose code you scanned. The iPad sends the pen (place, pressure, tilt, eraser), taps
+and your pen goes only to the PC whose code you scanned. The iPad sends the pen (place, pressure, tilt, eraser), taps
 and buttons, how you move the drawing area and its size, which pen features it has, timing figures and its name
 (normally just "iPad"), all encrypted.
 
 While it is open, the app keeps trying to reach your PC, also on other Wi-Fi networks; it stops when you leave the app. A
 random number for the pairing isn't encrypted, so on any network someone watching can recognise the iPad by it.
+
+**"Search for my PC":** only when you tap it, the iPad knocks once at each address of the network it is on (at most 253),
+without sending anything. You can do this up to 3 times in 10 minutes; closing the app starts the count again. Devices
+that answer (at most 4 for each tap) get the random number above, so that your PC can recognise the iPad. One that passes
+on your PC's answer can get it again. Others on this network can see the search, so use it only in your own network.
 
 **Your PC's screen on the iPad:** after you allow it on the PC, pictures of your main monitor go
 to the iPad, encrypted. Umbrapen doesn't save them. Only development builds have this so far.
@@ -53,7 +58,8 @@ Umbrapen never sends a report by itself; you read it first and send it yourself 
 It holds versions, the last 7 days of events (times, no dates, so it shows when you used Umbrapen) and what you write. The
 PC adds your monitors' number, size and scaling, and how many connections it turned away since Umbrapen started, never
 from where; the iPad adds its model and whether the Pencil showed pressure. Copied
-text follows your clipboard settings; so do the figures from "Copy measurements" on the iPad.
+text follows your clipboard settings; so do the figures from "Copy measurements" on the iPad. They also name the iPad's
+network adapters and their kinds, such as Wi-Fi, and so tell whether a VPN may be on, but no addresses.
 
 ## Apple and Microsoft
 
