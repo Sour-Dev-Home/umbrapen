@@ -162,8 +162,8 @@ describe("the page's connection", () => {
     expect(statusText("waiting")).toBe("Waiting for approval on your PC. Choose Allow there.");
   });
 
-  it.each(["unreachable", "gave-up"] as const)("says that the PC waits only 2 minutes, for %s", (status) => {
-    expect(statusText(status)).toContain("2 minutes");
+  it.each(["unreachable", "gave-up"] as const)("says that the PC waits only 10 minutes, for %s", (status) => {
+    expect(statusText(status)).toMatch(/10 minutes.*or less if the PC was locked or asleep/);
     expect(statusText(status)).toMatch(/Add iPad.*scan the new code/);
   });
 

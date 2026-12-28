@@ -24,7 +24,16 @@ internal sealed partial class Connection(
     SessionServer server, DeviceStore store, IClock clock, ConnectionParts parts, Action<ConnectionProblem> onLost)
     : IDisposable
 {
-    /// <summary>How long an iPad may be gone before the port closes.</summary>
+    /// <summary>
+    /// How long an iPad that lost its connection or said goodbye may be gone before the port closes (ADR 0012), as long
+    /// as nothing takes the pen away: as long as <see cref="WaitingUs"/>.
+    /// </summary>
+    internal const long LostPatienceUs = 600_000_000;
+
+    /// <summary>
+    /// The time that a lock or a sleep doesn't end: the first part of the one above, and all that an iPad has that a
+    /// pause sent away (ADR 0012) or that was just paired and hasn't connected yet.
+    /// </summary>
     internal const long PatienceUs = 120_000_000;
 
     private readonly Lock _turn = new();
@@ -36,7 +45,8 @@ internal sealed partial class Connection(
     private HashSet<string> _knownKeys = [];
     /// <summary>When those were read. A key that is new since then was paired after it.</summary>
     private long _knownSinceUs;
-    private readonly Dictionary<string, long> _lastSeenUs = [];
+    /// <summary>The iPads that were here or are to come, for which the port stays open for a while.</summary>
+    private readonly Dictionary<string, Expected> _expected = [];
     /// <summary>When it last looked whether the port is needed, and the server's count of departures then.</summary>
     private (long AtUs, long Departures) _lastLook;
     private bool _disposed;
@@ -193,11 +203,11 @@ internal sealed partial class Connection(
         WaitOnlyFor(key);
     }
 
-    /// <summary>Gives this iPad the full time, and no other from before the pause.</summary>
+    /// <summary>Gives this iPad the full time after a pause, and no other from before it.</summary>
     private void WaitOnlyFor(string key)
     {
-        _lastSeenUs.Clear();
-        _lastSeenUs[key] = clock.NowMicros;
+        _expected.Clear();
+        _expected[key] = new Expected(clock.NowMicros);
         KnowKeys(Keys());
     }
 
@@ -217,12 +227,12 @@ internal sealed partial class Connection(
         // A device that was just paired connects a moment later, so a new key counts as seen. Not now: the PC may have slept
         // since it was paired.
         foreach (var added in keys.Except(_knownKeys))
-            _lastSeenUs[added] = _knownSinceUs;
+            _expected[added] = new Expected(_knownSinceUs);
         KnowKeys(keys);
-        // Before a removed iPad is forgotten: another one may have come in its 2 minutes, before it was removed.
+        // Before a removed iPad is forgotten: another one may have come in its time, before it was removed.
         var wasLetIn = status.Start is { } began && IsLetInWithoutWait(began);
-        foreach (var removed in _lastSeenUs.Keys.Except(keys).ToList())
-            _lastSeenUs.Remove(removed);
+        foreach (var removed in _expected.Keys.Except(keys).ToList())
+            _expected.Remove(removed);
         if (status.ConnectedKeyId is { } connected)
         {
             // It came since FollowWaiting looked. The next look finds out whether the wait still held by then.
@@ -230,7 +240,7 @@ internal sealed partial class Connection(
                 return true;
             if (!wasLetIn && status is { Pairing: PairingStep.None, Start: { } start })
             {
-                // Not when only a code was cancelled or the 2 minutes ran out in that second: nothing to explain.
+                // Not when only a code was cancelled or an iPad's time ran out in that second: nothing to explain.
                 if (start.Departures != look.Departures || start.InDoubtBeforeUs > look.AtUs)
                     SayInterrupted(status);
                 return false;
@@ -240,7 +250,9 @@ internal sealed partial class Connection(
             // It may be a session from before a sleep, which must not count as seen now. The look after the tick knows.
             if (status.HasMissedTicks)
                 return true;
-            _lastSeenUs[Convert.ToHexString(connected)] = nowUs;
+            // With the pen taken away, as on a locked PC, only the short time follows.
+            _expected[Convert.ToHexString(connected)] =
+                new Expected(nowUs, status.IsWithheld ? null : status.Withholdings);
         }
 
         return status.Pairing != PairingStep.None
@@ -249,18 +261,28 @@ internal sealed partial class Connection(
     }
 
     /// <summary>
-    /// Whether an iPad was here less than 2 minutes before that. A removed one can't come back, so nothing waits for it.
+    /// Whether an iPad's time still ran then. A removed one can't come back, so nothing waits for it.
     /// </summary>
-    private bool IsAnyExpected(HashSet<string> keys, long atUs) =>
-        _lastSeenUs.Any(seen => keys.Contains(seen.Key) && atUs - seen.Value < PatienceUs);
+    private bool IsAnyExpected(HashSet<string> keys, long atUs)
+    {
+        var status = server.Status;
+        return _expected.Any(one => keys.Contains(one.Key)
+            && (atUs < one.Value.SeenUs + PatienceUs
+                // Every lock, sleep and gap is counted, so the longer time never comes back.
+                || (!status.IsWithheld && status.Withholdings == one.Value.Withholdings
+                    && atUs < one.Value.SeenUs + LostPatienceUs)));
+    }
 
     /// <summary>
-    /// Whether the port was open for this session when it began, other than for a wait: for a code, or because an iPad was
-    /// here less than 2 minutes before (ADR 0012), also one that was removed since the last look. After a sleep the port is
-    /// still open until the next look.
+    /// Whether the port was open for this session when it began, other than for a wait: for a code, or because an
+    /// iPad's time still ran (ADR 0012), also one that was removed since the last look. After a sleep the port is still
+    /// open until the next look.
     /// </summary>
     private bool IsLetInWithoutWait(SessionStart start) =>
-        start.HadCode || _lastSeenUs.Values.Any(seenUs => start.AtUs - seenUs < PatienceUs);
+        start.HadCode || _expected.Values.Any(one => start.AtUs < one.SeenUs + PatienceUs
+            // A gap that no tick has ended yet isn't counted then, but it shows.
+            || (start.Withholdings == one.Withholdings && start.InDoubtBeforeUs <= one.SeenUs
+                && start.AtUs < one.SeenUs + LostPatienceUs));
 
     /// <param name="only">The one adapter that will do, or null for any.</param>
     /// <param name="keepsBroken">Whether an open port stays also when it takes no connections.</param>
@@ -352,9 +374,16 @@ internal sealed partial class Connection(
         var ports = _ports;
         _ports = new Ports(null, ports.Refused);
         _waiting = null;
-        _lastSeenUs.Clear();
+        _expected.Clear();
         ports.Open?.Close(reason);
     }
+
+    /// <param name="SeenUs">When it was here last, or began to be expected.</param>
+    /// <param name="Withholdings">
+    /// What the server had counted then, for an iPad that was connected with the pen free. Its time is the longer one
+    /// while the count is the same. Null: only the short one.
+    /// </param>
+    private readonly record struct Expected(long SeenUs, long? Withholdings = null);
 
     /// <param name="Open">The open port, or null.</param>
     /// <param name="RefusedBefore">Whom the ports before it refused.</param>

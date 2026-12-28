@@ -448,6 +448,8 @@ public sealed class MirrorLimitsTests : IDisposable
     [Theory]
     [InlineData(-1, true)]
     [InlineData(0, false)]
+    // The PC's port now waits 10 minutes for that iPad (ADR 0012). The screen still needs a new question.
+    [InlineData(9 * Minute, false)]
     public void The_way_back_is_open_for_a_minute(long ms, bool isOpen)
     {
         // The PC notices the drop with the tick after 3 s, at 4 s here, and the minute runs from there.

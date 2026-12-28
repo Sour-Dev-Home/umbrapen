@@ -10,11 +10,37 @@
 
 | Decision | Chosen | Rejected | What we gave up | Revisit when |
 |---|---|---|---|---|
-| When it listens | **Only when needed:** from "Add iPad" until the code expires, the user cancels or pauses, or the iPad has been gone for 2 minutes | The whole time it runs | The iPad can't start a connection by itself. The Safari page forgets its key when it reloads, so it needs a new code anyway | The native app, which remembers its key |
+| When it listens | **Only when needed:** from "Add iPad" until the code expires, the user cancels or pauses, or the iPad has been gone for 10 minutes, 2 after a lock or a sleep (2 until 2026-12-28, [below](#longer-after-a-lost-connection-2026-12-28)). An earlier iPad's time goes on through "Add iPad": cancelled in its minute 5, the port stays open for it until minute 10 | The whole time it runs | The iPad can't start a connection by itself. The Safari page forgets its key when it reloads, so it needs a new code anyway | The native app, which remembers its key |
 | After a pause (added 2026-12-22, by the maintainer) | **Resuming opens the port again, for up to 2 minutes,** when an iPad was connected at the pause. It comes back with the key it has, without a new code or Allow | A new code after every pause, as first built | "Add iPad" is no longer the only thing that opens the port: the pause shortcut, the tray menu and the window's button do too | — |
 | At the start and on "Connect iPad" (added 2026-12-22) | See [0018](0018-waiting-for-a-paired-ipad.md): **10 minutes, for iPads that are already paired.** Every other condition here still applies | — | — | — |
 | On a public network | **It doesn't listen.** The window says so, with a button that opens Windows' network settings | Changing the setting for the user: it affects the whole PC | One step more | — |
 | Windows Firewall | **A script that the user reads and runs once as administrator.** It allows only the agent's program, one TCP port, private networks and the local subnet. A second script removes the rule | Windows' own pop-up | A manual step until there is an installer | The installer does both |
+
+## Longer after a lost connection (2026-12-28)
+
+**Decided by the maintainer on 2026-12-28:** after a lost connection the PC waits **10 minutes** instead of 2 for the paired
+iPad, as long as "Connect iPad" waits (ADR 0018). The same after the iPad says goodbye, which the app does when it leaves
+without showing the picture. **Why:** the maintainer closed the app, opened it again after the 2 minutes, and nothing
+connected.
+
+**The first 2 minutes are as before; a lock ends the rest.** A lock, another user, a sleep, a stall of over a second or the
+secure desktop of an administrator prompt ends the time beyond 2 minutes for good, by the signal that ends the wait of
+[ADR 0018](0018-waiting-for-a-paired-ipad.md). So on a locked PC the port is open for at most 2 minutes after the iPad left,
+and after unlocking nothing opens without a click. An iPad that connects after such an end and before the next look is cut, as
+in ADR 0018's row of 2026-12-26. An iPad that leaves while the PC is locked has 2 minutes.
+
+**Still 2 minutes:** after a pause (the row above), for an iPad that was just paired and hasn't connected yet, and a pairing
+code's life. Mirroring keeps its own times (ADR 0016): an iPad away for over a minute is asked about on the PC again.
+
+**The price:**
+
+- While nobody locks the PC and it stays awake, the port stays open 8 minutes longer to the home network after an iPad has
+  left. In that time a paired iPad, also a lost or stolen one, finds it open.
+- An administrator prompt is short and common, and ends the longer time too. Then it is one click on "Connect iPad".
+- **A device in between** ([`find-the-pc-again.md`](../find-the-pc-again.md), "What is left for a device in between") gets no new
+  way in. While the app is open it could already hold the port open without end. Now one passed-on connection every 10 minutes
+  is enough, and the port stays open 10 minutes after the last one.
+- The window says "Waiting for your iPad" in that time and shows no "Stop waiting". "Pause" or quitting closes the port.
 
 ## Consequences
 

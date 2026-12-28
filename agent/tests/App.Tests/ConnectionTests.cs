@@ -171,17 +171,17 @@ public sealed class ConnectionTests : IDisposable
     }
 
     [Fact]
-    public void A_device_that_is_gone_for_two_minutes_closes_the_port()
+    public void A_device_that_is_gone_for_ten_minutes_closes_the_port()
     {
         _connection.StartPairing();
         Connect();
-        Later(1);
+        Later(1, isServerTicking: true);
         _server.Disconnect(ByeReason.Finished);
         _server.HidePairingCode();
 
-        Later(119);
+        Later(599, isServerTicking: true);
         Assert.True(_connection.IsOpen);
-        Later(2);
+        Later(2, isServerTicking: true);
 
         Closed();
     }
@@ -193,9 +193,10 @@ public sealed class ConnectionTests : IDisposable
         Assert.True(((IDeviceKeys)_store).TryAdd(new byte[16], new byte[32], "iPad"));
         _server.HidePairingCode();
 
-        Later(119);
+        // With the server's ticks, so that the longer time could apply if it were given.
+        Later(119, isServerTicking: true);
         Assert.True(_connection.IsOpen);
-        Later(120);
+        Later(120, isServerTicking: true);
 
         Closed();
     }
@@ -210,6 +211,8 @@ public sealed class ConnectionTests : IDisposable
         Later(100);
         _connection.StartPairing();
         Later(90);
+        // Or its own 10 minutes would hold the port open past what this is about.
+        Assert.True(_store.Remove(Enumerable.Repeat((byte)7, 16).ToArray()));
         Assert.True(((IDeviceKeys)_store).TryAdd(new byte[16], new byte[32], "iPad"));
         _server.HidePairingCode();
 
@@ -644,11 +647,21 @@ public sealed class ConnectionTests : IDisposable
     }
 
     /// <summary>Time goes by with a check every second, as in the app.</summary>
-    private void Later(int seconds)
+    /// <param name="isServerTicking">
+    /// With the server's ticks too, 10 a second. Without them the client, which sends nothing, is never timed out,
+    /// and the PC counts as stalled.
+    /// </param>
+    private void Later(int seconds, bool isServerTicking = false)
     {
         for (var i = 0; i < seconds; i++)
         {
-            _world.NowMicros += Second;
+            for (var turn = 0; turn < 10; turn++)
+            {
+                _world.NowMicros += Second / 10;
+                if (isServerTicking)
+                    _server.Tick();
+            }
+
             _connection.Tick();
         }
     }

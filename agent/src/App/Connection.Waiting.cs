@@ -29,8 +29,8 @@ internal sealed partial class Connection
 
     /// <summary>
     /// Why the last wait ended by itself, as long as nothing has happened since: no "Connect iPad", no "Add iPad", no
-    /// pause and no iPad since the click, however short its visit. One can come without the others in the 2 minutes after
-    /// a lost connection.
+    /// pause and no iPad since the click, however short its visit. One can come without the others in the 10 minutes
+    /// after a lost connection.
     /// </summary>
     public WaitEnd LastEnd => server.Status.Sessions == Volatile.Read(ref _sessionsAtClick) ? _lastEnd : WaitEnd.None;
 
@@ -141,7 +141,7 @@ internal sealed partial class Connection
         }
 
         // Not now: it may be from before a sleep, and only the server's next tick ends it.
-        _lastSeenUs[Convert.ToHexString(connected)] = start.AtUs;
+        _expected[Convert.ToHexString(connected)] = new Expected(start.AtUs, start.Withholdings);
         return true;
     }
 
@@ -269,7 +269,7 @@ internal sealed partial class Connection
                 _waiting = null;
                 if (!isForNobody && !status.IsPaused)
                     _lastEnd = why;
-                // With an open port, the 2 minutes of an iPad from an earlier pause go on.
+                // With an open port, the time of an iPad from before goes on.
                 if (Port is null)
                     _pauses.Forget();
                 // Here, and not once this look is through: one that connects meanwhile would be taken for a rightful one.

@@ -78,8 +78,9 @@ an older one. The price: the PC is updated before the iPad. An older app ignores
 
 - It gets the `key_id`, learns that an iPad was there, and has a connection without a stroke. It can delay the iPad.
 - **While the app is open it can hold the PC's port open past the 10 minutes, without end.** For the PC an iPad was connected, and
-  each such connection starts the last 2 minutes again (`agent/src/App/Connection.cs:181-191`); the app tries at least every 30 s
-  or so. Meanwhile the PC says for moments that the iPad is connected, although the iPad refused.
+  each such connection starts the last 10 minutes again (`Connection.IsNeeded` in `agent/src/App/Connection.cs`; 2 minutes until
+  2026-12-28, [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#longer-after-a-lost-connection-2026-12-28)); the app tries at
+  least every 30 s or so. Meanwhile the PC says for moments that the iPad is connected, although the iPad refused.
 - **Proposed: accept that for way 1,** because only a key opens a session, and closing the app ends it. **For later:** the app
   confirms the address in a sealed message, and the PC counts an iPad as connected only from then on. A device in between can drop
   that message but not make one. If the app only said why it closed, dropping that would hide it.
