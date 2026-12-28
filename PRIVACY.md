@@ -16,6 +16,9 @@ random number for the pairing isn't encrypted, so on any network someone watchin
 without sending anything. You can do this up to 3 times in 10 minutes; closing the app starts the count again. Devices
 that answer (at most 4 for each tap) get the random number above, so that your PC can recognise the iPad. One that passes
 on your PC's answer can get it again. Others on this network can see the search, so use it only in your own network.
+It doesn't search when it sees a VPN on the iPad. It can't see every kind, such as some that a workplace sets up, or one
+that is just starting. Then the search could reach the VPN's network: its owner could see that you use Umbrapen, and
+devices there that answer could get the random number, but never what you draw.
 
 **Your PC's screen on the iPad:** after you allow it on the PC, pictures of your main monitor go
 to the iPad, encrypted. Umbrapen doesn't save them. Only development builds have this so far.
@@ -43,7 +46,7 @@ settings until you delete them; removing an iPad also deletes the one with keys,
 - **Keychain:** your PC's address, the pairing number and the secret key (two sets while you change to a new code). With
   a passcode, it can't be read while the iPad is locked. It doesn't go to iCloud Keychain, and a backup restores it only
   to the same iPad.
-- **Small files:** your tool bar, "Pen feel", "Steady hand", an older "Light touch" setting and a mark that the app was
+- **Small files:** your tool bar, "Pen feel", "Steady hand", "Fingers", an older "Light touch" setting and a mark that the app was
   installed. They are in your iPad's backups, also in iCloud.
 - **A log:** events with times, the last 7 days, at most 64 KB, no names, addresses or drawings. The app asks iPadOS to
   leave it out of backups. "Delete log" deletes it.
@@ -59,7 +62,8 @@ It holds versions, the last 7 days of events (times, no dates, so it shows when 
 PC adds your monitors' number, size and scaling, and how many connections it turned away since Umbrapen started, never
 from where; the iPad adds its model and whether the Pencil showed pressure. Copied
 text follows your clipboard settings; so do the figures from "Copy measurements" on the iPad. They also name the iPad's
-network adapters and their kinds, such as Wi-Fi, and so tell whether a VPN may be on, but no addresses.
+network adapters, their kinds, such as Wi-Fi, whether each is on and whether it has an address (IPv4 or IPv6), and so
+tell whether a VPN may be on, but never the address itself.
 
 ## Apple and Microsoft
 

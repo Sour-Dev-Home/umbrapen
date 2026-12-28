@@ -4,7 +4,7 @@ The pairing holds the PC's address. When the home network gives the PC another o
 ([ADR 0010](adr/0010-transport-websocket-then-udp-then-usb.md), "Open").
 
 **Decided by the maintainer on 2026-12-26. Steps 1 to 5 are built, so way 1; step 6 by hand is open.** Of way 2 the core's part is built;
-the app's is written, but not compiled or tried on an iPad. The app's tests for steps 5 and 8 need a Mac: the check on
+the app's was compiled in the signed test build 10, and no search has run on an iPad yet ("The steps"). The app's tests for steps 5 and 8 need a Mac: the check on
 Windows doesn't run them. This page replaces the row "Another address of the PC" in
 [ADR 0019](adr/0019-native-app-through-testflight.md).
 
@@ -127,7 +127,7 @@ never counts as a silent try.
 |---|---|---|
 | The scanner | iPad | "Scan only the code in the Umbrapen window on your own PC." |
 | The stored key is tried | iPad | As today: "Connecting. Looking for your PC.", then "Connected. You can draw." |
-| The stored key got no answer | iPad | **"Your PC didn't answer. Pair again?"** "The PC that this iPad is paired with gave no answer. A new pairing replaces it. Go on only if you just scanned this code from the Umbrapen window on your own PC." Buttons "Pair" and "Cancel". Below, as today: "Could someone have copied this iPad's key? Then remove the PC first, so that the old key is gone at once." with "Remove the PC first, then pair" |
+| The stored key got no answer | iPad | **"Pair with this PC?"** "This iPad's present pairing got no answer there. A new one replaces it. Go on only if you just scanned this code from the Umbrapen window on your own PC." (New words, not in a released app yet.) Buttons "Pair" and "Cancel". Below, as today: "Could someone have copied this iPad's key? Then remove the PC first, so that the old key is gone at once." with "Remove the PC first, then pair" |
 | The PC's address isn't stated, or another one is | iPad | "Your PC didn't confirm its address. Update Umbrapen there, or choose Add iPad and scan the code." Buttons "Try again" and "Scan the code" |
 | The code has an address or port that is refused | iPad | "This code doesn't lead to a PC in a home network. Scan only the code in the Umbrapen window on your own PC." An earlier pairing stays |
 | The stored address or port is refused | iPad | "Scan the code of your PC again. On your PC, open Umbrapen and choose Add iPad. This iPad stays paired." Button "Scan the code" |
@@ -159,7 +159,7 @@ usual tries come between. Silence in a search counts against no key.
 **It begins only if all of this is true:**
 
 - The user tapped, a PC is stored, and the app is trying to reach it. Not during a pairing, a scan or another search.
-- **The app found the iPad's network to be clear** (below). A VPN or any doubt: no knock.
+- **The app found the iPad's network to be clear** (below). A VPN that it sees, or any doubt: no knock.
 - The network has home addresses, and its mask is one from /24 to /30. **In a larger network there is no search,** nor with a mask that
   isn't one.
 - **At most 3 searches in 10 minutes.** Counted in memory alone: closing the app begins the count anew, but each search needs a tap.
@@ -229,7 +229,7 @@ have a session without a stroke. New is that it needn't wait at the PC's old add
 | A search runs | iPad | "Connecting. Looking for your PC on this network." |
 | Not found | iPad | The same as before a search, but "then search again" |
 | No search: no Wi-Fi and no cable | iPad | **"Can't search here".** "Connect this iPad to the same Wi-Fi as your PC and try again. Or choose Add iPad on your PC and scan the code. This iPad stays paired." Buttons "Try again" and "Scan the code" |
-| No search: the network can't be recognised, such as with an adapter that isn't on the list | iPad | **"Can't search here".** "Umbrapen can't search this network yet. On your PC, choose Add iPad and scan the code. This iPad stays paired." Buttons "Scan the code" and "Try again" |
+| No search: the network can't be recognised, such as with an adapter that the rule doesn't ignore ("With a VPN") | iPad | **"Can't search here".** "Umbrapen can't search this network yet. On your PC, choose Add iPad and scan the code. This iPad stays paired." Buttons "Scan the code" and "Try again" |
 | No search: the network is too large or doesn't fit | iPad | **"Can't search here".** "This network is too large to search, or an unusual one. On your PC, choose Add iPad and scan the code. This iPad stays paired." Buttons "Scan the code" and "Try again" |
 | No search: 3 in 10 minutes | iPad | **"Enough searching for now".** "You can search again in a few minutes. Or choose Add iPad on your PC and scan the code. This iPad stays paired." Buttons "Scan the code" and "Try again" |
 | iPadOS refuses the local network, or still asks | iPad | As today: "Allow the local network" with the way to Settings |
@@ -241,12 +241,13 @@ have a session without a stroke. New is that it needn't wait at the PC's old add
 ## With a VPN
 
 **In short:** with most VPNs the pen, the stored address and the scan go on working, because both devices are still on the home
-Wi-Fi. **With a VPN on the iPad there is no search.** Nothing in this table has been tried.
+Wi-Fi. **With a VPN that the app sees on the iPad there is no search** (one that shows no address may not be seen, below).
+Nothing in this table has been tried.
 
 "All traffic" is a VPN that takes everything, such as one for privacy. "Private" only joins networks, such as a company's or
 Tailscale; its addresses can be of the home type or [100.64 to 100.127][tailscale].
 
-| VPN | Stored address and scan | Search | What the user sees, and what helps |
+| VPN | Stored address and scan | Search, for each kind that can be tried | What the user sees, and what helps |
 |---|---|---|---|
 | **PC,** all traffic | Work: [its routes alone don't close the port](own-network-check.md) (N3). A VPN program that blocks the home network itself stops them | Works, or stops for the same reason | Nothing, or "Can't find your PC". Helps: allow the local network in the VPN program, or turn it off |
 | **PC,** private, other addresses than at home | Work. A VPN adapter that says it is Ethernet, has a router and is marked private counts as a second network, so the port stays closed (N1) | The same | Nothing, or on the PC the text for several networks, which names a VPN |
@@ -264,7 +265,7 @@ Tailscale; its addresses can be of the home type or [100.64 to 100.127][tailscal
 2. **Each connection is tied to that adapter.** iPadOS has a setting for it ([`requiredInterface`][vpn]), and Apple writes that such
    a choice ["supersedes the system routing table"][vpn]. **That isn't enough:** a VPN with `enforceRoutes` or per-app rules
    [overrides it][vpn], and one that takes all networks can include the local one (on iPadOS [it is left out by default][vpn]).
-3. **So with a VPN there is no search.** The app looks right before each one, and every change of the network ends it. The price:
+3. **So with a VPN that the app sees there is no search.** The app looks right before each one, and every change of the network or of an adapter ends it. The price:
    whoever always has a VPN on uses the scan.
 
 **The app doesn't look for a VPN, it looks for a network that it knows.** Apple's pages that we read name no way to see a VPN, so the
@@ -272,15 +273,26 @@ question is turned round. The app tells the core one of three things, and **only
 
 | Answer | When |
 |---|---|
-| Clear | **Every active interface is on a short list of kinds known to be harmless,** and exactly one of them is a Wi-Fi or cable adapter with a usable IPv4 address and mask |
+| Clear | **Exactly one Wi-Fi or cable adapter has a usable IPv4 address and mask,** every other active interface is loopback or mobile or is ignored by the rule below, and the system's path doesn't use the type `.other` |
 | VPN | An active interface has an IPv4 address and a tunnel's name, such as `utun3`, whatever kind iPadOS gives it `[NEEDS VERIFICATION: that a VPN's has such a name]` |
-| Unknown | Everything else: an interface that isn't on the list, two adapters, an address or a mask that is missing, there twice or can't be read |
+| Unknown | Everything else: an interface that the rule doesn't ignore, a path that uses the type `.other`, two adapters, an address or a mask that is missing, there twice or can't be read |
 
-- **The list is made on a real iPad, not from memory.** `[NEEDS VERIFICATION: which interfaces an iPad has without any VPN.]` **If iPadOS
-  always keeps tunnel adapters of its own, a list by kind would never say "clear".** Then it needs a sign that tells those from a VPN's, such
-  as whether one has an IPv4 address; without a reliable one, way 2 isn't released, and way 1 stays.
-- **A VPN for single apps may show nothing at all** `[NEEDS VERIFICATION]`. It counts here only if it takes Umbrapen's own
-  connections. Either a real iPad shows that the app sees it, or the maintainer accepts it in writing before way 2 is released.
+- **The names come from a real iPad.** Without a VPN, eight adapters are up that have no IPv4 and that the system's path
+  doesn't list: `utun0` to `utun3`, `awdl0`, `llw0`, `anpi0` and `en2` (build 10). So an adapter that is up and isn't the
+  one home adapter, loopback or mobile is ignored **only if all four hold:**
+  (a) its whole name is `awdl0`, `llw0`, or `utun`, `anpi` or `en` followed by 1 to 3 digits;
+  (b) it has no IPv4 address;
+  (c) every IPv6 address that it has is link-local (fe80::/10), and all of them could be read;
+  (d) the system's current path doesn't list it.
+  A tunnel's name is judged by this rule whatever kind iPadOS gives it. `[NEEDS VERIFICATION: which IPv6 addresses these eight have.]`
+- **If the system's current path uses the type `.other`, the answer is unknown, whatever adapters are up.**
+- **During a search every adapter is compared in full, except the IPv6 addresses of the home adapter that the search is
+  tied to.** Its name, kind, state, IPv4 address and mask, and the system's path, still count.
+- **What is left, accepted by the maintainer on 2026-12-28:** "A VPN that shows no address on the iPad, such as some set up
+  by a workplace, or one just starting, may not stop the search." This includes a VPN for single apps, which may show
+  nothing at all `[NEEDS VERIFICATION]`. At worst that network's owner sees up to 253 empty connection attempts on port
+  47810 for each search, so at three searches in 10 minutes up to 759, and that the iPad uses Umbrapen, and at most 4
+  devices for each tap get the `key_id`; never a stroke, a key or a picture.
 
 **The usual tries stay untied for now,** at the stored and at the scanned address. Tied to Wi-Fi or cable, the `key_id` wouldn't go to a
 stranger in a company's network that uses the same addresses. But first a real iPad has to show that the pen still works while the
@@ -289,8 +301,9 @@ iPad is itself the hotspot that the PC uses, and nobody has tried that. Only the
 ## The steps
 
 Tests first; each new test is seen to fail once. Way 1 is steps 1 to 6, way 2 is 7 to 10. **Built: 1 to 5,** the last in the app and in the
-PC's window. **Open: the part of step 6 by hand.** Of way 2, step 7 is built. **Step 8 is written, but
-not compiled, and not tried on an iPad.**
+PC's window. **Open: the part of step 6 by hand.** Of way 2, step 7 is built. **Step 8 is written and was compiled in the signed test
+build 10.** A tap on a real iPad was refused ("Can't search here"), because of eight adapters that the app didn't know. **No search has
+run on an iPad yet,** so knocks, times and VPN kinds are still untried there. The new rule ("With a VPN") isn't in a build yet.
 
 | Step | What | The test it needs |
 |---|---|---|
@@ -301,7 +314,7 @@ not compiled, and not tried on an iPad.**
 | 5. The app, the PC's window, the words | The question comes after the try. "Done". The end of the 2 minutes with the iPad connected. No redirects, no proxy | **A server that answers with a redirect: the app doesn't follow it. With a proxy set on the iPad, the connection still goes straight to the PC,** or fails. Cancel keeps the pairing. The lines on the iPad stay. The pictures use the new address. No text has an address |
 | 6. Security review, then by hand | The false code, silent device included, gets a row in `threat-model.md`; ADR 0019 is changed. The maintainer changes the PC from cable to Wi-Fi and scans | Nothing critical or important. The iPad draws without "Allow", one entry in the list. After removing the iPad on the PC, the scan asks. **Again with a VPN on the PC, on the iPad and on both,** if the maintainer has one: the table above is corrected |
 | 7. The core: whom to try, when, and when to stop | `ClientSession.search`, with a made-up network and clock. No released app calls it | Each condition alone stops it: a VPN, a doubt, a larger or broken network, the fourth tap. Each reason to stop, stops, with every knock closed. **254 open doors, and it still ends in time.** At most 3 devices and one stated address get a connection, one each. The usual tries rest. A single goodbye doesn't hold the iPad |
-| 8. The app: the knock and the words | Reads its adapter's address, mask and router `[NEEDS VERIFICATION: that iPadOS gives them]`, says clear, VPN or unknown, connects tied to the adapter, and closes. Tells the core of every change of the network. A knock that iPadOS would try again by itself is closed. The stored and the scanned address stay untied for now ("With a VPN"). **Before any test build that can search:** the words above, the permission text of iPadOS and `PRIVACY.md`, which both must name the search | **A device that listens gets not one byte from a knock,** and no `key_id` before it accepts the WebSocket. One that accepts nothing, or never answers, costs no more than the time limits. **The tests for redirects and proxies of step 5, for the knock and for the connection after it.** On a real iPad: which interfaces it has without a VPN, a VPN of each kind gets no search, a refused local network and one that iPadOS still asks about, 32 at a time work, how long a search takes, and **the pen works while the iPad is itself the PC's hotspot** |
+| 8. The app: the knock and the words | Reads its adapter's address, mask and router `[NEEDS VERIFICATION: that iPadOS gives them]`, says clear, VPN or unknown, connects tied to the adapter, and closes. Tells the core of every change of the network. A knock that iPadOS would try again by itself is closed. The stored and the scanned address stay untied for now ("With a VPN"). **Before any test build that can search:** the words above, the permission text of iPadOS and `PRIVACY.md`, which both must name the search | **A device that listens gets not one byte from a knock,** and no `key_id` before it accepts the WebSocket. One that accepts nothing, or never answers, costs no more than the time limits. **The tests for redirects and proxies of step 5, for the knock and for the connection after it.** On a real iPad: which interfaces it has without a VPN, a VPN of each kind that can be tried gets no search (the accepted exception: "With a VPN"), a refused local network and one that iPadOS still asks about, 32 at a time work, how long a search takes, and **the pen works while the iPad is itself the PC's hotspot** |
 | 9. The PC under knocks | Together with a possible limit on new connections per address ([`release-listener-plan.md`](release-listener-plan.md)). It must leave room for what one iPad needs: a knock and a connection for each search, and its usual tries | 254 knocks from one address, one after another and at once. **At once, all above 12 are refused: that is the limit per address at work, not a fault,** and a real search knocks at each PC only once. What counts is what follows: the places are free again, no wait has ended, no budget is used up, and the same iPad connects. Again on the release's listener, with the [check at the accept](own-network-check.md) |
 | 10. A security review of its own, then by hand | Row 48 of `threat-model.md` is checked against what was built. The maintainer tries it at home, looks whether the router complains, and turns a VPN on the iPad on: **no search, and the VPN text** | Nothing critical or important, **or way 2 waits for a later release.** The iPad comes back after "Connect iPad" without a scan |
 
@@ -323,7 +336,8 @@ not compiled, and not tried on an iPad.**
 1. `search()` is called only from the button's action. **`onEnd` can run before it returns true,** so the app notes that it searches
    before the call, and takes that back when it returns false.
 2. `.clear` is built in one place, from a list made on a real iPad, and read fresh before each search. All else is `.unknown`. **For
-   that list the app shows the adapters of the iPad under Measurements,** names and kinds only, no address.
+   that list the app shows the adapters of the iPad under Measurements:** name, kind, up or down, whether it has IPv4, and
+   "IPv6 no", "link-local" or "yes" ("unreadable" if one can't be read), no address.
 3. The path monitor runs before the network is read, and its path is compared again after the start. Any change stops the search, also one
    with the same addresses.
 4. The network and the knocker come from the same reading. The WebSocket after an open door and the one to a stated address are tied
@@ -335,17 +349,20 @@ not compiled, and not tried on an iPad.**
 8. No redirects and no proxy, for the knock and for the connection.
 9. One `ClientSession` for the app's life, or the count of searches begins anew.
 10. The words, the permission text and `PRIVACY.md` come before any build that can search.
-11. The VPN for single apps is shown on an iPad, or accepted in writing.
+11. The VPN for single apps is accepted in writing (2026-12-28, "With a VPN").
 
 **Before testers get a build that can search:**
 
-1. **The list of adapters from a real iPad,** from "Copy measurements": at home without a VPN, with one, and without Wi-Fi. Until then
-   the app allows only the kinds that Apple's documentation names, Wi-Fi, cable, mobile and loopback, so a normal iPad may get no
-   search at all.
-2. **A security review of whatever is added to that list.** A tunnel without an IPv4 address may not simply be allowed: a VPN with IPv6
-   alone looks the same.
-3. Each kind of VPN in the table above is tried on the iPad, and gets no search.
-4. A VPN for single apps is shown on an iPad, or accepted in writing.
+1. **The list of adapters from a real iPad,** from "Copy measurements": at home without a VPN after a restart, after AirDrop
+   and with Private Relay; with a privacy VPN, also with its strict setting; with Tailscale; and without Wi-Fi. With a VPN on,
+   a `utun` or `ipsec` line reads "up, IPv4 yes", and the first line "a VPN may be on". **Then the same with the new build,
+   tapping "Search for my PC" each time:** a VPN that comes on during a search ends it, and five searches without a VPN all
+   run to their end. **A VPN that gets a search: no build for testers.**
+2. **A security review of every name or condition that is added to the rule or loosened.**
+3. Each kind of VPN that can be tried gets no search, also one that shows no address. The acceptance is only for kinds that
+   can't be tried without a managed iPad, and for one just starting. A VPN with IPv6 alone, if one can be had, gets "Can't
+   search here".
+4. A VPN for single apps: accepted in writing by the maintainer on 2026-12-28, so it needs no try.
 5. The local network is tried refused, and while iPadOS still asks.
 6. Steps 9 and 10.
 
@@ -354,7 +371,8 @@ a search yet.
 
 ## What isn't known
 
-- How the app can tell for sure that a VPN is on. It decides whether way 2 can be released.
+- How the app can tell for sure that a VPN is on. It can't for one that shows no address, which was accepted on 2026-12-28.
+- How often `awdl0` going up or down ends a search that had no reason to end.
 - How VPN programs treat the home network in practice, on the PC and on the iPad.
 - How routers, security programs and Apple's reviewers see the search, and how long it takes on a real iPad.
 - Whether 1 s is enough for a PC on weak Wi-Fi.

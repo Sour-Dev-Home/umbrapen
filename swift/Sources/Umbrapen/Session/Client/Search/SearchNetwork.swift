@@ -1,8 +1,8 @@
 /// What the app found when it looked at the iPad's networks, right before a search (docs/find-the-pc-again.md, "Way 2"). Every
 /// doubt is `unknown`: only `clear` searches.
 public enum SearchNetwork: Sendable, Equatable {
-    /// Every active interface is one that is known to be harmless, and exactly one of them is a Wi-Fi or cable adapter with an
-    /// IPv4 address and a mask. 4 bytes each, the first number first. `router` when it is known.
+    /// Exactly one Wi-Fi or cable adapter has an IPv4 address and a mask, and the app's rule ignores every other active
+    /// interface (docs/find-the-pc-again.md, "With a VPN"). 4 bytes each, the first number first. `router` when it is known.
     case clear(address: [UInt8], mask: [UInt8], router: [UInt8]?)
     case vpn
     case unknown
