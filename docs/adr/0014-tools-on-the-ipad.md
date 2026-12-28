@@ -7,6 +7,8 @@
   with one finger or two, see "The view: any part of the screen"
 - Amended on 2026-12-24 and 25, decided by the maintainer: the native app's bar and its help for hands, see "In the native
   app" and "Zoom and Move by buttons"
+- Amended on 2026-12-28, decided by the maintainer: the native app has switches of its own for fingers, see "The iPad's
+  own switches"
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches" and "Screen mapping", and
   [0013](0013-undo-and-redo-by-finger-taps.md), "Two commands: undo and redo"
@@ -277,6 +279,22 @@ core (`DrawingInput`), and the values marked so are first guesses `[NEEDS VERIFI
   would lose the first. So it also keeps a glide that it stopped there, though the PC hasn't been told of that place yet. A
   finger's gesture that is still under way is broken off as before. The page still takes all of these back.
 - A tap that stops a glide while "Move" is on also brings its place to the middle.
+
+## The iPad's own switches (2026-12-28)
+
+**Decided by the maintainer on 2026-12-28:** the native app gets three switches: undo and redo by finger taps, move with one
+finger, and zoom and move with two. Both the iPad and the PC must allow a thing. What is off on the iPad, the app doesn't
+send; the PC and the protocol don't change, and the PC isn't told. The rest is the implementation's:
+
+- **The switches are in the shared core** (`DrawingInput.fingerSwitches`), which goes on hearing every touch and only doesn't
+  act. A first try held touches back in the app before the core heard them. Its review found that a resting hand was then no
+  longer known as one, that a false undo could follow after 5 s, and that the view jumped when a finger lifted.
+- **The bar's buttons don't depend on them,** and with "Move" on one finger drags also when "one finger" is off on the iPad,
+  as with the PC's switch: the tool was chosen on purpose. A second finger ends that drag when "two fingers" is off.
+- **A change in the middle of a gesture ends it where it is,** a glide too. The PC is still told of that place. What is down
+  counts again once all fingers have lifted. A tap that began before a change of its own switch is dropped; a change of the
+  other two doesn't touch it.
+- They outlast a lost connection. The app stores them.
 
 ## The PC window's look (2026-12-25)
 

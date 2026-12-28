@@ -19,6 +19,8 @@ struct FingerView {
     private var lastLine: (x: Double, y: Double)?
     /// What the PC allows in this session, as `ShownView.fingers` says.
     private var switches: UInt8 = 0
+    /// What the iPad's user allows, in the same bits. It outlasts a session.
+    private var here = PinchRecognizer.one | PinchRecognizer.two
     private var drag: Drag?
 
     /// It changes when what was drawn on the surface so far lies elsewhere on the monitor.
@@ -26,9 +28,10 @@ struct FingerView {
     /// Whether the Pencil's next touch moves the view.
     private(set) var isMoveOn = false
 
+    /// By the PC's word alone, as `canZoom`: the bar's buttons don't depend on the iPad's own switches.
     var canMove: Bool { switches & (PinchRecognizer.one | PinchRecognizer.two) != 0 }
-    /// The tool was chosen on purpose, so one finger may then move the view also when the PC allows it to two alone.
-    private var allowed: UInt8 { isMoveOn ? switches | PinchRecognizer.one : switches }
+    /// What the fingers may do now. The recogniser hears all touches either way, or it couldn't tell a resting hand.
+    private var allowed: UInt8 { withTool(switches & here) }
 
     var shownPart: MonitorPart? { mover.shownPart }
     var isUnanswered: Bool { mover.isPreview }
@@ -64,7 +67,8 @@ struct FingerView {
             breakDragOff()
         }
         var known = view
-        known?.fingers = allowed
+        // A glide is taken back when the PC no longer allows it. The iPad's own switch has ended it before, where it was.
+        known?.fingers = withTool(switches)
         mover.told(known)
         pinch.allow(allowed)
         handOver()
@@ -78,6 +82,18 @@ struct FingerView {
         }
         lastTold = view
         lastPC = pc
+    }
+
+    /// The iPad's own switches. When that changes what the fingers may do, a gesture or a glide ends where it is, unlike
+    /// with the PC's switches, which take it back.
+    mutating func allowHere(_ own: FingerSwitches, _ nowUs: UInt64) {
+        let before = allowed
+        here = (own.moveWithOne ? PinchRecognizer.one : 0) | (own.zoomAndMoveWithTwo ? PinchRecognizer.two : 0)
+        guard allowed != before else { return }
+        pinch.end()
+        pinch.allow(allowed)
+        handOver(nowUs)
+        mover.stop(nowUs)
     }
 
     /// A finger on the surface, in points. `contactPt` is how wide its touch is, 0 when nobody says.
@@ -205,6 +221,11 @@ struct FingerView {
                 mover.end(nowUs)
             }
         }
+    }
+
+    /// The tool "Move" was chosen on purpose, so one finger may then move the view also when only two are allowed to.
+    private func withTool(_ fingers: UInt8) -> UInt8 {
+        isMoveOn ? fingers | PinchRecognizer.one : fingers
     }
 
     /// Where a tap brings the place that it tapped.

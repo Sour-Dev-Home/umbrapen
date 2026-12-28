@@ -122,5 +122,6 @@ constants in one place, set by trying them on the iPad.
 - iPadOS has its own three-finger gestures for undo, copy and paste. `[NEEDS VERIFICATION, on the iPad: whether Safari
   shows them on this page, and whether the page can prevent it]`
 - The iPad isn't told that the switch is off. In the prototype, the user sees it in the Umbrapen window. The native app
-  should show it.
+  should show it. Since 2026-12-28 the native app's core has a switch of its own for the taps, and both must be on
+  ([0014](0014-tools-on-the-ipad.md), "The iPad's own switches").
 - The first test that sends real keys needs the maintainer's OK. Automated tests use a recording stand-in.
