@@ -29,6 +29,9 @@ public sealed class StrokeWatch(Action<StrokeLoss, LostPart> lost, Action<int> f
     private bool _hasBegun;
     private bool _isFine;
     private bool _isDrawn;
+
+    // Its start arrived and waits for its time, so a later frame that is dropped meanwhile is no loss.
+    private bool _isWaiting;
     private StrokeLoss _loss;
 
     private int _fineStrokes;
@@ -42,9 +45,20 @@ public sealed class StrokeWatch(Action<StrokeLoss, LostPart> lost, Action<int> f
             {
                 if (IsOfStroke(frame, sample.Phase, nowUs))
                     Lose(why);
-                EndAt(sample.Phase, frame);
+                // One whose start still waits isn't over: Follow says what becomes of it.
+                if (!_isWaiting)
+                    EndAt(sample.Phase, frame);
             }
         }
+    }
+
+    /// <summary>
+    /// A sample that the follower keeps for a moment. <see cref="Follow"/> says later what became of it.
+    /// </summary>
+    public void Wait(Message.PenFrame frame, PenPhase phase, long nowUs)
+    {
+        lock (_turn)
+            _isWaiting |= IsOfStroke(frame, phase, nowUs);
     }
 
     /// <summary>A sample that the follower looked at.</summary>
@@ -59,6 +73,7 @@ public sealed class StrokeWatch(Action<StrokeLoss, LostPart> lost, Action<int> f
         {
             if (IsOfStroke(frame, phase, nowUs))
             {
+                _isWaiting = false;
                 if (why != StrokeLoss.None)
                     Lose(why);
                 else
@@ -117,7 +132,8 @@ public sealed class StrokeWatch(Action<StrokeLoss, LostPart> lost, Action<int> f
         {
             Finish();
             _stroke = frame.Stroke;
-            (_isOver, _hasBegun, _isFine, _isDrawn, _loss) = (false, false, false, false, StrokeLoss.None);
+            (_isOver, _hasBegun, _isFine, _isDrawn, _isWaiting, _loss) =
+                (false, false, false, false, false, StrokeLoss.None);
             if (!isTouch)
                 _loss = StrokeLoss.StartNotReceived;
         }
@@ -148,7 +164,7 @@ public sealed class StrokeWatch(Action<StrokeLoss, LostPart> lost, Action<int> f
     // The first reason counts, and what happens after the start is no loss.
     private void Lose(StrokeLoss why)
     {
-        if (!_isFine && _loss == StrokeLoss.None)
+        if (!_isFine && !_isWaiting && _loss == StrokeLoss.None)
             _loss = why;
     }
 

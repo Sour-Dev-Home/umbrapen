@@ -340,8 +340,12 @@ public sealed class RandomPacketTests : IDisposable
     {
         Connect();
         Receive(_client.Seal(seq => Frame(seq, PenPhase.Down, 60_000)));
+        // It may hover for 16 ms first (ADR 0014, "The hover before a touch").
+        _agent.Pass(20 * Ms);
         Assert.True(_agent.Paper.Touches);
         Receive(_client.Seal(seq => Frame(seq, PenPhase.Up, 60_000)));
+        // And then its lift waits, so that the touch lasts at least 16 ms.
+        _agent.Pass(20 * Ms);
         Assert.False(_agent.Paper.Touches);
     }
 }

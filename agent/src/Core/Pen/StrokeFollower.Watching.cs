@@ -25,6 +25,11 @@ public sealed partial class StrokeFollower
         watch.Follow(frame, sample.Phase, draws, why, nowUs);
     }
 
+    partial void NoteWaiting(in Held held) => Watch?.Wait(held.Frame, held.Sample.Phase, held.NowUs);
+
+    partial void NoteDropped(in Held held, StrokeLoss why) => Watch?.Follow(
+        held.Frame, held.Sample.Phase, draws: false, held.Draws ? why : StrokeLoss.None, held.NowUs);
+
     partial void NoteTick(long nowUs) => Watch?.Tick(nowUs);
 
     partial void NoteEnd() => Watch?.End();

@@ -8,6 +8,10 @@ public sealed class RepeatingTimer : IDisposable
 {
     private readonly ManualResetEvent _stop = new(false);
     private readonly WaitableTimer _turns;
+    private readonly WaitableTimer _extraTurn = new();
+
+    // Never held while something waits.
+    private readonly Lock _waking = new();
     private readonly Thread _thread;
     private readonly Action _action;
     private readonly Action<Exception> _onError;
@@ -26,22 +30,40 @@ public sealed class RepeatingTimer : IDisposable
         _thread.Start();
     }
 
+    /// <summary>
+    /// Asks for one call more, this many microseconds from now, on the same thread. A newer wish takes the place of the
+    /// one before. From any thread, and it never waits for the action. When Windows refuses, the usual turns still come.
+    /// </summary>
+    public void WakeAfter(long us)
+    {
+        lock (_waking)
+        {
+            if (!_disposed)
+                _ = _extraTurn.TurnOnceAfter(us);
+        }
+    }
+
     /// <summary>Waits for a call that is under way; none starts afterwards. Not to be called by the action.</summary>
     public void Dispose()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
+        lock (_waking)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+        }
+
         _stop.Set();
         _thread.Join();
         _turns.Dispose();
+        _extraTurn.Dispose();
         _stop.Dispose();
     }
 
     private void Run()
     {
         // The stop comes first: when both are ready, the lower index wins.
-        WaitHandle[] signals = [_stop, _turns];
+        WaitHandle[] signals = [_stop, _turns, _extraTurn];
         while (WaitHandle.WaitAny(signals) != 0)
         {
             try

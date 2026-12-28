@@ -48,7 +48,7 @@ internal sealed partial class RunningUmbrapen : IDisposable
         _store = DeviceStore.Open(pc.Disk.Devices, pc.Clock);
         JudgeDevices();
         var delay = new DelayStats();
-        _pen = new PenInput(new SyntheticPointerSink(Monitor, pc.Pen.Plug), Monitor, pc.Clock, delay);
+        _pen = new PenInput(new SyntheticPointerSink(Monitor, pc.Pen.Plug), Monitor, pc.Clock, delay, pc);
         var prompt = new PostedPrompt(_posted.Enqueue);
         var taps = new TapKeys(Keyboard, pc.Clock);
         _log = new EventLog(pc.Disk.Events, pc.Clock, fileLimit: TimeSpan.FromSeconds(10));
@@ -125,7 +125,7 @@ internal sealed partial class RunningUmbrapen : IDisposable
         CarryPackets();
         if (IsDying)
             return;
-        _pen.Tick();
+        TickPen();
         if (nowUs >= _serverDueUs && nowUs >= StalledUntilUs)
         {
             _serverDueUs = nowUs + ServerPeriodUs;
@@ -199,6 +199,7 @@ internal sealed partial class RunningUmbrapen : IDisposable
         finally
         {
             _delivering = null;
+            NoteWaiting(packet);
         }
 
         Learn(packet, before, ReferenceEquals(last, line.Last) ? null : line.Last);

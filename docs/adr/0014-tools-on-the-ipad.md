@@ -9,6 +9,7 @@
   app" and "Zoom and Move by buttons"
 - Amended on 2026-12-28, decided by the maintainer: the native app has switches of its own for fingers, see "The iPad's
   own switches"
+- Amended on 2026-12-28, Proposed: some strokes hover 16 ms before they touch, see "The hover before a touch"
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches" and "Screen mapping", and
   [0013](0013-undo-and-redo-by-finger-taps.md), "Two commands: undo and redo"
@@ -109,13 +110,47 @@ error, in Debug builds either. The page's address and content are never read.
   likely cause: in `PenTest`, Windows delivered the tip as an eraser for at least 400 ms after an eraser stroke.
   **Built:** each change of tool gets a new pen device, which hovers once before it touches. Krita needs this
   hover for the tip too from a new pen, and by the first few lines tried in a new drawing, so since 2026-12-23 every
-  stroke hovers once before it touches ([`target-apps.md`](../reference/target-apps.md)). `StrokeFollower` charges each change as 20 samples, so that an iPad can
+  stroke hovers once before it touches ([`target-apps.md`](../reference/target-apps.md)), and since 2026-12-28 some hover
+  a little longer ("The hover before a touch", below). `StrokeFollower` charges each change as 20 samples, so that an iPad can
   force at most about 48 a second for long. Tried in Krita by the maintainer on 2026-12-22: the pen draws right
   after erasing.
 - The state is in each sample, so nothing can stay on in the PC. The iPad turns the eraser off after a pause or a
   reload, and keeps it when the connection comes back by itself. It also turns it off when the session ends so that only
   the user can connect again.
 - Tried on the iPad on 2026-12-22: moving the bar and "Clear lines" work. The rest of the hand test is open: [`web/README.md`](../../web/README.md).
+
+## The hover before a touch
+
+Every stroke hovers once right before it touches (above). **Since 2026-12-28 some hover 16 ms earlier,** because Krita
+loses the first stroke on its canvas after a pen tap on a docked panel when both come in one instant
+([measured](../reference/target-apps.md)). Status: **Proposed**, the implementation's choice; not yet tried in Krita with
+the program itself.
+
+| Decision | Chosen | Rejected | What we gave up | Revisit when |
+|---|---|---|---|---|
+| When | **A touch waits when it can come from a panel:** 200 ms or more after the pen last lifted, and either further than a twentieth of the longer side that the iPad covers (about 1 cm on the glass) from where the last stroke began and ended, or 1 s or more after it | Every stroke: all handwriting would be later. Only far ones: a panel can lie right beside the drawing. Knowing the program's panels: it can't | A stroke within 1 cm and 1 s of a tap on a panel can still get lost, and so can one less than 200 ms after it. The time counts from the lift's arrival: when the Wi-Fi delays the lift of the tap on the panel, the gap looks shorter than it was, and a stroke that should have waited goes out at once | A stroke is lost again |
+| How long | **16 ms** from the return of the hover to the touch. It worked once | 8 ms: worked, also once. A still hover of 66 ms and one that moved for 33 ms worked once each too, and cost more | 16 ms at such a start | A run of `PenTest panel` shows that less is always enough |
+| What waits | **Only the beginning.** What arrives meanwhile is kept in order with its pressure and follows the touch at once, except a lift that comes too soon (next row). A new stroke sends the one before early | Moving the whole stroke later | — | — |
+| A tap shorter than the wait | **Its touch lasts as long as it did on the glass, but at most 16 ms is waited for:** the lift stays back until then. Decided on 2026-12-28, because nobody knows whether programs take a touch that lifts in the same instant. A new stroke, a new size of the page and everything that takes the pen away lift at once | Touch and lift in one instant | The lift of such a tap comes up to 16 ms later than it would. With a new stroke during the wait, the tap before it still touches and lifts in one instant | `PenTest panel` shows what Krita does with a tap of 16 ms |
+| Who sends it | **The next frame, or the pen's own timer,** which is asked for one extra turn at that time. Its usual turns every 10 ms are the reserve. Nobody sleeps, and no lock is held meanwhile | Sleeping in the thread that receives: everything behind it would be late too, and Windows can wake a sleeper up to 15 ms late | — | — |
+| A pen that already hovers | **No wait** when it has been within 40 pixels for 16 ms, else only the rest. That is for an iPad with hover, and for a touch that began too light to draw | — | — | A tester has a hover iPad |
+| The first touch after the start of the program | **No wait:** this pen has touched no panel yet | — | — | — |
+
+What it costs, by calculation, not measured. Handwriting isn't free of it: how often it waits depends on the hand.
+
+| What | Added delay at the start | Later in the stroke |
+|---|---|---|
+| Any touch less than 200 ms after the last lift, however far away: quick taps, most of a word | none | none |
+| 200 ms to 1 s after it, within 1 cm of either end of the last stroke: letters side by side, dots, a double tap, hatching | none | none |
+| 200 ms to 1 s after it, further from both ends: a new line, a wide gap between words, the dot on an i that is far back | 16 ms | none |
+| Slower taps far apart | 16 ms each | the lift of a tap shorter than 32 ms: up to 16 ms |
+| A stroke elsewhere on the canvas, or after a second's rest | 16 ms | none: what waited arrives at once |
+
+**A touch that waits is never sent after its reason has gone.** A lock, a pause, a sleep, a question on the PC, the end of the
+session and a crash drop it, and the stroke doesn't go on. So does a new size of the iPad's page, after which the stroke
+can begin again. Right before it goes out the desktop is asked once more whether it is open, because the message of a lock can
+come late. One that nobody sent for 100 ms, as after a sleep, is dropped too. A dropped touch counts as a lost stroke
+in the event log. The delay figures have the wait in them: in the total, not in a part of its own.
 
 ## Undo, redo and brush size
 

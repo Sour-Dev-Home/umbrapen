@@ -33,6 +33,7 @@ in [`metrics/latency.csv`](metrics/latency.csv).
 | After erasing, the pen took a while to draw again (#40; likely cause) | at least 400 ms | The same injected device keeps arriving as an eraser; a new device doesn't |
 | A new pen's first stroke got lost in Krita (#46) | 14 of 14 broke off without a hover, 7 of 7 whole with one | Hover once before a new device's first touch |
 | It still happened in a new drawing (#82; three lines are few, and whether Windows or Krita drops the stroke is unknown) | 2 lines without a hover missing, 1 with it drawn | Every stroke now hovers once, though the agent had sent those strokes in full and Windows refused nothing |
+| And after a pen tap on a docked panel, on 2026-12-28, with that hover (few lines again) | 2 of 2 lost with the hover in the same instant, 4 of 4 drawn with it 8 to 66 ms before | A hover in the same instant isn't enough there: touches that may come from a panel now wait 16 ms |
 
 ## The first session with pen settings and the delay table (2026-12-22)
 

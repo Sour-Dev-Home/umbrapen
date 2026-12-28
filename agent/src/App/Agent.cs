@@ -62,11 +62,12 @@ internal sealed class Agent : IDisposable
 #else
         DelayStats? delay = null;
 #endif
-        var pen = _pen = new PenInput(_sink, monitor, clock, delay);
+        var desktop = new Desktop();
+        var pen = _pen = new PenInput(_sink, monitor, clock, delay, desktop);
         var prompt = new PostedPrompt(post);
         var taps = new TapKeys(new SyntheticKeyboard(), clock);
         events.Add(LogEvent.Started);
-        _server = new SessionServer(store, pen, prompt, clock, new Desktop(), delay, taps) { Happened = events.Add };
+        _server = new SessionServer(store, pen, prompt, clock, desktop, delay, taps) { Happened = events.Add };
         var addLost = AgentWiring.LostStrokes(_server, events.AddLost);
         StrokeWatch? watch = null;
 #if DEBUG
@@ -128,6 +129,8 @@ internal sealed class Agent : IDisposable
             () => new DesktopWatch(_server, OnError, AgentWiring.Notices(post, () => Window!)));
         AgentWiring.WaitFromTheStart(_server, _connection);
         _penTimer = new RepeatingTimer("pen watchdog", PenPeriodMs, pen.Tick, OnError);
+        // A touch that waits is sent when it is due, and not up to 10 ms later.
+        pen.Wake = _penTimer.WakeAfter;
         _serverTimer = new RepeatingTimer("sessions", ServerPeriodMs, _server.Tick, OnError);
         // Its own thread, because closing the port can take 2 s.
         _connectionTimer = new RepeatingTimer("connection", ConnectionPeriodMs, _connection.Tick, OnError);

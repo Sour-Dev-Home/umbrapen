@@ -1,5 +1,7 @@
 using System.ComponentModel;
+using Umbrapen.Core;
 using Umbrapen.Core.Pen;
+using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Injection.Tests;
 
@@ -318,6 +320,52 @@ public sealed class SyntheticPointerSinkTests : IDisposable
         Assert.DoesNotContain(device.Accepted, f => f.Flags.HasFlag(PointerFlags.InContact));
         Assert.True(_sink.Apply(Eraser));
         Assert.Equal(2, _devices[1].Accepted.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_touch_that_waits_reaches_Windows_as_hover_then_hover_and_touch(bool isEraser)
+    {
+        var traits = isEraser ? SampleTraits.Eraser : SampleTraits.None;
+        var clock = new HandClock();
+        var follower = new StrokeFollower(_sink, new PenRegion(0, 0, 100, 100), clock);
+        follower.SetSurface(1, 100, 100);
+        uint seq = 1;
+        void Send(ushort stroke, PenPhase phase, float x)
+        {
+            var sample = new PenSample(0, x, 0.5f, 0.5f, 1, 1, float.NaN, phase, traits, 0);
+            follower.Apply(
+                new Message.PenFrame(
+                    seq++, stroke, 0, new[] { sample }, ReadOnlyMemory<PenSample>.Empty, follower.View!.Number),
+                clock.NowMicros);
+        }
+
+        Send(1, PenPhase.Down, 0.1f);
+        Send(1, PenPhase.Up, 0.1f);
+        clock.NowMicros += 400_000;
+        follower.Tick(clock.NowMicros);
+        var taken = _devices[^1].Accepted;
+        var before = taken.Count;
+
+        Send(2, PenPhase.Down, 0.8f);
+        Assert.Single(taken.Skip(before));
+        clock.NowMicros += 16_000;
+        follower.Tick(clock.NowMicros);
+
+        Assert.Equal(
+            [PointerFlags.InRange, PointerFlags.InRange, Touching | PointerFlags.Down],
+            taken.Skip(before).Select(f => f.Flags & (Touching | PointerFlags.Down)));
+        Assert.All(taken.Skip(before), f => Assert.Equal(80, f.X));
+        PenFlags[] tools = isEraser
+            ? [PenFlags.Inverted, PenFlags.Inverted, PenFlags.Eraser]
+            : [PenFlags.None, PenFlags.None, PenFlags.None];
+        Assert.Equal(tools, taken.Skip(before).Select(f => f.PenFlags));
+    }
+
+    private sealed class HandClock : IClock
+    {
+        public long NowMicros { get; set; } = 1_000_000;
     }
 
     private FakeDevice Open()

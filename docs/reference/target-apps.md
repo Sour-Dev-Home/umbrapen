@@ -81,6 +81,28 @@ for each line the maintainer made a new drawing, tapped "Create" with the pen, a
 Windows refused no input. The agent can't know when a drawing is new, so **every stroke now hovers once, where it
 begins, right before it touches.** Three lines are few. Whether Windows or Krita drops the stroke wasn't looked into.
 
+**The first stroke after a pen tap on a docked panel, 2026-12-28** (Krita 5.3.5, Windows 11, `PenTest panel krita`): the
+maintainer found that the first stroke after picking a colour with the pen isn't drawn, and the second is. With the mouse
+for the colour all is well. The run stopped at row 8 of 29, because a window of Krita's lay over the pen's next place. It was
+probably the colour picker that opens under a hovering pen.
+
+| The line began with | After a tap on the panel | What Krita drew |
+|---|---|---|
+| one hover and the touch in one instant | yes | nothing, 2 of 2 |
+| the same | no | the line, 1 of 1 |
+| a hover 8 ms before the touch | yes | the line, 1 of 1 |
+| a hover 16 ms before | yes | the line, 1 of 1 |
+| a hover 66 ms before | yes | the line, 1 of 1 |
+| a hover that moved for 33 ms from 40 px beside | yes | the line, 1 of 1 |
+
+So a hover before the touch helps, and **some touches now wait 16 ms after it**
+([ADR 0014](../adr/0014-tools-on-the-ipad.md), "The hover before a touch").
+Each way with a wait was tried only once. Not known: the shortest wait that always works, whether the distance or the time
+from the panel matters (each tap came 400 ms before the line), what a still hover of 33 ms or two hovers without a wait do,
+whether Windows or Krita drops the stroke, whether other programs do the same, and whether programs take a very short tap
+(the agent makes one of up to 16 ms out of a tap shorter than its wait; `PenTest panel` now has a way for it). The program itself hasn't been tried
+in Krita with the wait.
+
 **Not verified yet:** that the other apps above treat an injected pen exactly like a real one. The next check is a test
 page in Edge (pointerType, pressure, tilt).
 
