@@ -364,7 +364,7 @@ public sealed partial class WaitingTests : IDisposable
     }
 
     [Fact]
-    public void A_paired_iPad_connects_and_then_the_two_minutes_apply()
+    public void A_paired_iPad_connects_and_then_the_time_after_a_lost_connection_applies()
     {
         Pair(DeviceId);
         _connection.StartWaiting();
@@ -377,7 +377,7 @@ public sealed partial class WaitingTests : IDisposable
         Assert.True(_connection.IsOpen);
 
         _server.Disconnect(ByeReason.None);
-        Later(119);
+        Later(599);
         Assert.True(_connection.IsOpen);
         Later(1);
         Closed();

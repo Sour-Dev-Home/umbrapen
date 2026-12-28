@@ -37,7 +37,7 @@ public sealed partial class WaitingTests
         Later(5);
         Assert.Equal(WaitEnd.None, _connection.LastEnd);
         _server.Disconnect(ByeReason.None);
-        Later(125);
+        Later(605);
 
         Closed();
         Assert.Equal(WaitEnd.None, _connection.LastEnd);

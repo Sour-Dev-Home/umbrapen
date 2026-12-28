@@ -28,7 +28,9 @@ internal sealed class Truth(DayClock clock)
     private const long SilenceUs = 3 * DayClock.Second;
     private const long UnansweredUs = 10 * DayClock.Second;
     private const long CodeUs = 2 * DayClock.Minute;
-    private const long AwayUs = 2 * DayClock.Minute;
+    private const long AwayUs = 10 * DayClock.Minute;
+    // All that an iPad has that a pause sent away, that was just paired, or after which the pen was taken away.
+    private const long ShortAwayUs = 2 * DayClock.Minute;
     private const long WaitUs = 10 * DayClock.Minute;
     private const long AnswerUs = 65 * DayClock.Second;
 
@@ -46,6 +48,10 @@ internal sealed class Truth(DayClock clock)
 
     // The same, but only when the connection looked: that is all it knows.
     private readonly Dictionary<string, long> _lookedAtUs = [];
+
+    // Those of each whose time beyond the 2 minutes is over.
+    private readonly HashSet<string> _longOver = [];
+    private readonly HashSet<string> _lookedLongOver = [];
 
     // When an iPad was there last that was removed since the connection looked: it hears of that only then.
     private long _removedSeenUs = long.MinValue / 2;
@@ -122,10 +128,10 @@ internal sealed class Truth(DayClock clock)
         // Nobody has found yet that a session is over since a sleep.
         || (IsConnected && HaveTicksStopped)
         || (HeldTicks == 0 && clock.NowMicros - _clickUs <= WaitUs + BeginsWithinUs)
-        || _seenUs.Any(seen => IsPaired(seen.Key) && clock.NowMicros - seen.Value <= AwayUs));
+        || _seenUs.Any(seen => IsPaired(seen.Key) && clock.NowMicros - seen.Value <= Away(_longOver, seen.Key)));
 
     /// <summary>
-    /// Whether something surely needs it. Not an iPad that has only just gone: App.Tests hold its 2 minutes exactly.
+    /// Whether something surely needs it. Not an iPad that has only just gone: App.Tests hold its time exactly.
     /// </summary>
     public bool NeedsPort => !IsPaused && !_isStopDue
         && (IsCodeAlive || (IsConnected && !Current!.MayBeSentAway) || (IsClickOpen && !MayStopWaiting && IsPenFree));
@@ -167,7 +173,18 @@ internal sealed class Truth(DayClock clock)
             HeldTicks--;
         EndSilent();
         if (IsConnected)
+        {
             _seenUs[Current!.Id] = clock.NowMicros;
+            Mark(_longOver, Current!.Id, HeldTicks > 0);
+        }
+    }
+
+    private static void Mark(HashSet<string> ids, string id, bool isMarked)
+    {
+        if (isMarked)
+            ids.Add(id);
+        else
+            ids.Remove(id);
     }
 
     public void Locked()
@@ -212,7 +229,11 @@ internal sealed class Truth(DayClock clock)
     {
         // Its 2 minutes begin only now.
         if (_isReturnDue && _returning is { } returning)
+        {
             _seenUs[returning] = _lookedAtUs[returning] = clock.NowMicros;
+            _longOver.Add(returning);
+            _lookedLongOver.Add(returning);
+        }
         (_isStopDue, _isReturnDue, _hasUserLeft) = (false, false, false);
         _removedSeenUs = long.MinValue / 2;
         if (!IsConnected)
@@ -225,6 +246,8 @@ internal sealed class Truth(DayClock clock)
         Current!.MayBeSentAway = false;
         _returning = null;
         _seenUs[Current!.Id] = _lookedAtUs[Current!.Id] = clock.NowMicros;
+        Mark(_longOver, Current!.Id, HeldTicks > 0);
+        Mark(_lookedLongOver, Current!.Id, HeldTicks > 0);
     }
 
     /// <summary>The look has cut an iPad, and the window says why, as if that one had never come.</summary>
@@ -269,6 +292,8 @@ internal sealed class Truth(DayClock clock)
         _hasUserLeft = false;
         _seenUs.Clear();
         _lookedAtUs.Clear();
+        _longOver.Clear();
+        _lookedLongOver.Clear();
         // A port that closes while paused is what an iPad comes back to.
         if (!IsPaused)
             _returning = null;
@@ -286,6 +311,7 @@ internal sealed class Truth(DayClock clock)
         // Also when it is gone again before the connection looks.
         HasIpadComeSinceClick = true;
         _seenUs[visit.Id] = clock.NowMicros;
+        Mark(_longOver, visit.Id, !IsPenFree);
     }
 
     public void EndCurrent()
@@ -320,6 +346,7 @@ internal sealed class Truth(DayClock clock)
         Keys[id] = KeyState.Unsure;
         // The connection finds a new key only when it looks.
         _seenUs[id] = clock.NowMicros + LookUs;
+        _longOver.Add(id);
     }
 
     /// <summary>The iPad heard that the PC has saved its key. It may be removed since.</summary>
@@ -347,16 +374,23 @@ internal sealed class Truth(DayClock clock)
 
     // Whatever else may have the port open, at its latest: a code, a pause that is over, or an iPad that was just here.
     private bool IsLetInAnyway => IsCodeAlive || clock.NowMicros <= _questionUntilUs || _isReturnDue
-        || clock.NowMicros - _removedSeenUs <= AwayUs + LookUs || _seenUs.Any(seen => IsPaired(seen.Key) && clock.NowMicros - seen.Value <= AwayUs + LookUs);
+        || clock.NowMicros - _removedSeenUs <= AwayUs + LookUs
+        || _seenUs.Any(seen => IsPaired(seen.Key)
+            && clock.NowMicros - seen.Value <= Away(_longOver, seen.Key) + LookUs);
 
     // What the program surely knows of the same. A sleep ends the code, also before the first tick.
     private bool IsSurelyLetIn => (IsCodeAlive && !HaveTicksStopped)
-        || _lookedAtUs.Any(seen => IsPaired(seen.Key) && clock.NowMicros - seen.Value < AwayUs);
+        || _lookedAtUs.Any(seen => IsPaired(seen.Key)
+            && clock.NowMicros - seen.Value < (HaveTicksStopped ? ShortAwayUs : Away(_lookedLongOver, seen.Key)));
 
-    // It ends the code and the question too (threat 30). The two minutes of an iPad go on.
+    private static long Away(HashSet<string> longOver, string id) => longOver.Contains(id) ? ShortAwayUs : AwayUs;
+
+    // It ends the code and the question too (threat 30). The 2 minutes of an iPad go on, and nothing beyond them.
     private void Hold(int ticks)
     {
         HeldTicks = ticks;
+        _longOver.UnionWith(_seenUs.Keys);
+        _lookedLongOver.UnionWith(_lookedAtUs.Keys);
         if (Current is { } current)
             current.TakenStroke = null;
         CodeGone();

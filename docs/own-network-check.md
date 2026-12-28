@@ -176,7 +176,7 @@ report gets the number of refused connections since Umbrapen started, S4's too, 
 
 **Where and how long** (`WindowModel.KeptOut.cs`). The last two cases stand below the code, which stays, or above the headline of the first page:
 
-- "Waits" is whenever the first page says "Waiting for your iPad", so also for the 2 minutes after an iPad left.
+- "Waits" is whenever the first page says "Waiting for your iPad", so also for the up to 10 minutes after an iPad left.
 - The one about a stranger is said once for each code and each wait. The one about accepting is said at once the first time, and a second time only
   when a later fault has lasted 10 s without a break. There is no third time, so nobody can make it come and go.
 - The one about accepting takes the place of the other. When the port has worked for 10 s, it goes, and the other one comes back, or comes now if

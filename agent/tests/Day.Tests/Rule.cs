@@ -46,7 +46,7 @@ internal sealed record Rule(string Name, string Source)
 
     public static readonly Rule PortOnlyWhileNeeded = new(
         "The port closes when nothing needs it any more",
-        "ADR 0012: the iPad gone for 2 minutes, or the code over; ADR 0018: 10 minutes for a paired one");
+        "ADR 0012: the iPad gone for 10 minutes, 2 after a lock or a pause, or the code over; ADR 0018: a wait of 10");
 
     public static readonly Rule PortStaysWhileNeeded = new(
         "The port opens when asked and stays open while an iPad is connected or waited for",
@@ -74,7 +74,7 @@ internal sealed record Rule(string Name, string Source)
 
     public static readonly Rule NobodyStaysAfterTheUserLeft = new(
         "No session that began when nothing let an iPad in any more is there after the next look",
-        "ADR 0018, Decisions: a lock or a sleep ends the wait for good; ADR 0012: gone for over 2 minutes means a click");
+        "ADR 0018: a lock or a sleep ends the wait for good; ADR 0012: gone for over 2 minutes means a click");
 
     public static readonly Rule SecondClickDoesNothing = new(
         "The second click of a double-click does nothing on the button that took the first one's place",

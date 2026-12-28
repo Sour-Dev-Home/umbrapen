@@ -7,7 +7,7 @@ const NEW_CODE = "On the PC, choose Add iPad and scan the new code.";
 const CAUSES = "Check that Umbrapen is running and not paused, the PC is awake and both are on the same Wi-Fi.";
 
 /** ADR 0012: the PC closes its port then. */
-const PATIENCE = "Your PC waits only 2 minutes for an iPad that is away.";
+const PATIENCE = "Your PC waits only 10 minutes for an iPad that is away, or less if the PC was locked or asleep.";
 
 const TEXT: Record<PageStatus, string> = {
   // Also what a reload shows: the keys were in memory only.

@@ -110,14 +110,15 @@ in 10 s; if the iPad doesn't get its picture back within the minute, the limits 
 ### When the port is open
 
 **Decided by the maintainer on 2026-12-25: (b). In the first release the port opens only after a click on "Connect iPad", then for 10 minutes.** "Add iPad", and
-the 2 minutes after a pause or a lost connection, stay as they are. The three ways that were compared, for an iPad that is already paired; in all of them only
+the 2 minutes after a pause or a lost connection, stay as they are (the maintainer made the time after a lost connection 10
+minutes, or 2 after a lock or a sleep, on 2026-12-28, [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#longer-after-a-lost-connection-2026-12-28)). The three ways that were compared, for an iPad that is already paired; in all of them only
 a saved key gets a session:
 
 | | (a) 10 minutes at every start, as the development build | **(b) Only on "Connect iPad"** | (c) 2 minutes at every start |
 |---|---|---|---|
 | For somebody who draws every day | Nothing to do on the PC | **One click on the PC per start** | Nothing, if the iPad is at hand at once. Otherwise one click |
 | Strangers on the network | Reach Kestrel after every start, though nobody asked for a connection | Reach it only after somebody at the PC clicked | As (a), for a fifth of the time |
-| A stolen iPad, still paired | Connects after a start, with nobody touching "Connect iPad" | Connects only while the port is open for something else that somebody did: the 10 minutes after a click, "Add iPad", or the 2 minutes after a pause or a lost connection | As (a), for a fifth of the time |
+| A stolen iPad, still paired | Connects after a start, with nobody touching "Connect iPad" | Connects only while the port is open for something else that somebody did: the 10 minutes after a click, "Add iPad", the 2 minutes after a pause or the 10 after a lost connection | As (a), for a fifth of the time |
 
 (b) costs one click and takes away the time in which nobody asked. **It doesn't stop a stolen iPad for good:** in the 10 minutes after a click it can still connect, and only
 removing it on the PC ends its access. The program already has the switch: a build that says it has no listener doesn't wait at

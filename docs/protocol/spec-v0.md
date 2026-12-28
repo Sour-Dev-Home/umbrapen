@@ -822,15 +822,16 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
 - **When the port is open** (built: `Connection`, checked once a second; ADR 0012): "Add iPad" opens TCP port 47810 when
   there is one private network and Windows Firewall has no other inbound rule for the program than one as narrow as the
   script's (`Firewall`). The network is read again after the port opened and at each check. The port closes when the
-  pen is paused, when the network is another one, and when no pairing is open and no device was connected or newly
-  paired in the last 2 minutes. Resuming opens it again for up to 2 minutes, on the same address and after the same
+  pen is paused, when the network is another one, and when no pairing is open, no device was connected in the last 10
+  minutes (2, when a lock, another user, a sleep, a gap in the ticks or an administrator prompt came since) and none was
+  newly paired in the last 2. Resuming opens it again for up to 2 minutes, on the same address and after the same
   checks, when an iPad was connected at the pause and is still paired. A resume within the same second leaves the port
   open, because closing it would tell the iPad to forget its key. **Waiting for a paired iPad** (ADR 0018): at the start
   and on "Connect iPad" the port opens after the same checks for 10 minutes, when a device is paired. The pairing code is
-  deleted first, also a used one, so only a saved key gets an answer. It ends when a device connects (the 2 minutes above
-  then apply), and for good with a pause, a lock, a sleep, a gap in the server's ticks, "Add iPad", "Stop waiting" or the
+  deleted first, also a used one, so only a saved key gets an answer. It ends when a device connects (the 10 minutes after a
+  lost connection then apply), and for good with a pause, a lock, a sleep, a gap in the server's ticks, "Add iPad", "Stop waiting" or the
   removal of the last device. A device that connects after a lock, a sleep or such a gap ended it, and before the next
-  check, is cut at that check without a `Bye`. So is one that connects when no device was there in the 2 minutes before and no
+  check, is cut at that check without a `Bye`. So is one that connects when no device's time still ran (above) and no
   pairing code could be used, as after a long sleep with an open port. While the PC is locked it doesn't start. The exceptions, a click while the pen is off and
   news of a sleep or an unlock that was over at the click, are in ADR 0018's rows of 2026-12-26. A move to another private network that gives the PC the same address and mask
   is noticed when Windows gives it another id `[NEEDS VERIFICATION: when Windows does, and how soon]`. Not noticed: such a

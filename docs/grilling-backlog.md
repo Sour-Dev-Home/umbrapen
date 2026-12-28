@@ -90,6 +90,7 @@ TestFlight, and wants the app built now ([ADR 0019](adr/0019-native-app-through-
 - **32:** surviving a reload needs no key in Safari: the app keeps it in the Keychain. The button that clears the lines stays
   open for the page.
 - **36:** the 2 minutes stay for the app too. It comes back by "Connect iPad" or a new start (ADR 0018).
+  **2026-12-28:** 10 minutes after a lost connection (ADR 0012).
 - **8:** staying awake and coming back after sleep are in the app's first version.
 
 **Decided that day:**
