@@ -31,7 +31,7 @@ internal sealed class RoughAgent : IClock, IDeviceKeys, IPairingPrompt, IDesktop
     {
         Paper = new Paper(this, region);
         Pen = new PenInput(Paper, region, this, Delay, this);
-        Taps = new TapKeys(Keyboard, this) { IsOn = true, AreToolsOn = true };
+        Taps = new TapKeys(Keyboard, this);
         Server = new SessionServer(this, Pen, this, this, this, Delay, Taps);
     }
 

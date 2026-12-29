@@ -67,8 +67,7 @@ internal sealed partial class App : Application
 
         Events = new EventLog(Path.Combine(Folder, EventLog.FileName), TimeProvider.System);
         _agent = new Agent(
-            store, Events, Path.Combine(Folder, "settings.json"), action => Dispatcher.BeginInvoke(action), crash,
-            crashReports);
+            store, Events, Folder, action => Dispatcher.BeginInvoke(action), crash, crashReports);
         Show(_agent, _agent.Window);
     }
 

@@ -54,11 +54,8 @@ To build before the tools, each with its own security review:
 - **28:** Nothing detected that the PC is locked, so the pen didn't stop then (threat 30). **Built.** Left to do by
   hand: the checks in threat 30's row, and how fast `WTS_SESSION_LOCK` arrives.
 - **30:** The pen settings were saved on the window's thread, so a disk that hung also held up Pause and Ctrl+Alt+P.
-  **Built:** another thread saves, one write at a time, and the latest choice wins. Closing waits 2 s at most. A save
-  that fails or takes long is said, and so is one still missing at closing. Left to do by hand: that the box at closing
-  stays after the program has ended (`raw-sources/windows-wtssendmessage.md`). Left, rare: after an unexpected error with
-  a disk that hangs, the old copy's late write can undo a choice made in a new copy (drop the waiting write and check
-  again before the file is replaced).
+  **Built, and gone on 2026-12-28** with the settings themselves: the PC saves none any more (ADR 0014, "The switches leave
+  the PC").
 - **31:** From the lock's second review. **Built:** a refused registration at the start has its own message and hides
   no later problem; the window says why the pen is off after a cancelled sleep and while ticks stall; a test sends
   `Diagnostics` while the pen is withheld. The window's status no longer waits for the server's lock, so a tick or a

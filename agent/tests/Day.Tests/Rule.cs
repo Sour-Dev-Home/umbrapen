@@ -53,7 +53,7 @@ internal sealed record Rule(string Name, string Source)
         "ADR 0012 and 0018, When");
 
     public static readonly Rule NothingSavedIsLost = new(
-        "A saved pairing or setting is there after a restart, also after a kill",
+        "A saved pairing is there after a restart, also after a kill",
         "spec-v0 §8: the file is replaced as a whole");
 
     public static readonly Rule RemovedStaysRemoved = new(

@@ -76,7 +76,7 @@ public sealed class JpegKindTests
     public void A_made_up_picture_and_its_backdrop_are_too()
     {
         var monitor = new PenRegion(0, 0, 2560, 1440);
-        var view = new PenView(4, monitor, new PenRegion(640, 360, 1280, 720), ViewFingers.Two);
+        var view = new PenView(4, monitor, new PenRegion(640, 360, 1280, 720));
         using var pictures = new MadeUpPictures(new MirrorScope(new MonitorPlace("one", monitor, 0), monitor), () => view);
         Assert.True(pictures.Draw(0, out _));
         Assert.True(pictures.TryCompress(out _, out var jpeg));

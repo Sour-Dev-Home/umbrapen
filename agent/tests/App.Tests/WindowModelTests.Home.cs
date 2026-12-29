@@ -68,21 +68,8 @@ public sealed partial class WindowModelTests
     }
 
     [Fact]
-    public void The_pens_pages_lead_back_and_give_up_a_drag()
+    public void The_page_of_iPads_is_on_paper_and_leads_home()
     {
-        _window.OpenPen();
-        Assert.True(_window.IsPaperPage);
-        _window.OpenPenPress();
-        _window.Pen.BeginCurveDrag(CurvePart.Start);
-        _window.Pen.StartPercent = 20;
-
-        _window.OpenPen();
-
-        Assert.Equal((WindowPage.Pen, false, 0f), (_window.Page, _window.Pen.IsDraggingCurve, _window.Pen.Curve.Start));
-        _window.OpenPenButtons();
-        Assert.Equal(WindowPage.PenButtons, _window.Page);
-        _window.OpenPenView();
-        Assert.Equal(WindowPage.PenView, _window.Page);
         _window.OpenDevices();
         Assert.Equal((WindowPage.Devices, true), (_window.Page, _window.IsPaperPage));
         _window.GoHome();
@@ -98,9 +85,9 @@ public sealed partial class WindowModelTests
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => { })))
         {
             // As a release builds it: without figures, and no way to their page.
-            var window = new WindowModel(_server, _store, _world, release, Pen());
+            var window = new WindowModel(_server, _store, _world, release, Guard());
             var texts = new PageRenderer(window).Render("home-no-delay");
-            Assert.Contains("Pen feel", texts);
+            Assert.Contains("iPads", texts);
             Assert.DoesNotContain("Measurements", texts);
             window.OpenMeasurements();
             Assert.Equal(WindowPage.Home, window.Page);

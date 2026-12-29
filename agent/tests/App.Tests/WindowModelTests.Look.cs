@@ -47,8 +47,7 @@ public sealed partial class WindowModelTests
     // Lines and shapes that say something, which need 3:1.
     private static readonly (string Shape, string Behind)[] Shapes =
     [
-        ("AccentBrush", "PaperBrush"), ("AccentBrush", "CurveCardBrush"), ("InkBrush", "CurveCardBrush"),
-        ("ScrollBarThumbFill", "PaperBrush"),
+        ("AccentBrush", "PaperBrush"), ("ScrollBarThumbFill", "PaperBrush"),
     ];
 
     /// <summary>Takes the application into a theme: light, dark, or one of <see cref="ContrastThemes"/>.</summary>

@@ -5,26 +5,21 @@ public sealed class AgentWiringTests
 {
     private readonly List<string> _steps = [];
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void The_last_save_is_waited_for_between_the_pen_and_the_store(bool isSaved)
+    [Fact]
+    public void The_pen_goes_before_the_store()
     {
-        TakeApart(() => _steps.Add("pen"), isSaved);
+        AgentWiring.TakeApart(() => _steps.Add("pen"), () => _steps.Add("store"));
 
-        string[] expected = isSaved
-            ? ["pen", "wait", "store"]
-            : ["pen", "wait", "store", AgentWiring.MayBeLost];
-        Assert.Equal(expected, _steps);
+        Assert.Equal(["pen", "store"], _steps);
     }
 
     [Fact]
-    public void A_pen_that_fails_to_go_does_not_skip_the_wait()
+    public void A_pen_that_fails_to_go_does_not_keep_the_store()
     {
-        Assert.Throws<InvalidOperationException>(
-            () => TakeApart(() => throw new InvalidOperationException("The pen broke"), isSaved: false));
+        Assert.Throws<InvalidOperationException>(() => AgentWiring.TakeApart(
+            () => throw new InvalidOperationException("The pen broke"), () => _steps.Add("store")));
 
-        Assert.Equal(["wait", "store", AgentWiring.MayBeLost], _steps);
+        Assert.Equal(["store"], _steps);
     }
 
     [Fact]
@@ -42,13 +37,4 @@ public sealed class AgentWiringTests
         posted!();
         Assert.Equal("toggle", _steps[^1]);
     }
-
-    private void TakeApart(Action releasePen, bool isSaved) => AgentWiring.TakeApart(
-        releasePen,
-        () =>
-        {
-            _steps.Add("wait");
-            return isSaved;
-        },
-        () => _steps.Add("store"), _steps.Add);
 }

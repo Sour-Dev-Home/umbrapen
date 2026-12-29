@@ -1,5 +1,4 @@
 using System.IO;
-using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Platform;
 using Umbrapen.Session.Sessions;
@@ -37,9 +36,7 @@ public sealed class HeldLockTests : IDisposable
         _connection = new Connection(_server, _store, _world, new TestNetwork().Parts(_server), _ => { });
         _window = new WindowModel(
             _server, _store, _world, _connection,
-            new PenModel(
-                Path.Combine(_folder, "settings.json"), _ => { },
-                new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save()));
+            new PenGuard(_world, () => _server.Status.LastPenInputUs));
         for (var i = 0; i < 20; i++)
             _server.Tick();
     }

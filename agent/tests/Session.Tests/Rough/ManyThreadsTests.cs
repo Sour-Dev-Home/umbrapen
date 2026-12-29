@@ -91,11 +91,7 @@ public sealed class ManyThreadsTests : IDisposable
         });
         StartAgain("pair", 150, PairGuest);
         StartAgain("mirror", 60, Mirror);
-        StartAgain("window", 5, random =>
-        {
-            _ = (Server.Status, Server.IsMirroring, Server.IsPenBusy);
-            _agent.Pen.Choose(PenSettings.Default with { Feel = (PenFeel)random.Next(3) });
-        });
+        StartAgain("window", 5, random => _ = (Server.Status, Server.IsMirroring, Server.IsPenBusy));
         // The program quits in the middle of it all.
         Start("end", _ =>
         {

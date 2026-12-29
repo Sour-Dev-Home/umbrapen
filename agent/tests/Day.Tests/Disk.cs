@@ -27,8 +27,6 @@ internal sealed partial class Disk : IDisposable
 
     public string Devices => Path.Combine(_folder, "devices.dat");
 
-    public string Settings => Path.Combine(_folder, "settings.json");
-
     public string Events => Path.Combine(_folder, EventLog.FileName);
 
     public string Delay => Path.Combine(_folder, "delay");

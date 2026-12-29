@@ -9,14 +9,13 @@ Terms and units used in code and documents.
 | **Waiting for a paired iPad** (`Connection.StartWaiting`, "Connect iPad") | Up to 10 minutes, at the start or when the user asks, in which the port is open for iPads that are already paired. No new one can be paired (ADR 0018). Not the 2 minutes after a lost connection or a pause (ADR 0012) |
 | **Back soon** (`ByeReason.BackSoon`, status `back-soon`) | What Umbrapen says to a connected iPad when it quits. The page then keeps its key for up to 10 minutes and goes on trying (ADR 0018); after that its status is `not-back`. Not "ended" (`Finished`), after which the key is gone at once |
 
-## Pen settings
+## Pen and view
 
 | Term | Meaning |
 |---|---|
-| **Feel** (`PenFeel`) | Soft, Normal, Firm or Custom: the pressure curve the user chose |
-| **Pressure curve** (`PressureCurve`) | Turns the Pencil's pressure into the pen's, 0..1 in and out. Up to its **start** the pen doesn't draw, from its **end** on it gives full pressure, and its **power** bends the line between them (ADR 0017) |
-| **Own pen feel** (`HasOwnPenFeel`) | The iPad app changes the pressure itself, so the PC puts no curve on top and a pressure of 0 hovers (ADR 0017) |
-| **Curve point** (`CurvePoint`) | One of up to 6 points that the user puts on the pressure curve, which goes smoothly through them. **Along** is its place on the way from start to end, **up** the pressure the pen gives there, both 0..1 |
+| **Fingers** (`FingerSwitches`) | The app's switches for undo and redo by finger taps, for moving with one finger, and for zooming and moving with two. Only the iPad has them; older versions of the PC's program had switches of their own (ADR 0014) |
+| **Pen feel** | How hard to press for how strong a line. It is chosen on the iPad alone, and the PC passes the pressure on as it gets it (ADR 0017) |
+| **Own pen feel** (`HasOwnPenFeel`) | The iPad app changes the pressure itself, so a pressure of 0 is its word for "too light to draw", and the pen hovers (ADR 0017) |
 | **View** (`PenView`) | The part of the main monitor that the iPad covers now. One finger or two move it, up to every edge; the PC decides (ADR 0014). It has a number, which each pen frame names. Older documents also have a "drawing area" that it stayed inside, dropped on 2026-12-23 |
 | **Start** (`PenView.Start`) | The view that each session begins with, and that "Recenter" goes back to: the largest part in the middle with the iPad's shape |
 | **Move** (`BarButton.move`) | A tool on the native app's bar that stays on: the Pencil or one finger drags the view, and the PC gets nothing of the Pencil (ADR 0014) |

@@ -64,7 +64,7 @@ public sealed class MadeUpScreensTests
         // It eased from one to the next, so places on the way were looked at too.
         Assert.True(looks > 10 * Surfaces.Length * Wishes.Length, $"Only {looks} looks");
 
-        PenView View(byte number, PenRegion part) => new(number, screens.Pen, part, ViewFingers.Two);
+        PenView View(byte number, PenRegion part) => new(number, screens.Pen, part);
     }
 
     [Theory]
@@ -84,7 +84,7 @@ public sealed class MadeUpScreensTests
             foreach (var (left, top, size) in Wishes)
             {
                 var part = PenView.Nearest(screens.Pen, surface, new Message.WantedView(1, 0, left, top, size));
-                var shown = scope.Shown(new PenView(7, screens.Pen, part, ViewFingers.Two));
+                var shown = scope.Shown(new PenView(7, screens.Pen, part));
                 Assert.Equal((7, part), (shown.Number, shown.Part));
 
                 var pixels = new PictureShrinker(part.Width, part.Height, PictureCodec.MaxSidePixels);

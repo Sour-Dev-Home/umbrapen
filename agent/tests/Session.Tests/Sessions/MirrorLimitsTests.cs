@@ -682,7 +682,6 @@ public sealed class MirrorLimitsTests : IDisposable
     public void Taps_tools_and_moves_of_the_view_are_dropped_too_until_the_picture_is_back(
         string what, bool isPicturesOnly)
     {
-        _iPad.Pen.Choose(PenSettings.Default with { ViewFromIPad = true });
         if (isPicturesOnly)
         {
             LosePictures();

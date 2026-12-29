@@ -28,7 +28,7 @@ internal sealed class MirroredIPad : IDisposable
         Assert.True(World.TryAdd(Id, Key, "iPad"));
         Assert.True(World.TryAdd(OtherId, Key, "Other iPad"));
         Pen = new PenInput(Sink, new PenRegion(0, 0, 1920, 1080), World);
-        var taps = new TapKeys(Keyboard, World) { IsOn = true, AreToolsOn = true };
+        var taps = new TapKeys(Keyboard, World);
         Server = new SessionServer(World, Pen, World, World, World, taps: taps);
         Server.EnableMirroring<NoPictures>(
             _ => throw new InvalidOperationException("No pictures here."), () => World.Reach, signSaysSeen: null);

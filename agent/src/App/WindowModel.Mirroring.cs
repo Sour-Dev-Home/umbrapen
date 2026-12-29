@@ -108,7 +108,7 @@ internal sealed partial class WindowModel
         if (Notice is not null)
             return;
         EndSession(() => _mirrorQuestion = _server.AskToMirror());
-        Pen.Guard.WasBusy(fromUs);
+        Guard.WasBusy(fromUs);
         if (_mirrorQuestion is null)
         {
             Notice ??= CannotMirror;
@@ -184,7 +184,7 @@ internal sealed partial class WindowModel
         (_yesUs, _mirrorQuestion) = (null, null);
         var isOffered = false;
         EndSession(() => isOffered = _server.AnswerMirroring(question, show: true));
-        Pen.Guard.WasBusy(fromUs);
+        Guard.WasBusy(fromUs);
         GoHome();
         Refresh();
         if (!isOffered)

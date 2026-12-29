@@ -36,7 +36,7 @@ public sealed partial class ScreenPicturesTests
     {
         var random = new Random(seed);
         var all = new PenRegion(0, 0, width, height);
-        var view = new PenView(1, all, all, ViewFingers.Two);
+        var view = new PenView(1, all, all);
         using var desktop = new FakeDesktop(width, height);
         var screen = new uint[width * height];
         Array.Fill(screen, _greys[0]);
@@ -213,7 +213,7 @@ public sealed partial class ScreenPicturesTests
     public void A_moved_view_is_not_the_present_one_until_it_is_drawn_and_begins_with_a_whole_picture()
     {
         var area = new PenRegion(0, 0, 200, 150);
-        var view = new PenView(1, area, area, ViewFingers.Two);
+        var view = new PenView(1, area, area);
         using var desktop = new FakeDesktop(200, 150);
         using var pictures = new ScreenPictures(Scope(200, 150, area), _ => desktop, () => view);
         _ = Take(pictures);

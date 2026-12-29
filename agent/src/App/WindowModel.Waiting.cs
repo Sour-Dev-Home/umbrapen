@@ -36,7 +36,7 @@ internal sealed partial class WindowModel
         BeginToLetIn();
         // On another thread, as in AddDevice.
         var problem = Task.Run(_connection.StartWaiting).GetAwaiter().GetResult();
-        Pen.Guard.WasBusy(fromUs);
+        Guard.WasBusy(fromUs);
         if (problem is { } why)
             Explain(why);
         Refresh();
@@ -53,7 +53,7 @@ internal sealed partial class WindowModel
         // Closing the port can take 2 s, and a click made in that time is handled only afterwards.
         var fromUs = _clock.NowMicros;
         Task.Run(_connection.StopWaiting).GetAwaiter().GetResult();
-        Pen.Guard.WasBusy(fromUs);
+        Guard.WasBusy(fromUs);
         Refresh();
     }
 

@@ -11,11 +11,11 @@ vectors and every implementation in the same PR.
 ```
 iPad (Swift) or Safari page (TypeScript)              Windows agent (C#)
   PenCapture ──samples──▶ Codec.encode                  Transport ──bytes──▶ Session.open ──▶ Codec.decode
-              ──bytes──▶ Session.seal ──▶ Transport      ──messages──▶ Watchdog ──▶ Filter ──▶ PressureCurve
+              ──bytes──▶ Session.seal ──▶ Transport      ──messages──▶ Watchdog ──▶ Filter
                                                        ──▶ AreaMapper ──▶ PenSink (synthetic pointer | mouse | recording | HID)
 ```
 
-Each arrow is a seam with a contract test. The codec, filter, curve, mapper and watchdog are **pure** (no I/O, time
+Each arrow is a seam with a contract test. The codec, filter, mapper and watchdog are **pure** (no I/O, time
 from an injected clock), so they run headless on any OS.
 
 ## 2. Canonical units (on the wire and in every in-memory sample)
@@ -53,7 +53,7 @@ Little-endian. Every message starts with an 8-byte header:
 | Type | Name | Direction | Body |
 |---|---|---|---|
 | 0x01 | `Hello` | client → agent | `min_ver u8, max_ver u8, client_kind u8 (1 web, 2 native)`, `caps u16` (hover, angles, coalesced, predicted, estimates, squeeze, double-tap, own pen feel, takes tiles), `surface_w_pt f32, surface_h_pt f32` |
-| 0x02 | `HelloAck` | agent → client | `version u8`, `max_rate_hz u16`, `contact_timeout_ms u16`, `range_timeout_ms u16`, then for a client with its own pen feel the user's curve: `start f32, end f32, power f32, count u8` (0 to 6) and `count` times `along f32, up f32` (20 to 68 bytes in all) |
+| 0x02 | `HelloAck` | agent → client | `version u8`, `max_rate_hz u16`, `contact_timeout_ms u16`, `range_timeout_ms u16`; after them, reserved: the pressure curve that an older agent appends (see below) |
 | 0x03 | `PairingKey` | agent → client | `key_id 16 bytes, key 32 bytes`: the new device key. Only in a session opened with a QR secret (§5) |
 | 0x04 | `PairingKeyAck` | client → agent | `key_id 16 bytes`, sent once the client has stored the key |
 | 0x05 | `DeviceName` | client → agent | `len u8` (1 to 64), then that many bytes of UTF-8. Only in a pairing session (§5) |
@@ -79,15 +79,18 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 **Values:**
 - `caps` bits, from bit 0: hover, angles, coalesced, predicted, estimates, squeeze, double-tap, own pen feel, takes tiles.
   No client sets bit 8 yet (§5, "Tiles").
-- **`caps` bit 7, own pen feel:** the client changes the pressure itself before it sends it, so the agent puts no curve on
-  top (§4 rule 9, [ADR 0017](../adr/0017-adjustable-pressure-curve.md)). The first `Hello` of a session decides it for all of
-  the session. The web page never sets it. An agent that doesn't know the bit ignores it, puts its curve on top and tells none.
-- **`HelloAck`'s curve** is the one in use on the PC: the user's own with its points, or Soft, Normal or Firm in numbers. The
-  agent sends it only in a session with bit 7, in every `HelloAck`. The limits are those of §6 and §8: `start` 0 to 0.25,
-  `end` 0.35 to 1, `power` 0.25 to 4, points from left to right, and neighbours and the corners (0, 0) and (1, 1) at least 0.04
-  apart in `along` and 0.001 in `up` (less 0.00001 for rounding). **A curve that is cut short, holds a NaN, has more than 6
-  points or breaks a limit is no curve,** and the rest of the message counts: this is the one exception to rules 4 and 5
-  below. The Swift core tells an app the first `HelloAck`'s of each session, and the iPad app doesn't use it. A client that doesn't know the curve skips it by rule 6.
+- **`caps` bit 7, own pen feel:** the client changes the pressure itself before it sends it, and a pressure of 0 is its
+  word for "too light to draw" (§4 rule 9, [ADR 0017](../adr/0017-adjustable-pressure-curve.md)). The first `Hello` of a
+  session decides it for all of the session. The web page never sets it. No agent puts anything on the pressure any more;
+  an older one that knows the bit puts no curve on top either, and one that doesn't know it ignores it and puts its curve on top.
+- **The bytes after `range_timeout_ms` in `HelloAck` are reserved.** Until 2026-12-28 the agent told a client with bit 7
+  its pressure curve there: `start f32, end f32, power f32, count u8` (0 to 6) and `count` times `along f32, up f32`
+  (13 to 61 bytes). An agent sends none now, and nothing else may be appended there under another meaning. An older agent
+  still sends it. A client skips it by rule 6, or reads it: the limits were `start` 0 to 0.25, `end` 0.35 to 1, `power`
+  0.25 to 4, points from left to right, and neighbours and the corners (0, 0) and (1, 1) at least 0.04 apart in `along`
+  and 0.001 in `up` (less 0.00001 for rounding). **A curve that is cut short, holds a NaN, has more than 6 points or
+  breaks a limit is no curve,** and the rest of the message counts: this is the one exception to rules 4 and 5 below. The
+  Swift core still reads it and tells an app the first `HelloAck`'s of each session; the iPad app doesn't use it.
 - `ButtonEvent.phase`: 1 began, 2 ended. Only a squeeze has 1; any other kind with 1 is `OutOfRange`.
 - **A `ButtonEvent` names a gesture, never a key or a command.** The agent decides what a gesture does
   ([ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md)). In a finger tap, `t_us` is when the last finger lifted.
@@ -181,22 +184,22 @@ An encoder writes NaN as the bytes `00 00 C0 7F`; a decoder accepts every NaN.
    arrives after its sample was injected adjusts only what hasn't been injected yet.
 7. **A finger tap is sent once, never repeated.** A lost tap costs the user another tap; a repeated one would undo
    twice. The agent acts on it only if its `seq` is newer than that of the last tap (wrap-aware), and only by
-   [ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md): its switch on the PC is on (as it is by default); no stroke is open
+   [ADR 0013](../adr/0013-undo-and-redo-by-finger-taps.md): no stroke is open
    (from a `Down` or `Move` the agent follows, interrupted strokes and those before the surface is known too, until `Up`,
    `Cancel`, `Hover`, `Leave` or 250 ms without a frame, and while the pen is in contact or a raise is owed); 100 ms have passed since the newest tap
    received, counted or not, and fewer than 40 counted in 10 s; no modifier key is held; no key release is owed. A tap
    dropped by §5 (age, pause, pairing, lock) is never kept for later, and one dropped while pairing, paused or locked
    doesn't count for the rate limit. The keys are the agent's own: Ctrl+Z and
    Ctrl+Shift+Z.
-8. **A `ToolEvent` follows rule 7,** with its own switch on the PC (on by default) in place of the taps' switch. The
-   two rate limits are shared by taps and tools, and the `seq` must be newer than that of the last tap or tool
-   ([ADR 0014](../adr/0014-tools-on-the-ipad.md)).
-9. **A touch too light to draw hovers.** In a session without `caps` bit 7 the agent applies the user's curve to the
-   pressure. While a `Down` or `Move` isn't above the curve's `start`, the pen hovers, and a contact is raised where it last
-   was. The stroke stays open for rules 3, 4 and 7, and touches as soon as it is pressed harder
-   ([ADR 0017](../adr/0017-adjustable-pressure-curve.md)). With a `start` of 0 every touch draws.
-   **In a session with bit 7** no curve is applied, and a pressure of 0 is what counts as too light. Any pressure above 0
-   touches and reaches Windows as at least 1 of 1024, so the client sends more than 0 for every touch that draws (the
+8. **A `ToolEvent` follows rule 7.** The two rate limits are shared by taps and tools, and the `seq` must be newer than
+   that of the last tap or tool ([ADR 0014](../adr/0014-tools-on-the-ipad.md)). The agent has no switch for either: a client
+   doesn't send what its user switched off. Agents from before 2026-12-28 had one for each, and never said when it was off.
+9. **The pressure reaches Windows as it was sent,** as 1 to 1024
+   ([ADR 0017](../adr/0017-adjustable-pressure-curve.md)). Any pressure above 0 is at least 1 of 1024. In a session without
+   `caps` bit 7 every `Down` and `Move` touches, also with a pressure of 0, which is 0 of 1024.
+   **In a session with bit 7 a touch too light to draw hovers:** a pressure of 0 is what counts as too light. While a
+   `Down` or `Move` has it, the pen hovers, and a contact is raised where it last was. The stroke stays open for rules 3, 4
+   and 7, and touches as soon as it is pressed harder. So such a client sends more than 0 for every touch that draws (the
    app at least 1/8192), also when it can't measure one.
 10. **A frame of another view is dropped.** Its places are other pixels than the user saw there. It moves nothing and
     doesn't count as an accepted frame, so the watchdog (rule 4) lifts a pen that was left touching; for rule 7 its
@@ -517,14 +520,16 @@ The view is the part of the main monitor that the iPad covers
   acknowledged pen session, not paused, locked or asking a question, if its `t_us` is within ±250 ms by the mapped clock,
   its `seq` is newer than the last one looked at, and the rate allows: 40 a second, with a burst of 10, shared by all
   sessions. **Such a wish is always answered with a `ShownView`,** also when nothing changed. One that isn't taken
-  isn't answered. With a stroke open (as in §4 rule 7) or both switches on the PC off, the view stays as it is.
-- **The switches on the PC** say whether one finger may move the view and whether two may zoom and move it. The client
-  learns them from `fingers` and keeps them apart: **a wish doesn't say how many fingers asked, so the agent can't.** With
-  both off the agent takes no wish, and the view goes back to the start, after an open stroke.
+  isn't answered. With a stroke open (as in §4 rule 7) the view stays as it is.
+- **`fingers` says what the PC allows:** whether one finger may move the view and whether two may zoom and move it. **An
+  agent since 2026-12-28 always sends both bits,** because its switches are gone (ADR 0014, "The switches leave the PC").
+  Older agents have them, so a client still obeys `fingers` and tells its user what is turned off on the PC. It keeps
+  the two apart: **a wish doesn't say how many fingers asked, so the agent can't.** With neither bit set, such an agent
+  takes no wish, and its view goes back to the start, after an open stroke.
 - **The agent also sends a `ShownView`** after each `Hello`, before the `HelloAck`, and when the view changed for
-  another reason, another surface or both switches off, or when a switch changed. When a fresh frame names another view, it
+  another reason. Older agents also send one when a switch changed. When a fresh frame names another view, the agent
   sends the present one again, at most every 100 ms: the message before may be lost, and the pen would stay silent.
-- **Each view has a number,** 1 to 255, then 1 again. It changes with the part and the surface, not with a switch alone,
+- **Each view has a number,** 1 to 255, then 1 again. It changes with the part and the surface, not with `fingers` alone,
   and goes on counting in the next session. On a new surface the start becomes that surface's start, the whole monitor
   stays whole, and any other view keeps its middle and its scale as far as the monitor's edges allow. The view is never
   saved, and a `WantedView` isn't a touch for the pause of mirroring.
@@ -746,12 +751,6 @@ public static class Codec                       // pure; TryDecode never throws 
 public interface IClock { long NowMicros { get; } }
 
 public interface IPenFilter  { PenSample Apply(in PenSample s); void Reset(); }   // One Euro, pure
-public readonly record struct PressureCurve(float Start, float End, float Power)   // 0..0.25, 0.35..1, 0.25..4 (ADR 0017)
-{
-    public CurvePoints? Points { get; }           // null, or 1 to 6 points the curve goes through; worked out once, immutable
-    public float Apply(float pressure01);         // 0..1, monotonic, finite, f(0)=0, f(1)=1; NaN gives 0; no allocation
-    public bool Draws(float pressure01);          // above Start, or always when Start is 0
-}
 public sealed class AreaMapper { public (int X, int Y) Map(float x, float y); }   // 0..1 → virtual-screen px, same scale both ways
 
 public readonly record struct PenState(
@@ -904,7 +903,7 @@ public enum Codec {
     public static func decode(_ bytes: some Collection<UInt8>) -> Result<Message, DecodeError>
 }
 
-public struct PCCurve: Sendable, Equatable {     // The PC's curve, told to an app with Capabilities.ownPenFeel (§3)
+public struct PCCurve: Sendable, Equatable {     // An older PC's curve, told to an app with Capabilities.ownPenFeel (§3)
     public struct Point: Sendable, Equatable { public var along: Float, up: Float }
     public var start: Float, end: Float, power: Float, points: [Point]
 }                                                // ClientSession's `onCurve`, at most once per session, after `.connected`
@@ -930,38 +929,10 @@ public protocol TransportOpener {                // Opened, received a datagram,
 - **One process.** The tray UI and the core run in one process, with **no local HTTP or IPC API**, so no new attack
   surface. The one exception is a named Windows event that a second start uses to make the running copy show its
   window; it carries no data.
-- **Settings JSON** (versioned schema, `schema: 1`): target monitor or region, rotation, aspect lock, pressure curve
-  points, filter parameters, timeouts, the pause hotkey, whether finger taps undo and redo (ADR 0013), and whether
-  the iPad's buttons may (ADR 0014).
-  Built so far (`SettingsFile`, in the local application data folder), and only these:
-  `{"schema":1,"penFeel":"soft"|"normal"|"firm","drawingArea":{"left":0,"top":0,"width":1,"height":1},"tapsUndo":true,"toolsFromIPad":true,"viewFromIPad":true,"viewByOneFinger":true}`
-  (`tapsUndo`: whether finger taps undo and redo; `toolsFromIPad`: whether the buttons on the iPad do; `viewFromIPad`:
-  whether two fingers move the view (§5), and `viewByOneFinger` whether one does, never the view itself. The first two
-  count at once, the others between strokes; shown are the defaults. A file that lacks `tapsUndo` means off. One that
-  lacks `toolsFromIPad` or `viewFromIPad` means on: it is from before them, so nobody has chosen. One that lacks
-  `viewByOneFinger` takes the value of `viewFromIPad`, so that an update never undoes a "no").
-  **`drawingArea` no longer means anything** (ADR 0014, 2026-12-23): it is ignored when read, whatever it holds or if it
-  is missing, and always written as the whole monitor, because older versions refuse a file without one. The file is
-  replaced as a whole. A missing one
-  means the defaults, unless an `.unreadable` lies beside it. One that is broken, over 4,096 bytes or out of range is
-  kept beside the new one as `.unreadable`, and means the defaults with all four switches off, since the user may have
-  switched them off. They stay off, also at later starts, until the user switches them on or resets; saving another
-  setting keeps them off. One that couldn't be opened means the same, and is copied there before the first save; until
-  that copy works, nothing is saved and the window says so. A change counts from the next stroke.
-  Once the user has made a pressure curve, the file also has
-  `"customCurve":{"start":0.05,"end":0.9,"power":1.5,"inUse":true}` (ranges in §6, all four required). When `inUse` is
-  true it counts instead of `penFeel`, which is then `"normal"` for older versions: they skip `customCurve` and drop it
-  when they save. When it is false the curve is only remembered. A file that lacks `customCurve`, or has `null`, keeps
-  its feel. A value out of range makes the whole file unusable, as above.
-  When the user has put points on the curve, `customCurve` also has
-  `"points":[{"along":0.25,"up":0.1},{"along":0.75,"up":0.9}]`: 1 to 6 of them from left to right, each between 0 and 1.
-  `along` is the part of the way from `start` to `end`, `up` the pressure given there. Neighbours, and the corners (0, 0)
-  and (1, 1), are at least 0.04 apart in `along` and 0.001 in `up`. Anything else makes the file unusable. Without
-  `points`, or with `null`, the curve is the bend alone, as in files from before the points. The version before them
-  skips `points`, uses the bend, keeps the switches, and drops the points when it saves.
-  No message can set it, and a paired iPad's pen can't change it directly in the PC's window: a feel button, a switch,
-  a slider, Reset, adding or removing a curve point, the start of a drag and an arrow key are ignored within 2 s of the last pen input, within the limits
-  of threat 28. A drag that the user began may finish, also when the pen is used meanwhile.
+- **No settings file** since 2026-12-28 (ADR 0014, "The switches leave the PC"): the drawing settings live on the iPad, and
+  the agent has none. The `settings.json` of an earlier version, in the local application data folder, is neither read, changed
+  nor deleted, and the same goes for a `settings.json.unreadable`. So whatever it holds, also a switch that was off, counts no
+  more. An earlier version that is started again still reads it. No message can set a setting.
 - **Paired devices:** a file of their own with `schema: 1` and, for each device, its key id, key, name and pairing time.
   All of it is encrypted for this Windows user with DPAPI (`raw-sources/windows-clock-timer-dpapi.md`). It is replaced
   as a whole, and an unreadable file is kept beside the new one, as `devices.dat.unreadable`, until a device is removed:
@@ -974,8 +945,9 @@ public protocol TransportOpener {                // Opened, received a datagram,
 invalid ones. Every codec implementation runs all of them. Every bug found by fuzzing becomes a new invalid vector.
 - `message` uses this document's field names, with `null` for NaN, hex text for bytes, and decimal text for u64 fields,
   because JavaScript's `JSON.parse` rounds large numbers.
-- A `HelloAck` has a `curve` with `start`, `end`, `power` and `points` (`along`, `up`) when it tells a valid one. The page's
-  tests leave it out, because the page skips it.
+- A `HelloAck` has a `curve` with `start`, `end`, `power` and `points` (`along`, `up`) when it tells a valid one, as an
+  older agent's does. The Swift tests read it. The page's tests leave it out, because the page skips it, and so do the
+  agent's, which only send and read a `HelloAck` without one.
 - `"reencodes": false` marks a valid input that an encoder would write differently (extra bytes, another NaN).
 - `pictures.json` holds what the agent's mirroring packets carry (§5, "Mirroring"): `{ "name", "hex", "picture" }`
   (null for a keep-alive, "paused" or an unknown type, with `"paused": true` for the second) or `{ "name", "hex", "error" }`, with `"reencodes": false` as above.

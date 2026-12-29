@@ -186,16 +186,16 @@ public sealed class HeldTouchTests : IDisposable
     [Fact]
     public void A_touch_that_began_too_light_to_draw_counts_as_hovering()
     {
-        _desk.Input.Choose(new PenSettings(PenFeel.Custom, Custom: new PressureCurve(0.2f, 1, 1)));
-        _desk.TapOnThePanel();
-        _desk.Pressure01 = 0.1f;
-        _desk.Send(PenPhase.Down, 0.5f, stroke: 2);
-        _desk.PassTo(16);
+        using var desk = new HeldTouchDesk(hasOwnFeel: true);
+        desk.TapOnThePanel();
+        desk.Pressure01 = 0;
+        desk.Send(PenPhase.Down, 0.5f, stroke: 2);
+        desk.PassTo(16);
 
-        _desk.Pressure01 = 1;
-        _desk.Send(PenPhase.Move, 0.5f, stroke: 2);
+        desk.Pressure01 = 1;
+        desk.Send(PenPhase.Move, 0.5f, stroke: 2);
 
-        Assert.Equal(["0 hover 500", "16 touch 500 1024"], _desk.Log);
+        Assert.Equal(["0 hover 500", "16 touch 500 1024"], desk.Log);
     }
 
     [Fact]

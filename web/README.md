@@ -49,8 +49,8 @@ before the page could do this has to be closed once by hand.
 ## The bar
 
 A small bar holds a grip, **Eraser**, **Undo**, **Redo**, **Clear lines** and a button that folds it; folded,
-only Clear lines goes. A button lights up while it is pressed, and Undo and Redo for a moment longer. Undo and Redo work
-while "Tools from the iPad" is on in the PC's window, as it is by default; the maintainer tried both in Krita on
+only Clear lines goes. A button lights up while it is pressed, and Undo and Redo for a moment longer. The PC has no
+switch for Undo and Redo since 2026-12-28 (ADR 0014); the maintainer tried both in Krita on
 2026-12-22 and found that they work well (hand test:
 [`agent/README.md`](../agent/README.md), "Checking the buttons on the iPad"). Both are grey, and do nothing, while the
 PC isn't connected. Eraser makes the PC's pen an eraser

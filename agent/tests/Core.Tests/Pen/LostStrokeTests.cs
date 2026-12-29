@@ -157,8 +157,8 @@ public sealed class LostStrokeTests : IDisposable
     [Fact]
     public void A_stroke_too_light_to_draw_is_neither_lost_nor_counted()
     {
-        _follower.Choose(PenSettings.Default with { Feel = PenFeel.Custom, Custom = new PressureCurve(0.2f, 1, 1) });
-        Frame(1, 0.1f, PenPhase.Down, PenPhase.Move);
+        BeginWithOwnFeel();
+        Frame(1, 0f, PenPhase.Down, PenPhase.Move);
         Frame(1, PenPhase.Up);
         _follower.End();
 
@@ -168,13 +168,13 @@ public sealed class LostStrokeTests : IDisposable
     [Fact]
     public void A_stroke_that_begins_lightly_and_is_refused_later_is_lost()
     {
-        _follower.Choose(PenSettings.Default with { Feel = PenFeel.Custom, Custom = new PressureCurve(0.2f, 1, 1) });
-        Frame(1, 0.1f, PenPhase.Down);
+        BeginWithOwnFeel();
+        Frame(1, 0f, PenPhase.Down);
         _pen.Refuses = true;
         Frame(1, PenPhase.Move);
         Frame(1, PenPhase.Up);
         _pen.Refuses = false;
-        Frame(2, 0.1f, PenPhase.Down);
+        Frame(2, 0f, PenPhase.Down);
         Frame(2, PenPhase.Move);
         Frame(2, PenPhase.Up);
         _follower.End();
@@ -369,6 +369,14 @@ public sealed class LostStrokeTests : IDisposable
 
         watch.End();
         Assert.Matches("^fine [2-6]00$", Assert.Single(_told));
+    }
+
+    // A session whose client says "too light to draw" with a pressure of 0.
+    private void BeginWithOwnFeel()
+    {
+        _follower.End();
+        _told.Clear();
+        _follower.SetSurface(1, 100, 100, hasOwnFeel: true);
     }
 
     private byte View => _follower.View?.Number ?? 0;

@@ -164,7 +164,7 @@ public sealed partial class WindowModelTests
     {
         PairWithoutConnecting();
         _window.ConnectDevice();
-        _window.OpenPen();
+        _window.OpenDevices();
         _network.RefuseFromOutside();
         Refresh();
 
@@ -779,9 +779,14 @@ public sealed partial class WindowModelTests
         var home = new PageRenderer(_window);
         var (headline, button) = Home();
         KeepsOut(isBroken: false);
-        if (Home() is var now && (now.Headline, now.Button) != (headline, button))
+        // Not to the last digit: the layout adds up the same heights in another order.
+        if (Home() is var now && !(Near(now.Headline, headline) && Near(now.Button, button)))
             moved.Add($"home: {headline} {button} {now}");
         Assert.True(moved is [], string.Join("; ", moved));
+
+        static bool Near(Rect one, Rect other) =>
+            Math.Abs(one.X - other.X) < 0.5 && Math.Abs(one.Y - other.Y) < 0.5
+            && Math.Abs(one.Width - other.Width) < 0.5 && Math.Abs(one.Height - other.Height) < 0.5;
 
         static (Rect Code, Rect Button) Places(PageRenderer page)
         {

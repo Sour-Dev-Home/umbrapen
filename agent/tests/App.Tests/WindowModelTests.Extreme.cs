@@ -133,8 +133,7 @@ public sealed partial class WindowModelTests
         _window.GoHome();
         ButtonsSettle();
         _window.ConnectDevice();
-        _window.Report("The pen settings couldn't be read, so Umbrapen is using the standard ones, "
-            + "with finger taps and the iPad's buttons off.");
+        _window.Report(ProblemTexts.Of(ConnectionProblem.OtherNetworkInTheWay));
         _window.Explain(ConnectionProblem.NotPrivate);
         _window.ConnectDevice();
         _window.Report(ProblemTexts.Of(ConnectionProblem.NotPrivate));
@@ -257,7 +256,7 @@ public sealed partial class WindowModelTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
-            var window = new WindowModel(_server, store, _world, _connection, Pen());
+            var window = new WindowModel(_server, store, _world, _connection, Guard());
 
             Assert.Matches("^Paired .*[0-9]", Assert.Single(window.Devices).Detail);
         }

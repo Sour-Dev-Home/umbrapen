@@ -129,7 +129,6 @@
       <Button Content="Open folder" Style="{StaticResource PaperButton}" Click="OnOpenFolder" />
     </WrapPanel>
     <TextBlock Text="{Binding Notes}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
-    <TextBlock Text="{Binding TapsText}" Style="{StaticResource Quiet}" FontSize="{StaticResource DelayFontSize}" />
     <StackPanel Margin="{StaticResource GapAbove}"
                 Visibility="{Binding MirrorText, Converter={StaticResource ShownIn}}">
       <TextBlock Text="Picture" Style="{StaticResource Heading}" />

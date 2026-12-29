@@ -5,7 +5,8 @@
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches: ignored", and
   [0011](0011-security-model-noise-pairing-and-limits.md), "Pen input only. No keyboard". Everything else in both stands
-- Changed by: [0014](0014-tools-on-the-ipad.md): buttons may undo and redo too, and what the SendInput page settles
+- Changed by: [0014](0014-tools-on-the-ipad.md): buttons may undo and redo too, and what the SendInput page settles. Since
+  2026-12-28 the switch is on the iPad, no longer on the PC ("The switches leave the PC" there)
 
 ## Context
 
@@ -19,21 +20,22 @@ ADR 0011 asked for a new decision before the iPad may cause anything but pen inp
 | What the iPad may cause | **Two commands: undo and redo** | Any shortcut the user sets up | Express keys | Users ask: a new ADR |
 | Who chooses the keys | **The agent.** The iPad reports "two-finger tap" or "three-finger tap"; the agent turns them into Ctrl+Z and Ctrl+Shift+Z | The iPad sends keys | Changing them on the iPad | — |
 | Where it works | **In the program that is in front** | Only a list of drawing programs | An undo can land in another program | It happens to users |
-| Default | **On, with a switch in the Umbrapen window.** Off in the first builds, see "As built" | Off until switched on | — | Accidental undos turn out to be common |
+| Default | **On, with a switch in the Umbrapen window** (since 2026-12-28 in the iPad app instead). Off in the first builds, see "As built" | Off until switched on | — | Accidental undos turn out to be common |
 
 ## As built
 
-**The switch is on until the user turns it off**, in "Pen settings" (since 2026-12-25 "Pen feel", "Undo and buttons"), on the PC only. The first builds had it off. The
-maintainer turned it on on 2026-12-22, after using it with real keys in Krita and resting a palm on the iPad without
-seeing a false undo; the false taps were not counted. A choice that was saved stays, also the "off" that earlier builds
-saved by themselves. When the settings file can't be read, or is from before the switch, taps are off. "Reset pen
-settings" goes back to the defaults, so it turns them on. While it is off, a
-tap that would have counted is only counted, and a development build shows the count beside the delay table. Nothing
-about taps goes to a file; only the switch is saved.
+**Since 2026-12-28 the switch is in the iPad app** ("Fingers"), decided by the maintainer. The PC has none: it acts on every
+tap that the rules below let through, and a saved "off" from an earlier version counts no more
+([0014](0014-tools-on-the-ipad.md), "The switches leave the PC"). The Safari page has no switch for its taps.
+
+Before that the switch was on the PC only, in "Pen settings", and on until the user turned it off. The first builds had it
+off. The maintainer turned it on on 2026-12-22, after using it with real keys in Krita and resting a palm on the iPad without
+seeing a false undo; the false taps were not counted. While it was off, a development build counted the taps beside the
+delay table. That count is gone too. Nothing about taps goes to a file on the PC.
 
 ## When the agent ignores a tap
 
-- The switch is off, or the agent is paused.
+- The agent is paused. (Until 2026-12-28 also: its switch on the PC is off.)
 - The session isn't an authenticated pen session. A pairing session can't undo.
 - A stroke is open, even when the watchdog has raised the pen meanwhile. For taps only, a stroke is open from its first
   `Down` or `Move` that the agent follows until `Up`, `Cancel`, `Hover`, `Leave` or 250 ms without a frame, and always
@@ -45,8 +47,7 @@ about taps goes to a file; only the switch is saved.
   a contact still under way, can count. The iPad's own check (below) is the other guard.
 - It is more than 250 ms old, or can't be dated, like all input (`spec-v0.md` §5).
 - Its `seq` isn't newer than that of the last tap, so that an undo and a redo can't swap places.
-- It comes less than 100 ms after the newest tap received, counted or not, or after 40 that counted within 10 s (taps
-  only counted while the switch is off count towards the 40). These two limits belong to the agent, not the session: reconnecting, another device or a pause doesn't reset them. The last tap's `seq`
+- It comes less than 100 ms after the newest tap received, counted or not, or after 40 that counted within 10 s. These two limits belong to the agent, not the session: reconnecting, another device or a pause doesn't reset them. The last tap's `seq`
   is forgotten with its session. A tap that is dropped because the agent is pairing, paused or locked doesn't count for
   either limit.
 - The user holds Ctrl, Shift, Alt or a Windows key on the PC's keyboard: the keys would add up to another shortcut.
@@ -121,7 +122,6 @@ constants in one place, set by trying them on the iPad.
   and the agent can't say so.
 - iPadOS has its own three-finger gestures for undo, copy and paste. `[NEEDS VERIFICATION, on the iPad: whether Safari
   shows them on this page, and whether the page can prevent it]`
-- The iPad isn't told that the switch is off. In the prototype, the user sees it in the Umbrapen window. The native app
-  should show it. Since 2026-12-28 the native app's core has a switch of its own for the taps, and both must be on
-  ([0014](0014-tools-on-the-ipad.md), "The iPad's own switches").
+- An older PC can still have its switch off, and the iPad isn't told so for taps. With such a PC both must be on, its switch
+  and the app's own ([0014](0014-tools-on-the-ipad.md), "The iPad's own switches").
 - The first test that sends real keys needs the maintainer's OK. Automated tests use a recording stand-in.

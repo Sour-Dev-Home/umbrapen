@@ -31,8 +31,6 @@ internal sealed class PcWorld : IClock, IDeviceKeys, IPenInput, IPairingPrompt, 
 
     public PenView? View => null;
 
-    public PressureCurve? CurveForClient => null;
-
     public long? LastInputUs => null;
 
     public float? Pressing01 => null;

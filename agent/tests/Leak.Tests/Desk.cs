@@ -51,9 +51,7 @@ internal sealed class Desk : IDisposable
             Server, _store, World, _network.Parts(Server), problem => _posted.Enqueue(() => Window!.Explain(problem)));
         Window = new WindowModel(
             Server, _store, World, _connection,
-            new PenModel(
-                Path.Combine(Folder, "settings.json"), ChosenSettings.For(_pen.Choose, taps),
-                new PenGuard(World, () => Server.Status.LastPenInputUs), pressing: () => _pen.Pressing01),
+            new PenGuard(World, () => Server.Status.LastPenInputUs),
             new DelayModel(Delay, new DelayFiles(Path.Combine(Folder, "delay"), LogTime, _ => { })),
             new ReportModel(
                 Log.Read, Log.TryDelete, () => [new MonitorSize(1920, 1080, 100)], _ => { }, () => "", LogTime,
@@ -205,7 +203,6 @@ internal sealed class Desk : IDisposable
             Server.Dispose();
             _connection.Dispose();
             _pen.LetGo();
-            Assert.True(Window.Pen.FinishSaving(TimeSpan.FromSeconds(10)));
         }
         finally
         {

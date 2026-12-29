@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 
 namespace Umbrapen.App;
@@ -23,10 +24,14 @@ internal sealed class NewsText : TextBlock
     }
 
     /// <summary>Tells a screen reader. A test sets it.</summary>
-    internal Action<TextBlock> Announce { get; set; } = PenMessages.Raise;
+    internal Action<TextBlock> Announce { get; set; } = Raise;
 
     /// <summary>The words are new, and the user can see them now, unless they have scrolled away from them.</summary>
     public event EventHandler? Told;
+
+    // A live region speaks only when it says that it changed.
+    internal static void Raise(TextBlock text) => UIElementAutomationPeer.CreatePeerForElement(text)
+        ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
     private static void OnText(DependencyObject sender, DependencyPropertyChangedEventArgs e)
     {

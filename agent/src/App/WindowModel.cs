@@ -36,17 +36,17 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     /// <param name="store">The paired devices.</param>
     /// <param name="clock">The server's clock, for the countdown.</param>
     /// <param name="connection">Opens the port that the QR code leads to.</param>
-    /// <param name="pen">The pen page.</param>
+    /// <param name="guard">Tells whether a click may be the iPad's pen.</param>
     /// <param name="delay">The delay table. Null in a release, which measures nothing.</param>
     /// <param name="problemReport">The report about a problem. Null only in tests, where its button does nothing then.</param>
     public WindowModel(
-        SessionServer server, DeviceStore store, IClock clock, Connection connection, PenModel pen,
+        SessionServer server, DeviceStore store, IClock clock, Connection connection, PenGuard guard,
 #if DEBUG
         DelayModel? delay = null,
 #endif
         ReportModel? problemReport = null)
     {
-        (_server, _store, _clock, _connection, Pen) = (server, store, clock, connection, pen);
+        (_server, _store, _clock, _connection, Guard) = (server, store, clock, connection, guard);
 #if DEBUG
         Delay = delay;
 #endif
@@ -54,18 +54,14 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         Captures = new CaptureRule(clock);
         if (store.WasUnreadable)
             Notice = "The list of paired iPads couldn't be read. Please pair your iPad again.";
-        if (pen.WasUnreadable)
-        {
-            Report("The pen settings couldn't be read, so Umbrapen is using the standard ones, "
-                + "with finger taps and the iPad's buttons off.");
-        }
 
         Refresh();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public PenModel Pen { get; }
+    /// <summary>Whether a click may be the iPad's pen, which must not give access (ADR 0015).</summary>
+    public PenGuard Guard { get; }
 
     /// <summary>When the window is left out of screenshots, recordings and screen shares.</summary>
     public CaptureRule Captures { get; }
@@ -89,7 +85,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         }
         finally
         {
-            Pen.Guard.WasBusy(fromUs);
+            Guard.WasBusy(fromUs);
         }
 
         Page = WindowPage.Report;
@@ -127,7 +123,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         }
         finally
         {
-            Pen.Guard.WasBusy(fromUs);
+            Guard.WasBusy(fromUs);
         }
     }
 
@@ -144,7 +140,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         }
         finally
         {
-            Pen.Guard.WasBusy(fromUs);
+            Guard.WasBusy(fromUs);
         }
     }
 
@@ -194,14 +190,10 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     /// <summary>Why the pen does nothing although nobody paused it, or nothing.</summary>
     public string? PenOffText { get; private set => Set(ref field, value); }
 
-    /// <summary>What the pen page says about saving, for the first page: the choice may not survive a restart.</summary>
-    public string? SaveText { get; private set => Set(ref field, value); }
-
     /// <summary>Whether a change of this property is news for someone who doesn't see the window.</summary>
     public bool Tells(string? property) => property switch
     {
         nameof(Notice) => Notice is not null,
-        nameof(SaveText) => SaveText is not null,
         // Not for a stranger who was turned away, who could make Windows show messages, and not for other words alone.
         nameof(KeptOutText) => _keptOut == KeptOut.Broken && _isNews,
         _ => false,
@@ -259,7 +251,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         }
         finally
         {
-            Pen.Guard.WasBusy(fromUs);
+            Guard.WasBusy(fromUs);
         }
     }
 #endif
@@ -286,10 +278,8 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
             Devices = rows;
         FollowWaiting();
         FollowHome(connectedName);
-        if (PenHint is not null && !Pen.Guard.IsPenInUse())
+        if (PenHint is not null && !Guard.IsPenInUse())
             PenHint = null;
-        Pen.Refresh();
-        SaveText = Pen.Problem;
         FollowPairing(status, devices);
         FollowKeptOut();
         FollowMirroring();
@@ -324,7 +314,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         _server.StopPictures(LogEvent.ScreenForCode);
         // On another thread: while Windows answers this one, it could let the pause shortcut in halfway.
         var start = Task.Run(_connection.StartPairing).GetAwaiter().GetResult();
-        Pen.Guard.WasBusy(fromUs);
+        Guard.WasBusy(fromUs);
         switch (start)
         {
             case PairingStart.Ready ready:
@@ -359,8 +349,6 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         PenHint = null;
         CancelMirrorQuestion();
         _server.HidePairingCode();
-        // After the code: it must not stay usable while the pen is told the last choice.
-        Pen.Leave();
         Page = WindowPage.Home;
         // A notice from the list of iPads goes with the user, to where the button is.
         if (Notice?.Contains(PauseBack, StringComparison.Ordinal) == true)
@@ -457,7 +445,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     /// </summary>
     public void Remove(DeviceRow device)
     {
-        if (Pen.Guard.IsPenInUse())
+        if (Guard.IsPenInUse())
         {
             StopPicturesOf(device);
             PenHint = null;
@@ -521,7 +509,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     // The click may come from a paired iPad's pen, and only someone at the PC may decide who has access.
     private bool MayChangeAccess(string hint)
     {
-        PenHint = Pen.Guard.IsPenInUse() ? hint : null;
+        PenHint = Guard.IsPenInUse() ? hint : null;
         return PenHint is null;
     }
 

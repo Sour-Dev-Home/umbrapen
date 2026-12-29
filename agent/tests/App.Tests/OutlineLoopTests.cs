@@ -1,6 +1,5 @@
 using Umbrapen.Core;
 using Umbrapen.Core.Pen;
-using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.App.Tests;
 
@@ -11,7 +10,7 @@ public sealed class OutlineLoopTests
 
     private readonly Clock _clock = new();
     private readonly OutlineLoop _loop;
-    private PenView _view = new(1, Monitor, Monitor, ViewFingers.Two);
+    private PenView _view = new(1, Monitor, Monitor);
     private int _turns;
     private bool _asksFrames;
     private Action _onTurn = () => { };

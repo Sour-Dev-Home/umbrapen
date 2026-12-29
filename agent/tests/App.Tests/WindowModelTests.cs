@@ -36,12 +36,8 @@ public sealed partial class WindowModelTests : IDisposable
     private readonly MirrorTimings _mirror = new();
     private readonly StoppedTime _time = new();
     private readonly List<string> _opened = [];
-    private readonly List<PenSettings> _applied = [];
-    private readonly List<bool> _pausedAtApply = [];
-    private readonly List<PairingStep> _pairingAtApply = [];
     private readonly Connection _connection;
     private readonly WindowModel _window;
-    private float? _pressing;
 
     public WindowModelTests()
     {
@@ -54,7 +50,7 @@ public sealed partial class WindowModelTests : IDisposable
         _log = new EventLog(LogPath, _logTime, fileLimit: TimeSpan.FromSeconds(10));
         _server.Happened = _log.Add;
         _server.Watch = new StrokeWatch(_log.AddLost, _ => { });
-        _window = new WindowModel(_server, _store, _world, _connection, Pen(), figures, Report());
+        _window = new WindowModel(_server, _store, _world, _connection, Guard(), figures, Report());
         prompt.Window = _window;
         Refresh();
     }
@@ -312,29 +308,6 @@ public sealed partial class WindowModelTests : IDisposable
     }
 
     [Fact]
-    public void A_save_that_failed_is_said_outside_the_pen_page_until_one_succeeds()
-    {
-        var blocked = Path.Combine(_folder, "settings.json.new");
-        Directory.CreateDirectory(blocked);
-        _window.OpenPen();
-        _window.Pen.ChooseFeel(PenFeel.Firm);
-        _window.GoHome();
-        Refresh();
-
-        Assert.Equal(
-            "The last change to the pen settings couldn't be saved, so it only lasts until Umbrapen closes.",
-            _window.SaveText);
-        Assert.True(_window.Tells(nameof(WindowModel.SaveText)));
-
-        Directory.Delete(blocked);
-        _window.Pen.ChooseFeel(PenFeel.Soft);
-        Refresh();
-
-        Assert.Null(_window.SaveText);
-        Assert.False(_window.Tells(nameof(WindowModel.SaveText)));
-    }
-
-    [Fact]
     public void A_refused_registration_reaches_the_window_on_its_own_thread()
     {
         var notices = AgentWiring.Notices(_posted.Enqueue, () => _window);
@@ -520,7 +493,7 @@ public sealed partial class WindowModelTests : IDisposable
         File.WriteAllText(path, "damaged");
         using var store = DeviceStore.Open(path, TimeProvider.System);
 
-        var window = new WindowModel(_server, store, _world, _connection, Pen());
+        var window = new WindowModel(_server, store, _world, _connection, Guard());
 
         Assert.Contains("again", window.Notice, StringComparison.Ordinal);
     }
@@ -709,81 +682,6 @@ public sealed partial class WindowModelTests : IDisposable
         _window.AddDevice();
 
         Assert.NotEqual(0, changes);
-    }
-
-    [Fact]
-    public void Leaving_the_pen_page_keeps_the_point_where_it_was_put()
-    {
-        _window.OpenPen();
-        Assert.Equal(WindowPage.Pen, _window.Page);
-        MovesAPoint();
-        var moved = _window.Pen.Curve;
-        Assert.NotEqual(moved, _applied[^1].Curve);
-
-        _window.GoHome();
-
-        Assert.Equal(WindowPage.Home, _window.Page);
-        Assert.Equal(moved, _applied[^1].Curve);
-    }
-
-    [Fact]
-    public void Pausing_stops_the_pen_before_the_page_saves_anything()
-    {
-        _window.OpenPen();
-        MovesAPoint();
-        _pausedAtApply.Clear();
-
-        _window.SetPaused(true);
-
-        Assert.Equal([true], _pausedAtApply);
-    }
-
-    [Fact]
-    public void Leaving_hides_the_code_before_it_saves_anything()
-    {
-        _window.AddDevice();
-        MovesAPoint();
-        _pairingAtApply.Clear();
-
-        _window.GoHome();
-
-        Assert.Equal([PairingStep.None], _pairingAtApply);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_pause_or_a_connection_problem_gives_up_a_drag(bool isProblem)
-    {
-        _window.OpenPen();
-        _window.Pen.HoldLine(0.5);
-        _window.Pen.PullPoint(0, 0.2);
-
-        if (isProblem)
-            _window.Explain(ConnectionProblem.NotPrivate);
-        else
-            _window.SetPaused(true);
-
-        Assert.False(_window.Pen.IsDraggingCurve);
-        Assert.Equal((PressureCurve.Normal, PressureCurve.Normal), (_window.Pen.Curve, _applied[^1].Curve));
-    }
-
-    /// <summary>A change that the page shows and nothing has applied yet: the key is still down.</summary>
-    private void MovesAPoint()
-    {
-        _window.Pen.CurveKey(Key.Enter);
-        _window.Pen.CurveKey(Key.Up);
-    }
-
-    [Fact]
-    public void Settings_that_cannot_be_read_are_reported()
-    {
-        File.WriteAllText(Path.Combine(_folder, "settings.json"), "{");
-
-        var window = new WindowModel(_server, _store, _world, _connection, Pen());
-
-        Assert.Contains("pen settings", window.Notice, StringComparison.Ordinal);
-        Assert.Contains("with finger taps and the iPad's buttons off", window.Notice, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -976,29 +874,6 @@ public sealed partial class WindowModelTests : IDisposable
     }
 
     [Fact]
-    public void The_pen_page_waits_by_the_same_rule_as_the_window()
-    {
-        _network.OnListen = () =>
-        {
-            _world.LastInputUs = _world.NowMicros;
-            _world.NowMicros += 3_000 * World.Ms;
-        };
-        _window.AddDevice();
-        _window.OpenPen();
-
-        // 3 s after the input, but the click may have waited while the window was busy.
-        _window.Pen.ChooseFeel(PenFeel.Firm);
-        Assert.Equal(PenFeel.Normal, _window.Pen.Feel);
-        Assert.NotNull(_window.Pen.PenHint);
-
-        _world.NowMicros += 3_000 * World.Ms;
-        _window.Refresh();
-        Assert.Null(_window.Pen.PenHint);
-        _window.Pen.ChooseFeel(PenFeel.Firm);
-        Assert.Equal(PenFeel.Firm, _window.Pen.Feel);
-    }
-
-    [Fact]
     public void Pausing_does_not_wait_for_the_pen()
     {
         Connect();
@@ -1115,7 +990,8 @@ public sealed partial class WindowModelTests : IDisposable
         for (var i = 0; i < 20; i++)
             _server.Tick();
         Refresh();
-        Shows("home", "Ready to draw", "iPad is connected.", "Pause", "Pen feel", "Normal", "iPads", "2");
+        Shows("home", "Ready to draw", "iPad is connected.", "Pause", "iPads", "2", "Report a problem");
+        TheFirstPageLeadsToTheseOnly();
         ShowsHint("home-pen", _window.AddDevice);
         _window.OpenDevices();
         Shows("ipads", "iPads", "iPad", "Connected", "My iPad", "Remove", "Add iPad", "Back");
@@ -1134,38 +1010,8 @@ public sealed partial class WindowModelTests : IDisposable
         ShowsHint("failed-pen", _window.AddDevice);
 
         _window.GoHome();
-        _window.OpenPen();
-        Shows(
-            "pen", "Pen feel", "Soft", "Normal", "Firm", "Custom", PenModel.NormalHelp, "Lightest and hardest press",
-            "Undo and buttons", "Part of the screen", "Reset pen settings",
-            "Changes to the pen start with your next stroke.", "Back");
-        _window.OpenPenPress();
-        Shows(
-            "pen-press", "Lightest and hardest press", "Every touch draws.", "Full pressure at the hardest press.",
-            _window.Pen.CurveText, "Back");
-        _window.OpenPenButtons();
-        Shows(
-            "pen-buttons", "Undo and buttons", "Finger taps", "Undo and redo by finger taps",
-            "Tap the iPad with two fingers to undo, with three to redo. The keys go to the program in front.",
-            "Tools from the iPad", "Back");
-        _window.OpenPenView();
-        Shows(
-            "pen-view", "Part of the screen", "Move with one finger", "Zoom and move with two fingers",
-            "The iPad starts with the largest part in the middle that fills it, and can move to any other part. The PC shows its edge for a moment. The button Recenter on the iPad's bar goes back.",
-            "Back");
-        _window.OpenPen();
-        HasNoDrawingArea();
-        SwitchesOneFingerOff();
-        _window.Pen.ChooseFeel(PenFeel.Firm);
-        Shows("pen-firm", PenModel.FirmHelp);
-        UsesThePenControls();
-        ChangesTheCurve();
-        SaysAFailedSave();
         TheRealWindowIsKeptOutWhileTheCodeShows();
         SaysThatOthersMaySeeTheCode();
-        _window.OpenPen();
-        RefusesThePenOnThePenPage();
-        ShowsHint("pen-pen", _window.Pen.Reset);
         _window.Refresh();
 #if DEBUG
         AsksToMirror(Shows, ShowsHint);
@@ -1470,276 +1316,22 @@ public sealed partial class WindowModelTests : IDisposable
     }
 #endif
 
-    /// <summary>What a screen reader and the keyboard can reach on the pen page.</summary>
-    private void UsesThePenControls()
+    /// <summary>What belongs to drawing is chosen on the iPad (ADR 0014), so no row leads to such a page here.</summary>
+    private void TheFirstPageLeadsToTheseOnly()
     {
         var renderer = new PageRenderer(_window);
-        _ = renderer.Render("pen-controls");
+        _ = renderer.Render("home-rows");
+        var rows = Assert.Single(renderer.All<StackPanel>(), panel => panel.Name == "Rows");
 
-        var feels = renderer.All<RadioButton>().ToList();
         Assert.Equal(
-            ["Soft feel", "Normal feel", "Firm feel", "Custom feel"], feels.Select(AutomationProperties.GetName));
-        var soft = new RadioButtonAutomationPeer(feels[0]);
-        ((ISelectionItemProvider)soft).Select();
-        Assert.Equal(PenFeel.Soft, _window.Pen.Feel);
-        Assert.Equal([true, false, false, false], feels.Select(f => f.IsChecked == true));
-    }
-
-    /// <summary>The view is chosen on the iPad (ADR 0014), so nothing here chooses a part of the screen.</summary>
-    private void HasNoDrawingArea()
-    {
-        var renderer = new PageRenderer(_window);
-        var shown = renderer.Render("pen-no-area");
-
-        Assert.DoesNotContain(shown, text => text.Contains("rawing area", StringComparison.Ordinal));
-        Assert.DoesNotContain(
-            renderer.All<Button>(), b => b.Content is "Whole screen" or "Half size" or "Quarter size" or "Fill the iPad");
-        // The curve's own, and none that is a frame.
-        Assert.DoesNotContain(renderer.All<Thumb>(), t => t.Name == "FrameThumb");
-    }
-
-    /// <summary>The real box, which is ticked until the user presses it.</summary>
-    private void SwitchesOneFingerOff()
-    {
-        _window.OpenPenView();
-        var renderer = new PageRenderer(_window);
-        _ = renderer.Render("pen-one-finger");
-        var box = Assert.Single(renderer.All<CheckBox>(), b => b.Content is "Move with one finger");
-        Assert.True(box.IsChecked);
-
-        ((IToggleProvider)new CheckBoxAutomationPeer(box)).Toggle();
-
-        Assert.Equal((false, true), (_applied[^1].ViewByOneFinger, _applied[^1].ViewFromIPad));
-        _window.Pen.Reset();
-        Assert.True(box.IsChecked);
-        _window.OpenPen();
-    }
-
-    /// <summary>The pressure curve's controls, as the mouse, the keyboard and a screen reader use them.</summary>
-    private void ChangesTheCurve()
-    {
-        var pen = _window.Pen;
-        pen.Reset();
-        var renderer = new PageRenderer(_window);
-        _ = renderer.Render("pen-curve-normal");
-        var line = Assert.Single(renderer.All<Thumb>(), t => t.Name == "CurveThumb");
-        Assert.True(line.Focusable && line.IsTabStop);
-        Assert.Equal(pen.CurveText, AutomationProperties.GetName(line));
-        Assert.Contains("Enter adds a point", AutomationProperties.GetHelpText(line), StringComparison.Ordinal);
-        var view = Assert.Single(renderer.All<CurveView>());
-
-        // Far from the line, a press is no hold.
-        line.RaiseEvent(new DragStartedEventArgs(60, 20));
-        line.RaiseEvent(new DragDeltaEventArgs(5, -36));
-        line.RaiseEvent(new DragCompletedEventArgs(5, -36, canceled: false));
-        Assert.Equal((PenFeel.Normal, 0), (pen.Feel, pen.Handles.Count));
-
-        // The middle of the picture, 36 of its 144 units up: a quarter more pressure.
-        line.RaiseEvent(new DragStartedEventArgs(152, 80));
-        line.RaiseEvent(new DragDeltaEventArgs(3, -20));
-        line.RaiseEvent(new DragDeltaEventArgs(5, -36));
-        Assert.True(view.IsHeld);
-        Assert.Equal(PenFeel.Normal, _applied[^1].Feel);
-        line.RaiseEvent(new DragCompletedEventArgs(5, -36, canceled: false));
-        Assert.Equal(0.75f, _applied[^1].Curve.Apply(0.5f + (5 / 288f)), 0.001f);
-        Assert.Equal(PenFeel.Custom, _applied[^1].Feel);
-
-        // Escape gives a drag up, and the Back button doesn't see it.
-        var kept = pen.Curve;
-        line.RaiseEvent(new DragStartedEventArgs(8 + (0.8 * 288), 8 + ((1 - kept.Apply(0.8f)) * 144)));
-        line.RaiseEvent(new DragDeltaEventArgs(0, 10));
-        Assert.Equal(2, pen.Handles.Count);
-        // It works whoever uses the pen.
-        _world.LastInputUs = _world.NowMicros;
-        var escape = KeyDown(Key.Escape, Keyboard.PreviewKeyDownEvent);
-        line.RaiseEvent(escape);
-        Assert.True(escape.Handled);
-        Assert.False(pen.IsDraggingCurve);
-        Assert.Equal(kept, pen.Curve);
-        // Without a drag, Escape is the Back button's.
-        var back = KeyDown(Key.Escape, Keyboard.PreviewKeyDownEvent);
-        line.RaiseEvent(back);
-        Assert.False(back.Handled);
-        _world.LastInputUs = null;
-
-        // So does losing the mouse, to another window for one.
-        line.RaiseEvent(new DragStartedEventArgs(8 + (0.8 * 288), 8 + ((1 - kept.Apply(0.8f)) * 144)));
-        line.RaiseEvent(new DragDeltaEventArgs(0, 10));
-        Assert.NotEqual(kept, pen.Curve);
-        line.RaiseEvent(new DragCompletedEventArgs(0, 10, canceled: true));
-        Assert.Equal((false, kept, kept), (pen.IsDraggingCurve, pen.Curve, _applied[^1].Curve));
-        UsesTheCurvePoints(renderer, line);
-        Assert.Contains(PenModel.CustomHelp, renderer.Render("pen-curve-custom"));
-        ChangesTheEndsOfTheCurve();
-        pen.Reset();
-        _window.OpenPen();
-    }
-
-    /// <summary>The two sliders, on the page of their own, with the same picture of the curve above them.</summary>
-    private void ChangesTheEndsOfTheCurve()
-    {
-        var pen = _window.Pen;
-        _window.OpenPenPress();
-        var renderer = new PageRenderer(_window);
-        _ = renderer.Render("pen-press-sliders");
-        var view = Assert.Single(renderer.All<CurveView>());
-
-        var ends = renderer.All<Slider>().ToList();
-        Assert.Equal(2, ends.Count);
-        Assert.All(ends, end => Assert.NotEmpty(AutomationProperties.GetName(end)));
-        ((IRangeValueProvider)new SliderAutomationPeer(ends[0])).SetValue(10);
-        ((IRangeValueProvider)new SliderAutomationPeer(ends[1])).SetValue(80);
-        Assert.Equal((0.1f, 0.8f), (_applied[^1].Curve.Start, _applied[^1].Curve.End));
-
-        // Dragged with the slider's own thumb, and it counts at the end only.
-        var grip = Descendants(ends[0]).OfType<Thumb>().Single();
-        grip.RaiseEvent(new DragStartedEventArgs(0, 0));
-        ends[0].Value = 20;
-        Assert.Equal((0.2f, 0.1f), (pen.Curve.Start, _applied[^1].Curve.Start));
-        grip.RaiseEvent(new DragCompletedEventArgs(0, 0, canceled: false));
-        Assert.Equal(0.2f, _applied[^1].Curve.Start);
-
-        // Escape gives a drag up here too, before the Back button.
-        grip.RaiseEvent(new DragStartedEventArgs(0, 0));
-        ends[0].Value = 30;
-        var escape = KeyDown(Key.Escape, Keyboard.PreviewKeyDownEvent);
-        grip.RaiseEvent(escape);
-        Assert.Equal((true, false, 0.2f), (escape.Handled, pen.IsDraggingCurve, pen.Curve.Start));
-
-        // The iPad's pen moves no slider, but its pressure shows, on the line.
-        Assert.Null(view.DotPlace);
-        _world.LastInputUs = _world.NowMicros;
-        _pressing = 0.9f;
-        pen.RefreshPressing();
-        ends[0].Value = 5;
-        Assert.Equal((20, 0.2f), (ends[0].Value, _applied[^1].Curve.Start));
-        var shown = renderer.Render("pen-curve-dot");
-        Assert.Contains(pen.StartText, shown);
-        Assert.Contains(pen.EndText, shown);
-        Assert.Equal((0.9 * 288, 0), (Math.Round(view.DotPlace!.Value.X, 1), view.DotPlace.Value.Y));
-        _pressing = null;
-        pen.RefreshPressing();
-        Assert.Null(view.DotPlace);
-        _world.LastInputUs = null;
-        _window.Refresh();
-    }
-
-    /// <summary>One point is on the line. Each of them is a control of its own.</summary>
-    private void UsesTheCurvePoints(PageRenderer renderer, Thumb line)
-    {
-        var pen = _window.Pen;
-        Assert.Contains(pen.PointHint, renderer.Render("pen-curve-point"));
-        var view = Assert.Single(renderer.All<CurveView>());
-        var point = Assert.Single(Points());
-        Assert.True(point.Focusable && point.IsTabStop);
-        Assert.Equal(pen.Handles[0].Text, AutomationProperties.GetName(point));
-        Assert.Contains("Delete removes it", AutomationProperties.GetHelpText(point), StringComparison.Ordinal);
-        Assert.InRange(point.ActualWidth, 24, 48);
-        IsOnTheLine(point);
-
-        // Its own thumb moves with the mouse, so two steps of 10 make 20.
-        var before = pen.Handles[0].Up;
-        point.RaiseEvent(new DragStartedEventArgs(12, 12));
-        point.RaiseEvent(new DragDeltaEventArgs(0, 10));
-        point.RaiseEvent(new DragDeltaEventArgs(0, 10));
-        point.RaiseEvent(new DragCompletedEventArgs(0, 20, canceled: false));
-        Assert.Equal(before - (20 / 144.0), pen.Handles[0].Up, 0.0001);
-        Assert.Equal(pen.Curve, _applied[^1].Curve);
-        _ = renderer.Render("pen-curve-point");
-        IsOnTheLine(point);
-
-        // Losing the mouse puts the point back.
-        var kept = pen.Curve;
-        point.RaiseEvent(new DragStartedEventArgs(12, 12));
-        point.RaiseEvent(new DragDeltaEventArgs(0, 10));
-        Assert.NotEqual(kept, pen.Curve);
-        point.RaiseEvent(new DragCompletedEventArgs(0, 10, canceled: true));
-        Assert.Equal((false, kept, kept), (pen.IsDraggingCurve, pen.Curve, _applied[^1].Curve));
-
-        // The keys act on the point that has the keyboard, and Enter on the line adds one.
-        pen.SelectPoint(-1);
-        point.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, null, point)
-        {
-            RoutedEvent = Keyboard.GotKeyboardFocusEvent,
-        });
-        Assert.Equal(0, pen.SelectedPoint);
-        before = pen.Handles[0].Up;
-        Press(point, Key.Up);
-        point.RaiseEvent(KeyDown(Key.Up, Keyboard.KeyUpEvent));
-        Assert.Equal(before + 0.02, pen.Handles[0].Up, 0.0001);
-        Assert.Equal(pen.Curve, _applied[^1].Curve);
-        Press(line, Key.Enter);
-        Press(line, Key.Insert);
-        _ = renderer.Render("pen-curve-points");
-        Assert.Equal(3, Points().Count);
-        Assert.All(Points(), IsOnTheLine);
-        Assert.Equal(pen.Handles.Select(h => h.Text), Points().Select(AutomationProperties.GetName));
-
-        // The iPad's pen can't remove one, and the mouse and the keyboard can.
-        _world.LastInputUs = _world.NowMicros;
-        RightClick(Points()[1]);
-        Press(Points()[1], Key.Delete);
-        Assert.Equal(3, pen.Handles.Count);
-        _world.LastInputUs = null;
-        var last = pen.Handles[2].Right;
-        RightClick(Points()[1]);
-        Assert.Equal((2, last), (pen.Handles.Count, pen.Handles[1].Right));
-        Press(Points()[1], Key.Delete);
-        Assert.Equal(pen.Curve, _applied[^1].Curve);
-        Assert.Single(pen.Handles);
-
-        List<Thumb> Points() => [.. renderer.All<Thumb>().Where(t => t.DataContext is CurveHandle)];
-
-        void IsOnTheLine(Thumb thumb)
-        {
-            var middle = thumb.TranslatePoint(new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), view);
-            Assert.Equal((1 - pen.Curve.Apply((float)(middle.X / 288))) * 144, middle.Y, 0.01);
-        }
-
-        static void Press(Thumb thumb, Key key)
-        {
-            var down = KeyDown(key, Keyboard.KeyDownEvent);
-            thumb.RaiseEvent(down);
-            Assert.True(down.Handled);
-        }
-
-        static void RightClick(Thumb thumb) => thumb.RaiseEvent(
-            new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right)
-            {
-                RoutedEvent = Mouse.MouseUpEvent,
-            });
-    }
-
-    private static KeyEventArgs KeyDown(Key key, RoutedEvent how) =>
-        new(Keyboard.PrimaryDevice, new NoSource(), 0, key) { RoutedEvent = how };
-
-    /// <summary>A radio button checks itself when pressed, so a refused one has to be put back.</summary>
-    private void RefusesThePenOnThePenPage()
-    {
-        _window.Pen.ChooseFeel(PenFeel.Normal);
-        var renderer = new PageRenderer(_window, SmallWidth, SmallHeight);
-        _ = renderer.Render("pen-refused");
-        var feels = renderer.All<RadioButton>().ToList();
-        var scroll = Assert.Single(renderer.All<ScrollViewer>(), s => s.Name == "PART_Words");
-        scroll.ScrollToEnd();
-        scroll.UpdateLayout();
-        Assert.NotEqual(0, scroll.VerticalOffset);
-        _world.LastInputUs = _world.NowMicros;
-
-        // What a click, the Space key and a screen reader all come to.
-        ((ISelectionItemProvider)new RadioButtonAutomationPeer(feels[2])).Select();
-        _ = renderer.Render("pen-refused");
-
-        Assert.Equal(PenFeel.Normal, _window.Pen.Feel);
-        Assert.Equal([false, true, false, false], feels.Select(f => f.IsChecked == true));
-        // Beside the buttons, which nothing scrolls away, wherever the page is scrolled to. And read out.
-        var hint = Assert.Single(renderer.All<TextBlock>(), t => t.Text == PenGuard.PutItDown);
-        Assert.False(hint.IsDescendantOf(scroll));
-        Assert.InRange(renderer.RectOf(hint).Top, renderer.BottomOf(scroll), SmallHeight - 60);
-        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(hint));
-        _world.LastInputUs = null;
-        _window.Refresh();
-        Assert.DoesNotContain(PenGuard.PutItDown, renderer.Render("pen-refused"));
+            [
+                "iPads",
+#if DEBUG
+                "Measurements",
+#endif
+                "Report a problem",
+            ],
+            rows.Children.OfType<Button>().Select(row => row.Content));
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
@@ -1753,43 +1345,7 @@ public sealed partial class WindowModelTests : IDisposable
         }
     }
 
-    /// <summary>A save that fails is said in a live region, which a screen reader reads out.</summary>
-    private void SaysAFailedSave()
-    {
-        var blocked = Path.Combine(_folder, "settings.json.new");
-        Directory.CreateDirectory(blocked);
-        _window.Pen.ChooseFeel(PenFeel.Firm);
-        var renderer = new PageRenderer(_window);
-        _ = renderer.Render("pen-problem");
-
-        var problem = Assert.Single(renderer.All<TextBlock>(), t => t.Text == _window.Pen.Problem);
-        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(problem));
-
-        _window.GoHome();
-        _window.Refresh();
-        Assert.Contains(_window.Pen.Problem, new PageRenderer(_window).Render("home-save-problem"));
-        _window.OpenPen();
-        Directory.Delete(blocked);
-    }
-
-    /// <summary>Lets a key event be made without a window.</summary>
-    private sealed class NoSource : PresentationSource
-    {
-        public override Visual RootVisual { get; set; } = null!;
-
-        public override bool IsDisposed => false;
-
-        protected override CompositionTarget GetCompositionTargetCore() => null!;
-    }
-
-    private PenModel Pen() => new(
-        Path.Combine(_folder, "settings.json"), settings =>
-        {
-            _applied.Add(settings);
-            _pausedAtApply.Add(_server.Status.IsPaused);
-            _pairingAtApply.Add(_server.Status.Pairing);
-        }, new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save(),
-        pressing: () => _pressing);
+    private PenGuard Guard() => new(_world, () => _server.Status.LastPenInputUs);
 
     /// <summary>A few tenths of a second go by in the window.</summary>
     private void Refresh()

@@ -1,5 +1,3 @@
-using Umbrapen.Core.Pen;
-
 namespace Umbrapen.Platform.Tests;
 
 public sealed class BusyFilesTests : IDisposable
@@ -59,10 +57,6 @@ public sealed class BusyFilesTests : IDisposable
     [Fact]
     public void The_devices_are_saved_although_a_scanner_has_the_file_for_a_moment() =>
         Assert.True(DeviceFile.TryWrite(_path, [], LetsGoAfter(1)));
-
-    [Fact]
-    public void The_settings_are_saved_although_a_scanner_has_the_file_for_a_moment() =>
-        Assert.True(SettingsFile.TryWrite(_path, PenSettings.Default, LetsGoAfter(1)));
 
     private Action<int> LetsGoAfter(int waits) => wait =>
     {

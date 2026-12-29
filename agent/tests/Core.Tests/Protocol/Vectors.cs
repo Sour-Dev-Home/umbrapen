@@ -21,20 +21,8 @@ internal static class Vectors
         // Written only when there is one, as on the wire.
         if (message is Message.PenFrame { View: not 0 } frame)
             json["view"] = frame.View;
-        if (message is Message.HelloAck { Curve: { } curve })
-            json["curve"] = Curve(curve);
         return json;
     }
-
-    private static JsonObject Curve(in PressureCurve curve) => new()
-    {
-        ["start"] = Number(curve.Start),
-        ["end"] = Number(curve.End),
-        ["power"] = Number(curve.Power),
-        ["points"] = new JsonArray(
-            [.. (curve.Points?.AsSpan().ToArray() ?? []).Select(
-                p => (JsonNode)new JsonObject { ["along"] = Number(p.Along), ["up"] = Number(p.Up) })]),
-    };
 
     private static (string Name, JsonNode? Value)[] Fields(Message message) => message switch
     {
@@ -131,6 +119,14 @@ internal static class Vectors
     private static Dictionary<string, JsonObject> Load(string file)
     {
         var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "vectors", file));
-        return JsonNode.Parse(text)!.AsArray().ToDictionary(v => (string)v!["name"]!, v => v!.AsObject());
+        var vectors = JsonNode.Parse(text)!.AsArray().ToDictionary(v => (string)v!["name"]!, v => v!.AsObject());
+        // An older PC appends its curve to a HelloAck (spec-v0 §3). This codec skips it, as any appended bytes.
+        foreach (var vector in vectors.Values)
+        {
+            if (vector["message"]?.AsObject().Remove("curve") == true)
+                vector["reencodes"] = false;
+        }
+
+        return vectors;
     }
 }

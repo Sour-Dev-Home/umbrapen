@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using Umbrapen.App;
-using Umbrapen.Core.Pen;
 
 namespace Umbrapen.Day.Tests;
 
@@ -277,36 +276,6 @@ internal sealed partial class Day
             Window.StopWaiting();
             pc.Truth.StoppedWaiting();
         });
-    }
-
-    private void ChangeASetting()
-    {
-        PutPencilsDown();
-        var (umbrapen, pen) = (Umbrapen, Window.Pen);
-        umbrapen.Click(() =>
-        {
-            switch (_random.Next(6))
-            {
-                case 0: pen.IsTapsOn = !pen.IsTapsOn; break;
-                case 1: pen.IsToolsOn = !pen.IsToolsOn; break;
-                case 2: pen.IsViewOn = !pen.IsViewOn; break;
-                case 3: pen.IsOneFingerOn = !pen.IsOneFingerOn; break;
-                case 4: pen.Reset(); break;
-                default: pen.ChooseFeel(_random.GetItems([PenFeel.Soft, PenFeel.Normal, PenFeel.Firm, PenFeel.Custom], 1)[0]); break;
-            }
-        });
-        var shown = new PenSettings(
-            pen.Feel, pen.IsTapsOn, pen.IsToolsOn, pc.SavedSettings.Custom, pen.IsViewOn, pen.IsOneFingerOn);
-        pc.Pass(SettleUs);
-        if (umbrapen != Umbrapen)
-            return;
-        var isSaved = shown == pc.SavedSettings with { Custom = shown.Custom };
-        Say(isSaved ? "and it is saved" : "but it isn't saved");
-        // Whatever keeps the file: the disk is the real one, so a scanner on this PC can do it too.
-        pc.Judge.Require(
-            Rule.NothingSavedIsLost,
-            isSaved || Window.SaveText is not null || pc.Clock.NowMicros < umbrapen.WindowBusyUntilUs,
-            "The window doesn't say that a setting isn't saved");
     }
 
     private void Pause()

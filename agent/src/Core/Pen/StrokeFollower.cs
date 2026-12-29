@@ -4,7 +4,7 @@ namespace Umbrapen.Core.Pen;
 
 /// <summary>
 /// Follows one session's pen frames and moves the pen (spec-v0 §4). Frames can be lost, late or repeated; the pen is
-/// raised when they stop. Not safe to use from several threads, except <see cref="Choose"/>: its owner takes turns.
+/// raised when they stop. Not safe to use from several threads, except where a member says so: its owner takes turns.
 /// </summary>
 /// <param name="sink">Where the pen's states go.</param>
 /// <param name="screen">The monitor that the pen has.</param>
@@ -23,12 +23,8 @@ public sealed partial class StrokeFollower(
     private const long SampleCostUs = 1_000;
     private const long BurstUs = 250_000;
 
-    // What the user chose last, and what the stroke under way was begun with.
-    private PenSettings _chosen = PenSettings.Default;
-    private PenSettings _inUse = PenSettings.Default;
-
-    // Whether this session's client changes the pressure itself. Volatile, so that the session reads it without a lock.
-    private volatile bool _hasOwnFeel;
+    // Whether this session's client changes the pressure itself.
+    private bool _hasOwnFeel;
 
     private uint? _lastSeq;
     private ushort? _stroke;
@@ -38,7 +34,7 @@ public sealed partial class StrokeFollower(
     // When the last frame that says so arrived. Not the watchdog's, which only counts frames that are followed.
     private long _tapFrameUs;
 
-    // The pressure as it was sent while the Pencil touches, else NaN. Volatile, so that the window reads it without a lock.
+    // The pressure as it was sent while the Pencil touches, else NaN. Volatile, so that mirroring reads it without a lock.
     private volatile float _pressing01 = float.NaN;
 
     // The tip or the eraser, as the first contact sample of the stroke under way had it.
@@ -59,22 +55,10 @@ public sealed partial class StrokeFollower(
     public long? LastContactUs { get; private set; }
 
     /// <summary>
-    /// What the user chose, for the strokes from the next one on. The one member that may be called from any thread
-    /// at any time: it only leaves a reference, which the follower picks up between strokes.
-    /// </summary>
-    public void Choose(PenSettings settings) => Volatile.Write(ref _chosen, settings);
-
-    /// <summary>
-    /// How hard the Pencil presses now, 0..1 as it sends it, or null when it doesn't touch. From any thread. It
-    /// is shown, and mirroring's pictures of the whole monitor wait while it isn't null.
+    /// How hard the Pencil presses now, 0..1 as it sends it, or null when it doesn't touch. From any thread.
+    /// Mirroring's pictures of the whole monitor wait while it isn't null.
     /// </summary>
     public float? Pressing01 => _pressing01 is var pressing && float.IsNaN(pressing) ? null : pressing;
-
-    /// <summary>
-    /// The curve the user chose, for a client that applies its own pen feel, or null when the pressure goes through it
-    /// here. From any thread.
-    /// </summary>
-    public PressureCurve? CurveForClient => _hasOwnFeel ? Volatile.Read(ref _chosen).Curve : null;
 
     /// <summary>
     /// Whether a finger tap must be ignored (spec-v0 §4.7): the pen touches, a raise is owed, or a contact was last
@@ -124,13 +108,6 @@ public sealed partial class StrokeFollower(
             _stroke = frame.Stroke;
             _strokeEnded = false;
             _tool = null;
-            Adopt();
-            if (frame.View != _lastViewNumber)
-            {
-                NoteForTaps(frame, nowUs);
-                NoteOtherView(frame, nowUs);
-                return;
-            }
         }
 
         foreach (var sample in frame.Real.Span)
@@ -190,10 +167,6 @@ public sealed partial class StrokeFollower(
             if (silentUs >= ContactTimeoutUs)
                 Raise();
         }
-
-        // Here too, so that the page learns which fingers may move the view before the next stroke.
-        if (_stroke is null || _strokeEnded || _awaitsDown)
-            Adopt();
     }
 
     /// <summary>
@@ -297,7 +270,7 @@ public sealed partial class StrokeFollower(
                 _awaitsDown = false;
                 _pressing01 = sample.Pressure01;
                 var draws = Draws(sample.Pressure01);
-                var state = WithTool(At(sample, draws ? PenContact.Contact : PenContact.Hover, mapper, Curve));
+                var state = WithTool(At(sample, draws ? PenContact.Contact : PenContact.Hover, mapper));
                 // Too light to draw: the pen hovers, and the stroke stays open. A contact ends where it last was, and
                 // the next sample moves the pen on.
                 var ends = !draws && _pen.Contact == PenContact.Contact;
@@ -313,27 +286,12 @@ public sealed partial class StrokeFollower(
                 return Raise();
             case PenPhase.Hover:
                 _isOpenForTaps = false;
-                return Move(At(sample, PenContact.Hover, mapper, Curve));
+                return Move(At(sample, PenContact.Hover, mapper));
             case PenPhase.Leave:
                 _isOpenForTaps = false;
                 return Leave();
             default:
                 return false;
         }
-    }
-
-    /// <summary>Takes up what the user chose. Only ever between strokes.</summary>
-    private void Adopt()
-    {
-        var chosen = Volatile.Read(ref _chosen);
-        if (ReferenceEquals(chosen, _inUse))
-            return;
-        _inUse = chosen;
-        // With no finger that could move it, the view would stay where it is for good.
-        if (chosen.Fingers == ViewFingers.None && _surface is { } surface)
-            Show(PenView.Start(screen, (surface.Width, surface.Height)));
-        // The number stays: the places on the iPad are the same.
-        if (_view is { } view && view.Fingers != chosen.Fingers)
-            _view = view with { Fingers = chosen.Fingers };
     }
 }

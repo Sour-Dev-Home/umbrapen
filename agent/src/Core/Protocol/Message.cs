@@ -22,13 +22,9 @@ public abstract record Message(uint Seq)
         public bool CanTakeTiles => (Capabilities & TakesTiles) != 0;
     }
 
-    /// <summary>
-    /// The limits, and the user's curve for a client with its own pen feel. <c>Curve</c> is null when none was told or
-    /// when it wasn't a valid one.
-    /// </summary>
+    /// <summary>The limits.</summary>
     public sealed record HelloAck(
-        uint Seq, byte Version, ushort MaxRateHz, ushort ContactTimeoutMs, ushort RangeTimeoutMs,
-        PressureCurve? Curve = null) : Message(Seq);
+        uint Seq, byte Version, ushort MaxRateHz, ushort ContactTimeoutMs, ushort RangeTimeoutMs) : Message(Seq);
 
     /// <summary>The new device key. <c>ToString</c> doesn't show the bytes, so it is safe in a log by mistake.</summary>
     public sealed record PairingKey(uint Seq, ReadOnlyMemory<byte> KeyId, ReadOnlyMemory<byte> Key) : Message(Seq);

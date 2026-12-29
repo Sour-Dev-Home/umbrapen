@@ -17,10 +17,6 @@
                         Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Question}" />
       <app:PairingEndPage
         Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter='Expired,Saving,Paired,Failed'}" />
-      <app:PenPage Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Pen}" />
-      <app:PenPressPage Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=PenPress}" />
-      <app:PenSwitchesPage
-        Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter='PenButtons,PenView'}" />
       <app:ReportPage Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Report}" />
     </Grid>
   </app:Ground>

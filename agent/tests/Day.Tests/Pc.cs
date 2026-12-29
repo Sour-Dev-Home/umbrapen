@@ -77,12 +77,6 @@ internal sealed class Pc : IDesktop, IDisposable
 
     public NextSave NextSave { get; set; }
 
-    /// <summary>The pen settings that are surely in the file.</summary>
-    public PenSettings SavedSettings { get; set; } = PenSettings.Default;
-
-    /// <summary>Those that were being saved when Umbrapen was killed: they may be in the file or not.</summary>
-    public PenSettings? SettingsBeingSaved { get; set; }
-
     /// <summary>How often a kill came in the middle of a save.</summary>
     public int KillsWhileSaving { get; set; }
 

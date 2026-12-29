@@ -110,7 +110,7 @@ internal sealed partial class RunningUmbrapen
     /// <summary>Reads each text of the window again whenever it changes, as somebody at the PC does.</summary>
     private void ReadEveryText()
     {
-        foreach (var part in new INotifyPropertyChanged[] { Window, Window.Pen, Window.ProblemReport! })
+        foreach (var part in new INotifyPropertyChanged[] { Window, Window.ProblemReport! })
         {
             foreach (var text in part.GetType().GetProperties().Where(one => one.PropertyType == typeof(string)))
                 Look(part, text.Name);

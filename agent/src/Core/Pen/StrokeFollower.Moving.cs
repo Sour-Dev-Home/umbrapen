@@ -18,24 +18,24 @@ public sealed partial class StrokeFollower
     // A raise or lift that failed, done before anything else.
     private PenContact? _owed;
 
-    // The client's own feel is already in the pressure (ADR 0017).
-    private PressureCurve Curve => _hasOwnFeel ? PressureCurve.Normal : _inUse.Curve;
+    // A client with its own feel says "too light to draw" with 0 (ADR 0017). Without it, 0 is a touch whose pressure is
+    // unknown.
+    private bool Draws(float pressure01) => !_hasOwnFeel || pressure01 > 0;
 
-    // A client with its own feel says "too light to draw" with 0. Without it, 0 is a touch whose pressure is unknown.
-    private bool Draws(float pressure01) => _hasOwnFeel ? pressure01 > 0 : _inUse.Curve.Draws(pressure01);
-
-    private static uint Pressure(float pressure01, in PressureCurve curve)
+    private static uint Pressure(float pressure01)
     {
-        var units = (uint)MathF.Round(curve.Apply(pressure01) * PenState.MaxPressure);
-        // A touch that has pressure never rounds to none: programs would draw nothing for it.
-        return units == 0 && pressure01 > 0 ? 1 : units;
+        // Written so that NaN gives nothing. A touch that has pressure never rounds to none: programs would draw nothing
+        // for it.
+        if (!(pressure01 > 0))
+            return 0;
+        return Math.Max(1, (uint)MathF.Round(MathF.Min(pressure01, 1) * PenState.MaxPressure));
     }
 
-    private static PenState At(in PenSample sample, PenContact contact, AreaMapper mapper, in PressureCurve curve)
+    private static PenState At(in PenSample sample, PenContact contact, AreaMapper mapper)
     {
         var (x, y) = mapper.Map(sample.X, sample.Y);
         var (tiltX, tiltY) = PenTilt.FromAngles(sample.AltitudeRad, sample.AzimuthRad);
-        var pressure = contact == PenContact.Contact ? Pressure(sample.Pressure01, curve) : 0;
+        var pressure = contact == PenContact.Contact ? Pressure(sample.Pressure01) : 0;
         // Not HasFlag, which allocates on every sample in a build without optimisation.
         var buttons = ((sample.Traits & SampleTraits.Barrel) != 0 ? PenButtons.Barrel : PenButtons.None)
             | ((sample.Traits & SampleTraits.Eraser) != 0 ? PenButtons.Eraser : PenButtons.None);

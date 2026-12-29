@@ -88,31 +88,6 @@ public sealed class PenInputTests : IDisposable
     }
 
     [Fact]
-    public void A_choice_never_waits_for_the_pen_and_counts_from_the_next_stroke()
-    {
-        var firm = new PenSettings(PenFeel.Firm);
-        var wasTaken = false;
-        _pen.OnApply = () =>
-        {
-            _pen.OnApply = null;
-            // From another thread, as the window's, while this one holds the pen.
-            var window = new Thread(() => _input.Choose(firm));
-            window.Start();
-            wasTaken = window.Join(TimeSpan.FromSeconds(5));
-        };
-        SayHello();
-
-        Send(PenPhase.Down, 0.5f);
-        Send(PenPhase.Move, 0.5f);
-        Send(PenPhase.Up, 0.5f);
-        _server.Receive(Seal(PenPhase.Down, 0.5f, stroke: 2), _client);
-
-        Assert.True(wasTaken);
-        // Half the pressure as it came, then on the firm curve.
-        Assert.Equal([512u, 512u, 0u, 294u], _pen.States.Select(s => s.Pressure));
-    }
-
-    [Fact]
     public void The_pen_rises_without_the_servers_help()
     {
         SayHello();
@@ -561,61 +536,38 @@ public sealed class PenInputTests : IDisposable
         return client.Messages().OfType<Message.HelloAck>().Single();
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(6)]
-    public void An_iPad_with_its_own_feel_is_told_the_curve_and_draws_without_it(int points)
+    [Fact]
+    public void An_iPad_with_its_own_feel_is_told_no_curve_and_hovers_without_pressure()
     {
-        var curve = new PressureCurve(0.2f, 0.9f, 3).WithPoints(
-            [.. Enumerable.Range(1, points).Select(i => new CurvePoint(i / 8f, i / 16f))]);
-        _input.Choose(new PenSettings(PenFeel.Custom, Custom: curve));
+        var ack = SayHelloAsApp(_client, hasOwnFeel: true);
 
-        Assert.Equal(curve, SayHelloAsApp(_client, hasOwnFeel: true).Curve);
+        // Nothing is appended to the answer (spec-v0 §3): an app that knows the old bytes finds none.
+        Assert.Equal(
+            new Message.HelloAck(ack.Seq, 0, ack.MaxRateHz, ack.ContactTimeoutMs, ack.RangeTimeoutMs), ack);
         _pressure01 = 0.125f;
         Send(PenPhase.Down, 0.1f);
         _pressure01 = 0;
         Send(PenPhase.Move, 0.1f);
-
         Assert.Equal(
             [(PenContact.Contact, 128u), (PenContact.Hover, 0u)], _pen.States.Select(s => (s.Contact, s.Pressure)));
-        // Again for another size, with what is chosen by then.
-        _input.Choose(PenSettings.Default);
-        Assert.Equal(PressureCurve.Normal, SayHelloAsApp(_client, hasOwnFeel: true, width: 50).Curve);
-    }
-
-    [Theory]
-    [InlineData(PenFeel.Soft, 0f, 1f, 0.55f, 0)]
-    [InlineData(PenFeel.Normal, 0f, 1f, 1f, 0)]
-    [InlineData(PenFeel.Firm, 0f, 1f, 1.8f, 0)]
-    [InlineData(PenFeel.Custom, 0.05f, 0.9f, 1.5f, 2)]
-    public void The_curve_that_is_told_is_the_one_in_use(PenFeel feel, float start, float end, float power, int points)
-    {
-        // Also there, but not in use, for the first three.
-        CurvePoint[] own = [new(0.06f, 0.41f), new(0.65f, 0.79f)];
-        _input.Choose(new PenSettings(feel, Custom: new PressureCurve(0.05f, 0.9f, 1.5f).WithPoints(own)));
-
-        var told = SayHelloAsApp(_client, hasOwnFeel: true).Curve!.Value;
-
-        Assert.Equal((start, end, power), (told.Start, told.End, told.Power));
-        Assert.Equal(own[..points], told.Points?.AsSpan().ToArray() ?? []);
     }
 
     [Fact]
-    public void The_same_iPad_without_its_own_feel_comes_back_to_the_curve()
+    public void The_same_iPad_without_its_own_feel_touches_also_without_pressure()
     {
-        _input.Choose(new PenSettings(PenFeel.Custom, Custom: new PressureCurve(0.2f, 1, 1)));
         _ = SayHelloAsApp(_client, hasOwnFeel: true);
         using var older = new TestClient(KeyId, new byte[32]);
         _world.Activate(_server, older);
+        _ = SayHelloAsApp(older, hasOwnFeel: false);
 
-        Assert.Null(SayHelloAsApp(older, hasOwnFeel: false).Curve);
-
-        _pressure01 = 0.125f;
+        _pressure01 = 0;
         var frame = older.Seal(seq => new Message.PenFrame(
             seq, 1, (ulong)_world.NowMicros, new[] { Sample(PenPhase.Down, 0.1f, (ulong)_world.NowMicros) },
             ReadOnlyMemory<PenSample>.Empty, View));
         _server.Receive(frame, older);
-        Assert.Equal(PenContact.Hover, Assert.Single(_pen.States).Contact);
+
+        var state = Assert.Single(_pen.States);
+        Assert.Equal((PenContact.Contact, 0u), (state.Contact, state.Pressure));
     }
 
     private void Send(PenPhase phase, float x, ushort stroke = 1) =>
@@ -648,17 +600,19 @@ public sealed class PenInputTests : IDisposable
     [InlineData("on another view", true)]
     public void Only_a_touch_that_the_pen_follows_keeps_mirroring_on(string touch, bool isPaused)
     {
-        if (touch == "too light to draw")
-        {
-            _input.Choose(PenSettings.Default with { Feel = PenFeel.Custom, Custom = new PressureCurve(0.2f, 1, 1) });
-            _pressure01 = 0.1f;
-        }
+        var isTooLight = touch == "too light to draw";
+        if (isTooLight)
+            _pressure01 = 0;
         _server.EnableMirroring<NoPictures>(
             _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
         // Past the first second, during which the pen is withheld.
         for (var i = 0; i < 20; i++)
             _server.Tick();
-        SayHello();
+        // Only an iPad with its own pen feel can say that a touch is too light to draw.
+        if (isTooLight)
+            _ = SayHelloAsApp(_client, hasOwnFeel: true);
+        else
+            SayHello();
         Send(PenPhase.Down, 0.1f);
         Assert.True(_server.AnswerMirroring(_server.AskToMirror()!, show: true));
         var mirroring = _server.CurrentMirroring!;

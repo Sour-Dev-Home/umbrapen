@@ -22,7 +22,7 @@ interface ValidVector {
   reencodes?: boolean;
 }
 
-// The page has no pen feel of its own, so it skips the curve that the PC appends for the app, as any appended bytes.
+// The page has no pen feel of its own, so it skips the curve that an older PC appends for the app, as any appended bytes.
 const valid = (validFile as ValidVector[]).map((vector) => {
   const { curve, ...message } = vector.message as { curve?: unknown };
   return curve === undefined ? vector : { ...vector, message, reencodes: false };

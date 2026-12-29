@@ -2,7 +2,7 @@ namespace Umbrapen.Platform;
 
 /// <summary>
 /// Replaces files that another program, such as a virus scanner or a backup, may have open for a moment. Windows refuses
-/// the change then, and a pairing or a setting would be lost for nothing.
+/// the change then, and a pairing would be lost for nothing.
 /// </summary>
 internal static class BusyFiles
 {

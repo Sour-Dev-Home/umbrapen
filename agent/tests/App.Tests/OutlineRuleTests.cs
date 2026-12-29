@@ -1,6 +1,5 @@
 using System.Windows;
 using Umbrapen.Core.Pen;
-using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.App.Tests;
 
@@ -16,7 +15,7 @@ public sealed class OutlineRuleTests
 
     // The second screen lies to the left, so the main one doesn't begin at the corner of them all.
     private static readonly PenRegion Monitor = new(1920, 0, 1000, 800);
-    private static readonly PenView Whole = new(1, Monitor, Monitor, ViewFingers.Two);
+    private static readonly PenView Whole = new(1, Monitor, Monitor);
     private static readonly PenView Part = At(100, 80, 500, 400);
     private static readonly PenView Moved = At(400, 280, 500, 400);
 
@@ -48,11 +47,10 @@ public sealed class OutlineRuleTests
     }
 
     [Fact]
-    public void Another_number_or_other_switches_show_nothing()
+    public void Another_number_shows_nothing()
     {
         Assert.Null(Look(Whole, 0));
         Assert.Null(Look(Whole with { Number = 2 }, 1));
-        Assert.Null(Look(Whole with { Number = 2, Fingers = ViewFingers.None }, 2));
     }
 
     [Fact]
@@ -197,7 +195,7 @@ public sealed class OutlineRuleTests
     {
         ShowPart();
         Look(Moved, 0);
-        var other = new PenView(9, new PenRegion(0, 0, 1920, 1080), new PenRegion(10, 20, 640, 480), ViewFingers.Two);
+        var other = new PenView(9, new PenRegion(0, 0, 1920, 1080), new PenRegion(10, 20, 640, 480));
 
         Assert.Equal(new PenRegion(10, 20, 640, 480), Look(other, 1));
         Assert.False(_rule.IsMoving);
