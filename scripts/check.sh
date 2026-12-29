@@ -571,6 +571,8 @@ script_steps() {
   step "sandbox kit tests" "$py" scripts/tests/test_sandbox_kit.py
   step "package test: manifest and script" "$py" scripts/tests/test_store_package.py
   step "firewall test: manifest and script" "$py" scripts/tests/test_firewall_package.py
+  # The tests only: the look itself uses the network, and is run by hand (docs/when-a-fix-comes-out.md).
+  step "fix watch tests" "$py" scripts/tests/test_fixes.py
   step "source headers" guard check_sources.py docs/raw-sources
   # The agent's own steps ask it again, because they alone run the tests.
   if [ "$stage" = public ]; then
