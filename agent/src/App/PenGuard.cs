@@ -19,6 +19,8 @@ internal sealed class PenGuard(IClock clock, Func<long?> lastInputUs)
     private long _busyFromUs;
     private long _busyToUs;
 
+    public long NowUs => clock.NowMicros;
+
     public bool IsPenInUse()
     {
         var nowUs = clock.NowMicros;

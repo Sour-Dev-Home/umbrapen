@@ -1016,6 +1016,7 @@ public sealed partial class WindowModelTests : IDisposable
 #if DEBUG
         AsksToMirror(Shows, ShowsHint);
         AMirroringRunNeverLetsTheWindowBackIn();
+        TheSignGivesWay();
 #endif
         Assert.False(app.HasAgent);
         Assert.DoesNotContain(true, app.Windows.OfType<System.Windows.Window>().Select(w => w.IsVisible));
@@ -1186,11 +1187,13 @@ public sealed partial class WindowModelTests : IDisposable
         return gone;
     }
 
-    // The main monitor begins at 0, 0.
+    // In the middle of its top edge.
     private static void IsOnTheMainMonitor(nint window)
     {
-        Assert.True(GetWindowRect(window, out var now));
-        Assert.Equal((MirrorSign.LeftOf(0, GetSystemMetrics(0), now.Right - now.Left), 0), (now.Left, now.Top));
+        var now = SignWindow.EdgesOf(window)!.Value;
+        Assert.Equal(
+            SignPlace.Middle.CornerIn(SignWindow.Room()!.Value, new SignSize(now.Width, now.Height, now.Width)),
+            (now.Left, now.Top));
     }
 
     private void ClosingTheSignIsAStop(MirrorSign sign)
@@ -1243,15 +1246,6 @@ public sealed partial class WindowModelTests : IDisposable
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
-    [Theory]
-    [InlineData(0, 1920, 400, 760)]
-    [InlineData(0, 1280, 400, 440)]
-    [InlineData(-2560, 2560, 400, -1480)]
-    [InlineData(0, 300, 400, 0)]
-    public void The_sign_is_in_the_middle_of_its_monitor_and_never_left_of_it(
-        int monitorLeft, int monitorWidth, int signWidth, int left) =>
-        Assert.Equal(left, MirrorSign.LeftOf(monitorLeft, monitorWidth, signWidth));
-
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -1265,10 +1259,6 @@ public sealed partial class WindowModelTests : IDisposable
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial nint SendMessage(nint window, uint message, nint kind, ref Edges edges);
-
-    [LibraryImport("user32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static partial int GetSystemMetrics(int index);
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Edges(int Left, int Top, int Right, int Bottom);

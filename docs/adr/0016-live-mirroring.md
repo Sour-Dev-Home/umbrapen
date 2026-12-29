@@ -23,6 +23,8 @@
   key after a real drop, both under "States"; the steps by hand
 - **Amended on 2026-12-25, decided by the maintainer: the sign is kept out of captures,** the iPad's pictures and screen
   sharing alike. See the note under "Chosen"
+- **Amended on 2026-12-28, decided by the maintainer: the sign gives way.** The mouse can move it along the top or the bottom
+  edge, and after a few seconds only its icon and "Stop" are left. See the second note under "Chosen"
 - **Added on 2026-12-25, decided by the maintainer: the first release for other people has mirroring** ([0020](0020-what-a-release-listens-for.md)).
   Nothing of it is built: today's release still has none. "Debug builds only, behind a start option" under "Security" was for
   the Safari page, which a release doesn't have. What this record still demands before that is in
@@ -101,6 +103,28 @@ mirroring goes on and the sign is in the pictures: it holds no secret. Microsoft
 whether Desktop Duplication is covered `[NEEDS VERIFICATION: on a real iPad]`. Also: whoever holds the iPad doesn't see the
 sign but what lies behind it, which the person at the PC doesn't see, and a click of the pen at its place should still
 reach it, "Stop" included `[NEEDS VERIFICATION: on a real iPad]`. That only ends their own view.
+
+**The sign gives way (2026-12-28, decided by the maintainer).** The reason: in the middle of the top edge it covered browser
+tabs. As built, in development builds only:
+- **The mouse drags it** along the main monitor, and let go it goes to the nearer of the top and the bottom edge, above a
+  taskbar that always shows there. One that hides itself takes nothing off the room that Windows leaves for windows
+  `[NEEDS VERIFICATION]`, so at the bottom the sign lies over it when it slides in: a known cost, and the sign can be
+  dragged to the top or aside. The place is kept in `sign.json` in Umbrapen's folder, as the edge and a share of the free
+  width, so it is inside on every monitor. A file that can't be used means the middle of the top edge. Windows' own distance tells a
+  drag from a click. **A pen or a finger can't move it,** because whoever holds the iPad must not push it aside: the mark that
+  Windows gives the mouse messages of a pen or a finger ([source](../raw-sources/ms-mouse-messages-of-pen-and-touch.md)), what
+  WPF says, and any input of the iPad's pen in the last 2 s each refuse it, and end a drag that is under way. Whether Windows
+  marks the messages of the pen that Umbrapen injects is `[NEEDS VERIFICATION]`; the 2 s hold without it. "Stop" works with
+  all of them, as before.
+- **Without a mouse** the sign can't be moved, and "Stop" can't be reached with Tab, because the sign never takes the focus:
+  Ctrl+Alt+P is the keyboard's way.
+- **After 5 s it shrinks to the icon and "Stop",** both numbers the implementation's. It opens while the pointer is on it and
+  for 1 s after, and for 5 s when its words change, and each new sign starts open. It never disappears. The small form has the
+  words as its accessible name. "Stop" stands at the end that doesn't move when the size changes, so it stays
+  under a pointer that is on it: the right end in the right half of the monitor, the left end in the left half.
+- **The size changes at once,** in the same step as the place. Only the way to the edge is eased, for 0.2 s, and not when
+  Windows' animations are off.
+- **The cost:** after 5 s nothing on the monitor says in words that an iPad sees it, only the icon does.
 
 ### States (2026-12-23)
 
@@ -369,7 +393,7 @@ the two limits is checked yet.**
 |---|---|
 | The question | A page of Umbrapen's window, opened from there or from the tray menu; the window comes to the front. The text above, and a sentence that the source of the pictures gives about itself (now: that they are made up); a source without one doesn't compile. **It names the monitor's size too,** in pixels, and that no other monitor shows, because a yes agrees to just that. "Show the monitor" is grey for 2 s after the question appears or comes back to the front. **After pen input it isn't grey:** a click within 2 s of it is refused, and the page says to put the pen down. Cancel has the focus. No answer in a minute is a no, and so is whatever would end mirroring |
 | The pen | Lifted before the question opens, and away until the answer. It can't open or accept the question; it can cancel, and stop. **What this doesn't stop** (as in ADR 0015): a program that the pen started earlier and that now clicks "Show the monitor". It already runs as the user, and can see the screen without us |
-| The sign | "iPad sees this screen.", since 2026-12-23 other words while it is paused or the iPad is away ("States"), and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, on top, without taking the focus. Visible in screen sharing until 2026-12-25; since then kept out of every capture ("Chosen"). It is placed again whenever it is drawn, when a resolution, a scaling or a monitor changes, and four times a second. **A sign that isn't where it says ends mirroring:** see below |
+| The sign | "iPad sees this screen.", since 2026-12-23 other words while it is paused or the iPad is away ("States"), and the button "Stop (Ctrl+Alt+P)", in the middle of the main monitor's top edge, or since 2026-12-28 where the user put it, and small after 5 s ("Chosen"), on top, without taking the focus. Visible in screen sharing until 2026-12-25; since then kept out of every capture ("Chosen"). It is placed again whenever it is drawn, when a resolution, a scaling or a monitor changes, and four times a second. **A sign that isn't where it says ends mirroring:** see below |
 | The order | A yes shows the sign, and **the iPad is offered nothing before WPF says that the sign was drawn** (`ContentRendered`) **and Windows finds nothing wrong with it.** The server then asks everything once more: the question, the session, the monitor and area, a stop or a pause meanwhile. If that takes over a second, nothing starts. The sign stays until the connection is cut. It stayed visible after Win+D, on another virtual desktop and over a full-screen video (tried by the maintainer on 2026-12-22, one monitor). **Not guaranteed:** that the user can see it, because another window that is also on top can cover it |
 | The agreement | **One whole monitor, as it was when the question opened** (`MirrorScope`): its name in Windows, its place, size and rotation. A yes is worth nothing if they changed since. Mirroring ends when any of these changes. The view of step 5 is no part of it. It is looked at ten times a second, at once when Windows says that a monitor changed, and before each picture is sent (step 4). New scaling alone changes nothing. **It doesn't start** on a rotated monitor, or on one that changed since Umbrapen started: the pen would still draw on the old one |
 | Only from the area | Each picture says which part of the monitor it shows. One that reaches outside the agreed area isn't sent and ends mirroring. This trusts the source's own word; the capture of step 4 is cut on the graphics card, before the agent can read a pixel |
@@ -396,10 +420,18 @@ the two limits is checked yet.**
 
 | What Windows says | Then |
 |---|---|
-| Hidden, minimised, not wholly on the main monitor, or no answer | It ends at once. It isn't moved back first |
+| Hidden, minimised, not wholly on the main monitor, or no answer | It ends at once. The regular look comes before the sign is placed again, so what it finds isn't put right first. Two things may put a sign back on the monitor before a look sees that it was off it: a step of its own (a drag, the way to the edge, another size or other words), and a change of scaling, resolution or taskbar. Neither shows a hidden or minimised sign again |
 | Not among the windows on top, or kept off the screen by Windows (cloaked) | It ends when that lasts half a second, because both might pass by themselves. Meanwhile the sign is put on top again |
+| On the main monitor, but not where Umbrapen put it last, or not as large as it was there (since 2026-12-28) | The same: it is put back, and mirroring ends when that doesn't help for half a second |
 | Nothing, because nobody looked for 3 s: Umbrapen's window hangs | It ends, by the server's clock and the sender's own |
 
+- **While it is dragged, on its way or changes its size** (since 2026-12-28) the looks go on, with nothing left out. Each step
+  is one call that Windows has carried out when it returns, on the same thread that looks, and is noted as the place where
+  the sign should be. So a look never falls between two, and needs no time in which it doesn't count. Only after a change
+  of scaling, resolution or taskbar is the sign put in its place right before the next look, because Windows may have made it
+  larger than its room. The small sign is narrower than the least width that Windows has for some windows (107 against 136
+  pixels, measured without scaling on 2026-12-28). Windows doesn't hold the sign's window to it, and a test checks that the
+  size is the one asked for.
 - **What it can't find:** another window on top of the sign. Windows says "visible" even for a window that is wholly
   covered. The sign goes back above other windows four times a second, which helps against most, but not against a program
   that does the same, nor against Windows' own surfaces that lie above all programs `[NEEDS VERIFICATION: which do]`.

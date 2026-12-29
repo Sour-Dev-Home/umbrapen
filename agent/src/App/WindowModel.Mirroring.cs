@@ -167,7 +167,7 @@ internal sealed partial class WindowModel
 
         var nowUs = _clock.NowMicros;
         _signFaultUs ??= nowUs;
-        if (fault is SignFault.NotOnTop or SignFault.Cloaked && nowUs - _signFaultUs < SignPassesWithinUs)
+        if (fault is SignFault.NotOnTop or SignFault.Cloaked or SignFault.Elsewhere && nowUs - _signFaultUs < SignPassesWithinUs)
             return;
         EndPictures(LogEvent.ScreenSignGone);
         Report($"Mirroring stopped, because its sign {InWords(fault)}. The pen still works.");
@@ -231,6 +231,7 @@ internal sealed partial class WindowModel
         SignFault.Minimised => "was minimised",
         SignFault.OffTheMonitor => "wasn't on the main monitor",
         SignFault.NotOnTop => "didn't stay on top of other windows",
+        SignFault.Elsewhere => "didn't stay in its place",
         SignFault.Cloaked => "was kept off the screen by Windows",
         _ => "couldn't be checked",
     };

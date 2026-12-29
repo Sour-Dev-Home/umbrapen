@@ -75,6 +75,8 @@ MARKS = {
     "the sign": b"MirrorSign\0",
     "the look at the sign": b"SignWindow\0",
     "what Windows says about the sign": b"SignFacts\0",
+    "the sign's place": b"SignPlace\0",
+    "the sign's file": b"SignFile\0",
     "the look at the monitor": b"MainMonitor\0",
     "the pen's reach": b"PenReach\0",
     "the agreement": b"MirrorScope\0",

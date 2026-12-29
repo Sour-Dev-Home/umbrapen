@@ -119,7 +119,7 @@ internal sealed partial class App : Application
 #if DEBUG
         // Both here and not in the windows themselves: a test that makes one must never open it.
         model.NeedsAttention += _window.Open;
-        MirrorSign.Follow(model);
+        MirrorSign.Follow(model, new SignFile(Path.Combine(Folder, "sign.json")));
 #endif
         _window.Open();
 

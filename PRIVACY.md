@@ -39,7 +39,7 @@ nor whether uninstalling removes them.
 Helper files ending in `.lock`, `.new` or `.unreadable` can stand beside them. `.unreadable` ones keep old keys or
 settings until you delete them; removing an iPad also deletes the one with keys, or tells you if it can't. An old copy of
 `devices.dat`, put back, lets removed iPads connect again. Developer test builds can also save timing files (`delay`) and
-`umbrapen-lost-strokes.log` in the temporary folder.
+`sign.json` (where on the screen you put the mirroring sign) there, and `umbrapen-lost-strokes.log` in the temporary folder.
 
 ## On the iPad
 
