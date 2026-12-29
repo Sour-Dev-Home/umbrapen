@@ -1,8 +1,8 @@
 """Guard for the Windows package: does the finished .msix hold the release that the other guards passed, and nothing else?
 
-Usage: check_package.py PACKAGE LIST --test    (the made-up identity, and only that one)
-       check_package.py PACKAGE LIST --store   (the real identity, for the package that is uploaded)
-       check_package.py --tree                 (only what --store asks of the repository, before a long build)
+Usage: check_package.py PACKAGE LIST CONTROL --test    (the made-up identity, and only that one)
+       check_package.py PACKAGE LIST CONTROL --store   (the real identity, for the package that is uploaded)
+       check_package.py --tree                         (only what --store asks of the repository, before a long build)
 
 LIST is what check_release.py wrote: the SHA-256 of each file of the release, of the very bytes that it searched. So a
 file that changed between that search and the packing is found. This guard reads the package once and checks those bytes. When all is well it prints their SHA-256, to compare with the file that is uploaded.
@@ -15,6 +15,9 @@ file that changed between that search and the packing is found. This guard reads
   is refused too: another capability, a start at login, a wider firewall rule, a start option. The rule can't name the
   local subnet, because a manifest has no field for it (docs/raw-sources/ms-msix-firewall-and-startup.md). Umbrapen
   turns other senders away itself (ADR 0012, "The firewall rule of a Store install").
+- **Nothing of the attack test** (rule F6 of docs/own-network-check.md): its program takes a firewall rule for any sender.
+  CONTROL is its Umbrapen.Platform.dll, built with the switch from the same sources. The same search must find the switch
+  and the identity there, and the identity in its manifest, or finding none in the package would mean nothing.
 - **The version, the kind of PC and .NET,** read from the package's own files.
 - **--store:** refused altogether while READY_FOR_STORE is off. A made-up identity or a placeholder is refused, the
   worktree must be clean, and a passed full check must be
@@ -51,9 +54,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 LOCAL_IDENTITY = ROOT / "agent" / "packaging" / "release" / "identity.local.json"
 TESTS = ROOT / "agent" / "tests" / "App.Tests" / "bin" / "Debug" / "net10.0-windows"
 
-# Off until all six conditions of ADR 0012, "The firewall rule of a Store install", are met, and until this guard refuses the
-# mark of the attack test's switch (rule F6 of docs/own-network-check.md), which doesn't exist yet. Only the maintainer's
-# yes turns it on, in a commit of its own with a security review.
+# Off until all six conditions of ADR 0012, "The firewall rule of a Store install", are met. Only the maintainer's yes turns
+# it on, in a commit of its own with a security review.
 READY_FOR_STORE = False
 
 PORT = "47810"  # agent/src/App/ConnectionParts.cs. test_package.py compares them.
@@ -69,6 +71,13 @@ LARGEST_UNPACKED = 231_000_000
 # The files of others that the tests load too, and where they lie beside the tests.
 TESTED = {"NSec.Cryptography.dll": "NSec.Cryptography.dll", "QRCoder.dll": "QRCoder.dll",
           "libsodium.dll": "runtimes/win-x64/native/libsodium.dll"}
+
+# Rule F6 of docs/own-network-check.md: what only the attack test's package holds. Its program takes a firewall rule for any
+# sender, by a switch in this one DLL and only under this identity.
+ATTACK_DLL = "Umbrapen.Platform.dll"
+ATTACK_MANIFEST = ROOT / "agent" / "packaging" / "store-test" / "attack" / MANIFEST
+SWITCH, IDENTITY = "the attack test's switch", "the attack test's identity"
+ATTACK_MARKS = {SWITCH: "AttackTestSwitch", IDENTITY: "UmbrapenPackageTest"}
 
 _SCHEMA = "http://schemas.microsoft.com/appx/manifest/"
 NAMESPACES = {"": _SCHEMA + "foundation/windows10", "uap": _SCHEMA + "uap/windows10",
@@ -103,6 +112,7 @@ class Wanted(typing.NamedTuple):
     dotnet: str
     listed: typing.AbstractSet[str]  # Of the files that aren't ours.
     logos: dict[str, bytes]
+    attack_test: dict[str, bytes]  # The control: ATTACK_DLL and MANIFEST of the attack test's package.
 
 
 class BadIdentity(ValueError):
@@ -350,6 +360,22 @@ def problems_of_own(files: dict[str, bytes], identity: Identity, search: buildin
     return problems
 
 
+def attack_marks_in(content: bytes) -> list[str]:
+    """In UTF-8 or UTF-16, as a DLL keeps names and texts, and in any capitals, as Windows compares identities."""
+    lowered = content.lower()
+    return [kind for kind, mark in ATTACK_MARKS.items()
+            if any(mark.lower().encode(encoding) in lowered for encoding in ("utf-8", "utf-16-le"))]
+
+
+def problems_of_attack_test(files: dict[str, bytes], attack_test: dict[str, bytes], search: building_pc.Search) -> list[str]:
+    """Rule F6: nothing of the attack test is in the package, and the same search finds it in the attack test's own."""
+    must_hold = ((ATTACK_DLL, SWITCH), (ATTACK_DLL, IDENTITY), (MANIFEST, IDENTITY))
+    problems = [f"the search misses {kind} in {file} of the attack test's package" for file, kind in must_hold
+                if kind not in attack_marks_in(attack_test[file])]
+    return problems + [f"the package holds {kind}, in {check_release.shown(file, search)}"
+                       for file, content in files.items() for kind in attack_marks_in(content)]
+
+
 def escaped(value: str) -> str:
     return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
@@ -375,6 +401,7 @@ def check(package: bytes, released: dict[str, str], wanted: Wanted, search: buil
     if not is_content_types(files.get(CONTENT_TYPES, b"")):
         problems.append(f"{CONTENT_TYPES} isn't the one that makeappx writes for these kinds of files")
     problems += problems_of_own(files, wanted.identity, search)
+    problems += problems_of_attack_test(files, wanted.attack_test, search)
     # As in check_release.py: the place of a hidden name would tell how it begins.
     return sorted(problems, key=lambda problem: check_release.HIDDEN in problem)
 
@@ -417,12 +444,13 @@ def main(argv: list[str]) -> int:
         if argv == ["--tree"]:
             problems = problems_of_store(ROOT)
         else:
-            path, release_list, switch = argv
+            path, release_list, attack_dll, switch = argv
             identity = identity_for(switch)
             package = pathlib.Path(path).read_bytes()
             version, dotnet = check_self_contained.pins(ROOT)
             logos = {name: (ROOT / source).read_bytes() for name, source in LOGOS.items()}
-            wanted = Wanted(identity, version, dotnet, check_self_contained.listed_names(ROOT), logos)
+            control = {ATTACK_DLL: pathlib.Path(attack_dll).read_bytes(), MANIFEST: ATTACK_MANIFEST.read_bytes()}
+            wanted = Wanted(identity, version, dotnet, check_self_contained.listed_names(ROOT), logos, control)
             released = check_self_contained.json_of(pathlib.Path(release_list))
             problems = check(package, released, wanted, building_pc.Search(building_pc.values(ROOT)))
             if switch == "--store":

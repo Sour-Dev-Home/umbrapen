@@ -243,6 +243,10 @@ package_steps() {
   # First of all, so that no older package is left for somebody to upload after a failure.
   # Nor an older list of what the guards read. It lies outside the release's folder, or it would be a file too many there.
   local list=agent/artifacts/release-list.json
+  # The one DLL with the attack test's switch (rule F6 of docs/own-network-check.md), in a folder of its own. Only the
+  # package's guard reads it, as its control.
+  local attack=src/Platform/Umbrapen.Platform.csproj switch=-p:UmbrapenAttackTest=true
+  local control=agent/artifacts/attack-test/bin/Umbrapen.Platform/release/Umbrapen.Platform.dll
   step "package: no older package" rm -rf agent/artifacts/package "$list"
   # Asked again on the finished package. Here it only saves a long build.
   if [ "$last_failed" -eq 0 ] && [ "$package_kind" = store ]; then
@@ -258,12 +262,21 @@ package_steps() {
   if [ "$last_failed" -eq 0 ]; then
     step "package: locked restore" agent_dotnet restore "$app" "$own" --locked-mode
   fi
+  # An older one would be a control of other sources.
+  if [ "$last_failed" -eq 0 ]; then step "package: no older attack test" rm -rf agent/artifacts/attack-test; fi
+  if [ "$last_failed" -eq 0 ]; then
+    step "package: locked restore, the attack test" agent_dotnet restore "$attack" "$switch" --locked-mode
+  fi
   if [ "$last_failed" -eq 0 ]; then
     step "package: the runtime packs are the pinned ones" "$py" scripts/guards/check_self_contained.py --packs \
       "$assets"
   fi
   if [ "$last_failed" -eq 0 ]; then
     step "package: Debug build, the control" agent_dotnet build "$app" --no-restore -m:4 -nodeReuse:false
+  fi
+  if [ "$last_failed" -eq 0 ]; then
+    step "package: the attack test's switch, the control" \
+      agent_dotnet build "$attack" "$switch" -c Release --no-restore -m:4 -nodeReuse:false
   fi
   # Publishing never deletes, so files of an older build would stay.
   if [ "$last_failed" -eq 0 ]; then step "package: empty folder" rm -rf agent/artifacts/publish; fi
@@ -289,7 +302,8 @@ package_steps() {
   packing=1
   step "package: the .msix" "$py" agent/packaging/release/make_package.py "$published" "$unchecked" "--$package_kind"
   if [ "$last_failed" -eq 0 ]; then
-    step "package: what the .msix holds" "$py" scripts/guards/check_package.py "$unchecked" "$list" "--$package_kind"
+    step "package: what the .msix holds" "$py" scripts/guards/check_package.py "$unchecked" "$list" "$control" \
+      "--$package_kind"
   fi
   if [ "$last_failed" -eq 0 ]; then step "package: its final name" mv "$unchecked" "$msix"; fi
   if [ "$last_failed" -eq 0 ]; then packing=0; fi

@@ -477,7 +477,8 @@ class CheckCommand(unittest.TestCase):
         self.assertFalse((self.tmp / "agent/artifacts/release-list.json").exists())
         folder = "agent/artifacts/publish/Umbrapen.App/release_win-x64"
         self.assertEqual(self.logged("make_package"), [f"{folder} {UNCHECKED} --test"])
-        self.assertEqual(self.logged("check_package"), [f"{UNCHECKED} agent/artifacts/release-list.json --test"])
+        control = "agent/artifacts/attack-test/bin/Umbrapen.Platform/release/Umbrapen.Platform.dll"
+        self.assertEqual(self.logged("check_package"), [f"{UNCHECKED} agent/artifacts/release-list.json {control} --test"])
         self.assertEqual([path.name for path in (self.tmp / "agent/artifacts/package").iterdir()], ["Umbrapen-test.msix"])
 
     def test_a_package_for_the_store_asks_for_the_full_check_first(self):
@@ -544,17 +545,23 @@ class CheckCommand(unittest.TestCase):
     def test_the_package_stage_builds_locked_and_searches_the_exact_folders(self):
         self.make_package_repo()
         self.write("agent/artifacts/publish/old.dll", "")
+        self.write("agent/artifacts/attack-test/bin/old.dll", "")
         code, out = self.run_check("package")
         self.assertEqual(code, 0, out)
         calls = [c.split("|")[1] for c in self.dotnet_calls()]
-        self.assertEqual([c.split()[0] for c in calls], ["restore", "restore", "build", "publish"])
+        self.assertEqual([c.split()[0] for c in calls], ["restore", "restore", "restore", "build", "build", "publish"])
         own = "-p:SelfContainedRelease=true"
-        self.assertEqual([own in c for c in calls], [False, True, False, True])
-        self.assertTrue(all("--locked-mode" in calls[n] for n in (0, 1)), calls)
-        self.assertTrue(all("--no-restore" in calls[n] for n in (2, 3)), calls)
-        self.assertIn("-c Release", calls[3])
+        self.assertEqual([own in c for c in calls], [False, True, False, False, False, True])
+        # The switch is only in the control of the attack test, never in the release or the daily build.
+        switch = "src/Platform/Umbrapen.Platform.csproj -p:UmbrapenAttackTest=true"
+        self.assertEqual([switch in c for c in calls], [False, False, True, False, True, False])
+        self.assertEqual(sum("UmbrapenAttackTest" in c for c in calls), 2)
+        self.assertTrue(all("--locked-mode" in c for c in calls[:3]), calls)
+        self.assertTrue(all("--no-restore" in c for c in calls[3:]), calls)
+        self.assertEqual(["-c Release" in c for c in calls], [False, False, False, False, True, True])
         # A file of an older build would be searched, and shipped, as if it were of this one.
         self.assertFalse((self.tmp / "agent/artifacts/publish/old.dll").exists())
+        self.assertFalse((self.tmp / "agent/artifacts/attack-test").exists())
         folder = "agent/artifacts/publish/Umbrapen.App/release_win-x64"
         self.assertEqual((self.tmp / "check_release.log").read_text("utf-8").split(),
                          ["agent/src/App/bin/Debug/net10.0-windows", folder, "--list", "agent/artifacts/release-list.json"])
@@ -579,7 +586,7 @@ class CheckCommand(unittest.TestCase):
         self.write("scripts/guards/check_self_contained.py", "raise SystemExit(1)\n")
         self.assert_failed_step("package", "package: the runtime packs are the pinned ones")
         # Also not the Debug build: a package can bring code that runs in a build.
-        self.assertEqual([c.split("|")[1].split()[0] for c in self.dotnet_calls()], ["restore", "restore"])
+        self.assertEqual([c.split("|")[1].split()[0] for c in self.dotnet_calls()], ["restore"] * 3)
 
     def test_the_package_stage_needs_its_own_tracked_lock_files(self):
         for name in ("packages.win-x64.lock.json", "runtime-packs.lock.json"):

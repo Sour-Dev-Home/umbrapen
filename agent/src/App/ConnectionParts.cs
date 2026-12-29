@@ -29,7 +29,7 @@ internal sealed record ConnectionParts(
         var pc = new PcAddresses();
         return new(
             () => Look(NetworkReader.Read, pc),
-            () => Firewall.Check(Firewall.Read(), Environment.ProcessPath!, Port),
+            () => Firewall.Check(Firewall.Read(), Environment.ProcessPath!, Port, OwnPackage.Read()),
             adapter => Start(adapter, pc, server, clock, onError))
         {
             HasListener = IsDevelopmentBuild,

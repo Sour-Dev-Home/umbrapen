@@ -20,6 +20,8 @@ import check_private  # noqa: E402
 FOLDER = ROOT / "agent" / "packaging" / "store-test"
 PEN = FOLDER / "pen" / "AppxManifest.xml"
 APP = FOLDER / "app" / "AppxManifest.xml"
+ATTACK = FOLDER / "attack" / "AppxManifest.xml"
+RELEASE = ROOT / "agent" / "packaging" / "release" / "AppxManifest.template.xml"
 SCRIPT = FOLDER / "package-test.ps1"
 COMMON = FOLDER / "common.ps1"
 DOC = ROOT / "docs" / "store-package-test.md"
@@ -44,21 +46,23 @@ def only_program(package: ElementTree.Element) -> ElementTree.Element:
 
 class ManifestCase(unittest.TestCase):
     def test_they_ask_for_full_trust_and_nothing_else(self):
-        for manifest in (PEN, APP):
+        for manifest in (PEN, APP, ATTACK):
             with self.subTest(manifest.parent.name):
                 asked = [(entry.tag, entry.attrib) for entry in read(manifest).iterfind(f"{BASE}Capabilities/*")]
                 self.assertEqual(asked, [(f"{RESTRICTED}Capability", {"Name": "runFullTrust"})])
 
     def test_they_change_nothing_else_in_windows(self):
-        """An extension could add a firewall rule or a start at login. The pen test has one: its command."""
-        for manifest, expected in ((PEN, ["windows.appExecutionAlias"]), (APP, [])):
+        """An extension could add a firewall rule or a start at login. The pen test has one: its command. The attack test
+        has the firewall rule, which is what it is for."""
+        for manifest, expected in ((PEN, ["windows.appExecutionAlias"]), (APP, []), (ATTACK, ["windows.firewallRules"])):
             with self.subTest(manifest.parent.name):
                 found = [entry.get("Category") for entry in read(manifest).iter() if entry.tag.endswith("}Extension")]
                 self.assertEqual(found, expected)
 
     def test_they_cannot_be_taken_for_a_release_or_for_each_other(self):
         for manifest, name, shown in ((PEN, "UmbrapenPenTestPackage", "Umbrapen pen test package"),
-                                      (APP, "UmbrapenPackageTest", "Umbrapen package test")):
+                                      (APP, "UmbrapenPackageTest", "Umbrapen package test"),
+                                      (ATTACK, "UmbrapenPackageTest", "Umbrapen attack test")):
             with self.subTest(manifest.parent.name):
                 package = read(manifest)
                 identity = package.find(f"{BASE}Identity")
@@ -67,11 +71,23 @@ class ManifestCase(unittest.TestCase):
                 self.assertEqual(package.findtext(f"{BASE}Properties/{BASE}DisplayName"), shown)
                 self.assertEqual(package.findtext(f"{BASE}Properties/{BASE}PublisherDisplayName"), "Made up for a test")
 
+    def test_the_attack_test_asks_for_the_releases_rule_and_no_other(self):
+        """Otherwise the attack test would say nothing about the rule of a release."""
+        def rules(manifest: pathlib.Path) -> list[bytes]:
+            return [ElementTree.canonicalize(ElementTree.tostring(entry), strip_text=True)
+                    for entry in read(manifest).iter() if entry.tag.endswith("}FirewallRules")]
+
+        self.assertEqual(len(rules(RELEASE)), 1)
+        self.assertEqual(rules(ATTACK), rules(RELEASE))
+
     def test_the_app_runs_as_an_ordinary_program(self):
-        program = only_program(read(APP))
-        self.assertEqual(program.get("Executable"), "Umbrapen.exe")
-        self.assertEqual(program.get(f"{UAP10}TrustLevel"), "mediumIL")
-        self.assertEqual(program.get(f"{UAP10}RuntimeBehavior"), "packagedClassicApp")
+        for manifest in (APP, ATTACK):
+            with self.subTest(manifest.parent.name):
+                program = only_program(read(manifest))
+                self.assertEqual(program.get("Executable"), "Umbrapen.exe")
+                self.assertEqual(program.get(f"{UAP10}TrustLevel"), "mediumIL")
+                self.assertEqual(program.get(f"{UAP10}RuntimeBehavior"), "packagedClassicApp")
+        self.assertIsNone(only_program(read(ATTACK)).get(f"{UAP10}Parameters"))
 
     def test_the_pen_test_is_an_ordinary_program_with_a_command_for_the_terminal(self):
         program = only_program(read(PEN))
@@ -88,13 +104,13 @@ class ManifestCase(unittest.TestCase):
 
     def test_the_prefixes_that_old_windows_may_skip_are_all_declared(self):
         """Windows refuses a manifest that lists a prefix it doesn't declare."""
-        for manifest in (PEN, APP):
+        for manifest in (PEN, APP, ATTACK):
             with self.subTest(manifest.parent.name):
                 declared = set(re.findall(r"xmlns:(\w+)=", manifest.read_text(encoding="utf-8")))
                 self.assertEqual(set(read(manifest).get("IgnorableNamespaces").split()), declared)
 
     def test_no_file_holds_a_local_path(self):
-        for path in (PEN, APP, SCRIPT, COMMON, DOC):
+        for path in (PEN, APP, ATTACK, SCRIPT, COMMON, DOC):
             text = path.read_text(encoding="utf-8")
             for pattern, what in check_private.GENERAL:
                 self.assertIsNone(re.search(pattern, text, re.IGNORECASE), f"{path.name}: {what}")
@@ -132,7 +148,7 @@ function global:Add-AppxPackage {
     param([switch] $Register, $Path, $ErrorAction)
     $kind = Split-Path (Split-Path $Path) -Leaf
     Note "add:$kind"
-    $name = @{ pen = 'UmbrapenPenTestPackage'; app = 'UmbrapenPackageTest' }[$kind]
+    $name = @{ pen = 'UmbrapenPenTestPackage'; app = 'UmbrapenPackageTest'; attack = 'UmbrapenPackageTest' }[$kind]
     Set-Content -NoNewline -LiteralPath "$env:FAKE_WINDOWS\\$name" -Value (Split-Path $Path)
 }
 function global:Remove-AppxPackage {
@@ -147,14 +163,14 @@ function global:Get-ItemProperty {
         [pscustomobject] @{ AllowDevelopmentWithoutDevLicense = [int] $env:FAKE_MODE }
     }
 }
-function global:dotnet { Note 'dotnet' }
+function global:dotnet { Note "dotnet $args"; $global:LASTEXITCODE = 1 }
 $words = @($env:FAKE_WORDS.Split(' '))
 & $env:FAKE_SCRIPT @words
 exit $LASTEXITCODE
 """
 
-NAMES = {"pen": "UmbrapenPenTestPackage", "app": "UmbrapenPackageTest"}
-PROGRAMS = {"pen": "PenTest", "app": "Umbrapen"}
+NAMES = {"pen": "UmbrapenPenTestPackage", "app": "UmbrapenPackageTest", "attack": "UmbrapenPackageTest"}
+PROGRAMS = {"pen": "PenTest", "app": "Umbrapen", "attack": "Umbrapen"}
 
 
 @unittest.skipUnless(os.name == "nt", "Windows PowerShell only")
@@ -238,6 +254,98 @@ class ScriptCase(unittest.TestCase):
         code, out = self.run_script("register app", "yes")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.calls(), ["add:app"])
+
+    def test_only_the_attack_test_is_built_with_the_switch(self):
+        """Rule F6 of docs/own-network-check.md."""
+        page = self.tmp / "web" / "dist" / "index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text("made up", encoding="utf-8")
+        (self.tmp / "agent").mkdir()
+        for kind in NAMES:
+            with self.subTest(kind):
+                self.log.unlink(missing_ok=True)
+                code, out = self.run_script(f"prepare {kind}")
+                self.assertEqual(code, 1, out)  # The made-up build fails, so the script stops there.
+                self.assertIn("The build failed", out)
+                self.assertEqual(self.calls()[:2], ["dotnet", "publish"])
+                # Always said: MSBuild would take a variable of this name from the window as well.
+                self.assertEqual([word for word in self.calls() if "UmbrapenAttackTest" in word],
+                                 [f"-p:UmbrapenAttackTest={'true' if kind == 'attack' else 'false'}"])
+
+    def test_the_attack_test_says_what_its_rule_lets_in(self):
+        self.prepare("attack")
+        code, out = self.run_script("register attack", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.calls(), ["add:attack"])
+        self.assertIn("from any sender", out)
+        self.assertIn('Start "Umbrapen attack test"', out)
+        code, out = self.run_script("remove attack", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(self.registered("attack").exists())
+        self.assertIn("the firewall rule should be gone with it", out)
+        self.assertNotIn("firewall-remove.ps1", out)
+
+    def test_remove_names_its_package_and_warns_of_another_one_that_stays(self):
+        self.register("pen")
+        self.register("attack")
+        code, out = self.run_script("remove", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("The program is gone: UmbrapenPenTestPackage.", out)
+        self.assertIn('STILL REGISTERED: UmbrapenPackageTest. Remove it too, with "remove attack".', out)
+        self.assertTrue(self.registered("attack").is_file())
+        self.register("pen")
+        code, out = self.run_script("remove attack", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertIn("The program is gone: UmbrapenPackageTest.", out)
+        self.assertIn('STILL REGISTERED: UmbrapenPenTestPackage. Remove it too, with "remove".', out)
+        code, out = self.run_script("remove", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("STILL REGISTERED", out)
+
+    def test_remove_app_says_when_the_package_was_the_attack_tests(self):
+        """The two have one name, so Windows takes away whichever is there."""
+        self.register("attack")
+        code, out = self.run_script("remove app", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(self.registered("attack").exists())
+        self.assertIn("the firewall rule should be gone with it", out)
+        self.assertTrue(self.package("attack").is_dir())
+
+    def test_only_removing_the_attack_test_deletes_the_build_with_the_switch(self):
+        artifacts = self.tmp / "agent" / "artifacts"
+        for name in ("attack-test/bin/a.dll", "publish/b.dll"):
+            (artifacts / name).parent.mkdir(parents=True)
+            (artifacts / name).write_text("made up", encoding="utf-8")
+        for kind in ("pen", "app"):
+            code, out = self.run_script(f"remove {kind}", "yes")
+            self.assertEqual(code, 0, out)
+            self.assertTrue((artifacts / "attack-test/bin/a.dll").is_file())
+        self.assert_refused(self.run_script("remove attack", "no"), "That was not a yes.")
+        self.assertTrue((artifacts / "attack-test/bin/a.dll").is_file())
+        code, out = self.run_script("remove attack", "yes")
+        self.assertEqual(code, 0, out)
+        self.assertFalse((artifacts / "attack-test").exists())
+        self.assertTrue((artifacts / "publish/b.dll").is_file())
+
+    def test_the_build_with_the_switch_is_not_deleted_through_a_link(self):
+        kept = self.tmp / "away" / "attack-test" / "file.txt"
+        kept.parent.mkdir(parents=True)
+        kept.write_text("somebody's", encoding="utf-8")
+        artifacts = self.tmp / "agent" / "artifacts"
+        for link, target in ((artifacts, self.tmp / "away"), (artifacts / "attack-test", kept.parent)):
+            with self.subTest(link.name):
+                link.parent.mkdir(parents=True, exist_ok=True)
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+                self.assert_refused(self.run_script("remove attack", "yes"), "is a link to another place")
+                self.assertTrue(kept.is_file())
+                link.rmdir()  # The link alone.
+
+    def test_the_app_and_the_attack_test_cannot_be_registered_together(self):
+        for kind, other in (("app", "attack"), ("attack", "app")):
+            with self.subTest(kind):
+                self.register(kind)
+                self.prepare(other)
+                self.assert_refused(self.run_script(f"register {other}", "yes"), "registered already")
 
     def test_register_says_that_developer_mode_is_off(self):
         self.prepare("pen")

@@ -90,6 +90,7 @@ public sealed class ConnectionTests : IDisposable
 
     [Theory]
     [InlineData(FirewallAccess.Missing, nameof(ConnectionProblem.FirewallMissing))]
+    [InlineData(FirewallAccess.MissingInStore, nameof(ConnectionProblem.FirewallMissingInStore))]
     [InlineData(FirewallAccess.OtherRules, nameof(ConnectionProblem.FirewallOther))]
     public void Without_exactly_the_firewall_rule_nothing_listens(FirewallAccess access, string problem)
     {

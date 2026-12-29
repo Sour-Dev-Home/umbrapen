@@ -4,8 +4,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Umbrapen.Platform;
 
 /// <summary>
-/// Declarations from <c>synchapi.h</c>, <c>wtsapi32.h</c>, <c>winuser.h</c> and <c>netioapi.h</c>, Windows SDK
-/// 10.0.26100.0.
+/// Declarations from <c>synchapi.h</c>, <c>wtsapi32.h</c>, <c>winuser.h</c>, <c>netioapi.h</c> and <c>appmodel.h</c>,
+/// Windows SDK 10.0.26100.0.
 /// </summary>
 internal static partial class NativeMethods
 {
@@ -21,6 +21,15 @@ internal static partial class NativeMethods
     [LibraryImport("kernel32.dll", EntryPoint = "CreateWaitableTimerExW", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static partial SafeWaitHandle CreateWaitableTimer(nint attributes, nint name, uint flags, uint access);
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static partial int GetCurrentPackageFullName(ref uint length, [Out] char[] name);
+
+    // Not in kernel32.dll (tried: docs/raw-sources/ms-routes-networks-and-package-signature.md).
+    [LibraryImport("api-ms-win-appmodel-runtime-l1-1-1.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static partial int GetStagedPackageOrigin(string fullName, out int origin);
 
     /// <param name="timer">The timer.</param>
     /// <param name="dueTime">The first turn, in 100 ns; negative means from now.</param>

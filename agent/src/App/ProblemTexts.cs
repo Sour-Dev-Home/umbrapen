@@ -30,7 +30,7 @@ internal static class ProblemTexts
         ConnectionProblem.OtherNetworkInTheWay => LogEvent.OtherNetworkInTheWay,
         ConnectionProblem.NotHomeNetwork => LogEvent.NotHomeNetwork,
         ConnectionProblem.NetworkUnclear => LogEvent.NetworkUnclear,
-        ConnectionProblem.FirewallMissing => LogEvent.FirewallMissing,
+        ConnectionProblem.FirewallMissing or ConnectionProblem.FirewallMissingInStore => LogEvent.FirewallMissing,
         ConnectionProblem.FirewallOther => LogEvent.FirewallOther,
         ConnectionProblem.PortTaken => LogEvent.PortTaken,
         ConnectionProblem.NoPage => LogEvent.NoPage,
@@ -55,6 +55,9 @@ internal static class ProblemTexts
             "Windows didn't say clearly which network this PC is on. Try again, or restart Windows.",
         ConnectionProblem.FirewallMissing =>
             "Windows Firewall doesn't let your iPad in yet. An administrator has to allow it once: see \"Windows Firewall\" in Umbrapen's instructions. Then try again.",
+        // [NEEDS VERIFICATION: that installing it again makes the rule]
+        ConnectionProblem.FirewallMissingInStore =>
+            "Windows Firewall doesn't let your iPad in yet. Install Umbrapen again from the Microsoft Store and try again.",
         ConnectionProblem.FirewallOther =>
             "Another rule in Windows Firewall is in the way. An administrator has to remove it: see \"Windows Firewall\" in Umbrapen's instructions. Then try again.",
         ConnectionProblem.PortTaken =>

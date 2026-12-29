@@ -1,15 +1,28 @@
 using System.Collections;
 using System.Globalization;
+using Microsoft.CSharp.RuntimeBinder;
 
 namespace Umbrapen.Platform;
 
 /// <summary>Reads the rules of Windows Firewall. It changes nothing and needs no administrator rights.</summary>
 public static class Firewall
 {
+    /// <summary>Windows' answer about edge traversal was no number of its list, so the rule is refused.</summary>
+    internal const int UnreadableEdgeTraversal = -1;
+
     private const int Tcp = 6;
     private const int PrivateNetworks = 2;
     private const int Inbound = 1;
     private const int Allow = 1;
+    private const int NoEdgeTraversal = 0; // NET_FW_EDGE_TRAVERSAL_TYPE_DENY, icftypes.h
+    private const string AnySender = "*"; // raw-sources/ms-firewall-rule-properties.md
+    private const string LongPath = @"\\?\"; // Windows' mark for a path that it takes as it is. The rest is the same path.
+
+#if ATTACK_TEST
+    private const string? SwitchedFor = AttackTestSwitch.Identity;
+#else
+    private const string? SwitchedFor = null;
+#endif
 
     /// <summary>
     /// The rules that Windows lists for this PC [NEEDS VERIFICATION: whether those of a group policy are among them].
@@ -25,27 +38,78 @@ public static class Firewall
             rules.Add(new FirewallRule(
                 (string?)rule.ApplicationName, (bool)rule.Enabled, (int)rule.Direction == Inbound,
                 (int)rule.Action == Allow, (int)rule.Protocol, (string?)rule.LocalPorts, (string?)rule.RemoteAddresses,
-                (int)rule.Profiles));
+                (int)rule.Profiles, (int)EdgeTraversalOf(rule)));
         }
 
         return rules;
     }
 
-    /// <summary>What the rules mean for one program that listens on one TCP port.</summary>
-    public static FirewallAccess Check(IEnumerable<FirewallRule> rules, string program, int port)
+    /// <summary>Only a whole number counts: a cast could turn another answer into 0, which is the good one.</summary>
+    internal static int EdgeTraversalOf(dynamic rule)
     {
-        var own = rules.Where(r => r.IsEnabled && r.IsInbound && IsFor(r, program)).ToList();
-        if (own.Count == 0)
-            return FirewallAccess.Missing;
-        return own.All(r => IsNarrow(r, port)) ? FirewallAccess.Allowed : FirewallAccess.OtherRules;
+        try
+        {
+            return (object?)rule.EdgeTraversalOptions is int number ? number : UnreadableEdgeTraversal;
+        }
+        catch (RuntimeBinderException)
+        {
+            // The rule has no such property.
+            return UnreadableEdgeTraversal;
+        }
     }
 
-    private static bool IsFor(FirewallRule rule, string program) =>
-        rule.Program is { } path
-        && string.Equals(Environment.ExpandEnvironmentVariables(path), program, StringComparison.OrdinalIgnoreCase);
+    /// <summary>What the rules mean for one program that listens on one TCP port.</summary>
+    /// <param name="package">The package that the program runs from, or nothing when there is none or nobody knows.</param>
+    public static FirewallAccess Check(IEnumerable<FirewallRule> rules, string program, int port, OwnPackage? package) =>
+        Check(rules, program, port, package, SwitchedFor);
 
+    /// <param name="switchedFor">The one package whose rule may be for any sender, or nothing: then none may.</param>
+    internal static FirewallAccess Check(
+        IEnumerable<FirewallRule> rules, string program, int port, OwnPackage? package, string? switchedFor)
+    {
+        var own = rules.Where(r => r.IsEnabled && r.IsInbound && MayBeFor(r, program)).ToList();
+        if (own.Count == 0)
+            return package is { IsFromStore: true } ? FirewallAccess.MissingInStore : FirewallAccess.Missing;
+        var takesAnySender = TakesAnySender(package, switchedFor);
+        return own.All(r => IsFor(r, program) && IsNarrow(r, port)
+            && (IsForTheSubnet(r) || (takesAnySender && r.RemoteAddresses == AnySender)))
+            ? FirewallAccess.Allowed
+            : FirewallAccess.OtherRules;
+    }
+
+    /// <summary>
+    /// F2 and F6: only the package for the attack test, by its own identity and only in a build with the switch. The
+    /// Store's signature doesn't count: that needs the maintainer's yes (ADR 0012, condition 6).
+    /// </summary>
+    private static bool TakesAnySender(OwnPackage? package, string? switchedFor) =>
+        switchedFor is not null && package is { Name: var name } && name == switchedFor;
+
+    private static bool IsFor(FirewallRule rule, string program) =>
+        rule.Program is { } path && IsSame(Plain(path), Plain(program));
+
+    /// <summary>Also when a short name such as PROGRA~1, which can't be compared, leaves it open.</summary>
+    private static bool MayBeFor(FirewallRule rule, string program)
+    {
+        if (rule.Program is not { } path)
+            return false;
+        var (parts, own) = (Plain(path).Split('\\'), Plain(program).Split('\\'));
+        return parts.Length == own.Length
+            && parts.Zip(own).All(pair => IsSame(pair.First, pair.Second) || pair.First.Contains('~') || pair.Second.Contains('~'));
+    }
+
+    private static string Plain(string path)
+    {
+        var expanded = Environment.ExpandEnvironmentVariables(path);
+        return expanded.StartsWith(LongPath, StringComparison.Ordinal) ? expanded[LongPath.Length..] : expanded;
+    }
+
+    private static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>In everything but who may connect.</summary>
     private static bool IsNarrow(FirewallRule rule, int port) =>
-        rule is { IsAllow: true, Protocol: Tcp, Profiles: PrivateNetworks }
-        && string.Equals(rule.RemoteAddresses, "LocalSubnet", StringComparison.OrdinalIgnoreCase)
+        rule is { IsAllow: true, Protocol: Tcp, Profiles: PrivateNetworks, EdgeTraversal: NoEdgeTraversal }
         && rule.LocalPorts == port.ToString(CultureInfo.InvariantCulture);
+
+    private static bool IsForTheSubnet(FirewallRule rule) =>
+        string.Equals(rule.RemoteAddresses, "LocalSubnet", StringComparison.OrdinalIgnoreCase);
 }

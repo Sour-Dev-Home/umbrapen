@@ -16,7 +16,8 @@ The Microsoft Store delivers Umbrapen as an MSIX package ([ADR 0004](adr/0004-re
   firewall rule for Umbrapen, and your own Umbrapen and its files stay as they are.
 - **[Part 2](#part-2-the-whole-program), later,** and only when part 1 passed: all of Umbrapen, with the iPad.
 - **Another test,** about the firewall rule that Windows makes from a package:
-  [own-network-check.md](own-network-check.md#step-0-by-hand-what-rule-does-windows-make).
+  [own-network-check.md](own-network-check.md#step-0-by-hand-what-rule-does-windows-make). And
+  [the attack test's package](own-network-check.md#the-attack-tests-package), which has the same name as part 2's: Windows takes one of the two.
 
 **What we expected: it works.** A packaged program can run with the same rights as an ordinary one, and Microsoft's pages for the
 functions that Umbrapen uses name no exception for packages. None of them promises it either. That is why we tested.
@@ -90,7 +91,7 @@ isn't part of developer mode. **It was there before, so leave it alone,** whatev
 7. Open Krita with a blank picture and a brush that reacts to pressure, such as Ink.
 8. Go back to PowerShell and type `umbrapen-pen-test draw krita`. Click Krita's title bar within 30 seconds, then don't touch
    anything until it is done. **Write down the lines in PowerShell, and what you see in Krita.**
-9. Remove it. Type `yes` and press Enter. You should see "The program is gone."
+9. Remove it. Type `yes` and press Enter. You should see "The program is gone: UmbrapenPenTestPackage."
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\package-test.ps1 remove
@@ -199,7 +200,7 @@ Write down **yes**, **no** or what you saw, for each number. If the pen doesn't 
     ```
 
 3. It says where the test kept its files. **Write both answers down:** Microsoft's pages don't agree on this.
-4. Type `yes` and press Enter. You should see "The program is gone."
+4. Type `yes` and press Enter. You should see "The program is gone: UmbrapenPackageTest."
 5. Open the Start menu and type "Umbrapen package test". It should find no program.
 6. Open the folder `%LOCALAPPDATA%` again, as before. If there is a new folder `Umbrapen`, it is from the test: delete it. Don't if you started your
    ordinary Umbrapen after step 4 of "Get ready", because then it may be yours.

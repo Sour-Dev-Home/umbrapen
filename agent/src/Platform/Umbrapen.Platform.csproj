@@ -6,6 +6,10 @@
     <!-- LibraryImport generates its marshalling code with pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <!-- Only for the package of the attack test, never for a release (F6 in docs/own-network-check.md). -->
+  <PropertyGroup Condition="'$(UmbrapenAttackTest)' == 'true'">
+    <DefineConstants>$(DefineConstants);ATTACK_TEST</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Umbrapen" />
     <InternalsVisibleTo Include="Umbrapen.App.Tests" />
