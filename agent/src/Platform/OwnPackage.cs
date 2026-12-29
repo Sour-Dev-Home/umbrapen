@@ -10,7 +10,10 @@ public readonly record struct OwnPackage(string Name, bool IsFromStore)
     private const int MaxNameLength = 127; // PACKAGE_FULL_NAME_MAX_LENGTH, minappmodel.h
     private const int PartsOfAName = 5; // Name, version, kind of PC, resource and publisher, with _ between them.
 
-    /// <summary>Asks Windows. Nothing for an ordinary copy, and also when Windows gives no clear answer.</summary>
+    /// <summary>
+    /// Asks Windows. Nothing for an ordinary copy, and also when Windows gives no clear answer: <see cref="OwnFolder"/>
+    /// tells those two apart.
+    /// </summary>
     public static OwnPackage? Read()
     {
         var name = new char[MaxNameLength + 1];

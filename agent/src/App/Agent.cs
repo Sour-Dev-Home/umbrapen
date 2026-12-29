@@ -41,7 +41,7 @@ internal sealed class Agent : IDisposable
 
     /// <param name="store">The paired devices. The agent disposes it.</param>
     /// <param name="events">The event log. The agent disposes it.</param>
-    /// <param name="folder">Umbrapen's own folder. Only a development build writes there, the delay table.</param>
+    /// <param name="folder">Umbrapen's own folder. Only a development build writes there: the delay table and the lost strokes.</param>
     /// <param name="post">Runs an action on the window's thread later.</param>
     /// <param name="crash">For what nobody catches on the thread for messages.</param>
     /// <param name="crashReports">Whether crash reports leave the memory out. Without that, no mirroring.</param>
@@ -70,7 +70,7 @@ internal sealed class Agent : IDisposable
 #if DEBUG
         MirrorTimings? timings = null;
         var arguments = Environment.GetCommandLineArgs();
-        _strokeLog = StrokeLog.For(arguments, Path.GetTempPath(), addLost);
+        _strokeLog = StrokeLog.For(arguments, folder, addLost);
         watch = _strokeLog?.Watch;
         var isScreen = MirrorOption.IsScreenAsked(arguments);
         if (isScreen || MirrorOption.IsAsked(arguments))

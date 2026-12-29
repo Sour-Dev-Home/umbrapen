@@ -25,10 +25,16 @@ to the iPad, encrypted. Umbrapen doesn't save them. Only development builds have
 
 ## On the PC
 
-The files are in `%LOCALAPPDATA%\Umbrapen`. To delete what Umbrapen saved, close it and delete that folder (you then pair
-again). The firewall rule, copied text and Windows' own crash reports are separate. A crash report can hold pieces of
-Umbrapen's memory. A version from the Microsoft Store may keep these files in another place. We don't know that place yet,
-nor whether uninstalling removes them.
+Where the files are depends on how you got Umbrapen. Neither kind reads or changes the other's files.
+
+- **From the Microsoft Store:** in `LocalCache\Umbrapen`, in the folder of `%LOCALAPPDATA%\Packages` that Windows made for
+  Umbrapen. Microsoft says that Windows doesn't back this place up to the cloud. Uninstalling Umbrapen should delete the
+  files, with every pairing and its key. **We haven't tried any of this yet:** neither that the files are there, nor that
+  uninstalling deletes them.
+- **Any other copy:** in `%LOCALAPPDATA%\Umbrapen`. They stay when you delete the program.
+
+To delete everything yourself, close Umbrapen and delete what is in its folder (you then pair again). The firewall rule,
+copied text and Windows' own crash reports are separate. A crash report can hold pieces of Umbrapen's memory.
 
 | File | What is in it | Never in it | How to delete it |
 |---|---|---|---|
@@ -38,8 +44,8 @@ nor whether uninstalling removes them.
 
 Helper files ending in `.lock`, `.new` or `.unreadable` can stand beside them. `.unreadable` ones keep old keys or
 settings until you delete them; removing an iPad also deletes the one with keys, or tells you if it can't. An old copy of
-`devices.dat`, put back, lets removed iPads connect again. Developer test builds can also save timing files (`delay`) and
-`sign.json` (where on the screen you put the mirroring sign) there, and `umbrapen-lost-strokes.log` in the temporary folder.
+`devices.dat`, put back, lets removed iPads connect again. Developer test builds can also save timing files (`delay`),
+`sign.json` (where on the screen you put the mirroring sign) and `umbrapen-lost-strokes.log` (when strokes were lost) there.
 
 ## On the iPad
 

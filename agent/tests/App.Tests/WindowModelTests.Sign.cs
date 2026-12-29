@@ -320,29 +320,43 @@ public sealed partial class WindowModelTests
     private void DrawsTheSign(TestClient client)
     {
         AgreeAgain(client);
-        foreach (var (name, words, isOpen) in new[]
+        Draws("sign-open", Sees);
+        Draws("sign-small", Sees, isOpen: false);
+        _ = new PageRenderer(Tabs(), 1280, 300).Render("sign-over-tabs");
+
+        // The clock jumped for the small one, which cost the connection. The words come from what really happens, so
+        // they stay whoever asks the server again while a picture is drawn.
+        client = MirrorsAnew();
+        AgreeAgain(client);
+        Pass(client, 600_000);
+        Draws("sign-paused", Paused);
+        for (var i = 0; i < 4; i++)
         {
-            ("sign-open", Sees, true), ("sign-small", Sees, false), ("sign-paused", Paused, true),
-            ("sign-longest", LostPaused, true),
-        })
+            _world.NowMicros += 1_000 * World.Ms;
+            _server.SignSeen();
+            _server.Tick();
+        }
+
+        _window.Refresh();
+        Draws("sign-longest", LostPaused);
+
+        void Draws(string name, string words, bool isOpen = true)
         {
+            Assert.Equal((true, words), (_window.IsMirroring, _window.MirrorSignText));
             // In every look, and in little room with the largest text.
-            var texts = DrawEverywhere(name, (width, height) => new PageRenderer(Card(words, isOpen), width, height), hasHeadline: false);
+            var texts = DrawEverywhere(name, (width, height) => new PageRenderer(Card(isOpen), width, height), hasHeadline: false);
             Assert.Equal(isOpen ? ["Stop (Ctrl+Alt+P)", words] : ["Stop"], texts);
             foreach (var theme in new[] { "dark", "light" })
             {
                 Dress(theme);
-                _ = new PageRenderer(Card(words, isOpen), 640, 60).Render($"{name}-{theme}");
+                _ = new PageRenderer(Card(isOpen), 640, 60).Render($"{name}-{theme}");
             }
         }
-
-        _ = new PageRenderer(Tabs(), 1280, 300).Render("sign-over-tabs");
     }
 
-    /// <summary>What the sign shows, without its window.</summary>
-    private FrameworkElement Card(string words, bool isOpen)
+    /// <summary>What the sign shows now, without its window.</summary>
+    private FrameworkElement Card(bool isOpen)
     {
-        Say(words);
         var sign = new MirrorSign(_window) { IsPointedAt = () => false };
         if (!isOpen)
             _world.NowMicros += 6_000 * World.Ms;
@@ -372,10 +386,10 @@ public sealed partial class WindowModelTests
 
             strip.Children.Add(At(0, 40, new Border { Width = 1280, Height = 40, Background = Paint("#FFFFFF") }));
             strip.Children.Add(At(120, 46, new Border { Width = 1000, Height = 28, CornerRadius = new CornerRadius(14), Background = Paint("#F1F3F4") }));
-            var card = Card(Sees, isOpen);
+            var card = Card(isOpen);
             // The small one stands at the right end of the open one, as SignPlace says.
             card.Measure(new Size(1280, 150));
-            var open = Card(Sees, isOpen: true);
+            var open = Card(isOpen: true);
             open.Measure(new Size(1280, 150));
             strip.Children.Add(At(((1280 + open.DesiredSize.Width) / 2) - card.DesiredSize.Width, 0, card));
             both.Children.Add(strip);
@@ -426,10 +440,20 @@ public sealed partial class WindowModelTests
         // The iPad takes the offer, which lasts for 10 s only.
         var offer = client.Messages().OfType<Message.MirrorOffer>().Single();
         using var channel = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
-        Span<byte> shown = stackalloc byte[Codec.MaxMessageBytes];
-        var packet = new byte[2_000];
-        Assert.True(channel.TrySeal(shown[..Codec.Encode(new Message.PictureShown(0, 0), shown)], packet, out var length));
-        Assert.True(_server.CurrentMirroring!.TryReceive(packet.AsSpan(0, length), this));
+        var mirroring = _server.CurrentMirroring!;
+        Shows(0);
+        // And one picture. Before that, a lost connection ends it at once.
+        Assert.True(mirroring.TrySeal(World.Picture(), new byte[64], _world.NowMicros, out _));
+        Shows(1);
+
+        void Shows(uint count)
+        {
+            Span<byte> shown = stackalloc byte[Codec.MaxMessageBytes];
+            var packet = new byte[2_000];
+            Assert.True(channel.TrySeal(
+                shown[..Codec.Encode(new Message.PictureShown(count, count), shown)], packet, out var length));
+            Assert.True(mirroring.TryReceive(packet.AsSpan(0, length), this));
+        }
     }
 
     /// <summary>Time goes by, and the sign, if there is one, looks ten times a second.</summary>
@@ -450,7 +474,8 @@ public sealed partial class WindowModelTests
         _window.Refresh();
     }
 
-    // The words of a state that would need an iPad that takes pictures. The next look puts the real ones back.
+    // Other words for a moment. The next look puts the real ones back, so nothing may run on the dispatcher before the
+    // test has seen what it wanted.
     private void Say(string words) =>
         typeof(WindowModel).GetProperty(nameof(WindowModel.MirrorSignText))!.SetValue(_window, words);
 

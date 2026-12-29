@@ -115,8 +115,10 @@ for all programs from one that belongs to another Store app: [the field for it w
 rights. Refusing them all would shut Umbrapen on ordinary PCs. The sender's and the network's rules hold whatever such a rule
 allows. The same goes for a firewall that is switched off, which the program doesn't read either.
 
-**A path written in another way** still names our program (F5): `\\?\` in front of it is left out. A short name such as `PROGRA~1` can't be
-compared, so a rule whose path could be ours by its other parts is refused, also when it is another program's.
+**Other ways to write a path** still name our program (F5): capitals and variables such as `%ProgramFiles%` don't matter, and `\\?\` in front of it is left out. A short name such as `PROGRA~1` can't be
+compared, so a rule whose path could be ours by its other parts is refused, also when it is another program's. **Not judged:** `\\.\`,
+`\\?\UNC\`, forward slashes, and a dot or space at the end. Such a rule isn't seen as ours. Whether Windows applies one is
+`[NEEDS VERIFICATION]`. If it does, the listener's own check of each sender is what still turns strangers away.
 
 ## Cable and Wi-Fi in the same home network (N7)
 

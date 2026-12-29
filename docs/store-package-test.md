@@ -174,7 +174,8 @@ Write down **yes**, **no** or what you saw, for each number. If the pen doesn't 
 
 1. Open the Start menu, type "Umbrapen package test" and start it **from there**. Started from the folder, it isn't a package,
    and the test proves nothing. *Does the window open? Is there an icon near the clock?*
-2. Look at the list of iPads. *Is it empty?* It should be, because you renamed the folder.
+2. Look at the list of iPads. *Is it empty?* It should be: the package has a folder of its own. **Does Umbrapen say instead that Windows didn't say clearly
+   where its files are? Then stop,** write it down and go to [Undo everything](#undo-everything).
 3. Press "Add iPad" and scan the code with the iPad. *Does the page open on the iPad?* If Umbrapen names Windows Firewall
    instead, write down its exact words.
 4. Allow the iPad on the PC. *Does the window say that it is connected?*
@@ -189,6 +190,9 @@ Write down **yes**, **no** or what you saw, for each number. If the pen doesn't 
 11. Leave the page open on the iPad. Quit Umbrapen from its icon, wait 10 seconds, and start it from the Start menu again. Wait up to half a
     minute. *Does the iPad connect without a new code?*
 12. Quit Umbrapen from its icon. *Is the icon gone?*
+13. Open `%LOCALAPPDATA%\Packages` and in it the folder whose name begins with `UmbrapenPackageTest_`. *Are `devices.dat` and `events.log` in its folder
+    `LocalCache\Umbrapen`?* Don't open them.
+14. Go back to `%LOCALAPPDATA%`. *Is there a new folder `Umbrapen`?* There must be none: the package may never write there.
 
 ### Undo everything
 
@@ -199,8 +203,10 @@ Write down **yes**, **no** or what you saw, for each number. If the pen doesn't 
     powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\package-test.ps1 remove app
     ```
 
-3. It says where the test kept its files. **Write both answers down:** Microsoft's pages don't agree on this.
-4. Type `yes` and press Enter. You should see "The program is gone: UmbrapenPackageTest."
+3. It says where the test kept its files. **Write all three answers down.** They should be yes, yes and no: Umbrapen chooses the place itself, but only a real
+   package shows that Windows leaves the files there.
+4. Type `yes` and press Enter. You should see "The program is gone: UmbrapenPackageTest." **This doesn't show that Windows deletes the files,**
+   because the script deletes what Windows left. The [test on a clean Windows](../agent/packaging/sandbox/README.md) shows it, in its lines `left.*`.
 5. Open the Start menu and type "Umbrapen package test". It should find no program.
 6. Open the folder `%LOCALAPPDATA%` again, as before. If there is a new folder `Umbrapen`, it is from the test: delete it. Don't if you started your
    ordinary Umbrapen after step 4 of "Get ready", because then it may be yours.
@@ -225,7 +231,8 @@ Write down **yes**, **no** or what you saw, for each number. If the pen doesn't 
 | The iPad needs a new code after step 11 | The list of iPads or its key isn't kept. That must be solved before a release |
 | Ctrl+Alt+P fails | Pausing by key is a safety feature. That must be solved before a release |
 | Mirroring fails | It must be solved before the first release, which has mirroring (decided on 2026-12-25, [ADR 0020](adr/0020-what-a-release-listens-for.md)). It doesn't stop the work on the pen's part |
-| The test's files were in the usual folder | Removing the program from Windows leaves files behind. We would have to tell people how to delete them |
+| The test's files were in the usual folder, or not in `LocalCache\Umbrapen` | Umbrapen didn't see its package, or Windows redirects the files. Uninstalling may leave keys behind. That must be solved before a release ([ADR 0020](adr/0020-what-a-release-listens-for.md)) |
+| Umbrapen says that Windows didn't say clearly where its files are | It can't start from a package at all. That must be solved before a release |
 
 ## What may stay after either part
 
@@ -276,11 +283,11 @@ received by processes in the same App Container", which would make it useless fo
 | Part of Umbrapen | In a package | Source |
 |---|---|---|
 | Pen, `SendInput` | Expected the same. No page says so directly | [trust] |
-| Files in local application data | **Differs.** New files go to a private folder; files that exist already in the usual folder are opened and changed there. Another page says that full-trust programs write to the usual folder | [data] |
-| Key protection (DPAPI) | Expected the same: it depends on the user, and the page names no packages. After uninstalling, the private files are gone, so every iPad pairs again | [data], [trust] |
+| Files in local application data | **Differs.** New files go to a private folder; files that exist already in the usual folder are opened and changed there. Another page says that full-trust programs write to the usual folder. **So Umbrapen doesn't rely on either:** in a package it uses the package's `LocalCache\Umbrapen` itself (`OwnFolder.cs`, [ADR 0020](adr/0020-what-a-release-listens-for.md)) | [data], [family] |
+| Key protection (DPAPI) | Expected the same: it depends on the user, and the page names no packages. After uninstalling, the package's files should be gone, so every iPad pairs again | [data], [trust] |
 | Firewall rule | **Differs, and blocks a release.** A way is chosen and being prepared, not in force: [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install) | [firewall] |
 | Start at login (Umbrapen has none yet) | Differs: a `startupTask` in the manifest, active after the first start. The user can turn it off in Task Manager, and then the program can't turn it on again | [firewall] |
-| A second copy that Umbrapen starts (the crash message, `--after-problem`) | **Unknown.** By default, a process that a packaged program starts runs outside the package. Then it would look for the event log in the usual folder. No page says whether the package's own program is an exception | [data] |
+| A second copy that Umbrapen starts (the crash message, `--after-problem`) | **Unknown.** By default, a process that a packaged program starts runs outside the package. So the first copy tells it the package's family name, and it finds the same event log either way. Outside the package its "Start again" says "Windows couldn't start Umbrapen. Please open it yourself.", because a copy started from there would be an ordinary one, with other files. No page says whether the package's own program is an exception | [data] |
 | Showing the running copy at a second start | Unknown: no page read names events between processes `[NEEDS VERIFICATION]` | - |
 | Ctrl+Alt+P, tray icon | Expected the same: their pages don't name packages | [trust] |
 | Mirroring (Desktop Duplication) | Expected the same: its page doesn't name packages | [trust] |
@@ -304,6 +311,7 @@ From [this source][policies]:
 
 [trust]: raw-sources/ms-msix-full-trust-and-injection.md
 [data]: raw-sources/ms-msix-app-data-and-processes.md
+[family]: raw-sources/ms-package-family-name-local-findings.md
 [install]: raw-sources/ms-msix-ways-to-install.md
 [alias]: raw-sources/ms-msix-alias-and-identity.md
 [firewall]: raw-sources/ms-msix-firewall-and-startup.md

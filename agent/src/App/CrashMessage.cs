@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using Umbrapen.Platform;
 
 namespace Umbrapen.App;
 
@@ -19,12 +21,32 @@ internal static class CrashMessage
     public static string PlainText(bool isPenUp) =>
         $"{Title} {OnlyUmbrapen}" + (isPenUp ? "" : $"\n\n{PenMayBeDown}") + "\n\nTo use Umbrapen again, open it again.";
 
-    /// <summary>Starts a copy that shows the message, and tells it which process it has to wait for.</summary>
-    public static void Show(bool isPenUp) =>
-        StartUmbrapen(new AfterProblem(isPenUp, EndingProcess.Current()).Arguments());
+    /// <summary>Starts a copy that shows the message. It throws without a folder, and then only the plain box is left.</summary>
+    /// <param name="isPenUp">Whether the pen was let go.</param>
+    /// <param name="folder">This copy's folder, or null while nobody knows it.</param>
+    public static void Show(bool isPenUp, OwnFolder? folder) => StartUmbrapen(Options(
+        isPenUp, EndingProcess.Current(), folder ?? throw new InvalidOperationException("There is no folder.")));
 
-    /// <summary>Starts Umbrapen as usual.</summary>
-    public static void StartAgain() => StartUmbrapen();
+    /// <summary>Which process that copy has to wait for, and whose event log it shows.</summary>
+    internal static string[] Options(bool isPenUp, EndingProcess crashed, OwnFolder folder) =>
+        new AfterProblem(isPenUp, crashed, folder.Family).Arguments();
+
+    /// <summary>Starts Umbrapen as usual, or throws <see cref="Win32Exception"/>.</summary>
+    /// <param name="own">The folder of the copy that shows the message.</param>
+    /// <param name="crashed">The folder of the one that crashed.</param>
+    public static void StartAgain(OwnFolder? own, OwnFolder? crashed) => StartAgain(own, crashed, () => StartUmbrapen());
+
+    /// <param name="own">The folder of the copy that shows the message.</param>
+    /// <param name="crashed">The folder of the one that crashed.</param>
+    /// <param name="start">Starts it.</param>
+    internal static void StartAgain(OwnFolder? own, OwnFolder? crashed, Action start)
+    {
+        // Outside the package, where Windows may have started this copy, a new one would be an ordinary copy, with other
+        // files and no pairings. The person opens it from the Start menu instead.
+        if (own is null || own != crashed)
+            throw new Win32Exception(OwnFolder.NoPackage);
+        start();
+    }
 
     // The program's own file, and never through the shell.
     private static void StartUmbrapen(params string[] arguments) => Process.Start(

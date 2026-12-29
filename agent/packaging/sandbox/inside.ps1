@@ -203,6 +203,9 @@ function Invoke-Test {
     Add-Answer 'present.folder' $(if (Test-Path -LiteralPath $folder) { 'yes' } else { 'no' })
     Add-Answer 'present.package-data' $(if (Test-Path -LiteralPath $data) { 'yes' } else { 'no' })
     Add-Answer 'present.pairings' $(if (@(Find-Names 'devices.dat').Count -gt 0) { 'yes' } else { 'no' })
+    # agent/src/Platform/OwnFolder.cs. Read while the package is there: afterwards nobody can tell where the list was.
+    Add-Answer 'present.pairings-place' $(if (Test-Path -LiteralPath (Join-Path $data 'LocalCache\Umbrapen\devices.dat')) { 'own' } else { 'other' })
+    Add-Answer 'present.plain-data' $(if (Test-Path -LiteralPath (Join-Path $localData 'Umbrapen')) { 'yes' } else { 'no' })
     Add-Answer 'present.names' @(Find-Names '*umbrapen*').Count
     Add-Answer 'present.autostart' @(Find-Autostart).Count # What Umbrapen set itself could go away with it.
     Add-Answer 'uninstall' (Uninstall-Package $installed[0].PackageFullName)

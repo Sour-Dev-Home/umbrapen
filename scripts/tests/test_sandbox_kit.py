@@ -399,7 +399,11 @@ function Start-AsUser($target) {
     if ($fault -eq 'no-start') { throw 'made-up error in C:\some\folder' }
     $isPackage = $target -like 'shell:*'
     if (-not $isPackage) { [void] (New-Item -Force -ItemType Directory (Join-Path $env:LOCALAPPDATA 'Umbrapen')) }
-    else { [void] (New-Item -Force -ItemType Directory (Join-Path $env:LOCALAPPDATA 'Packages\UmbrapenTestOnly_made')) }
+    else {
+        $place = if ($fault -eq 'other-place') { 'LocalCache\Local\Umbrapen' } else { 'LocalCache\Umbrapen' }
+        [void] (New-Item -Force -ItemType File (Join-Path $env:LOCALAPPDATA "Packages\UmbrapenTestOnly_made\$place\devices.dat"))
+        if ($fault -eq 'plain-too') { [void] (New-Item -Force -ItemType Directory (Join-Path $env:LOCALAPPDATA 'Umbrapen')) }
+    }
     $home_ = if ($isPackage) { $madeFolder } else { Split-Path $target }
     $state.running = $true
     $state.identity = if ($isPackage) { 'UmbrapenTestOnly_1_made' } else { 'none' }
@@ -426,7 +430,7 @@ function Uninstall-Package($name) {
     Note "uninstall:$name"
     $state.installed = $false; $state.running = $false; $state.pairings = 0
     Remove-Item $madeFolder
-    if ($fault -ne 'data-left') { Remove-Item (Join-Path $env:LOCALAPPDATA 'Packages\UmbrapenTestOnly_made') }
+    if ($fault -ne 'data-left') { Remove-Item -Recurse (Join-Path $env:LOCALAPPDATA 'Packages\UmbrapenTestOnly_made') }
     'done'
 }
 function Expand-Package($package, $folder) {
@@ -487,7 +491,8 @@ class InsideCase(Folder):
         gone = ["start.same", "start.window", "start.window.control", "start.identity", "start.identity.control", "start.dotnet"]
         for fault, lines in (("after-problem", ["start.kind"]), ("started-again", gone), ("ended", gone), ("autostart", ["present.autostart"]),
                              ("other-refusal", ["install.unsigned", "install.untrusted"]), ("dump-place", ["crash.place"]), ("public", ["rule.networks"]), ("box", ["start.window"]), ("dump", ["crash.dumps"]),
-                             ("data-left", ["left.package-data"]),
+                             ("data-left", ["left.package-data"]), ("other-place", ["present.pairings-place"]),
+                             ("plain-too", ["present.plain-data", "left.plain-data"]),
                              ("no-rule", ["rules", *(line.name for line in kit.LINES if line.name.startswith("rule."))])):
             with self.subTest(fault):
                 code, said = self.run_it(fault)

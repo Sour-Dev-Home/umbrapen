@@ -457,6 +457,20 @@ class ScriptCase(unittest.TestCase):
         self.assertTrue(own.is_dir())
         self.assertTrue(kept.is_dir())
 
+    def test_removing_the_app_says_whether_its_files_were_where_umbrapen_puts_them(self):
+        """OwnFolder.cs: LocalCache/Umbrapen. Windows would redirect files to LocalCache/Local/Umbrapen."""
+        for made, own, chosen in (("LocalCache/other.txt", "no", "no"), ("LocalCache/Local/Umbrapen/devices.dat", "yes", "no"),
+                                  ("LocalCache/Umbrapen/events.log", "yes", "yes"), ("LocalCache/Umbrapen/devices.dat", "yes", "yes")):
+            with self.subTest(made):
+                self.prepare("app")
+                file = self.data("app") / made
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text("made up", encoding="utf-8")
+                code, out = self.run_script("remove app", "yes")
+                self.assertEqual(code, 0, out)
+                self.assertIn(f"in the package's own folder: {own}", out)
+                self.assertIn(f"exactly where Umbrapen puts them, in LocalCache\\Umbrapen: {chosen}", out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,5 @@
+using Umbrapen.Platform;
+
 namespace Umbrapen.App.Tests;
 
 public class ShowSignalTests
@@ -20,6 +22,17 @@ public class ShowSignalTests
         }
 
         Assert.False(ShowSignal.TryAsk(_name));
+    }
+
+    /// <summary>Only the names: an Umbrapen that runs on this PC may listen to the first.</summary>
+    [Fact]
+    public void Each_kind_of_copy_asks_only_its_own_kind()
+    {
+        var ordinary = App.SignalFor(new OwnFolder("folder", null));
+        var packaged = App.SignalFor(new OwnFolder("folder", "UmbrapenTestOnly_0123456789abc"));
+
+        Assert.Equal("Umbrapen.ShowWindow", ordinary);
+        Assert.Equal("Umbrapen.ShowWindow.UmbrapenTestOnly_0123456789abc", packaged);
     }
 
     [Fact]

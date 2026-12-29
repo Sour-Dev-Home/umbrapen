@@ -148,6 +148,8 @@ LINES = [
     Line("present.folder", "yes", "control: the search finds the installed program"),
     Line("present.package-data", "yes", "control: the search finds the package's data"),
     Line("present.pairings", "yes", "control: the search finds the list of iPads"),
+    Line("present.pairings-place", "own", "the list of iPads is in the package's own folder"),
+    Line("present.plain-data", "no", "the package made no folder where Umbrapen without a package keeps its files"),
     Line("present.names", SOME, "control: the search finds files named Umbrapen"),
     Line("present.autostart", "0", "after its starts, too, nothing is set to start with Windows"),
     Line("uninstall", "done", "it can be removed, also while it runs"),
