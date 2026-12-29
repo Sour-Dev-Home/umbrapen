@@ -61,6 +61,14 @@
 
   <!-- The sign and the outline on the monitor. -->
   <Thickness x:Key="SignEdge">2</Thickness>
+  <!-- The same in both forms of the sign, so that "Stop" stays where it is. Low, because browser tabs lie behind it. -->
+  <Thickness x:Key="SignPadding">6,4</Thickness>
+  <Thickness x:Key="SignButtonPadding">12,4</Thickness>
+  <sys:Double x:Key="SignButtonHeight">28</sys:Double>
+  <Thickness x:Key="SignGapLeft">8,0,0,0</Thickness>
+  <Thickness x:Key="SignGapRight">0,0,8,0</Thickness>
+  <sys:Double x:Key="SignMark">24</sys:Double>
+  <Duration x:Key="SignGlide">0:0:0.2</Duration>
   <Thickness x:Key="OutlineEdge">3</Thickness>
   <CornerRadius x:Key="OutlineRadius">8</CornerRadius>
   <Duration x:Key="OutlineFade">0:0:0.2</Duration>

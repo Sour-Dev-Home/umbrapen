@@ -15,6 +15,9 @@ internal enum SignFault
     OffTheMonitor,
     NotOnTop,
 
+    /// <summary>On the main monitor, but not where Umbrapen put it.</summary>
+    Elsewhere,
+
     /// <summary>Kept from the screen by Windows, although the window counts as visible.</summary>
     Cloaked,
 }
@@ -32,6 +35,9 @@ internal enum SignFault
 internal readonly record struct SignFacts(
     bool IsVisible, bool IsMinimised, bool IsOnTop, bool? IsCloaked, PenRegion? Sign, PenRegion? Monitor)
 {
+    /// <summary>Where the sign was put last and how large it was then, or null when that isn't known.</summary>
+    public PenRegion? Asked { get; init; }
+
     /// <summary>The worst that is wrong. What lasts comes before what may pass by itself.</summary>
     public SignFault Fault => this switch
     {
@@ -41,6 +47,7 @@ internal readonly record struct SignFacts(
         { Sign: { } sign, Monitor: { } monitor } when !monitor.Contains(sign) => SignFault.OffTheMonitor,
         { IsOnTop: false } => SignFault.NotOnTop,
         { IsCloaked: true } => SignFault.Cloaked,
+        { Asked: { } asked } when asked != Sign => SignFault.Elsewhere,
         _ => SignFault.None,
     };
 }

@@ -287,6 +287,10 @@ public sealed class MirroringTests
     [InlineData((int)SignFault.OffTheMonitor, "a pixel right")]
     [InlineData((int)SignFault.OffTheMonitor, "another monitor")]
     [InlineData((int)SignFault.Hidden, "hidden and cloaked")]
+    [InlineData((int)SignFault.None, "where it was put")]
+    [InlineData((int)SignFault.Elsewhere, "a pixel from where it was put")]
+    [InlineData((int)SignFault.Elsewhere, "another size than it had there")]
+    [InlineData((int)SignFault.OffTheMonitor, "put off the monitor")]
     public void The_sign_is_fine_only_when_everything_Windows_says_is(int expected, string change)
     {
         var fine = new SignFacts(true, false, true, false, new PenRegion(1080, 0, 400, 50), Monitor);
@@ -305,6 +309,10 @@ public sealed class MirroringTests
             "a pixel right" => fine with { Sign = new PenRegion(2161, 0, 400, 50) },
             "another monitor" => fine with { Sign = new PenRegion(2960, 0, 400, 50) },
             "hidden and cloaked" => fine with { IsVisible = false, IsCloaked = true },
+            "where it was put" => fine with { Asked = fine.Sign },
+            "a pixel from where it was put" => fine with { Asked = new PenRegion(1081, 0, 400, 50) },
+            "another size than it had there" => fine with { Asked = new PenRegion(1080, 0, 100, 50) },
+            "put off the monitor" => fine with { Sign = new PenRegion(-1, 0, 400, 50), Asked = new PenRegion(-1, 0, 400, 50) },
             _ => fine,
         };
 

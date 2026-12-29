@@ -1,19 +1,28 @@
 <!-- Development builds only (Umbrapen.App.csproj): the sign on the monitor while an iPad sees it, or may again without a
-     question (ADR 0016). -->
+     question (ADR 0016). After a few seconds only the icon and "Stop" stay. -->
 <Window x:Class="Umbrapen.App.MirrorSign"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="clr-namespace:Umbrapen.App"
         x:ClassModifier="internal"
         Title="Umbrapen: iPad sees this screen"
-        WindowStyle="None" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
+        WindowStyle="None" ResizeMode="NoResize" UseLayoutRounding="True"
         Topmost="True" ShowActivated="False" ShowInTaskbar="False" Focusable="False">
-  <Border x:Name="Card" Padding="{StaticResource CardPadding}" BorderThickness="{StaticResource SignEdge}"
+  <Border x:Name="Card" Padding="{StaticResource SignPadding}" BorderThickness="{StaticResource SignEdge}"
           Background="{DynamicResource PaperBrush}" BorderBrush="{DynamicResource AccentBrush}"
-          TextElement.Foreground="{DynamicResource InkBrush}">
-    <StackPanel Orientation="Horizontal">
-      <TextBlock Text="{Binding MirrorSignText}" FontWeight="SemiBold" VerticalAlignment="Center"
-                 Margin="{StaticResource GapRight}" AutomationProperties.LiveSetting="Assertive" />
-      <Button x:Name="Stop" Content="Stop (Ctrl+Alt+P)" Focusable="False" Click="OnStop" />
-    </StackPanel>
+          TextElement.Foreground="{DynamicResource InkBrush}"
+          MouseLeftButtonDown="OnMouseDown" MouseMove="OnMouseMove" MouseLeftButtonUp="OnMouseUp"
+          LostMouseCapture="OnMouseLost" MouseEnter="OnMouseEnter">
+    <DockPanel>
+      <Button x:Name="Stop" Style="{StaticResource PaperButton}" app:Round.IsMain="True" Focusable="False"
+              MinHeight="{StaticResource SignButtonHeight}" Padding="{StaticResource SignButtonPadding}"
+              VerticalAlignment="Center" AutomationProperties.Name="Stop (Ctrl+Alt+P)" Click="OnStop" />
+      <Image x:Name="Mark" DockPanel.Dock="Left" Width="{StaticResource SignMark}" Height="{StaticResource SignMark}"
+             VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+      <!-- Says each new text to a screen reader. -->
+      <app:NewsText x:Name="Words" FontSize="{DynamicResource TextSize}"
+                    FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"
+                    Margin="{StaticResource SignGapLeft}" AutomationProperties.LiveSetting="Assertive" />
+    </DockPanel>
   </Border>
 </Window>

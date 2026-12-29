@@ -347,6 +347,7 @@ public sealed class MirrorWindowTests : IDisposable
     [Theory]
     [InlineData((int)SignFault.NotOnTop, "didn't stay on top of other windows")]
     [InlineData((int)SignFault.Cloaked, "was kept off the screen by Windows")]
+    [InlineData((int)SignFault.Elsewhere, "didn't stay in its place")]
     public void What_may_pass_by_itself_ends_it_after_half_a_second(int fault, string why)
     {
         Agree();

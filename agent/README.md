@@ -196,20 +196,34 @@ stroke over it goes to it.
    program without a click.
 3. It stays on top of other windows, and is in no capture: take a screenshot (Win+Shift+S) and look at the iPad. The sign
    is in neither, and both show what is behind it. People you share your screen with don't see it either, so tell them that
-   an iPad sees your screen. **Not tried yet.** Then tap the top middle with the Pencil, where "Stop" stands unseen: the
+   an iPad sees your screen. **Not tried yet.** Then tap with the Pencil at the place where "Stop" stands unseen: the
    pictures end, the pen still draws, and no button stays pressed. Also look at the sign through Windows' Magnifier.
 4. **No false alarm.** While it shows, press Win+D twice; go to another virtual desktop and back (Win+Ctrl+Right, Win+Ctrl+Left),
    slowly and several times fast; play a video on the full screen; start a full-screen program; open the Start menu and
    Win+Tab. The sign stays visible and **the pictures go on.** If they stop, the window says why ("because its sign ..."):
    write down the words and what you did. On 2026-12-22 the sign stayed visible after Win+D, on another virtual desktop and over a
    full-screen video (one monitor, iPad Air 3), but Umbrapen didn't check it yet.
-5. **Scaling.** Change only the scaling: the pictures go on, and the sign is back in the middle of the main monitor's top
-   edge within a second.
+5. **Scaling.** Change only the scaling, from 100 to 200 %: the pictures go on, and the sign is back at its place, whole and
+   sharp, within a second. The same when the taskbar hides itself or comes back.
 6. **Another screen ends it.** Start again for each: change the resolution; rotate the monitor; with a second monitor
    unplug the main one, make the other one the main monitor, or move the second one to the left of the main one. The pictures
    and the sign go within a second. To start again, set the screen back or restart Umbrapen: otherwise the window says that
    the main monitor has changed.
 7. **A moved view doesn't end it.** Move and zoom the part on the iPad to every edge of the monitor: the pictures go on.
+8. **It gives way** (since 2026-12-28, not tried yet). Leave it alone for 5 s: only the icon and "Stop" stay. Point at it: the
+   words are back at once, and go 1 s after the mouse has left. Click the small "Stop" quickly: it doesn't jump away from the
+   mouse. Let the pictures pause, or take the Wi-Fi away: it opens with the new words by itself.
+9. **Move it with the mouse,** slowly and very fast, while another program is in front: it stays under the pointer, and
+   goes to the nearer of the top and the bottom edge when you let go. At the bottom it stands above the taskbar. It lies over
+   a taskbar that hides itself, when that slides in: known, so drag it to the top or aside. The other
+   program keeps the focus. Put it into each corner, also beside a second monitor with another scaling, and let it shrink and
+   open there. Press Alt+Tab in the middle of a drag: it goes to an edge. The pictures go on all the time. Restart Umbrapen and
+   start the pictures: it stands where you left it.
+10. **Only the mouse moves it.** Try to drag it with the Pencil, and on a PC with a touch screen with a finger: it stays. Drag
+    it with the mouse and touch the iPad with the Pencil meanwhile: it lets go of the mouse and goes to an edge.
+    With the Pencil this can't show whether Windows marks the injected pen's messages as a pen's: Umbrapen refuses every drag
+    within 2 s of the pen's last input anyway. That stays open, and does no harm, because the 2 s are enough alone.
+11. Switch Windows' "Animation effects" off: it is at the edge at once. With Narrator on, each change of its words is read once.
 
 **Our window stays out of pictures.** With the start option, open Umbrapen's window and take a screenshot (Win+Shift+S), also
 while the QR code or the question shows: the window isn't in it, and you see what is behind it. Do the same once in the program
