@@ -1,16 +1,15 @@
-#if DEBUG
 using System.Security.Cryptography;
 using Umbrapen.Core;
-using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>
-/// The server's part in mirroring (ADR 0016, step 3), in development builds only. The window asks the question; only
-/// a yes to the one that is open makes an offer. No message of the iPad opens or answers anything. A touch on it only
-/// keeps a yes that is still good from pausing.
+/// The server's part in mirroring (ADR 0016, step 3). The window asks the question; only a yes to the one that is open
+/// makes an offer. No message of the iPad opens or answers anything. A touch on it only keeps a yes that is still good from
+/// pausing. A release has this too, but nothing in it calls <see cref="EnableMirroring"/> yet
+/// (docs/release-listener-plan.md, step 14), and without that there is no question.
 /// </summary>
 internal sealed partial class SessionServer
 {
@@ -54,8 +53,6 @@ internal sealed partial class SessionServer
     /// <summary>The monitor that the pen reaches now, or null when that can't be shown.</summary>
     public MirrorScope? Reach => _reach();
 
-    public MirrorTimings? MirrorTimings { get; private set; }
-
     /// <summary>The newest offer or picture connection. Read without the server's lock.</summary>
     public Mirroring? CurrentMirroring => _mirroring;
 
@@ -93,19 +90,17 @@ internal sealed partial class SessionServer
     /// Whether the sign says that the iPad sees the screen. Null doesn't wait for one, so it has no default: only a test
     /// may leave the sign out.
     /// </param>
-    /// <param name="timings">Where the times go, or null.</param>
     /// <param name="failed">Told when a failure stopped mirroring, or null.</param>
     /// <param name="turns">Paces the sending; null waits in milliseconds.</param>
     /// <param name="lost">Told when a source lost its access, or null.</param>
     public void EnableMirroring<TSource>(
         Func<MirrorScope, TSource> pictures, Func<MirrorScope?> reach, Func<bool>? signSaysSeen,
-        MirrorTimings? timings = null, Action<Exception>? failed = null, Func<WaitHandle>? turns = null,
-        Action<PictureLoss>? lost = null)
+        Action<Exception>? failed = null, Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null)
         where TSource : class, INamedPictureSource
     {
         lock (_turn)
         {
-            (Pictures, _reach, MirrorTimings) = (pictures, reach, timings);
+            (Pictures, _reach) = (pictures, reach);
             (MirrorFailed, MirrorTurns, PicturesLost, SignSaysSeen) = (failed, turns, lost, signSaysSeen);
             (WhatPicturesShow, EndPictureThread) = (TSource.WhatItShows, TSource.EndThread);
         }
@@ -228,9 +223,10 @@ internal sealed partial class SessionServer
     {
         _offeredUs = nowUs;
         var mirroring = Mirroring.Create(
-            clock, MirrorTimings, agreement, out var agentKey, out var clientKey, active.TakesTiles == true);
+            clock, agreement, out var agentKey, out var clientKey, active.TakesTiles == true);
         try
         {
+            Measure(mirroring);
             var offer = active.Link.Send(
                 seq => new Message.MirrorOffer(seq, mirroring.Number, agentKey, clientKey));
             if (offer is null)
@@ -263,6 +259,9 @@ internal sealed partial class SessionServer
             CryptographicOperations.ZeroMemory(clientKey);
         }
     }
+
+    // For the figures. Gone from a release (SessionServer.MirrorMeasuring.cs).
+    partial void Measure(Mirroring mirroring);
 
     // The first Hello of a session decides for all of it (spec-v0 §5, "Tiles").
     static partial void NoteTiles(Active active, Message.Hello hello) => active.TakesTiles ??= hello.CanTakeTiles;
@@ -485,4 +484,3 @@ internal sealed partial class SessionServer
             OfferMirroring(_active!, agreement, nowUs);
     }
 }
-#endif

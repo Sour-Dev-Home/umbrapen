@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Pictures;
 using Umbrapen.Core.Protocol;
@@ -76,8 +75,8 @@ internal sealed class Backdrop(MirrorScope agreed, int width, int height)
         var isNew = false;
         while (_changes.TryTake(out var piece))
             isNew |= _shrinker.WritePart(pixels, stride, _picture.Pixels, _picture.Stride, piece);
-        // No figures are kept of a backdrop, and marks tell where something changed.
-        _ = _shrinker.TakeTiles();
+        // No tiles are made of a backdrop, and marks tell where something changed.
+        _shrinker.ForgetChanges();
         return isNew;
     }
 
@@ -89,4 +88,3 @@ internal sealed class Backdrop(MirrorScope agreed, int width, int height)
         _picture.Clear();
     }
 }
-#endif

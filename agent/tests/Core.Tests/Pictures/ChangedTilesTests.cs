@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pen;
@@ -8,12 +7,13 @@ using Umbrapen.Tests.Shared;
 namespace Umbrapen.Core.Tests.Pictures;
 
 /// <summary>How much of a picture is new in tiles, counted while it is written over the one before.</summary>
-public sealed class ChangedTilesTests(ITestOutputHelper output)
+public sealed class ChangedTilesTests
 {
     private const int Side = 64;
 
     public static TheoryData<int> Seeds => LongRun.Seeds(usually: 5);
 
+#if DEBUG
     [Fact]
     public void A_changed_pixel_is_a_tile_of_each_size_and_a_picture_like_the_last_one_is_none()
     {
@@ -97,8 +97,9 @@ public sealed class ChangedTilesTests(ITestOutputHelper output)
         }
     }
 
+#endif
     [Fact]
-    public void No_mark_of_a_place_is_left_once_it_was_counted()
+    public void No_mark_of_a_place_is_left_once_it_was_taken_or_counted()
     {
         var tiles = new ChangedTiles(256, 128);
         var (row, before) = (new byte[256 * 4], new byte[256 * 4]);
@@ -107,9 +108,15 @@ public sealed class ChangedTilesTests(ITestOutputHelper output)
         // The control.
         Assert.False(tiles.IsClear);
 
-        Assert.Equal(1, tiles.Take().Pieces);
+        Assert.True(tiles.TryTake(out _));
 
         Assert.True(tiles.IsClear);
+#if DEBUG
+        before[^1] = 0;
+        tiles.CopyRow(row, before, 100);
+        Assert.Equal(1, tiles.Take().Pieces);
+        Assert.True(tiles.IsClear);
+#endif
         before[0] = 1;
         tiles.CopyRow(row, before, 100);
         tiles.Clear();
@@ -189,7 +196,10 @@ public sealed class ChangedTilesTests(ITestOutputHelper output)
 
         one.Add(two);
 
-        Assert.Equal(2, one.Take().Pieces);
+        Assert.True(one.TryTake(out var first));
+        Assert.True(one.TryTake(out var second));
+        Assert.Equal((0, 192), (first.Left, second.Left));
+        Assert.True(one.IsClear);
         Assert.False(two.IsClear);
     }
 
@@ -245,12 +255,15 @@ public sealed class ChangedTilesTests(ITestOutputHelper output)
                         parts.Width * 4, part);
                 }
 
-                var isExpectedNew = whole.Write(
+                var isExpectedNew = whole.WritePart(
                     MemoryMarshal.AsBytes<uint>(source), width * 4, MemoryMarshal.AsBytes(expected.AsSpan()),
-                    whole.Width * 4, out var tiles);
+                    whole.Width * 4, new PenRegion(0, 0, width, height));
 
                 Assert.Equal(expected, made);
-                Assert.Equal((isExpectedNew, tiles), (isNew, parts.TakeTiles()));
+                Assert.Equal(isExpectedNew, isNew);
+#if DEBUG
+                Assert.Equal(whole.TakeTiles(), parts.TakeTiles());
+#endif
             }
         }
     }
@@ -276,6 +289,7 @@ public sealed class ChangedTilesTests(ITestOutputHelper output)
         return new PenRegion(left, top, random.Next(1, width - left + 1), random.Next(1, height - top + 1));
     }
 
+#if DEBUG
     /// <summary>
     /// Half a millisecond is the most that the counting may cost. Not part of a normal run, and only with nothing else
     /// running: <c>DOTNET_TieredCompilation=0 Umbrapen.Core.Tests -explicit only -showLiveOutput</c>. Without that
@@ -329,7 +343,8 @@ public sealed class ChangedTilesTests(ITestOutputHelper output)
         Array.Sort(plain);
         Array.Sort(counted);
         var (without, with) = (plain[Rounds / 2], counted[Rounds / 2]);
-        output.WriteLine($"{width} x {height}, {change}: {without:F2} ms without, {with:F2} with, {with - without:F2} more");
+        TestContext.Current.TestOutputHelper!.WriteLine(
+            $"{width} x {height}, {change}: {without:F2} ms without, {with:F2} with, {with - without:F2} more");
         Assert.InRange(with - without, double.MinValue, 0.5);
 
         bool Write(uint[] source, bool isCounted)
@@ -357,5 +372,5 @@ public sealed class ChangedTilesTests(ITestOutputHelper output)
         public bool Write(out PictureTiles tiles) => _shrinker.Write(
             MemoryMarshal.AsBytes<uint>(_now), width * 4, MemoryMarshal.AsBytes(_last.AsSpan()), width * 4, out tiles);
     }
-}
 #endif
+}

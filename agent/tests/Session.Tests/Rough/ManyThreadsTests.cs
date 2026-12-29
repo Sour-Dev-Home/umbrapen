@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Collections.Concurrent;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
@@ -354,4 +353,3 @@ public sealed class ManyThreadsTests : IDisposable
         return new Message.PenFrame(seq, stroke, now, new[] { sample }, default, view);
     }
 }
-#endif

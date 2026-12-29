@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
@@ -165,6 +164,20 @@ public sealed class PictureWriterTests
     }
 
     [Fact]
+    public void It_says_whether_the_last_one_had_tiles()
+    {
+        Assert.False(_writer.WroteTiles);
+        Begin();
+        Assert.False(_writer.WroteTiles);
+        Tiles();
+        Assert.True(_writer.WroteTiles);
+        _writer.Sealed(true);
+        Whole(1);
+        Assert.False(_writer.WroteTiles);
+    }
+
+#if DEBUG
+    [Fact]
     public void It_says_how_large_the_last_one_was()
     {
         Whole(100);
@@ -176,6 +189,7 @@ public sealed class PictureWriterTests
         (int, int, int, double) Last() =>
             (_writer.Last.Bytes, _writer.Last.PaddedBytes, _writer.Last.Pieces, _writer.Last.Covered01);
     }
+#endif
 
     private void Begin()
     {
@@ -188,4 +202,3 @@ public sealed class PictureWriterTests
 
     private int Tiles() => _writer.Tiles(Picture, [Piece], new byte[10]);
 }
-#endif

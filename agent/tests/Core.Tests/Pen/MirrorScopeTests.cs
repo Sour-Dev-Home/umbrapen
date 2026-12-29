@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
@@ -117,4 +116,3 @@ public sealed class MirrorScopeTests
         Assert.False(Agreed.Holds(header with { Bottom = float.NaN }));
     }
 }
-#endif

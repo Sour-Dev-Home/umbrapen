@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Platform.Capture;
 
@@ -60,4 +59,3 @@ public sealed class OutputPlaceTests
     public void A_rotated_monitor_is_refused_even_when_its_output_says_otherwise() =>
         Assert.False(Output.Is(Main with { RotationDeg = 180 }, -2560, -100));
 }
-#endif

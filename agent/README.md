@@ -73,8 +73,8 @@ bash scripts/check.sh package
 
 The program is then `agent/artifacts/publish/Umbrapen.App/release_win-x64/Umbrapen.exe`.
 
-**A made-up code** for the Camera app (step 3 there): a test draws the release's page with a random secret and an address that
-nothing listens on. In this folder:
+**A made-up code** for the Camera app (step 3 there): a test draws the release's page with a random secret and a made-up
+address. In this folder:
 
 ```bash
 dotnet run --project tests/App.Tests -- -method "*Every_page_shows_its_texts_in_both_themes"

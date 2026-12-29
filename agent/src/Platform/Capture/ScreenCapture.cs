@@ -1,6 +1,4 @@
-#if DEBUG
 using System.Runtime.InteropServices;
-using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Session.Sessions;
 
@@ -26,7 +24,7 @@ internal delegate void PixelReader(ReadOnlySpan<byte> pixels, int stride, PenReg
 /// </summary>
 /// <param name="agreed">The monitor, and the area on it.</param>
 /// <param name="open">Opens the monitor, or null when Windows doesn't give it. The capture disposes what it gets.</param>
-internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesktopFrames?> open) : IDisposable
+internal sealed partial class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesktopFrames?> open) : IDisposable
 {
     /// <summary>A wait can't be cancelled, so this is how long an end may go unnoticed.</summary>
     public const int LongestWaitMs = 100;
@@ -40,26 +38,20 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
     /// </summary>
     public const long LongestOwedUs = 1_800_000;
 
-    // A guess at more than Windows reports for one picture. Past it everything is read.
-    private const int MostAreas = 256;
-
     // docs/raw-sources/ms-desktop-duplication-and-direct3d-copies.md
     private const int WaitTimeout = unchecked((int)0x887A_0027); // DXGI_ERROR_WAIT_TIMEOUT
 
     private readonly PenRegion _all = new(0, 0, agreed.Area.Width, agreed.Area.Height);
-
-    // Places on the screen: empty but while a picture is read. Pinned, so that the garbage collector leaves no copy
-    // elsewhere. An area that moved counts at its old and at its new place.
-    private readonly DesktopRect[] _dirty = GC.AllocateArray<DesktopRect>(MostAreas, pinned: true);
-    private readonly DesktopMove[] _moved = GC.AllocateArray<DesktopMove>(MostAreas, pinned: true);
-    private readonly PenRegion[] _parts = GC.AllocateArray<PenRegion>(3 * MostAreas, pinned: true);
-    private int _partCount;
 
     private IDesktopFrames? _frames;
     private nint _cut;
     private nint _own;
     private nint _frame;
     private bool _hasFirst;
+
+    // Whether the picture that is held is the first one. What Windows says changed in it is about a time before anybody
+    // looked.
+    private bool _isFirst;
     private PictureLoss? _lost;
 
     private bool _isCutEmpty = true;
@@ -75,14 +67,6 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
 
     /// <summary>The texture on the graphics card. It holds the area while <see cref="ReadRest"/> is owed.</summary>
     internal nint Own => _own;
-
-    /// <summary>Whether it holds a place that Windows reported as changed.</summary>
-    internal bool HasAreas => MemoryMarshal.AsBytes(_dirty.AsSpan()).ContainsAnyExcept((byte)0)
-        || MemoryMarshal.AsBytes(_moved.AsSpan()).ContainsAnyExcept((byte)0)
-        || _parts.AsSpan().ContainsAnyExcept(default(PenRegion));
-
-    /// <summary>For the figures: about the picture that was waited for last.</summary>
-    public PictureFacts Facts { get; private set; }
 
     /// <summary>
     /// Waits until the monitor shows something new, for 100 ms at most. True when there is a picture to
@@ -118,10 +102,8 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
         // Windows gives a time with it then is [NEEDS VERIFICATION], so it doesn't matter.
         if (info.LastPresentTime != 0 || !_hasFirst)
         {
-            // What the first one says is about the time before anybody looked.
-            Facts = !_hasFirst ? default : new PictureFacts(
-                SystemClock.MicrosAt(info.LastPresentTime), (int)Math.Min(info.AccumulatedFrames, int.MaxValue));
-            _hasFirst = true;
+            (_isFirst, _hasFirst) = (!_hasFirst, true);
+            MeasureFrame(info, _isFirst);
             return true;
         }
 
@@ -154,7 +136,7 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
         {
             // Only while the picture is held does Windows say what changed in it. Before the copy, so that a call that
             // hangs or throws leaves none of the screen in it.
-            if (Facts.Frames is not null && ListParts(monitor))
+            if (!_isFirst && ListParts(monitor))
             {
                 (_isOwnFilled, _isCutEmpty) = (true, false);
                 _frames!.CopyArea(_frame, agreed.Cut, _own);
@@ -183,6 +165,13 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
 
         return isRead || Lose(PictureLoss.Unknown, out loss);
     }
+
+    // For the figures. All three are gone from a release (ScreenCapture.Measuring.cs).
+    partial void MeasureFrame(in FrameInfo info, bool isFirst);
+
+    partial void MeasureChanges(ReadOnlySpan<DesktopRect> dirty, ReadOnlySpan<DesktopMove> moved, PenRegion monitor);
+
+    partial void ForgetFigures();
 
     /// <summary>
     /// Hands on all of the last picture once it is due, when only parts of it were read: what Windows didn't name, or what
@@ -238,7 +227,7 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
 
     public void Dispose()
     {
-        Facts = default;
+        ForgetFigures();
         _ = TryLetGo();
         _lost ??= PictureLoss.Unknown;
         try
@@ -255,79 +244,6 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
             _frames?.Dispose();
             _frames = null;
         }
-    }
-
-    /// <summary>
-    /// Asks Windows what changed, for the figures and for the parts to read. False when everything has to be read: it
-    /// doesn't say, it says nothing or nonsense, or so much that parts save nothing. A failure here ends nothing: the calls
-    /// that matter fail too when the screen is lost.
-    /// </summary>
-    private bool ListParts(PenRegion monitor)
-    {
-        _partCount = 0;
-        try
-        {
-            if (_frames!.DirtyAreas(_dirty, out var dirtyCount) != 0
-                || _frames.MovedAreas(_moved, out var movedCount) != 0)
-            {
-                return false;
-            }
-
-            var isUsable = dirtyCount + movedCount > 0;
-            // Too large when Windows merges areas over pixels that didn't change
-            // (docs/raw-sources/ms-desktop-duplication-and-direct3d-copies.md), or when one moved and changed too.
-            var pixels = 0L;
-            foreach (var area in _dirty.AsSpan(0, dirtyCount))
-            {
-                pixels += area.Pixels;
-                isUsable &= TryAddPart(monitor, area.Left, area.Top, area.Right, area.Bottom);
-            }
-
-            foreach (var move in _moved.AsSpan(0, movedCount))
-            {
-                var to = move.To;
-                pixels += to.Pixels;
-                isUsable &= TryAddPart(monitor, to.Left, to.Top, to.Right, to.Bottom)
-                    && TryAddPart(
-                        monitor, move.FromX, move.FromY, (long)move.FromX + to.Right - to.Left,
-                        (long)move.FromY + to.Bottom - to.Top);
-            }
-
-            Facts = Facts with
-            {
-                Reported01 = Math.Clamp((double)pixels / ((long)monitor.Width * monitor.Height), 0, 1),
-            };
-            // Reading waits for the copy to the card's own texture, so at least one pixel is always read.
-            if (_partCount == 0)
-                _parts[_partCount++] = new PenRegion(0, 0, 1, 1);
-            var toRead = 0L;
-            foreach (var part in _parts.AsSpan(0, _partCount))
-                toRead += (long)part.Width * part.Height;
-            // Past three quarters, reading all at once costs less than parts now and the rest later (a first guess).
-            return isUsable && toRead * 4 <= (long)_all.Width * _all.Height * 3;
-        }
-        finally
-        {
-            // Their places stay nowhere.
-            Array.Clear(_dirty);
-            Array.Clear(_moved);
-        }
-    }
-
-    /// <summary>
-    /// Adds what of a rectangle on the monitor lies in the agreed area. False for one that no picture of this monitor can
-    /// have, or that is empty.
-    /// </summary>
-    private bool TryAddPart(PenRegion monitor, long left, long top, long right, long bottom)
-    {
-        if (left < 0 || top < 0 || left >= right || top >= bottom || right > monitor.Width || bottom > monitor.Height)
-            return false;
-        var cut = agreed.Cut;
-        (left, top) = (Math.Max(left - cut.Left, 0), Math.Max(top - cut.Top, 0));
-        (right, bottom) = (Math.Min(right - cut.Left, cut.Width), Math.Min(bottom - cut.Top, cut.Height));
-        if (left < right && top < bottom)
-            _parts[_partCount++] = new PenRegion((int)left, (int)top, (int)(right - left), (int)(bottom - top));
-        return true;
     }
 
     private bool TryEmptyCut()
@@ -412,4 +328,3 @@ internal sealed class ScreenCapture(MirrorScope agreed, Func<MonitorPlace, IDesk
         return false;
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 namespace Umbrapen.Core.Pen;
 
 /// <summary>
@@ -9,4 +8,3 @@ namespace Umbrapen.Core.Pen;
 /// <param name="Edges">In pixels, counted as the pen's are: from the corner of all monitors together.</param>
 /// <param name="RotationDeg">0, 90, 180 or 270.</param>
 public readonly record struct MonitorPlace(string Device, PenRegion Edges, int RotationDeg);
-#endif

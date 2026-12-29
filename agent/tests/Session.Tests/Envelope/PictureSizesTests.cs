@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 
@@ -56,4 +55,3 @@ public sealed class PictureSizesTests
             picture, new byte[jpeg], PictureSizes.Padded(PictureCodec.CanvasHeaderBytes + jpeg), inside);
     }
 }
-#endif

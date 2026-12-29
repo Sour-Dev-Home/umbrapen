@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Diagnostics;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Pictures;
@@ -50,12 +49,12 @@ public sealed partial class ScreenPicturesTests
             foreach (var rect in dirty)
             {
                 var grey = _greys[random.Next(_greys.Length)];
-                for (var y = rect.Top; y < rect.Bottom; y++)
-                    screen.AsSpan((y * width) + rect.Left, rect.Right - rect.Left).Fill(grey);
+                for (var y = rect.Top; y < rect.Top + rect.Height; y++)
+                    screen.AsSpan((y * width) + rect.Left, rect.Width).Fill(grey);
             }
 
             desktop.Paint((x, y) => screen[(y * width) + x]);
-            desktop.Dirty = dirty;
+            desktop.Report(dirty);
             if (random.Next(12) == 0)
                 view = view with { Number = (byte)(view.Number + 1), Shown = Part() };
             Assert.True(pictures.WaitForChange(out _));
@@ -97,16 +96,12 @@ public sealed partial class ScreenPicturesTests
         Assert.InRange(tiled, 10, 58);
         Assert.NotEqual(0, refused);
 
-        DesktopRect Rect()
+        PenRegion Rect()
         {
             var (left, top) = (random.Next(width), random.Next(height));
-            return new DesktopRect
-            {
-                Left = left,
-                Top = top,
-                Right = left + random.Next(1, Math.Min(width - left, width / 5) + 1),
-                Bottom = top + random.Next(1, Math.Min(height - top, height / 3) + 1),
-            };
+            return new PenRegion(
+                left, top, random.Next(1, Math.Min(width - left, width / 5) + 1),
+                random.Next(1, Math.Min(height - top, height / 3) + 1));
         }
 
         PenRegion Part()
@@ -276,7 +271,7 @@ public sealed partial class ScreenPicturesTests
             for (var step = 0; step < 60; step++)
                 page.AsSpan(((top + (step / 2)) * 1920) + left + step, 8).Fill(0xFF00_0000 | (uint)i);
             desktop.Paint((x, y) => page[(y * 1920) + x]);
-            desktop.Dirty = [new DesktopRect { Left = left, Top = top, Right = left + 68, Bottom = top + 30 }];
+            desktop.Report(new PenRegion(left, top, 68, 30));
             Assert.True(pictures.WaitForChange(out _));
             Assert.True(pictures.Draw(0, out _));
             var from = Stopwatch.GetTimestamp();
@@ -302,4 +297,3 @@ public sealed partial class ScreenPicturesTests
 
     private static void Dot(FakeDesktop desktop) => desktop.Paint(new PenRegion(70, 70, 5, 5), Outside, 0);
 }
-#endif

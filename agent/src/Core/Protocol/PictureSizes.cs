@@ -1,9 +1,8 @@
-#if DEBUG
 namespace Umbrapen.Core.Protocol;
 
 /// <summary>
 /// The sizes of the packets to a client that takes tiles (spec-v0 §5, "Sizes"; ADR 0023). They are few, so that a packet's
-/// size hardly tells what changed on the screen. In development builds only, as mirroring is.
+/// size hardly tells what changed on the screen.
 /// </summary>
 public static class PictureSizes
 {
@@ -31,4 +30,3 @@ public static class PictureSizes
         return Math.Min(size, PictureCodec.MaxBytes + SealBytes) - SealBytes;
     }
 }
-#endif

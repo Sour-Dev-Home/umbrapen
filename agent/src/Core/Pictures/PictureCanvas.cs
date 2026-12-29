@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
@@ -6,7 +5,7 @@ namespace Umbrapen.Core.Pictures;
 
 /// <summary>
 /// The grid of tiles over the lasting picture that the iPad keeps of a view (ADR 0023). It begins with a whole picture and
-/// holds no pixels. In development builds only.
+/// holds no pixels.
 /// </summary>
 public sealed class PictureCanvas
 {
@@ -77,4 +76,3 @@ public sealed class PictureCanvas
             Math.Min(_height, top + (piece.Rows * _side)) - top);
     }
 }
-#endif

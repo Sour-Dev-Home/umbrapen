@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 
@@ -19,4 +18,3 @@ internal sealed class PictureBuffers
         Array.Clear(Packet);
     }
 }
-#endif

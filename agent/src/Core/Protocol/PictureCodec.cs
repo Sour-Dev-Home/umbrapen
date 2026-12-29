@@ -98,9 +98,7 @@ public static class PictureCodec
     /// <summary>Whether this content, which <see cref="TryDecode"/> takes, says that the pictures are paused.</summary>
     public static bool IsPaused(ReadOnlySpan<byte> source) => source is [PausedType];
 
-#if DEBUG
     public static bool IsKeepAlive(ReadOnlySpan<byte> source) => source is [KeepAliveType];
-#endif
 
     /// <summary>
     /// Checks sizes, but not field values: the receiver rejects those. The canvas isn't written, because this header is for
@@ -118,7 +116,6 @@ public static class PictureCodec
         return HeaderBytes + jpeg.Length;
     }
 
-#if DEBUG
     /// <summary>For a client that takes tiles: with the longer header, and filled up with zeros.</summary>
     /// <param name="picture">The header.</param>
     /// <param name="jpeg">The image.</param>
@@ -144,7 +141,6 @@ public static class PictureCodec
         destination[(CanvasHeaderBytes + jpeg.Length)..length].Clear();
         return length;
     }
-#endif
 
     private static void Write(ref BodyWriter writer, in PictureHeader picture, byte headerBytes)
     {

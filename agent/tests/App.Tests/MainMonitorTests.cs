@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Windows.Forms;
 using Umbrapen.Platform;
 
@@ -32,4 +31,3 @@ public sealed class MainMonitorTests
         Assert.Equal(read, MainMonitor.Read());
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>What a mirroring that the user agreed to is doing now (ADR 0016, "States").</summary>
@@ -19,4 +18,3 @@ internal enum MirrorState
     /// <summary>The same during a pause: once it is back, it also needs a touch.</summary>
     AwayPaused,
 }
-#endif

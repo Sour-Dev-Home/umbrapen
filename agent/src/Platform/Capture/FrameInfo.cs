@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Runtime.InteropServices;
 
 namespace Umbrapen.Platform.Capture;
@@ -24,4 +23,3 @@ internal struct FrameInfo
     public uint TotalMetadataBufferSize;
     public uint PointerShapeBufferSize;
 }
-#endif

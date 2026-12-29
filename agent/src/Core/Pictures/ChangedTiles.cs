@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.Core.Pictures;
@@ -128,7 +127,8 @@ public sealed class ChangedTiles(int width, int height)
         return true;
     }
 
-    /// <summary>For the figures: counts the marks and clears them.</summary>
+#if DEBUG
+    /// <summary>For the figures, so in development builds only: counts the marks and clears them.</summary>
     public PictureTiles Take()
     {
         var changed = _marks.AsSpan().Count(true);
@@ -151,7 +151,10 @@ public sealed class ChangedTiles(int width, int height)
         return new PictureTiles(
             (double)changed / _marks.Length, (double)ofDouble / (((_columns + 1) / 2) * ((_rows + 1) / 2)), pieces,
             pixels / ((double)width * height));
+
+        bool IsMarked(int column, int row) => column < _columns && row < _rows && _marks[(row * _columns) + column];
     }
+#endif
 
     /// <summary>Row by row.</summary>
     internal ReadOnlySpan<bool> Marks => _marks;
@@ -162,7 +165,4 @@ public sealed class ChangedTiles(int width, int height)
 
     /// <summary>How many tiles so many pixels take.</summary>
     internal static int Across(int pixels) => (pixels + Side - 1) / Side;
-
-    private bool IsMarked(int column, int row) => column < _columns && row < _rows && _marks[(row * _columns) + column];
 }
-#endif

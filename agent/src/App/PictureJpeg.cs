@@ -1,4 +1,3 @@
-#if DEBUG
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -114,4 +113,3 @@ internal sealed unsafe class PictureJpeg
         }
     }
 }
-#endif

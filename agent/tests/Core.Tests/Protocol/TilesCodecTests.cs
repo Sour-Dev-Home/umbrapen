@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Buffers.Binary;
 using System.Text.Json.Nodes;
 using Umbrapen.Core.Pictures;
@@ -324,4 +323,3 @@ public sealed class TilesCodecTests
         return new JsonObject { ["view"] = header.View, ["canvas"] = header.Canvas, ["pieces"] = all };
     }
 }
-#endif

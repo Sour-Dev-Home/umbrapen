@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pen;
 
@@ -10,7 +9,7 @@ internal readonly record struct TextureShape(int Width, int Height, uint Format,
 /// <summary>
 /// The few calls to Direct3D 11 that copy a part of a texture and read it. No package: each call goes to its place in
 /// the interface's table, counted in d3d11.h of the Windows SDK 10.0.26100.0. One thread uses it. Results are Windows'
-/// own, 0 for success. In development builds only.
+/// own, 0 for success.
 /// </summary>
 internal sealed unsafe partial class GraphicsDevice : IDisposable
 {
@@ -183,4 +182,3 @@ internal sealed unsafe partial class GraphicsDevice : IDisposable
         public uint DepthPitch;
     }
 }
-#endif

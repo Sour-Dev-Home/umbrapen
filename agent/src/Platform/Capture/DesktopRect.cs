@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Runtime.InteropServices;
 
 namespace Umbrapen.Platform.Capture;
@@ -11,8 +10,6 @@ internal struct DesktopRect
     public int Top;
     public int Right;
     public int Bottom;
-
-    public readonly long Pixels => (long)(Right - Left) * (Bottom - Top);
 }
 
 /// <summary>DXGI_OUTDUPL_MOVE_RECT, dxgi1_2.h: an area whose content came from elsewhere on the monitor.</summary>
@@ -23,4 +20,3 @@ internal struct DesktopMove
     public int FromY;
     public DesktopRect To;
 }
-#endif

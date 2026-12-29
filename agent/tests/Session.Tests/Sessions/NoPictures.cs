@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
 
@@ -26,4 +25,3 @@ internal sealed class NoPictures : INamedPictureSource
     {
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
@@ -70,4 +69,3 @@ public sealed class ViewTiles(int width, int height)
         _hasCanvas = false;
     }
 }
-#endif

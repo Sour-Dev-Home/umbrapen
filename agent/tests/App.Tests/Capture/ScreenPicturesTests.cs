@@ -1,4 +1,3 @@
-#if DEBUG
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Media;
@@ -89,6 +88,7 @@ public sealed partial class ScreenPicturesTests
         pictures.Dispose();
     }
 
+#if DEBUG
     [Fact]
     public void It_knows_about_a_picture_of_a_new_frame_and_nothing_about_a_moved_view()
     {
@@ -129,6 +129,7 @@ public sealed partial class ScreenPicturesTests
         Assert.Equal(default, pictures.Facts);
     }
 
+#endif
     [Theory]
     [InlineData(1920, 1080, 480, 270, 960, 540, 960, 540)] // Sharper than the whole: nothing is left out.
     [InlineData(3840, 2160, 801, 501, 2880, 1620, 1920, 1080)] // Still shrunk.
@@ -355,10 +356,10 @@ public sealed partial class ScreenPicturesTests
                 pictures = WholeOf(Scope(200, 150, new PenRegion(1, 1, 90, 90)), desktop);
                 _ = Take(pictures);
                 Assert.True(pictures.TryMakeBackdrop(out _, out _));
-                // Only a part is read, so the graphics card keeps all of it.
                 desktop.Paint(new PenRegion(0, 0, 20, 20), Outside, Inside);
-                desktop.Dirty = [new DesktopRect { Right = 20, Bottom = 20 }];
+                desktop.Report(new PenRegion(0, 0, 20, 20));
                 _ = Take(pictures);
+                // Only a part is read, so the graphics card keeps all of it.
                 Assert.False(desktop.IsEmpty(pictures.Capture.Own));
                 Assert.False(pictures.HasNoMarks);
                 Assert.True(pictures.Pixels.ContainsAnyExcept((byte)0));
@@ -695,4 +696,3 @@ public sealed partial class ScreenPicturesTests
         Assert.False(pictures.BehindView.Jpeg.AsSpan().ContainsAnyExcept((byte)0));
     }
 }
-#endif

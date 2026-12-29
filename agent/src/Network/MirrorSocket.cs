@@ -278,7 +278,7 @@ internal sealed class MirrorSocket(
             if (length > 0)
                 Look?.Invoke();
             // Tiles don't say what they are of. Over another view they would show what isn't there.
-            if (isPicture && _writer.Last.Pieces > 0 && !source.ShowsPresentView)
+            if (isPicture && _writer.WroteTiles && !source.ShowsPresentView)
             {
                 Tell(source, isSealed: false);
                 (length, isPicture) = (0, false);

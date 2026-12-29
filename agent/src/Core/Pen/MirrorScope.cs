@@ -1,11 +1,10 @@
-#if DEBUG
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Core.Pen;
 
 /// <summary>
 /// What the user agrees to when an iPad may see the screen: one whole monitor, as it is at that moment (ADR 0016, "The
-/// picture and the pen stay together"). In development builds only, as mirroring is.
+/// picture and the pen stay together").
 /// </summary>
 /// <param name="Monitor">The monitor.</param>
 /// <param name="Area">The pixels that may be shown: all of the monitor, counted as its edges are.</param>
@@ -60,4 +59,3 @@ public readonly record struct MirrorScope(MonitorPlace Monitor, PenRegion Area)
 
     private static float Fraction(int pixels, int of) => (float)((double)pixels / of);
 }
-#endif

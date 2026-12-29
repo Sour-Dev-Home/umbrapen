@@ -2,7 +2,7 @@
 # The one check command, for people, agents and CI (harness plan, item 1).
 #   public  needs no secrets: script tests, source headers, protocol vectors and icons. CI's `tests` job runs this.
 #   agent   the Windows agent only: locked restore, format, build, tests, then a release: what it holds, and the tests
-#           of its listener and its window. CI's `agent` job runs this.
+#           of Core, Session, Network and App again, on its code. CI's `agent` job runs this.
 #   package the self-contained release for x64 PCs, which brings its own .NET: built, searched, packed as an .msix with a
 #           made-up identity, and that searched too. Nothing is signed, installed or uploaded. By hand, before a
 #           release: fast, full and CI leave it out because of its time and its downloads.
@@ -214,18 +214,27 @@ agent_steps() {
   fi
   agent_built=1
   step "agent: tests" agent_dotnet test --solution Umbrapen.slnx --no-build
-  # A release is built and searched: mirroring is for development builds only so far (ADR 0016).
+  # A release is built and searched: it holds mirroring's inner parts, and nothing may start them (ADR 0016).
   step "agent: release build" agent_dotnet build src/App/Umbrapen.App.csproj -c Release --no-restore -m:4 -nodeReuse:false
   if [ "$last_failed" -eq 0 ]; then
     step "agent: what a release holds" "$py" scripts/guards/check_release.py
   fi
-  # A release listens, so its listener, connection and window are tested as people get them, not only as DEBUG builds them.
-  local name project
-  for name in Network App; do
+  release_tests
+}
+
+# What people get is tested as they get it, not only as DEBUG builds it: the same tests, against what `#if DEBUG` leaves in
+# a release. They run the test programs, never Umbrapen itself. Each has a number of tests that must run at least, a little
+# below today's: tests that moved behind `#if DEBUG` would vanish from here unseen. Raise it with the tests, and lower it
+# only for tests that were removed on purpose.
+release_tests() {
+  local name project least
+  for name in Core Session Network App; do
+    case "$name" in Core) least=940 ;; Session) least=950 ;; Network) least=340 ;; App) least=780 ;; esac
     project="tests/$name.Tests/Umbrapen.$name.Tests.csproj"
     step "agent: a release's tests built, $name" agent_dotnet build "$project" -c Release --no-restore -m:4 -nodeReuse:false
     if [ "$last_failed" -eq 0 ]; then
-      step "agent: a release's tests, $name" agent_dotnet test --project "$project" -c Release --no-build
+      step "agent: a release's tests, $name" agent_dotnet test --project "$project" -c Release --no-build \
+        --minimum-expected-tests "$least"
     fi
   done
 }

@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.Session.Sessions;
@@ -21,4 +20,3 @@ internal sealed class MirrorQuestion(uint sessionId, MirrorScope agreed, long un
     /// <summary>How often the pictures had been stopped when it opened. A stop since then counts as a no.</summary>
     public int Stops { get; } = stops;
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 
@@ -99,4 +98,3 @@ public sealed class TilePieces(int width, int height)
         return true;
     }
 }
-#endif

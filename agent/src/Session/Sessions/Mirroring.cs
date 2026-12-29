@@ -1,7 +1,5 @@
-#if DEBUG
 using System.Security.Cryptography;
 using Umbrapen.Core;
-using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
@@ -19,7 +17,7 @@ namespace Umbrapen.Session.Sessions;
 // The token source and the event are never disposed: another thread may be waiting on either when it ends. One
 // mirroring is made per offer, at most one a second, and the channel's keys are wiped at its end.
 #pragma warning disable CA1001
-internal sealed class Mirroring
+internal sealed partial class Mirroring
 #pragma warning restore CA1001
 {
     public const int MaxOnTheirWay = 2;
@@ -36,7 +34,6 @@ internal sealed class Mirroring
 
     private readonly Lock _turn = new();
     private readonly IClock _clock;
-    private readonly MirrorTimings? _timings;
     private readonly PictureChannel _channel;
     private readonly CancellationTokenSource _abort = new();
     private readonly AutoResetEvent _wake = new(false);
@@ -59,11 +56,9 @@ internal sealed class Mirroring
     private Content _newest;
 
     private Mirroring(
-        uint number, IClock clock, MirrorTimings? timings, MirrorAgreement agreement, PictureChannel channel,
-        bool takesTiles)
+        uint number, IClock clock, MirrorAgreement agreement, PictureChannel channel, bool takesTiles)
     {
-        (Number, _clock, _timings, Agreement, _channel) = (number, clock, timings, agreement, channel);
-        TakesTiles = takesTiles;
+        (Number, _clock, Agreement, _channel, TakesTiles) = (number, clock, agreement, channel, takesTiles);
         _deadlineUs = clock.NowMicros + OfferLastsUs;
     }
 
@@ -82,6 +77,17 @@ internal sealed class Mirroring
         /// timed: that is the network's and the app's own part, without a picture.
         /// </summary>
         LoneKeepAlive,
+    }
+
+    /// <summary>Whether a picture may be made now, or why not.</summary>
+    private enum Turn
+    {
+        Yes,
+
+        /// <summary>It is paused, ended or not bound.</summary>
+        Off,
+        NotDue,
+        NoRoom,
     }
 
     public uint Number { get; }
@@ -119,20 +125,18 @@ internal sealed class Mirroring
 
     /// <summary>A new number and two new keys. The caller clears the keys once they are in the offer.</summary>
     /// <param name="clock">The server's clock.</param>
-    /// <param name="timings">Where the times go, or null.</param>
     /// <param name="agreement">What the user agreed to.</param>
     /// <param name="agentKey">Seals what the agent sends.</param>
     /// <param name="clientKey">Seals what the iPad sends.</param>
     /// <param name="takesTiles">Whether the client said that it takes tiles.</param>
     public static Mirroring Create(
-        IClock clock, MirrorTimings? timings, MirrorAgreement agreement, out byte[] agentKey, out byte[] clientKey,
-        bool takesTiles = false)
+        IClock clock, MirrorAgreement agreement, out byte[] agentKey, out byte[] clientKey, bool takesTiles = false)
     {
         var number = BitConverter.ToUInt32(RandomNumberGenerator.GetBytes(sizeof(uint)));
         agentKey = RandomNumberGenerator.GetBytes(SealingKey.KeyBytes);
         clientKey = RandomNumberGenerator.GetBytes(SealingKey.KeyBytes);
         return new Mirroring(
-            number, clock, timings, agreement, PictureChannel.ForAgent(number, agentKey, clientKey), takesTiles);
+            number, clock, agreement, PictureChannel.ForAgent(number, agentKey, clientKey), takesTiles);
     }
 
     /// <summary>
@@ -174,24 +178,20 @@ internal sealed class Mirroring
         }
     }
 
-    public bool MayMakePicture(long nowUs) => MayMakePicture(nowUs, out _);
+    public bool MayMakePicture(long nowUs) => TurnAt(nowUs) == Turn.Yes;
 
-    /// <summary>The same, and says for the figures why not. Null also when it is paused, ended or not bound.</summary>
-    public bool MayMakePicture(long nowUs, out MirrorSkip? why)
+    private Turn TurnAt(long nowUs)
     {
-        why = null;
         if (Agreement.IsPaused(nowUs))
-            return false;
+            return Turn.Off;
         lock (_turn)
         {
             if (!IsConnected)
-                return false;
+                return Turn.Off;
             // In this order, so that "no room" counts only when it is what holds a picture up.
             if (_drawnUs is { } lastUs && nowUs - lastUs < PictureEveryUs)
-                why = MirrorSkip.NotDue;
-            else if (!HasRoom())
-                why = MirrorSkip.NoRoom;
-            return why is null;
+                return Turn.NotDue;
+            return HasRoom() ? Turn.Yes : Turn.NoRoom;
         }
     }
 
@@ -276,7 +276,7 @@ internal sealed class Mirroring
             _sent++;
             (_newestUs, _newest) = (nowUs, content);
             if (content is Content.Picture or Content.Tiles && pictureFromUs is { } fromUs)
-                _timings?.AddPicture(fromUs);
+                MeasurePicture(fromUs);
 
             return true;
         }
@@ -333,23 +333,11 @@ internal sealed class Mirroring
     {
         if (shown > 0)
         {
+            MeasureAnswer(_oldest, nowUs - _oldestUs);
             if (_oldest == Content.Picture)
-            {
-                _timings?.Add(MirrorStage.Answered, nowUs - _oldestUs);
                 Agreement.Shown(_oldestUs);
-            }
             else if (_oldest == Content.Paused)
-            {
                 Agreement.WentDark(nowUs);
-            }
-            else if (_oldest == Content.Tiles)
-            {
-                _timings?.Add(MirrorStage.TilesAnswered, nowUs - _oldestUs);
-            }
-            else if (_oldest == Content.LoneKeepAlive)
-            {
-                _timings?.Add(MirrorStage.KeepAliveAnswered, nowUs - _oldestUs);
-            }
 
             _answered = shown;
             // Only one can still be on its way, and it is the newest.
@@ -367,5 +355,9 @@ internal sealed class Mirroring
             _channel.Dispose();
         _wiped = true;
     }
+
+    // For the figures, under the lock. Both are gone from a release (Mirroring.Measuring.cs).
+    partial void MeasurePicture(long fromUs);
+
+    partial void MeasureAnswer(Content to, long tookUs);
 }
-#endif

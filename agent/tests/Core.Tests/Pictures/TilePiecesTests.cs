@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Pictures;
 using Umbrapen.Core.Protocol;
@@ -166,4 +165,3 @@ public sealed class TilePiecesTests
     private static string Text(ReadOnlySpan<TilePiece> pieces) => string.Join(
         ' ', pieces.ToArray().Select(piece => $"{piece.Column},{piece.Row},{piece.Columns},{piece.Rows}"));
 }
-#endif
