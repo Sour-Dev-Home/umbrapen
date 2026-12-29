@@ -427,8 +427,12 @@ class CheckCommand(unittest.TestCase):
         code, out = self.run_check("agent")
         self.assertEqual(code, 0, out)
         calls = self.dotnet_calls()
-        self.assertEqual([c.split("|")[1].split()[0] for c in calls], ["restore", "format", "build", "test", "build"])
-        self.assertIn("-c Release", calls[4])
+        self.assertEqual([c.split("|")[1].split()[0] for c in calls],
+                         ["restore", "format", "build", "test", "build", "build", "test", "build", "test"])
+        self.assertEqual(["-c Release" in c for c in calls], [False] * 4 + [True] * 5)
+        # The listener and its window, on the code of a release too.
+        for call, project in zip(calls[5:], ("Network", "Network", "App", "App"), strict=True):
+            self.assertIn(f"tests/{project}.Tests/Umbrapen.{project}.Tests.csproj", call)
         self.assertTrue(all(c.startswith("agent|") for c in calls), calls)
         self.assertIn("--locked-mode", calls[0])
         self.assertIn("--verify-no-changes", calls[1])
@@ -446,7 +450,14 @@ class CheckCommand(unittest.TestCase):
         self.make_passing_repo()
         self.write("scripts/guards/check_sources.py", "raise SystemExit(1)\n")
         self.assert_failed_step("full", "source headers")
-        self.assertEqual(len(self.dotnet_calls()), 6)
+        self.assertEqual(len(self.dotnet_calls()), 10)
+
+    def test_a_failing_test_of_a_release_fails_the_agent_stage(self):
+        self.make_passing_repo()
+        self.set_dotnet(failing="test")
+        _, out = self.run_check("agent")
+        for name in ("Network", "App"):
+            self.assertIn(f"FAIL  agent: a release's tests, {name}", out)
 
     def test_a_wrong_release_fails_the_agent_stage(self):
         self.make_passing_repo()
@@ -783,7 +794,8 @@ class CheckCommand(unittest.TestCase):
     def test_a_full_run_builds_the_agent_once(self):
         self.make_passing_repo()
         self.assertEqual(self.run_check("full")[0], 0)
-        self.assertEqual(self.subcommands(), ["restore", "format", "build", "test", "build", "exec"])
+        self.assertEqual(self.subcommands(), ["restore", "format", "build", "test", "build", "build", "test", "build",
+                                              "test", "exec"])
 
     def test_the_core_runs_in_a_container_that_can_change_nothing(self):
         self.make_passing_repo()
@@ -1088,9 +1100,10 @@ class CheckCommand(unittest.TestCase):
     def test_a_failure_on_either_side_or_on_both_fails_the_full_check_and_is_named_at_the_end(self):
         self.make_passing_repo()
         self.set_dotnet(failing="test")
-        self.assert_full_fails("agent: tests")
+        of_the_agent = ("agent: tests", "agent: a release's tests, Network", "agent: a release's tests, App")
+        self.assert_full_fails(*of_the_agent)
         self.set_docker(failing="test")
-        self.assert_full_fails("agent: tests", "swift: tests")
+        self.assert_full_fails(*of_the_agent, "swift: tests")
         self.set_dotnet()
         self.assert_full_fails("swift: tests")
 

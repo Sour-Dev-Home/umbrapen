@@ -14,6 +14,8 @@ internal sealed class Mailbox : IPeer
     /// <summary>Why the server ended the session, once that was read.</summary>
     public ByeReason? Ended { get; private set; }
 
+    public bool MayBeginSession => true;
+
     public void Send(byte[] datagram) => _packets.Enqueue(datagram);
 
     public byte[]? TakeReply() =>

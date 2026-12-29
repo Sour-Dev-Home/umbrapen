@@ -96,32 +96,44 @@ public sealed partial class WaitingTests
     }
 
     [Fact]
-    public void A_program_without_a_listener_does_not_wait_at_the_start()
+    public void A_release_opens_nothing_at_the_start_and_opens_on_Connect_iPad()
     {
         Pair(DeviceId);
-        _network.Firewall = FirewallAccess.Missing;
         using var connection = new Connection(
-            _server, _store, _world, _network.Parts(_server) with { HasListener = false }, _lost.Add);
+            _server, _store, _world, _network.Parts(_server) with { WaitsAtStart = false }, _lost.Add);
 
         AgentWiring.WaitFromTheStart(_server, connection);
-        connection.Tick();
+        for (var i = 0; i < 700; i++)
+        {
+            for (var turn = 0; turn < 10; turn++)
+            {
+                _world.NowMicros += 100_000;
+                _server.Tick();
+            }
 
-        // Nobody is told to run the firewall script or to build a page.
+            connection.Tick();
+            Assert.Equal((false, null), (connection.IsOpen, connection.WaitsUntilUs));
+        }
+
+        // Nobody asked, so nobody hears of a problem, and no port was open for a moment.
         Assert.Empty(_lost);
-        Assert.Equal((false, null), (connection.IsOpen, connection.WaitsUntilUs));
-        // Asked for, it says why, as "Add iPad" does.
-        Assert.Equal(ConnectionProblem.FirewallMissing, connection.StartWaiting());
+        Assert.Empty(_network.Opened);
+
+        Assert.Null(connection.StartWaiting());
+        Assert.Equal((true, true), (connection.IsOpen, connection.WaitsUntilUs is not null));
+        connection.StopWaiting();
+        Assert.False(connection.IsOpen);
     }
 
     [Fact]
-    public void Only_a_development_build_has_a_listener()
+    public void Only_a_development_build_waits_at_the_start()
     {
 #if DEBUG
         const bool expected = true;
 #else
         const bool expected = false;
 #endif
-        Assert.Equal(expected, ConnectionParts.Real(_server, _world, _ => { }).HasListener);
+        Assert.Equal(expected, ConnectionParts.Real(_server, _world, _ => { }).WaitsAtStart);
     }
 
     /// <summary>The port is open for the 2 minutes after a pause, and the iPad hasn't come back.</summary>

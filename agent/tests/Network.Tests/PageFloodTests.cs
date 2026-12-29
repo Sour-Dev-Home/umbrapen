@@ -117,7 +117,7 @@ public sealed class PageFloodTests
         var second = await listening.UpgradeAsync();
 
         Assert.StartsWith("HTTP/1.1 101", first.Head);
-        Assert.StartsWith("HTTP/1.1 503", second.Head);
+        Assert.StartsWith("HTTP/1.1 404", second.Head);
         await listening.OpenAsync(Second);
         first.Tcp.Dispose();
         var patience = Listening.Patience();

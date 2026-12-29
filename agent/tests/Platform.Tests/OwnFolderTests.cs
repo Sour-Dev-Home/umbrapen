@@ -135,7 +135,7 @@ public sealed partial class OwnFolderTests
         Assert.Equal(
             [
                 // The page that is served, which is only read.
-                "ConnectionParts.cs: var page = Path.Combine(AppContext.BaseDirectory, \"page\");",
+                "ConnectionParts.cs: var page = PageAnswers.Read(Path.Combine(AppContext.BaseDirectory, \"page\"));",
                 // A rule's path, which is only compared.
                 "Firewall.cs: var expanded = Environment.ExpandEnvironmentVariables(path);",
                 "OwnFolder.cs: private static string LocalData() => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);",

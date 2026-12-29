@@ -1,23 +1,32 @@
-using System.Globalization;
 using System.Windows;
-using System.Windows.Data;
 using System.Windows.Media;
 using QRCoder;
 
 namespace Umbrapen.App;
 
-/// <summary>Draws a text as a QR code, black on white in every theme, because some cameras can't read the reverse.</summary>
-public sealed class QrImage : IValueConverter
+/// <summary>
+/// Draws a text as a QR code, black on white in every theme, because some cameras can't read the reverse. The image is
+/// frozen, so any thread may show it.
+/// </summary>
+internal static class QrImage
 {
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        value is string text ? Draw(text) : null;
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
-
-    internal static DrawingImage Draw(string text)
+#if DEBUG
+    public static DrawingImage Draw(string text)
     {
         using var code = QRCodeGenerator.GenerateQrCode(text, QRCodeGenerator.ECCLevel.M);
+        return Draw(code);
+    }
+#endif
+
+    /// <summary>The bytes are the caller's to erase. QRCoder's own copies can't be.</summary>
+    public static DrawingImage Draw(byte[] text)
+    {
+        using var code = QRCodeGenerator.GenerateQrCode(text, QRCodeGenerator.ECCLevel.M);
+        return Draw(code);
+    }
+
+    private static DrawingImage Draw(QRCodeData code)
+    {
         // The rows include the white margin that readers need.
         var rows = code.ModuleMatrix;
         var dark = new StreamGeometry();

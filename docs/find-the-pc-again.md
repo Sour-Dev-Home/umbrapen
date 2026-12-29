@@ -94,7 +94,7 @@ secret isn't used or sent, no device name goes out, and the PC's list isn't writ
 settings stay. Once the address rule is met, the iPad stores the address and wipes the secret.
 
 **What is there already.** The PC answers a saved key while a code is valid
-(`agent/src/Session/Sessions/SessionServer.cs:457-466`), **in development builds only: a release has no listener yet**
+(`agent/src/Session/Sessions/SessionServer.cs:457-466`), since 2026-12-29 in a release too
 ([ADR 0020](adr/0020-what-a-release-listens-for.md)). `PairedWhileCodeShowsTests.cs` covers it. On the iPad,
 `scan()` of the core does it, and the app gives every code to that.
 

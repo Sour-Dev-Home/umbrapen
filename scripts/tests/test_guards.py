@@ -168,7 +168,7 @@ class PortCase(unittest.TestCase):
         self.assertEqual(self.run_on(b"new MirrorSocket(a); new ClientWebSocket(); TryOpenSocket(b); // a socket (one)\n"),
                          (0, ""))
         self.assertEqual(self.run_on(b"new Socket(a)", "ListeningSocket.cs")[0], 1)
-        self.assertEqual(self.run_on(b"ListeningSocket.Open(a)", "PageListener.cs")[0], 1)
+        self.assertEqual(self.run_on(b"ListeningSocket.Open(a)", "PenListener.cs")[0], 1)
 
     def test_a_file_in_utf_16_fails_too(self):
         self.assertEqual(self.run_on("new UdpClient(1)".encode("utf-16"))[0], 1)
@@ -176,7 +176,7 @@ class PortCase(unittest.TestCase):
     def test_the_one_place_is_found_and_is_the_only_one(self):
         # The control: without what is allowed, the guard finds our own port and the server behind it.
         files = {name: names for name, names in check_ports.ALLOWED.items()}
-        self.assertEqual({pathlib.Path(name).name for name in files}, {"ListeningSocket.cs", "PageListener.cs"})
+        self.assertEqual({pathlib.Path(name).name for name in files}, {"ListeningSocket.cs", "PenListener.cs"})
         with contextlib.chdir(ROOT):
             for file, names in files.items():
                 with mock.patch.object(check_ports, "ALLOWED", {}), contextlib.redirect_stdout(io.StringIO()) as out:
@@ -312,19 +312,17 @@ class ReleaseCase(unittest.TestCase):
         self.debug, self.release = tmp / "Debug" / "net", tmp / "Release" / "net"
         for folder in (self.debug, self.release):
             folder.mkdir(parents=True)
-            for dll, mark in check_release.REQUIRED.values():
-                (folder / dll).write_bytes(b"MZ nothing of note\0" + mark)
+            for dll in ("Umbrapen.Core.dll", *(dll for dll, _ in check_release.REQUIRED.values())):
+                (folder / dll).write_bytes(b"MZ nothing of note" + self.required_in(dll))
             (folder / "Umbrapen.exe").write_bytes(b"MZ\0" + self.MICROSOFT)
         path = b"\0" + self.REPOSITORY.encode() + rb"\Umbrapen.pdb" + b"\0"
-        for folder in (self.debug, self.release):
-            for dll in ("Umbrapen.Core.dll", "Umbrapen.Network.dll"):
-                (folder / dll).write_bytes(b"MZ nothing of note")
         for dll in self.debug.glob("*.dll"):
             dll.write_bytes(dll.read_bytes() + path)
             # As in a clone without a remote: no path in it.
             dll.with_suffix(".pdb").write_bytes(b"BSJB nothing of note")
         words = "".join(check_release.WORDS.values()).encode("utf-16-le")
-        (self.debug / "Umbrapen.Network.dll").write_bytes(b"".join(check_release.MARKS.values()) + words + path)
+        (self.debug / "Umbrapen.Network.dll").write_bytes(
+            b"".join(check_release.MARKS.values()) + words + self.required_in("Umbrapen.Network.dll") + path)
         # What a self-contained release holds of others.
         (self.release / "coreclr.dll").write_bytes(b"MZ\0" + self.MICROSOFT)
         (self.release / "cs").mkdir()
@@ -333,6 +331,10 @@ class ReleaseCase(unittest.TestCase):
         (self.debug / "Umbrapen.deps.json").write_text("{}", encoding="utf-8")
         self.apphost = tmp / "apphost.exe"
         self.apphost.write_bytes(b"MZ of the SDK\0" + self.MICROSOFT)
+
+    @staticmethod
+    def required_in(dll: str) -> bytes:
+        return b"".join(b"\0" + mark for place, mark in check_release.REQUIRED.values() if place == dll)
 
     def values(self, **changed: str) -> dict[str, set[str]]:
         real = {"repository": self.REPOSITORY, "profile": self.PROFILE, "account": self.ACCOUNT, "pc": self.PC}
@@ -787,18 +789,33 @@ class ReleaseCase(unittest.TestCase):
         for name in (b"DelayModel", b"DelayFiles", b"DelayNotes", b"DelayRow", b"DelayCells", b"DelayTable",
                      b"MeasurementsPage", b"DelayTimeColumn"):
             with self.subTest(name):
-                (self.release / "Umbrapen.dll").write_bytes(b"MZ\0LeaveOutHeap\0" + name + b"\0")
+                (self.release / "Umbrapen.dll").write_bytes(
+                    b"MZ" + self.required_in("Umbrapen.dll") + b"\0" + name + b"\0")
                 self.assertNotEqual(self.check(), [])
 
-    def test_the_camera_app_named_in_the_release_is_found(self):
+    def test_the_web_address_and_words_of_the_page_in_the_release_are_found(self):
+        core = self.release / "Umbrapen.Core.dll"
+        core.write_bytes(b"MZ\0PairingLink\0")
+        self.assertEqual(self.check(), ["the release holds the code as a web address"])
         # A page keeps its words as UTF-8, code as UTF-16.
-        for coding in ("utf-8", "utf-16-le"):
-            with self.subTest(coding):
-                (self.release / "Umbrapen.Core.dll").write_bytes(b"\0" + "its Camera app".encode(coding))
-                self.assertIn("the release holds the Camera app named",
-                              self.check())
+        for text, name in (("its Camera app", "the Camera app named"), ("as Safari does", "Safari named"),
+                           ("this test page", "the test page named")):
+            for coding in ("utf-8", "utf-16-le"):
+                with self.subTest(text=text, coding=coding):
+                    core.write_bytes(b"MZ\0" + text.encode(coding))
+                    self.assertEqual(self.check(), [f"the release holds {name}"])
 
-    def test_a_release_without_the_crash_report_flag_fails(self):
+    def test_a_release_must_hold_its_listener_and_its_code(self):
+        # In the DLL where each belongs, and also when all the rest is there.
+        for dll, mark in (("Umbrapen.Network.dll", b"PenListener\0"), ("Umbrapen.Network.dll", "/pen".encode("utf-16-le")),
+                          ("Umbrapen.dll", b"PenListener\0"), ("Umbrapen.dll", b"AppCode\0")):
+            with self.subTest(dll=dll, mark=mark):
+                kept = (self.release / dll).read_bytes()
+                (self.release / dll).write_bytes(kept.replace(mark, b""))
+                self.assertEqual([p.startswith("the release misses ") for p in self.check()], [True])
+                (self.release / dll).write_bytes(kept)
+
+    def test_a_release_without_what_it_must_hold_fails(self):
         for name, (dll, _) in check_release.REQUIRED.items():
             with self.subTest(name):
                 kept = (self.release / dll).read_bytes()

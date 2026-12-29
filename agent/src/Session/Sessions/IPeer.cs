@@ -17,6 +17,12 @@ internal interface IPeer
     }
 
     /// <summary>
+    /// Whether a session may begin here now: only while the looks that end an access go on (spec-v0 §6). It has no
+    /// default, so that no transport forgets it. Called under the server's lock, so it must not wait, call back or throw.
+    /// </summary>
+    bool MayBeginSession { get; }
+
+    /// <summary>
     /// Ends the connection: what was sent before still goes out, and after a second at the latest it is cut. Called under
     /// the server's lock, so it must not wait, call back or throw, also when the connection is already over.
     /// </summary>

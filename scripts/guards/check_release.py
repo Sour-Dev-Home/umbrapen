@@ -1,7 +1,8 @@
 """Release guard: a released Umbrapen holds no mirroring yet, so no `/mirror` and no capture (ADR 0016, step 4), and no
 file of `--log-lost-strokes`. The event log, which is in a release, uses the watch for lost strokes too. It also holds
-no delay table, never names the Camera app and holds no path of the PC that built it, and it must ask for the crash
-report flag (docs/release-listener-plan.md, steps 1, 3, 4 and 6).
+no delay table, no page for Safari and no code as a web address, never names Safari, the test page or the Camera app, and
+holds no path of the PC that built it. It must ask for the crash report flag, and hold the pen's listener and the code
+for the app (docs/release-listener-plan.md, steps 1, 3, 4, 6, 7 and 9).
 
 Usage: check_release.py [DEBUG_DIR RELEASE_DIR [--list FILE]]  (the defaults are the app's build folders)
 
@@ -119,17 +120,30 @@ MARKS = {
     "the delay table's page": b"MeasurementsPage\0",
     # A key in a page's resources, which isn't ended by a zero.
     "the delay table's measures": b"DelayTimeColumn",
+    # The page for Safari: a release has no code that could serve it (threat 14).
+    "the page's files": b"PageFiles\0",
+    "the page's answers": b"PageAnswers\0",
+    "the page's name": "/index.html".encode("utf-16-le"),
+    "the page's kind": "text/html".encode("utf-16-le"),
+    # A release shows AppCode, which no camera app can open.
+    "the code as a web address": b"PairingLink\0",
 }
 
 
 # Words that no release may say. A page keeps its words as UTF-8 and code as UTF-16, so both are searched.
-WORDS = {"the Camera app named": "Camera app"}
+WORDS = {"the Camera app named": "Camera app", "Safari named": "Safari", "the test page named": "test page"}
 
 # What a release must hold: the DLL that has it, and the mark. In the program's own DLL the name is there only when
 # something calls it.
 REQUIRED = {
     "the crash report flag": ("Umbrapen.Platform.dll", b"LeaveOutHeap\0"),
     "the call for the crash report flag": ("Umbrapen.dll", b"LeaveOutHeap\0"),
+    # The listener, for the pen alone, and the code that lets the app in. When it listens is for the tests of a release
+    # to say (check.sh), not for a name in a file.
+    "the listener": ("Umbrapen.Network.dll", b"PenListener\0"),
+    "the pen's path": ("Umbrapen.Network.dll", "/pen".encode("utf-16-le")),
+    "the call for the listener": ("Umbrapen.dll", b"PenListener\0"),
+    "the call for the app's code": ("Umbrapen.dll", b"AppCode\0"),
 }
 
 # A path of a PC, such as where the compiler says the .pdb lay. Under a user's folder it names the account. With either

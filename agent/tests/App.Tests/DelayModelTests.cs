@@ -1,3 +1,4 @@
+#if DEBUG
 using System.IO;
 using Umbrapen.Core.Delay;
 using Umbrapen.Core.Protocol;
@@ -169,3 +170,4 @@ public sealed class DelayModelTests
         ushort belowZero = 0, ushort late = 0, uint maxLate = 0) => new(
         1, waited, queued, untimed, belowZero, late, maxLate, event_ ?? Stage(0), Stage(0), Stage(0), wait ?? Stage(0));
 }
+#endif

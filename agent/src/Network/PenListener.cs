@@ -15,12 +15,12 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.Network;
 
 /// <summary>
-/// The agent's one open port (spec-v0 §6, "Listener"): the Safari page and its WebSocket, on one address, for senders
-/// on the local subnet. Kestrel is used without a host, so no configuration from outside can change anything, and
-/// with no logger, so nothing about a packet, key or address is written anywhere. The caller still calls
-/// <see cref="SessionServer.Tick"/>.
+/// The agent's one open port (spec-v0 §6, "Listener"): the limits and the pen's WebSocket, on one address, for senders
+/// on the local subnet. Everything of the Safari page is in <c>PageAnswers</c>, which a release leaves out. Kestrel is
+/// used without a host, so no configuration from outside can change anything, and with no logger, so nothing about a
+/// packet, key or address is written anywhere. The caller still calls <see cref="SessionServer.Tick"/>.
 /// </summary>
-internal sealed class PageListener : IDisposable
+internal sealed class PenListener : IDisposable
 {
     private static readonly TimeSpan StopWait = TimeSpan.FromMilliseconds(1500);
 
@@ -35,11 +35,12 @@ internal sealed class PageListener : IDisposable
     private long _dropped;
     private int _disposed;
 
-    private PageListener(
+    private PenListener(
         SessionServer server, IClock clock, ListenerLimits limits, RemoteBudgets remotes, OwnNetworkTransport transport,
-        KestrelServer kestrel, Action<Exception>? onError)
+        KestrelServer kestrel, Func<bool> isWatched, Action<Exception>? onError)
     {
         _transport = transport;
+        IsWatched = isWatched;
         Server = server;
         Clock = clock;
         Limits = limits;
@@ -57,7 +58,7 @@ internal sealed class PageListener : IDisposable
     /// <summary>The only <c>Host</c> header that is answered.</summary>
     public string Host { get; private set; } = "";
 
-    /// <summary>The only <c>Origin</c> that may open the WebSocket: the page's own.</summary>
+    /// <summary>The only <c>Origin</c> that may open the WebSocket. The app sends it, and the page has it.</summary>
     public string Origin => "http://" + Host;
 
     /// <summary>Messages that the limits kept from the server, for diagnostics.</summary>
@@ -83,40 +84,61 @@ internal sealed class PageListener : IDisposable
 
     internal RemoteBudgets Remotes { get; }
 
+    /// <summary>Whether somebody still looks often enough if the port may be open.</summary>
+    internal Func<bool> IsWatched { get; }
+
     internal CancellationToken Stopping { get; }
 
-    /// <summary>Starts to listen. The files are read now; later changes to the folder have no effect.</summary>
+    /// <summary>Starts to listen.</summary>
     /// <param name="address">One IPv4 address of this PC, never a wildcard and never the loopback address.</param>
     /// <param name="port">0 lets Windows choose; <see cref="Port"/> says which.</param>
     /// <param name="subnet">Who may connect.</param>
     /// <param name="pc">The PC's own addresses, which may not. The caller keeps them up to date.</param>
+    /// <param name="server">Gets the packets.</param>
+    /// <param name="clock">The server's clock.</param>
+    /// <param name="isWatched">
+    /// Whether somebody still looks often enough if the port may be open. While not, every new connection is refused at the
+    /// accept, and no session begins on an older one. It must not wait or throw: each of the two asks.
+    /// </param>
     /// <param name="onError">
     /// Told when handling a packet threw, such as a pen that couldn't be lifted: at most once a second, on a thread of
     /// the listener's. That connection closes; the listener goes on.
     /// </param>
     /// <exception cref="ArgumentException">Nothing may listen on that address.</exception>
     /// <exception cref="IOException">The port is taken.</exception>
-    public static PageListener Start(
-        IPAddress address, int port, LocalSubnet subnet, PcAddresses pc, string pageFolder, SessionServer server,
-        IClock clock, ListenerLimits? limits = null, Action<Exception>? onError = null) =>
+    public static PenListener Start(
+        IPAddress address, int port, LocalSubnet subnet, PcAddresses pc, SessionServer server, IClock clock,
+        Func<bool> isWatched, Action<Exception>? onError = null
+#if DEBUG
+        , PageAnswers? page = null
+#endif
+        ) =>
         Start(
-            new IPEndPoint(address, port), new SenderCheck(address, subnet, pc), pageFolder, server, clock, limits, onError);
+            new IPEndPoint(address, port), new SenderCheck(address, subnet, pc), server, clock, isWatched,
+            onError: onError
+#if DEBUG
+            , page: page
+#endif
+            );
 
     /// <summary>
-    /// The same, with parts of a test's own: an end point that holds up an accept, a check for the loopback address, or a
+    /// The same, with parts of a test's own: an end point that holds up an accept, a check for the loopback address, a
     /// port that fails on order.
     /// </summary>
-    internal static PageListener Start(
-        IPEndPoint endPoint, SenderCheck check, string pageFolder, SessionServer server, IClock clock,
+    internal static PenListener Start(
+        IPEndPoint endPoint, SenderCheck check, SessionServer server, IClock clock, Func<bool> isWatched,
         ListenerLimits? limits = null, Action<Exception>? onError = null,
-        Func<IPEndPoint, IListeningSocket>? open = null)
+        Func<IPEndPoint, IListeningSocket>? open = null
+#if DEBUG
+        , PageAnswers? page = null
+#endif
+        )
     {
         var address = endPoint.Address;
         if (!address.Equals(check.Own))
             throw new ArgumentException("The check is for another address.", nameof(endPoint));
 
         limits ??= new ListenerLimits();
-        var files = PageFiles.Read(pageFolder);
         var remotes = new RemoteBudgets(clock, limits);
         var options = Configure(limits);
         options.Listen(endPoint, listen =>
@@ -125,12 +147,17 @@ internal sealed class PageListener : IDisposable
             listen.Use(next => connection => CheckAgainAsync(connection, next, check));
         });
 
-        var transport = new OwnNetworkTransport(check, remotes, open ?? ListeningSocket.Open, TimeProvider.System);
+        var transport = new OwnNetworkTransport(
+            check, remotes, open ?? ListeningSocket.Open, TimeProvider.System, isWatched);
         var kestrel = new KestrelServer(Options.Create(options), transport, NullLoggerFactory.Instance);
-        var listener = new PageListener(server, clock, limits, remotes, transport, kestrel, onError);
+        var listener = new PenListener(server, clock, limits, remotes, transport, kestrel, isWatched, onError);
         try
         {
-            var requests = new PageRequests(listener, files);
+#if DEBUG
+            var requests = new PenRequests(listener, page);
+#else
+            var requests = new PenRequests(listener);
+#endif
             var sockets = new WebSocketMiddleware(
                 requests.HandleAsync,
                 Options.Create(new WebSocketOptions { KeepAliveInterval = TimeSpan.Zero }),

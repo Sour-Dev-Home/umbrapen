@@ -32,9 +32,11 @@ public sealed partial class WindowModelTests : IDisposable
     private readonly DeviceStore _store;
     private readonly SessionServer _server;
     private readonly TestNetwork _network = new();
+#if DEBUG
     private readonly DelayStats _delay = new();
     private readonly MirrorTimings _mirror = new();
     private readonly StoppedTime _time = new();
+#endif
     private readonly List<string> _opened = [];
     private readonly Connection _connection;
     private readonly WindowModel _window;
@@ -46,11 +48,15 @@ public sealed partial class WindowModelTests : IDisposable
         _server = new SessionServer(_store, _world, prompt, _world, _world);
         _connection = new Connection(
             _server, _store, _world, _network.Parts(_server), p => _posted.Enqueue(() => _window!.Explain(p)));
-        var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add), mirror: _mirror);
         _log = new EventLog(LogPath, _logTime, fileLimit: TimeSpan.FromSeconds(10));
         _server.Happened = _log.Add;
         _server.Watch = new StrokeWatch(_log.AddLost, _ => { });
+#if DEBUG
+        var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add), mirror: _mirror);
         _window = new WindowModel(_server, _store, _world, _connection, Guard(), figures, Report());
+#else
+        _window = new WindowModel(_server, _store, _world, _connection, Guard(), Report());
+#endif
         prompt.Window = _window;
         Refresh();
     }
@@ -499,6 +505,35 @@ public sealed partial class WindowModelTests : IDisposable
     }
 
     [Fact]
+    public void The_picture_of_the_code_comes_after_its_page_and_leaves_no_text()
+    {
+        var seen = new List<(WindowPage Page, bool HasCode)>();
+        _window.PropertyChanged += (_, changed) =>
+        {
+            if (changed.PropertyName == nameof(WindowModel.Code))
+                seen.Add((_window.Page, _window.Code is not null));
+        };
+
+        _window.AddDevice();
+
+        // The page keeps the window out of captures first.
+        Assert.Equal([(WindowPage.Code, true)], seen);
+        Assert.True(_window.Code!.IsFrozen);
+        var secret = _window.CodeText![(_window.CodeText!.IndexOf('#') + 1)..];
+        var texts = typeof(WindowModel).GetProperties().Where(one => one.PropertyType == typeof(string))
+            .Select(one => (string?)one.GetValue(_window)).OfType<string>().ToList();
+        // The control: it does read texts.
+        Assert.Contains(texts, text => text.StartsWith("Works for another", StringComparison.Ordinal));
+        Assert.All(texts, text => Assert.False(
+            text.Contains(secret, StringComparison.Ordinal) || text.Contains("UMBRAPEN ", StringComparison.Ordinal)
+                || text.Contains("192.168.", StringComparison.Ordinal), text));
+
+        _window.GoHome();
+        Assert.Null(_window.Code);
+    }
+
+#if DEBUG
+    [Fact]
     public void The_delay_table_follows_what_was_measured()
     {
         _delay.Record(0, 4_000, 0, 1_000, null);
@@ -595,6 +630,7 @@ public sealed partial class WindowModelTests : IDisposable
         _world.LastInputUs = fromUs + 1_000 * World.Ms;
         Assert.False(_window.MayRemove());
     }
+#endif
 
     [Fact]
     public void A_click_that_was_meant_for_the_page_before_allows_nobody()
@@ -937,11 +973,13 @@ public sealed partial class WindowModelTests : IDisposable
             "Report a problem");
         ShowsTheReport(Shows);
         WaitsOnTheHomePage(Shows);
+#if DEBUG
         ShowsTheMeasurements(Shows);
+#endif
         foreach (var problem in new[]
         {
             ConnectionProblem.FirewallMissing, ConnectionProblem.FirewallMissingInStore,
-            ConnectionProblem.FirewallOther, ConnectionProblem.NoPage,
+            ConnectionProblem.FirewallOther, ConnectionProblem.MissingFile,
             ConnectionProblem.OtherNetworkInTheWay, ConnectionProblem.NotHomeNetwork, ConnectionProblem.NetworkUnclear,
         })
         {
@@ -1209,22 +1247,6 @@ public sealed partial class WindowModelTests : IDisposable
         Assert.True(_window.IsConnected);
     }
 
-    /// <summary>Runs what waits for this thread.</summary>
-    private static void Drain() =>
-        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
-
-    /// <summary>Lets the sign's timer run until it has done its work.</summary>
-    private static void DrainUntil(Func<bool> condition)
-    {
-        var from = System.Diagnostics.Stopwatch.StartNew();
-        while (!condition())
-        {
-            Assert.InRange(from.Elapsed.TotalSeconds, 0, 10);
-            Drain();
-            Thread.Sleep(10);
-        }
-    }
-
     /// <summary>The sign is only drawn into a picture here: nothing opens it.</summary>
     private void SignStopsIt()
     {
@@ -1246,8 +1268,6 @@ public sealed partial class WindowModelTests : IDisposable
         Assert.False(_window.IsMirroring);
         Assert.True(_window.IsConnected);
     }
-
-    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
     [LibraryImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -1309,6 +1329,24 @@ public sealed partial class WindowModelTests : IDisposable
     }
 #endif
 
+    /// <summary>Runs what waits for this thread.</summary>
+    private static void Drain() =>
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+
+    /// <summary>Lets a window's timer run until it has done its work.</summary>
+    private static void DrainUntil(Func<bool> condition)
+    {
+        var from = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.InRange(from.Elapsed.TotalSeconds, 0, 10);
+            Drain();
+            Thread.Sleep(10);
+        }
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
     /// <summary>What belongs to drawing is chosen on the iPad (ADR 0014), so no row leads to such a page here.</summary>
     private void TheFirstPageLeadsToTheseOnly()
     {
@@ -1348,6 +1386,7 @@ public sealed partial class WindowModelTests : IDisposable
         _window.Refresh();
     }
 
+#if DEBUG
     private string DelayFolder => Path.Combine(_folder, "delay");
 
     /// <summary>A clock on the wall that stands still.</summary>
@@ -1363,6 +1402,7 @@ public sealed partial class WindowModelTests : IDisposable
             return new DateTimeOffset(2026, 12, 22, 15, 30, 12, TimeSpan.Zero);
         }
     }
+#endif
 
     /// <summary>An iPad that read the code from the window.</summary>
     private TestClient Client()

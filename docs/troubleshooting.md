@@ -33,8 +33,10 @@ awake and unlocked.
 | "Windows Firewall doesn't let your iPad in yet. An administrator has to allow it once: see "Windows Firewall" in Umbrapen's instructions. Then try again." | [to come with the installer] Keep the firewall on |
 | "Another rule in Windows Firewall is in the way. An administrator has to remove it: see "Windows Firewall" in Umbrapen's instructions. Then try again." | [to come with the installer] Keep the firewall on |
 | "Another program uses the port that Umbrapen needs (47810). Close it, or restart Windows, and try again." | Restart Windows |
-| "The network changed, so your iPad was disconnected. Connect it again with a new code." | Press "Add iPad" and scan the code |
+| "The network changed, so your iPad was disconnected. Choose Connect iPad. If it doesn't come back, choose Add iPad and scan the code. It stays paired." | Do that |
 | "The network changed, so Umbrapen stopped waiting for your iPad. Choose Connect iPad to wait again." | Choose "Connect iPad" |
+| "This copy of Umbrapen isn't complete: one of its files is missing or damaged. Please get a new copy of Umbrapen." | Install Umbrapen again |
+| "Not ready for your iPad": "Windows is slow to answer right now. Your iPad can connect as soon as it does." | Wait a moment: it goes on by itself. If it stays, restart Windows |
 | "Stopped waiting": "No iPad connected within 10 minutes. Click Connect iPad to try again." | Open Umbrapen on your iPad, then choose "Connect iPad" |
 | "Stopped waiting": "The PC was locked, asleep or busy, or Windows asked for permission. Click Connect iPad to try again." | Answer Windows first if it still asks, then choose "Connect iPad" |
 | "Stopped waiting": "The PC wasn't ready for over a minute. Click Connect iPad to try again." | Choose "Connect iPad". If it stays, restart Umbrapen |

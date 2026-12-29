@@ -16,20 +16,58 @@ public sealed class OwnNetworkTests
 
     private static IPAddress Device(int number) => IPAddress.Parse($"127.0.0.{number}");
 
-    /// <summary>Asks for the page on a connection that stays open. False when it was closed instead.</summary>
-    private static async Task<bool> IsServedAsync(Listening listening, TcpClient tcp)
+    /// <summary>
+    /// A connection whose request isn't finished, which holds its place. A finished one is answered and closed, and Kestrel
+    /// doesn't count a WebSocket among its connections any more.
+    /// </summary>
+    private sealed class Holder(TcpClient tcp)
     {
-        try
+        private readonly NetworkStream _stream = tcp.GetStream();
+        private Task<bool> _answer = Task.FromResult(false);
+
+        /// <summary>Whether it was closed without an answer.</summary>
+        public bool IsRefused => _answer.IsCompleted;
+
+        public static async Task<Holder> StartAsync(Listening listening, IPAddress from)
         {
-            var stream = tcp.GetStream();
-            await stream.WriteAsync(
-                Encoding.ASCII.GetBytes($"GET / HTTP/1.1\r\nHost: {listening.Listener.Host}\r\n\r\n"),
-                Listening.Patience());
-            return await stream.ReadAsync(new byte[4096], Listening.Patience()) > 0;
+            var holder = new Holder(await listening.ConnectAsync(from));
+            holder._answer = holder.ReadAsync();
+            await holder.WriteAsync("GET / HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n");
+            return holder;
         }
-        catch (Exception error) when (error is IOException or InvalidOperationException)
+
+        /// <summary>Ends the request. False when the connection was closed instead of answered.</summary>
+        public async Task<bool> FinishAsync()
         {
-            return false;
+            await WriteAsync("\r\n");
+            return await _answer;
+        }
+
+        /// <summary>Waits until it is answered, or closed instead: false.</summary>
+        public Task<bool> EndAsync() => _answer;
+
+        private async Task WriteAsync(string text)
+        {
+            try
+            {
+                await _stream.WriteAsync(Encoding.ASCII.GetBytes(text), Listening.Patience());
+            }
+            catch (IOException)
+            {
+                // Refused, as the reading says.
+            }
+        }
+
+        private async Task<bool> ReadAsync()
+        {
+            try
+            {
+                return await _stream.ReadAsync(new byte[4096], Listening.Patience()) > 0;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
         }
     }
 
@@ -41,8 +79,11 @@ public sealed class OwnNetworkTests
             Enumerable.Range(0, 200).Select(_ => listening.ConnectAsync(Listening.Outsider)));
 
         // All 32 places, 12 for each address at most, while the 200 are still held by their sender.
+        var inside = new List<Holder>();
         for (var i = 0; i < 32; i++)
-            Assert.True(await IsServedAsync(listening, await listening.ConnectAsync(Device(2 + (i / 12)))), $"Number {i}");
+            inside.Add(await Holder.StartAsync(listening, Device(2 + (i / 12))));
+        foreach (var holder in inside)
+            Assert.True(await holder.FinishAsync());
 
         Assert.Equal(200, listening.Listener.TurnedAway);
         Assert.Equal(3, listening.Listener.Remotes.Remotes);
@@ -53,45 +94,47 @@ public sealed class OwnNetworkTests
     public async Task Places_come_back_also_from_connections_above_the_limit_of_all()
     {
         using var listening = new Listening(Patient);
-        var many = new List<TcpClient>();
-        var served = 0;
         // 48 from 4 addresses: each address has its 12, and Kestrel itself closes 16 of them.
+        var many = new List<Holder>();
         for (var i = 0; i < 48; i++)
-        {
-            many.Add(await listening.ConnectAsync(Device(2 + (i / 12))));
-            served += await IsServedAsync(listening, many[^1]) ? 1 : 0;
-        }
+            many.Add(await Holder.StartAsync(listening, Device(2 + (i / 12))));
+        await Listening.Eventually(() => many.Count(one => one.IsRefused) == 16);
+        // The others hold all places until they are answered, which closes them.
+        var answered = 0;
+        foreach (var holder in many.Where(one => !one.IsRefused).ToList())
+            answered += await holder.FinishAsync() ? 1 : 0;
+        Assert.Equal(32, answered);
 
-        Assert.Equal(32, served);
-        foreach (var tcp in many)
-            tcp.Dispose();
-
-        // The last address, whose connections were all above the limit, has all its 12 places again.
-        var again = new List<TcpClient>();
+        // Each address has all its 12 places again, also one whose connections were above the limit.
         var patience = Listening.Patience();
-        while (again.Count < 12)
-        {
-            var tcp = await listening.ConnectAsync(Device(5));
-            if (await IsServedAsync(listening, tcp))
-                again.Add(tcp);
-            else
-                await Task.Delay(20, patience); // The listener may not have noticed yet that the others are gone.
-        }
+        while (!await HasItsPlacesAsync())
+            await Task.Delay(20, patience); // The listener may not have noticed yet that the others are gone.
 
-        Assert.False(await IsServedAsync(listening, await listening.ConnectAsync(Device(5))));
+        async Task<bool> HasItsPlacesAsync()
+        {
+            var again = new List<Holder>();
+            for (var i = 0; i < 12; i++)
+                again.Add(await Holder.StartAsync(listening, Device(5)));
+            var tooMany = await Holder.StartAsync(listening, Device(5));
+            Assert.False(await tooMany.EndAsync());
+            var isAnswered = true;
+            foreach (var holder in again)
+                isAnswered &= await holder.FinishAsync();
+            return isAnswered;
+        }
     }
 
     [Fact]
     public async Task The_pcs_addresses_can_change_while_the_port_is_open()
     {
         using var listening = new Listening();
-        Assert.StartsWith("HTTP/1.1 200", await listening.GetAsync("/"));
+        Assert.StartsWith("HTTP/1.1 404", await listening.GetAsync("/"));
 
         listening.Pc.Set([listening.Address, Listening.IPad]);
         Assert.Equal("", await listening.GetAsync("/"));
 
         listening.Pc.Set([listening.Address]);
-        Assert.StartsWith("HTTP/1.1 200", await listening.GetAsync("/"));
+        Assert.StartsWith("HTTP/1.1 404", await listening.GetAsync("/"));
         Assert.Equal(1, listening.Listener.TurnedAway);
     }
 
@@ -106,9 +149,9 @@ public sealed class OwnNetworkTests
     {
         using var listening = new Listening();
 
-        Assert.Throws<ArgumentException>(() => PageListener.Start(
-            IPAddress.Parse(address), 0, new LocalSubnet(IPAddress.Loopback, 16), listening.Pc, listening.PageFolder,
-            listening.Server, listening.World));
+        Assert.Throws<ArgumentException>(() => PenListener.Start(
+            IPAddress.Parse(address), 0, new LocalSubnet(IPAddress.Loopback, 16), listening.Pc, listening.Server,
+            listening.World, () => true));
     }
 
     [Fact]
@@ -116,9 +159,9 @@ public sealed class OwnNetworkTests
     {
         using var listening = new Listening();
 
-        Assert.Throws<ArgumentException>(() => PageListener.Start(
-            new IPEndPoint(Device(6), 0), Listening.Check(IPAddress.Loopback), listening.PageFolder, listening.Server,
-            listening.World));
+        Assert.Throws<ArgumentException>(() => PenListener.Start(
+            new IPEndPoint(Device(6), 0), Listening.Check(IPAddress.Loopback), listening.Server, listening.World,
+            () => true));
     }
 
     /// <summary>
@@ -143,7 +186,7 @@ public sealed class OwnNetworkTests
     {
         BetweenTheChecks between = null!;
         using var listening = new Listening(listenerClock: world => between = new BetweenTheChecks(world));
-        Assert.StartsWith("HTTP/1.1 200", await listening.GetAsync("/"));
+        Assert.StartsWith("HTTP/1.1 404", await listening.GetAsync("/"));
 
         // The accept lets the iPad through, and only then does its address become one of the PC's.
         between.Run = () => listening.Pc.Set([listening.Address, Listening.IPad]);
@@ -211,11 +254,11 @@ public sealed class OwnNetworkTests
         for (var i = 0; i < 10; i++)
             port.Instead.Enqueue(OrderedPort.Fails(SocketError.ConnectionAborted));
         // It ends the accept that already waits, and then the failures come.
-        Assert.StartsWith("HTTP/1.1 200", await listening.GetAsync("/"));
+        Assert.StartsWith("HTTP/1.1 404", await listening.GetAsync("/"));
         await Listening.Eventually(() => listening.Listener.IsBroken);
 
         await listening.DrawAsync(socket, client);
-        Assert.StartsWith("HTTP/1.1 200", await listening.GetAsync("/"));
+        Assert.StartsWith("HTTP/1.1 404", await listening.GetAsync("/"));
 
         Assert.False(listening.Listener.IsBroken);
         Assert.False(port.IsClosed);
@@ -252,8 +295,8 @@ public sealed class OwnNetworkTests
                 return port;
             }
 
-            using var listener = PageListener.Start(
-                endPoint, Listening.Check(address), first.PageFolder, first.Server, first.World,
+            using var listener = PenListener.Start(
+                endPoint, Listening.Check(address), first.Server, first.World, () => true,
                 open: closesSlowly ? Slow : null);
             if (closesSlowly)
             {
@@ -261,9 +304,8 @@ public sealed class OwnNetworkTests
                 continue;
             }
 
-            using var tcp = new TcpClient(new IPEndPoint(Listening.IPad, 0));
-            await tcp.ConnectAsync(endPoint, Listening.Patience());
-            Assert.True(await IsServedAsync(first, tcp), $"Round {i}");
+            // It has the first one's address and port.
+            Assert.StartsWith("HTTP/1.1 404", await first.GetAsync("/"));
         }
     }
 }

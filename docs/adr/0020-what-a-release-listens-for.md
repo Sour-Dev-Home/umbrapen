@@ -1,6 +1,6 @@
 # 0020. A release listens for the pen and for the picture of the screen, and for nothing else
 
-- Status: **Accepted** (2026-12-25). Nothing is built, and the conditions under "Before anyone else gets a release" are all still to be met.
+- Status: **Accepted** (2026-12-25). **The pen's part is built since 2026-12-29** (the plan, steps 7 to 9), and not reviewed yet; `/mirror` isn't in a release. The conditions under "Before anyone else gets a release" still hold.
   Rows marked **M** were put to the maintainer one by one (the plan, part 7). They also said yes to 0018, to count once its own security review has passed
 - Deciders: the maintainer
 - Carries out "What a release of the PC program must gain" of [0019](0019-native-app-through-testflight.md). Builds on
@@ -11,8 +11,8 @@
 
 ## Context
 
-Only development builds listen, because their listener also serves the Safari page, which somebody on the network could change
-(threat 14). A release throws instead (`agent/src/App/ConnectionParts.cs:64-71`). The native app is a release's only client, and it
+When this was decided, only development builds listened, because their listener also serves the Safari page, which somebody on the
+network could change (threat 14). A release threw instead. The native app is a release's only client, and it
 needs no page: address, port and secret are in the pairing code.
 
 ## Decisions
@@ -59,8 +59,9 @@ needs no page: address, port and secret are in the pairing code.
   removed.
 - **Every copy of the program can now show a screen.** An iPad that is taken while the picture runs, or up to 20 minutes after its last touch, gives its
   holder that screen and the PC, until somebody there ends it or locks the PC (0016).
-- **A Store copy and an ordinary copy can run at the same time,** because each has its own files and its own signal to show the window. The port and Ctrl+Alt+P
-  belong to the one that started first, and both have a pen. Nothing refuses the second one: only the Store version is offered to others.
+- **A Store copy and an ordinary copy can run at the same time,** because each has its own files and its own signal to show the window. Ctrl+Alt+P
+  belongs to the one that started first, and the port to the one that opened it first (a release opens it only after a click); the other says that another
+  program uses it. Both have a pen. Nothing refuses the second one: only the Store version is offered to others.
 - Someone who disturbs the pictures' connection also holds up the pen, for a minute at most each time, because the pen waits until the picture is back.
   They can do it again after each return.
 - The app speaks unencrypted WebSocket with Noise inside. Apple's rule against plain http doesn't cover the Network framework, and

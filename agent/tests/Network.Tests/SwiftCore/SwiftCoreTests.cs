@@ -14,6 +14,17 @@ public sealed partial class SwiftCoreTests(CoreProcess core) : IClassFixture<Cor
     private static readonly (int X, int Y, uint Pressure)[] WholeStroke =
         [(480, 270, 1024), (960, 540, 1024), (1440, 810, 1024)];
 
+    [Fact(Explicit = true)]
+    public async Task It_pairs_with_a_releases_code_and_draws()
+    {
+        using var both = await CoreAndAgent.StartAsync(core);
+        await both.PairAsync(ofRelease: true);
+        Assert.Single(both.KeyIdsOnPC);
+
+        await DrawStrokeAsync(both);
+        Assert.Equal(WholeStroke, Assert.Single(both.Pen.Strokes));
+    }
+
     [Theory(Explicit = true)]
     [InlineData(false)]
     [InlineData(true)]

@@ -29,7 +29,7 @@ public sealed partial class PlainWordsTests
 
         // The control: these are among them.
         Assert.Contains(CrashMessage.PenMayBeDown, sentences);
-        Assert.Contains(ProblemTexts.Of(ConnectionProblem.NoPage), sentences);
+        Assert.Contains(ProblemTexts.Of(ConnectionProblem.MissingFile), sentences);
         Assert.All(sentences, AssertPlain);
     }
 
@@ -44,6 +44,10 @@ public sealed partial class PlainWordsTests
         Assert.Equal(
             "This PC has more than one connection, such as cable and Wi-Fi, or a VPN. Keep only the one that your iPad uses, and try again.",
             texts[ConnectionProblem.SeveralNetworks]);
+        Assert.Contains("missing or damaged", texts[ConnectionProblem.MissingFile], StringComparison.Ordinal);
+        Assert.Equal(
+            "The network changed, so your iPad was disconnected. Choose Connect iPad. If it doesn't come back, choose Add iPad and scan the code. It stays paired.",
+            texts[ConnectionProblem.NetworkChanged]);
         Assert.Equal(
             "Umbrapen can't take connections right now. Choose Add iPad to try again. If that doesn't help, restart Windows.",
             texts[ConnectionProblem.NotAccepting]);

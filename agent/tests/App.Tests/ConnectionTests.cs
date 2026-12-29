@@ -1,8 +1,10 @@
+using System.Buffers.Text;
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using Umbrapen.Core.Protocol;
 using Umbrapen.Network;
 using Umbrapen.Platform;
 using Umbrapen.Session.Pairing;
@@ -37,8 +39,11 @@ public sealed class ConnectionTests : IDisposable
     {
         { new IOException("in use"), nameof(ConnectionProblem.PortTaken) },
         { new SocketException((int)SocketError.AccessDenied), nameof(ConnectionProblem.PortTaken) },
-        { new FileNotFoundException(), nameof(ConnectionProblem.NoPage) },
-        { new DirectoryNotFoundException(), nameof(ConnectionProblem.NoPage) },
+        { new FileNotFoundException(), nameof(ConnectionProblem.MissingFile) },
+        { new DirectoryNotFoundException(), nameof(ConnectionProblem.MissingFile) },
+        // A DLL of another version, and one that is damaged. The first is an IOException too.
+        { new FileLoadException(), nameof(ConnectionProblem.MissingFile) },
+        { new BadImageFormatException(), nameof(ConnectionProblem.MissingFile) },
         { new ArgumentOutOfRangeException(), nameof(ConnectionProblem.NoNetwork) },
     };
 
@@ -637,6 +642,143 @@ public sealed class ConnectionTests : IDisposable
     }
 
     [Fact]
+    public void Without_a_look_for_over_5_seconds_the_port_takes_nobody_new()
+    {
+        // From the first moment, and between two looks.
+        _network.OnListen = () => Assert.True(_network.IsWatched());
+        _connection.StartPairing();
+        Later(3);
+        Assert.True(_network.IsWatched());
+
+        _world.NowMicros += 5 * Second;
+        Assert.True(_network.IsWatched());
+        _world.NowMicros++;
+        Assert.False(_network.IsWatched());
+
+        _connection.Tick();
+
+        Assert.True(_network.IsWatched());
+        Assert.True(_connection.IsOpen);
+    }
+
+    /// <summary>
+    /// The connection is from before, so the accept no longer decides. A look that Windows holds up is one that is
+    /// missing here.
+    /// </summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public void No_session_begins_later_than_5_seconds_after_the_last_look(int pastTheLimitUs, bool isLetIn)
+    {
+        Assert.True(((IDeviceKeys)_store).TryAdd(DeviceId, new byte[32], "iPad"));
+        _connection.StartWaiting();
+        Later(3, isServerTicking: true);
+        // The server's ticks go on while a look hangs.
+        for (var turn = 0; turn < 49; turn++)
+        {
+            _world.NowMicros += Second / 10;
+            _server.Tick();
+        }
+
+        using var iPad = new TestClient(DeviceId, new byte[32]) { IsWatched = _network.IsWatched };
+        iPad.Shake(_server);
+
+        _world.NowMicros += (Second / 10) + pastTheLimitUs;
+        iPad.Send(_server, Hello);
+        Assert.Equal(isLetIn, _server.Status.ConnectedKeyId is not null);
+
+        // The first look that ends lets the same iPad in, by the Hello that it sends every 250 ms.
+        _world.NowMicros += Second / 4;
+        _connection.Tick();
+        iPad.Send(_server, Hello);
+        Assert.NotNull(_server.Status.ConnectedKeyId);
+        Assert.Equal(1, _server.Status.Sessions);
+    }
+
+    private static Message.Hello Hello(uint seq) => new(seq, 0, 0, ClientKind.Native, 0, 100, 100);
+
+    [Fact]
+    public void A_look_that_waits_for_Windows_lets_nobody_new_in_and_nobody_waits_for_it()
+    {
+        _connection.StartPairing();
+        Later(1);
+        using var isAsking = new ManualResetEventSlim();
+        using var answer = new ManualResetEventSlim();
+        _network.OnFind = () =>
+        {
+            isAsking.Set();
+            Assert.True(answer.Wait(TimeSpan.FromMinutes(1), CancellationToken.None));
+        };
+        var look = new Thread(_connection.Tick) { IsBackground = true };
+        look.Start();
+        Assert.True(isAsking.Wait(TimeSpan.FromMinutes(1), CancellationToken.None));
+
+        _world.NowMicros += 6 * Second;
+        Assert.False(_network.IsWatched());
+
+        _network.OnFind = null;
+        answer.Set();
+        Assert.True(look.Join(TimeSpan.FromMinutes(1)));
+        // What it found is from before Windows' answer: only the next look knows what happened since.
+        Assert.False(_network.IsWatched());
+        _connection.Tick();
+        Assert.True(_network.IsWatched());
+    }
+
+    [Fact]
+    public void A_look_that_failed_does_not_count()
+    {
+        _connection.StartPairing();
+        _world.NowMicros += 6 * Second;
+        _network.OnFind = () => throw new InvalidOperationException("Nobody expects this");
+
+        Assert.Throws<InvalidOperationException>(_connection.Tick);
+
+        Assert.False(_network.IsWatched());
+        Assert.False(_connection.IsOpen);
+    }
+
+    [Fact]
+    public void The_codes_secret_is_erased_as_soon_as_it_is_drawn()
+    {
+        QrSecret? lent = null;
+        _network.OnDraw = (port, secret) =>
+        {
+            lent = secret;
+            Assert.Contains(secret.Secret, part => part != 0);
+            return DrawnCode.Draw(port, secret);
+        };
+
+        var ready = Assert.IsType<PairingStart.Ready>(_connection.StartPairing());
+
+        Assert.All(lent!.Secret, part => Assert.Equal(0, part));
+        // The server has its own, so the drawn code still works.
+        Scan(ready.Link);
+        Assert.Equal("Ready", ready.ToString());
+    }
+
+    [Fact]
+    public void A_code_that_could_not_be_drawn_is_erased_and_pairs_nobody()
+    {
+        var link = "";
+        QrSecret? lent = null;
+        _network.OnDraw = (port, secret) =>
+        {
+            lent = secret;
+            link = new PairingStart.Ready(DrawnCode.Draw(port, secret)).Link;
+            throw new InvalidOperationException("No picture today");
+        };
+
+        Assert.Throws<InvalidOperationException>(() => _connection.StartPairing());
+
+        Assert.All(lent!.Secret, part => Assert.Equal(0, part));
+        Assert.Equal(PairingStep.None, _server.Status.Pairing);
+        Assert.Throws<InvalidOperationException>(() => Scan(link));
+        _connection.Tick();
+        Closed();
+    }
+
+    [Fact]
     public void Quitting_closes_the_port_for_good()
     {
         _connection.StartPairing();
@@ -679,6 +821,17 @@ public sealed class ConnectionTests : IDisposable
     {
         Assert.Equal((false, 0), (_connection.IsOpen, _network.OpenPorts));
         Assert.Empty(_lost);
+    }
+
+    /// <summary>An iPad that read this. Without an answer it throws.</summary>
+    private void Scan(string link)
+    {
+        var content = Base64Url.DecodeFromChars(link.AsSpan(link.IndexOf('#') + 1));
+        using var client = new TestClient(content[1..17], content[17..]);
+        _server.Receive(client.Init, client);
+        if (client.Received.Count == 0)
+            throw new InvalidOperationException("No answer");
+        client.Finish(client.Received[^1]);
     }
 
     private void Connect()

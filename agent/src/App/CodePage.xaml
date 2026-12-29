@@ -5,7 +5,6 @@
              x:ClassModifier="internal"
              Focusable="False">
   <UserControl.Resources>
-    <app:QrImage x:Key="QrImage" />
     <!-- What doesn't show keeps its room, so that the code and the button never move. -->
     <app:ShownIn x:Key="HiddenOutside" Otherwise="Hidden" />
   </UserControl.Resources>
@@ -16,7 +15,7 @@
       <!-- Always black on white, in every theme. The picture brings the free edge that cameras need. -->
       <Border Background="White" CornerRadius="{StaticResource CodeRadius}" Padding="{StaticResource CodePadding}"
               HorizontalAlignment="Left" VerticalAlignment="Top">
-        <Image Source="{Binding CodeText, Converter={StaticResource QrImage}}" MaxWidth="{StaticResource CodeSize}"
+        <Image Source="{Binding Code}" MaxWidth="{StaticResource CodeSize}"
                MaxHeight="{StaticResource CodeSize}" AutomationProperties.Name="QR code for pairing" />
       </Border>
     </Grid>

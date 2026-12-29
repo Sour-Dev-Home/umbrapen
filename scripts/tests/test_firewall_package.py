@@ -99,7 +99,7 @@ class ManifestCase(unittest.TestCase):
         self.assertGreater(len(folders), 1)
         self.assertEqual(listeners(folders), [])
         # The control: the same search finds the program that does listen.
-        self.assertIn("PageListener.cs", listeners({ROOT / "agent" / "src" / "Network"}))
+        self.assertIn("PenListener.cs", listeners({ROOT / "agent" / "src" / "Network"}))
 
     def test_nothing_from_outside_the_sources_can_bring_a_listener(self):
         """A new package of the program, or a setting for all projects, has to be looked at here first."""

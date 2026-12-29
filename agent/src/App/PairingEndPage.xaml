@@ -32,7 +32,7 @@
                Visibility="{Binding Page, Converter={StaticResource ShownIn}, ConverterParameter=Saving}">
       <StackPanel Margin="{StaticResource GapBelow}">
         <app:Headline Text="Pairing…" />
-        <TextBlock Text="Keep the page open on your iPad." Style="{StaticResource Words}" />
+        <TextBlock Text="Keep Umbrapen open on your iPad." Style="{StaticResource Words}" />
       </StackPanel>
     </app:Sheet>
 

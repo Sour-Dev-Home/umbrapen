@@ -6,7 +6,7 @@
   security review has passed (step 8b of [`release-listener-plan.md`](../release-listener-plan.md)), and decided that a release doesn't wait
   at the start, only after "Connect iPad" ([0020](0020-what-a-release-listens-for.md)). The review took place on 2026-12-26: it found the
   design safe, and two mistakes that the two rows marked "added 2026-12-26" for a double-click and a late iPad mend. **Those two rows are
-  the implementation's.** What a release changes in these texts comes with step 9
+  the implementation's.** Since step 9 (2026-12-29) a release does it so
 - Deciders: the maintainer
 - Extends: [0012](0012-when-and-where-the-agent-listens.md), whose other conditions all still apply, and
   [0011](0011-security-model-noise-pairing-and-limits.md)
@@ -121,6 +121,6 @@ it, and threat 14 has no control over plain http.
   starting Umbrapen. Removing it is still what ends its access (threat 11), and the tray icon shows the connection (threat
   12).
 - Someone who claims the PC's address or floods the port can keep the iPad out, as before (`spec-v0.md` §6).
-- **A release opens nothing:** it has no listener yet, because the only one serves the Safari page (threat 14). It
-  doesn't try at the start either, so that nobody is told to run the firewall script or to build a page. "Add iPad" and
-  "Connect iPad" still say why they can't.
+- **A release opens nothing at the start** ([0020](0020-what-a-release-listens-for.md)), and nobody is told then to run the
+  firewall script. "Connect iPad" and "Add iPad" open the port as in a development build, without the Safari page. Until
+  2026-12-29 a release had no listener at all.

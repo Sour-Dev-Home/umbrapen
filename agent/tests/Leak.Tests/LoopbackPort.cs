@@ -52,7 +52,7 @@ internal sealed class LoopbackPort : IDisposable
 
     public SessionServer Server { get; }
 
-    public PageListener Listener { get; private set; }
+    public PenListener Listener { get; private set; }
 
     /// <summary>Closes the port and opens another one, as after a pause.</summary>
     public void OpenAgain()
@@ -169,13 +169,15 @@ internal sealed class LoopbackPort : IDisposable
         Assert.Equal(SocketError.ConnectionReset, Assert.IsType<SocketException>(error.InnerException).SocketErrorCode);
     }
 
-    private PageListener Open()
+    private PenListener Open()
     {
         var pc = new PcAddresses();
         pc.Set([IPAddress.Loopback]);
         var check = new SenderCheck(
             IPAddress.Loopback, new LocalSubnet(IPAddress.Loopback, 16), pc, loopbackForTests: true);
-        return PageListener.Start(new IPEndPoint(IPAddress.Loopback, 0), check, _folder, Server, World);
+        return PenListener.Start(
+            new IPEndPoint(IPAddress.Loopback, 0), check, Server, World, () => true,
+            page: PageAnswers.Read(_folder));
     }
 
     private NetworkStream Connect(IPAddress? from = null)

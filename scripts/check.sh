@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The one check command, for people, agents and CI (harness plan, item 1).
 #   public  needs no secrets: script tests, source headers, protocol vectors and icons. CI's `tests` job runs this.
-#   agent   the Windows agent only: locked restore, format, build, tests. CI's `agent` job runs this.
+#   agent   the Windows agent only: locked restore, format, build, tests, then a release: what it holds, and the tests
+#           of its listener and its window. CI's `agent` job runs this.
 #   package the self-contained release for x64 PCs, which brings its own .NET: built, searched, packed as an .msix with a
 #           made-up identity, and that searched too. Nothing is signed, installed or uploaded. By hand, before a
 #           release: fast, full and CI leave it out because of its time and its downloads.
@@ -218,6 +219,15 @@ agent_steps() {
   if [ "$last_failed" -eq 0 ]; then
     step "agent: what a release holds" "$py" scripts/guards/check_release.py
   fi
+  # A release listens, so its listener, connection and window are tested as people get them, not only as DEBUG builds them.
+  local name project
+  for name in Network App; do
+    project="tests/$name.Tests/Umbrapen.$name.Tests.csproj"
+    step "agent: a release's tests built, $name" agent_dotnet build "$project" -c Release --no-restore -m:4 -nodeReuse:false
+    if [ "$last_failed" -eq 0 ]; then
+      step "agent: a release's tests, $name" agent_dotnet test --project "$project" -c Release --no-build
+    fi
+  done
 }
 
 # A locked restore writes a missing lock file, as above. NuGet's list doesn't name the packs of .NET itself, so they

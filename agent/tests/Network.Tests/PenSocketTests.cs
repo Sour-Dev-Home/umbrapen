@@ -8,7 +8,7 @@ using Umbrapen.Session.Tests.Sessions;
 namespace Umbrapen.Network.Tests;
 
 /// <summary>Packets over the WebSocket, up to the session server and back.</summary>
-public sealed class PageSocketTests
+public sealed class PenSocketTests
 {
     private const long Ms = World.Ms;
 
@@ -199,7 +199,7 @@ public sealed class PageSocketTests
     public async Task Sending_never_waits_and_the_queue_stays_small()
     {
         using var listening = new Listening(new ListenerLimits { QueuedPackets = 4 });
-        var peer = new PageSocket(listening.Listener, listening.Address);
+        var peer = new PenSocket(listening.Listener, listening.Address);
 
         // Nobody reads the queue, as with a client that has stopped reading.
         await Task.Run(

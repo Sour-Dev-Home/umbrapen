@@ -17,7 +17,7 @@ namespace Umbrapen.Network;
 /// server's lock or a lock of the pen's.
 /// </summary>
 internal sealed class MirrorSocket(
-    PageListener listener, IPAddress remote, Mirroring mirroring, Func<MirrorScope, IPictureSource> pictures,
+    PenListener listener, IPAddress remote, Mirroring mirroring, Func<MirrorScope, IPictureSource> pictures,
     MirrorTimings? timings)
 {
     // How long the sender waits when there is nothing to do; an answer wakes it sooner.

@@ -39,9 +39,12 @@ internal static class CrashPlace
             return LogEvent.CrashedPicture;
         }
 
+        // First, because the pen's connection has "Pen" in its name too.
+        if (space is "Umbrapen.Network")
+            return LogEvent.CrashedNetwork;
         if (space is "Umbrapen.Injection" or "Umbrapen.Core.Pen" || name.StartsWith("Pen", StringComparison.Ordinal))
             return LogEvent.CrashedPen;
-        return space is "Umbrapen.Network" or "Umbrapen.Core.Protocol"
+        return space is "Umbrapen.Core.Protocol"
             || space.StartsWith("Umbrapen.Session", StringComparison.Ordinal)
             || name.StartsWith("Connection", StringComparison.Ordinal)
                 ? LogEvent.CrashedNetwork

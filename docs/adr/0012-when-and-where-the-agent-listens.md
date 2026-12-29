@@ -72,16 +72,16 @@ to the local subnet that this ADR and ADR 0011 ask of the rule, unless Windows i
 says `[NEEDS VERIFICATION]`. Not known either: whether Windows makes the rule when a user without administrator rights
 installs the package `[NEEDS VERIFICATION]`.
 
-**What the program does itself, in a development build.** A release has no listener yet: the code that starts it is inside
-`#if DEBUG` (`agent/src/App/ConnectionParts.cs:55-64`). The listener closes every connection whose sender isn't on the local subnet
-(`agent/src/Network/OwnNetworkTransport.cs:207`, with `agent/src/Network/LocalSubnet.cs:46`), before it handles anything it sent. The
-subnet is that of the one adapter it listens on (`agent/src/App/ConnectionParts.cs:61`). But Umbrapen also refuses to listen behind a
+**What the program does itself, in every build.** Since 2026-12-29 a release has the same listener as a development build, without the
+page ([ADR 0020](0020-what-a-release-listens-for.md)). The listener closes every connection whose sender isn't on the local subnet
+(`Admit` in `agent/src/Network/OwnNetworkTransport.cs`, with `agent/src/Network/LocalSubnet.cs`), before it handles anything it sent. The
+subnet is that of the one adapter it listens on (`Start` in `agent/src/App/ConnectionParts.cs`). But Umbrapen also refuses to listen behind a
 rule that is wider than the local subnet (`agent/src/Platform/Firewall.cs:74-77` and `109-114`), so **as it is, it would not open its port with the
 manifest's rule.**
 
 | Option | What it costs |
 |---|---|
-| **Accept the wider rule,** in the private profile and for the one port, because the program checks the sender too. **Condition:** the release's own listener, which doesn't exist yet, makes the same check, with a test | One of two layers. An IPv4 sender that is routed to the PC, from another subnet or through a VPN, gets as far as Windows' network code and Kestrel's accept before the program closes the connection. ADR 0011's condition and `Firewall.IsNarrow` change |
+| **Accept the wider rule,** in the private profile and for the one port, because the program checks the sender too. **Condition:** the release's own listener makes the same check, with a test (so since 2026-12-29) | One of two layers. An IPv4 sender that is routed to the PC, from another subnet or through a VPN, gets as far as Windows' network code and Kestrel's accept before the program closes the connection. ADR 0011's condition and `Firewall.IsNarrow` change |
 | **Ask for administrator rights,** to make the narrow rule | An administrator prompt, and a small program with those rights to secure. Not only once: the Store's folder has the version in its name, so a rule for the program's path stops fitting at each update. The Store doesn't take "apps that require elevation for any part of their functionality" ([`ms-msix-app-data-and-processes.md`](../raw-sources/ms-msix-app-data-and-processes.md)) |
 | **Another way to install:** our own installer, which makes the narrow rule | What ADR 0004 rejected: a paid certificate, warnings at first, and updates of our own to secure |
 
@@ -110,6 +110,7 @@ maintainer's own PC and network, never released. None of this is the yes of cond
 4. After that review, the attack test passes within its limits: part A in containers, and part B by the maintainer with a second real
    device. It uses the test package with the development listener. A guard on the uploaded package refuses the test package's switch
    and identity.
-5. The release's own listener, which doesn't exist yet, uses the same check, has its own security review, and passes parts A and B again.
+5. The release's own listener uses the same check (built on 2026-12-29), has its own security review, and passes parts A and B again
+   (neither is done yet).
 6. The maintainer has seen the results and says yes. The change that switches the wider rule on has its own security review, and
    changes this section, ADR 0011 and the threat model too.

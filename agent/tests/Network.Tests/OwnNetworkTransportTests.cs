@@ -30,7 +30,8 @@ public sealed partial class OwnNetworkTransportTests
                     Port.OnAccept = Look;
                     return Port;
                 },
-                time);
+                time,
+                () => IsWatched);
         }
 
         // At each try, one after another: after a failure there is always one more.
@@ -48,6 +49,9 @@ public sealed partial class OwnNetworkTransportTests
         public RemoteBudgets Remotes { get; }
 
         public PcAddresses Pc { get; } = new();
+
+        /// <summary>Whether somebody still looks if the port may be open.</summary>
+        public bool IsWatched { get; set; } = true;
 
         /// <summary>How often the port became broken.</summary>
         public int Broken => Volatile.Read(ref _broken);
@@ -126,6 +130,25 @@ public sealed partial class OwnNetworkTransportTests
         Assert.Equal(SocketError.ConnectionReset, await EndOfAsync(tooMany));
         Assert.False(next.IsCompleted);
         Assert.Equal(1, accepting.Transport.TurnedAway);
+    }
+
+    [Fact]
+    public async Task While_nobody_looks_after_the_port_the_iPad_is_reset_too_and_takes_no_place()
+    {
+        await using var accepting = await Accepting.StartAsync();
+        accepting.IsWatched = false;
+        var next = accepting.NextAsync();
+        using (var early = await accepting.ConnectAsync(Listening.IPad))
+            Assert.Equal(SocketError.ConnectionReset, await EndOfAsync(early).WaitAsync(Listening.Patience()));
+        Assert.False(next.IsCompleted);
+        Assert.Equal(0, accepting.Remotes.Remotes);
+        Assert.Equal(0, accepting.Transport.TurnedAway);
+
+        accepting.IsWatched = true;
+        using var iPad = await accepting.ConnectAsync(Listening.IPad);
+
+        await using var connection = await next;
+        Assert.Equal(Listening.IPad, From(connection));
     }
 
     /// <summary>A socket whose address is right and whose settings fail: only TCP has "no delay".</summary>

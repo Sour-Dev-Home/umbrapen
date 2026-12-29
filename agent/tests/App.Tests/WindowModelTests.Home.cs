@@ -76,6 +76,7 @@ public sealed partial class WindowModelTests
         Assert.False(_window.IsPaperPage);
     }
 
+#if DEBUG
     /// <summary>A development build's table, on its own page. Leaves no iPad behind.</summary>
     private void ShowsTheMeasurements(Action<string, string[]> shows)
     {
@@ -126,7 +127,6 @@ public sealed partial class WindowModelTests
         Refresh();
     }
 
-#if DEBUG
     /// <summary>"More about this" has the rest of the safety text, and each question begins with it closed.</summary>
     private void OpensTheRestOfTheQuestion()
     {

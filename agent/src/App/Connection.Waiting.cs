@@ -68,12 +68,12 @@ internal sealed partial class Connection
 
     /// <summary>
     /// The same for the start of Umbrapen, without waiting for Windows: the next <see cref="Tick"/> opens the port, once
-    /// the desktop is open. A lock before that calls it off. A build that can't listen doesn't try: nobody asked, so
-    /// nobody should hear what is missing.
+    /// the desktop is open. A lock before that calls it off. A release does nothing here: its port opens only after a
+    /// click (ADR 0020).
     /// </summary>
     public void StartWaitingSoon()
     {
-        if (!parts.HasListener)
+        if (!parts.WaitsAtStart)
             return;
         var asked = Asked();
         lock (_turn)

@@ -1,3 +1,5 @@
+using System.Windows.Media;
+
 namespace Umbrapen.App;
 
 /// <summary>What came of "Add iPad".</summary>
@@ -8,10 +10,10 @@ internal abstract record PairingStart
     }
 
     /// <summary>The agent listens.</summary>
-    /// <param name="Link">The text of the QR code. It holds the secret, so it goes nowhere but the screen.</param>
-    public sealed record Ready(string Link) : PairingStart
+    /// <param name="Code">The finished QR code. It shows the secret, so it goes nowhere but the screen.</param>
+    public sealed record Ready(ImageSource Code) : PairingStart
     {
-        /// <summary>Without the link: a record would print it.</summary>
+        /// <summary>Without the code: a record would print it.</summary>
         public override string ToString() => nameof(Ready);
     }
 

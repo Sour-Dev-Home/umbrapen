@@ -232,7 +232,7 @@ public sealed class CrashTests : IDisposable
     [InlineData("Umbrapen.Injection", "SyntheticPointerSink", LogEvent.CrashedPen)]
     [InlineData("Umbrapen.Session.Sessions", "PenInput", LogEvent.CrashedPen)]
     [InlineData("Umbrapen.Session.Sessions", "SessionServer", LogEvent.CrashedNetwork)]
-    [InlineData("Umbrapen.Network", "PageSocket", LogEvent.CrashedNetwork)]
+    [InlineData("Umbrapen.Network", "PenSocket", LogEvent.CrashedNetwork)]
     [InlineData("Umbrapen.App", "Connection", LogEvent.CrashedNetwork)]
     [InlineData("Umbrapen.Network", "MirrorSocket", LogEvent.CrashedPicture)]
     [InlineData("Umbrapen.Platform.Capture", "ScreenCapture", LogEvent.CrashedPicture)]

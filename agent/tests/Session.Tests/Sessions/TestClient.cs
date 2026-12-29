@@ -29,6 +29,11 @@ internal sealed class TestClient : IPeer, IDisposable
     /// <summary>Where the listener would be. Null by default, as on a transport that doesn't know.</summary>
     public IPAddress? OwnAddress { get; set; }
 
+    /// <summary>Whether somebody still looks after the port. Yes by default.</summary>
+    public Func<bool> IsWatched { get; set; } = () => true;
+
+    public bool MayBeginSession => IsWatched();
+
     /// <summary>Runs when the server hands over a packet.</summary>
     public Action? OnSend { get; set; }
 

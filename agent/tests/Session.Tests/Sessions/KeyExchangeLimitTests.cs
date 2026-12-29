@@ -209,6 +209,8 @@ public sealed class KeyExchangeLimitTests : IDisposable
 
         public byte[]? Last { get; private set; }
 
+        public bool MayBeginSession => true;
+
         public void Send(byte[] datagram) => Last ??= datagram;
 
         public void Accepted() => Count++;

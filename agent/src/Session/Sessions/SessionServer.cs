@@ -564,6 +564,10 @@ internal sealed partial class SessionServer(
         var keyId = _halfOpen.KeyIdOf(channel);
         // Before anything that can fail or refuse it, such as "busy". It can be a code's too.
         _proven.Add(keyId, from);
+        // The connection may be from before the looks stopped, and nothing would end a session that begins now. No answer:
+        // the handshake stays half-open, so that a later packet begins it. A running session isn't touched.
+        if (!from.MayBeginSession)
+            return true;
         if (_code is { } code && code.KeyId.SequenceEqual(keyId))
         {
             // Only a name makes a pairing session active. Until then the handshake stays half-open.

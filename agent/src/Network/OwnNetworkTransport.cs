@@ -15,8 +15,12 @@ namespace Umbrapen.Network;
 /// <param name="remotes">Counts the connections of each address, from the accept until each has ended.</param>
 /// <param name="open">Opens the port.</param>
 /// <param name="time">Times the waits between failures.</param>
+/// <param name="isWatched">
+/// Whether somebody still looks if the port may be open. While not, nobody new gets in, and the port stays. No wait.
+/// </param>
 internal sealed class OwnNetworkTransport(
-    SenderCheck check, RemoteBudgets remotes, Func<IPEndPoint, IListeningSocket> open, TimeProvider time)
+    SenderCheck check, RemoteBudgets remotes, Func<IPEndPoint, IListeningSocket> open, TimeProvider time,
+    Func<bool> isWatched)
     : IConnectionListenerFactory, IConnectionListener
 {
     private const int BrokenAfter = 10;
@@ -210,7 +214,8 @@ internal sealed class OwnNetworkTransport(
                 if (check.IsOutside(remote))
                     Interlocked.Increment(ref _turnedAwayFromOutside);
             }
-            else if (!IsStopping && remote is IPEndPoint { Address: var sender } && remotes.TryConnect(sender))
+            else if (!IsStopping && isWatched() && remote is IPEndPoint { Address: var sender }
+                && remotes.TryConnect(sender))
             {
                 counted = sender;
                 socket.NoDelay = true; // As Kestrel's own transport.

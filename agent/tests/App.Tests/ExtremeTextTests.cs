@@ -6,6 +6,7 @@ namespace Umbrapen.App.Tests;
 /// <summary>Extreme numbers, times and names in the texts that are made without a window.</summary>
 public sealed class ExtremeTextTests
 {
+#if DEBUG
     [Theory]
     [InlineData(1, "1 frame waited", "1 byte,", "1 of them", "paused this program 1 time,", "late 1 time,",
         "1 event came before its", "1 sample, 1 repeat,", "1 sample below")]
@@ -28,6 +29,7 @@ public sealed class ExtremeTextTests
 
         Assert.All(said, text => Assert.Contains(text, notes, StringComparison.Ordinal));
     }
+#endif
 
     [Theory]
     [InlineData("Umbrapen: Waiting for your iPad", "Umbrapen: Waiting for your iPad")]

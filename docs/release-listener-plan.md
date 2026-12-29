@@ -1,17 +1,17 @@
 # What a released Umbrapen listens for
 
-**The plan (2026-12-25). No release listens yet;** the table in part 6 says which steps are built. The decision is in
+**The plan (2026-12-25). Since step 9 (2026-12-29) a release listens for the pen, and nobody but the maintainer may have one yet:** the review of
+steps 7 to 9, the attack test on a release and mirroring are still to come. The table in part 6 says which steps are built. The decision is in
 [ADR 0020](adr/0020-what-a-release-listens-for.md), accepted by the maintainer on that day. "The release" means the PC program that other people install. "The
 development build" is the one used until now.
 
 ## In plain words
 
-Today only the development build can talk to an iPad. It does two jobs through one opening ("port"): it serves the test page for
-Safari, and it takes the pen's connection. The page was only ever a tool, because somebody on the network could change it on its way.
-So the release has neither the page nor the opening.
+The development build does two jobs through one opening ("port"): it serves the test page for Safari, and it takes the pen's connection.
+The page was only ever a tool, because somebody on the network could change it on its way. So the release has no page.
 
-**The release gets the opening back for two jobs: the pen's connection from our app, and the picture of the PC's screen on its way to it.**
-The second one is there only for the moment after somebody at the PC said yes. The page is left out when the program is built, not just
+**The release has the opening for two jobs: the pen's connection from our app (built), and the picture of the PC's screen on its way to it (not
+yet).** The second one is there only for the moment after somebody at the PC said yes. The page is left out when the program is built, not just
 switched off. Whoever asks for anything else gets "not found" and is cut off. It opens only after a click on "Connect iPad" or "Add iPad".
 
 **Can really only our app connect? Nearly: only an iPad that holds a key can do anything.** Any program can knock, and could
@@ -39,24 +39,27 @@ inside the same Wi-Fi, and an automatic check looks inside the very package that
 One TCP port, 47810 (`agent/src/App/ConnectionParts.cs:20`), on one address, open only when
 [ADR 0012](adr/0012-when-and-where-the-agent-listens.md) and "When the port is open" below say so.
 
-| Today, in the development build | In the release |
+| In the development build | In the release |
 |---|---|
-| `/pen`, the pen's WebSocket (`agent/src/Network/PageRequests.cs:34`) | **Stays** |
+| `/pen`, the pen's WebSocket (`agent/src/Network/PenRequests.cs`) | **Stays** |
 | Pairing | **Stays, inside `/pen`.** It is a session like any other, whose key comes from the code (`spec-v0.md` §5). It has no path of its own |
-| `/mirror`, only while an offer waits (`PageRequests.cs:40`) | **Stays, as the second and last path,** and joins after the pen's part is done (steps 14 to 21). See "The second path" below |
-| The page, scripts and styles (`PageRequests.cs:134`, `PageFiles.cs`) | **Gone,** also from the program's code |
-| Rules for browsers about the page (`PageRequests.cs:69`) | Those about the page's own scripts go. "Load nothing", "no framing" and "don't store" stay on the refusal, at no cost |
+| `/mirror`, only while an offer waits (`PenRequests.cs`) | **Stays, as the second and last path,** and joins after the pen's part is done (steps 14 to 21). See "The second path" below |
+| The page, scripts and styles (`PageAnswers.cs`, `PageFiles.cs`) | **Gone,** also from the program's code |
+| Rules for browsers about the page (`SetHeaders` in both) | Those about the page's own scripts go. "Load nothing", "no framing" and "don't store" stay on the refusal, at no cost |
 | Delay figures from the client | Read and thrown away, as today: the release has nothing that counts them (`agent/src/App/Agent.cs:56-61`, `agent/src/Session/Sessions/SessionServer.cs:670`) |
 
 **One answer for every request that is refused:** 404, empty, and the connection is closed. That covers a wrong path, method, `Host`
-or `Origin`, a request with a body, one that isn't a WebSocket, and no free WebSocket. Today these are 400, 403, 404 and 503. The
+or `Origin`, a request with a body, one that isn't a WebSocket, and no free WebSocket. In a development build with its page these are 400, 403, 404 and 503. The
 app loses nothing: the core only learns that a connection closed or never opened
 (`swift/Sources/Umbrapen/Session/Client/FrameTransport.swift`, `TransportEvent`). (For a wrong `Origin` the standard
 [recommends 403][origin]; it doesn't demand it.)
 
 **Two cases get no 404.** A connection too many, over the 32 or over an address's 12, is closed before any request is read
 (`Admit` in `agent/src/Network/OwnNetworkTransport.cs` for the 12; Kestrel itself for the 32). And Kestrel answers a broken or slow request with a
-code of its own; a test lists those.
+code of its own; a test lists those (`RefusalTests`), and so does `spec-v0.md` §6, "Listener".
+
+**Seen while building (2026-12-29): Kestrel's 32 doesn't count an open WebSocket.** Once a connection is a WebSocket it counts only for the 8. So there can be up to 32
+connections and 8 WebSockets beside them. An address's 12 count both.
 
 ### The second path, `/mirror`
 
@@ -71,7 +74,7 @@ code of its own; a test lists those.
   and Wi-Fi at once may use another address for each connection. Its `/mirror` then gets 404 and mirroring doesn't start, while the pen goes on.
 - **What a connection there can do:** nothing, until a packet opens with the offer's key. Another packet closes only its own connection, and the offer stays for the iPad.
 - **The budgets hold for it too:** the first packet counts as one of an unproven sender (`agent/src/Network/MirrorSocket.cs:74`), the limit on
-  WebSocket frames covers both paths (`PageListener.cs:247`), and 10 s without a proof close it. After that the iPad may only answer pictures, one answer for each.
+  WebSocket frames covers both paths (`PenListener.cs`), and 10 s without a proof close it. After that the iPad may only answer pictures, one answer for each.
 
 **The places: 4 WebSockets per address and 8 in all stay.** An iPad with the picture uses two. After a drop its old pen connection can stay for up to 10 s
 (`ListenerLimits.IdleTimeout`), while the pictures' one is given up after 3 s, so one drop fits. A second drop within those 10 s can find no place, and
@@ -95,11 +98,11 @@ in 10 s; if the iPad doesn't get its picture back within the minute, the limits 
 ### The rules without a page
 
 - **`Origin`.** A browser has to send it with every WebSocket, and a page's script can't change it ([source][origin]). Today only
-  the page's own origin gets in (`PageRequests.cs:84`): `http://`, the PC's address and the port. **No page that a release serves has
+  the page's own origin gets in (`PenRequests.cs`): `http://`, the PC's address and the port. **No page that a release serves has
   that origin, because a release serves none,** and the app has to send the same value as today. Two pages can still have it: a development
   page left open in Safari, and one from somebody who took over the PC's address. They get to the door and no further, for want of a key.
   Any program that isn't a browser can send what it likes, as [the standard says][origin].
-- **`Host`.** Must be the PC's address and port, as today (`PageRequests.cs:25`). It stops names that were made to point at the PC.
+- **`Host`.** Must be the PC's address and port, as today (`PenRequests.cs`). It stops names that were made to point at the PC.
 - **Limits.** All stay as they are, in both builds (`agent/src/Network/ListenerLimits.cs`): 32 connections and 8 WebSockets in all, 12
   and 4 per address. Three addresses can fill the connections and two the WebSockets, and one device can claim several addresses.
 - **Budgets before a key is proven, and for key exchanges:** unchanged. **They count packets inside an open WebSocket.** Nothing limits
@@ -121,8 +124,8 @@ a saved key gets a session:
 | A stolen iPad, still paired | Connects after a start, with nobody touching "Connect iPad" | Connects only while the port is open for something else that somebody did: the 10 minutes after a click, "Add iPad", the 2 minutes after a pause or the 10 after a lost connection | As (a), for a fifth of the time |
 
 (b) costs one click and takes away the time in which nobody asked. **It doesn't stop a stolen iPad for good:** in the 10 minutes after a click it can still connect, and only
-removing it on the PC ends its access. The program already has the switch: a build that says it has no listener doesn't wait at
-the start, and "Connect iPad" still works on its own (`agent/src/App/Connection.Waiting.cs:42`). Step 9 gives that switch an honest name. The development build keeps (a). **Ask
+removing it on the PC ends its access. The switch is `ConnectionParts.WaitsAtStart`: a release sets it to false, and "Connect iPad" works
+on its own (`Connection.StartWaiting`). The development build keeps (a). **Ask
 again if Umbrapen ever starts with Windows:** then every start of the PC would count.
 
 ### What the yes to ADR 0018 accepts
@@ -186,12 +189,12 @@ kept, the download is taken down and testers are told. **Old copies can't be swi
 
 ## 2. How the app reaches the PC
 
-**The code.** The PC shows a web address today: `http://`, the PC's address, the port, `/#` and the secret
-(`agent/src/Session/Pairing/PairingLink.cs`, called at `agent/src/App/Connection.cs:92`). The release needs the other form of
+**The code.** A development build shows a web address: `http://`, the PC's address, the port, `/#` and the secret
+(`agent/src/Session/Pairing/PairingLink.cs`, in no release). A release shows the other form of
 [`spec-v0.md`](protocol/spec-v0.md) §5: `UMBRAPEN`, a space, and 74 characters that hold the version, `key_id`, secret, IPv4
-address and port. **The core reads both already** (`swift/Sources/Umbrapen/Session/Pairing/PairingCode.swift`) and the examples
-exist (`docs/protocol/vectors/pairing-codes.json`). **The PC can write it since
-2026-12-28** (`agent/src/Session/Pairing/AppCode.cs`), but nothing in the program calls that yet, so no build shows it.
+address and port (`agent/src/Session/Pairing/AppCode.cs`). `agent/src/App/CodeImage.cs` chooses, and draws the release's inside
+`AppCode.Draw`. **The core reads both** (`swift/Sources/Umbrapen/Session/Pairing/PairingCode.swift`) and the examples
+exist (`docs/protocol/vectors/pairing-codes.json`).
 
 **What the Camera app does with it is tried once and noted; it stops nothing** (decided by the maintainer on 2026-12-25). The plain text that ADR 0019 chose stays,
 also if the Camera app offers a web search for it. **The accepted risk:** somebody who taps that search sends the secret to a search engine. It works once and for 2
@@ -226,14 +229,15 @@ the same search finds those two. Every one is in this table.
 
 | Where | What it is | Sorted | Why |
 |---|---|---|---|
-| `App/ConnectionParts.cs:54-71` | Starting the listener; a release throws | **Moves** | It is the point of this plan. Only the page's folder stays behind |
+| `App/ConnectionParts.cs` | Starting the listener; a release threw | **Moved in step 9** | It is the point of this plan. Only the page's folder and the wait at the start stay behind |
+| `App/CodeImage.cs`, `QrImage.cs` (since step 9) | Drawing the code as a web address | **Stays** | A release draws the code for the app alone |
 | `Platform/CrashReports.cs`; its call is in `App/Agent.cs:81` | Asks Windows to leave the program's memory out of crash reports | **Moves, now** (step 3) | See "Memory in crash reports" below |
 | `App/Agent.cs:56-61` | Counting delays | **Stays** | Measuring is for us. The release then takes no figures from a client |
 | `App/Agent.cs:70-98` | The start options for mirroring and for lost strokes, and the call that turns mirroring on | **The options stay. The call moves:** a release always makes it, with the real screen as the only source | An option that anyone can add to a shortcut isn't an agreement. The question on the PC is |
 | `App/Agent.cs:38, 196`; `App/StrokeFile.cs`, `StrokeLine.cs`, `StrokeLog.cs` | The file of lost strokes | **Stays** | The event log does this for the release, with fewer details |
 | `App/MadeUpPictures.cs` (with `MirrorOption`) | Made-up pictures, and the options' names | **Stays** | Only for tests |
 | `Core/Delay/`: `MirrorTimings.cs`, `MirrorSkip.cs`, `PictureFacts.cs`, `TileFigures.cs`; `Core/Pictures/`: `ChangedTiles.cs`, `PictureTiles.cs`; `Platform/Capture/DesktopRect.cs` (with `DesktopMove`) | Timing each picture, and what its figures say | **Stays** | Measuring is for us. The code that moves names these types, so step 14 cuts these ties first: `MirrorSocket.cs`, `Mirroring.cs` (`MayMakePicture` says why not, as a `MirrorSkip`), `SessionServer.Mirroring.cs`; `IPictureSource.cs`, `ScreenCapture.cs` and `ScreenPictures.cs` (`PictureFacts`); `PictureShrinker.cs` (`ChangedTiles`); `IDesktopFrames.cs` and `DuplicatedMonitor.cs` (the two calls that list what changed) |
-| `Network/PageRequests.cs:14, 38`; `Network/MirrorSocket.cs` | `/mirror` and its connection | **Moves,** in step 16 | "The second path" in part 1 |
+| `Network/PenRequests.cs`; `Network/MirrorSocket.cs` | `/mirror` and its connection | **Moves,** in step 16 | "The second path" in part 1 |
 | `Session/Sessions/`: `BackdropNeed`, `IPictureSource`, `MirrorAgreement`, `Mirroring`, `MirrorQuestion`, `MirrorState`, `PictureBuffers`, `PictureLoss`, `SessionServer.Mirroring` | Agreement, limits, ends, keys | **Moves,** in step 14 | Mirroring needs it |
 | `Platform/Capture/`: `DuplicatedMonitor`, `FrameInfo`, `GraphicsDevice`, `IDesktopFrames`, `OutputPlace`, `ScreenCapture`; `Platform/MainMonitor.cs` | Reading the screen | **Moves,** in step 14 | Mirroring needs it |
 | `Core/Pen/MirrorScope.cs`, `MonitorPlace.cs`; `Core/Pictures/PictureShrinker.cs`; `App/Backdrop.cs`, `PictureJpeg.cs`, `ScreenPictures.cs` | What is shown, and making the pictures | **Moves,** in step 14 | Mirroring needs it |
@@ -243,10 +247,10 @@ the same search finds those two. Every one is in this table.
 
 | What | Sorted |
 |---|---|
-| `Network/PageFiles.cs`, and the part of `PageRequests.cs` that serves files. Existing release builds hold the name `PageFiles` and the text `/index.html` | **Becomes development only,** and the guard looks for it. A folder named `page` beside the program then does nothing |
-| `Session/Pairing/PairingLink.cs`, the code as a web address | **Becomes development only** |
+| `Network/PageFiles.cs`, and the part that serves files, `PageAnswers.cs` since step 7. Release builds before it hold the name `PageFiles` and the text `/index.html` | **Development only since step 7,** and the guard looks for it. A folder named `page` beside the program then does nothing |
+| `Session/Pairing/PairingLink.cs`, the code as a web address | **Development only since step 9,** and the guard looks for it |
 | The delay table: `App/DelayModel.cs`, `DelayFiles.cs`, `DelayNotes.cs`, `DelayRow.cs`, `DelayCells.cs`, `DelayTable.xaml` and `MeasurementsPage.xaml` with their `.cs`. In a release nothing makes the model (`Agent.cs:117`) | **Becomes development only.** `Core/Delay/DelayStats.cs` stays: the pen's code takes it as "none" |
-| "The page for your iPad is missing" (`App/ProblemTexts.cs:36`) | **Development only.** Its number in the event log stays, so that older logs can be read |
+| "The page for your iPad is missing" (`App/ProblemTexts.cs`) | **Gone since 2026-12-29.** Both builds say "one of its files is missing or damaged", because a DLL can stop the listener of either. The number in the event log stays, so that older logs can be read |
 | Mirroring's message formats: `Session/Envelope/PictureChannel.cs`, `Core/Protocol/PictureCodec.cs`, `MirrorOffer` in `Core/Protocol/Message.cs` | **Stays, and is used** from step 16 on. An offer that reaches the PC is dropped (`spec-v0.md` §5, "Mirroring"): only the PC makes one |
 
 **Memory in crash reports.** The flag was made for pictures, so it is only in development builds. **A release gets it too,** because its memory
@@ -325,8 +329,8 @@ So the window comes back only when neither reason holds, and a test does just th
 5. **The only allowed files.** A list of every file in the package. An extra one fails: a page, a script, a `.pdb`.
 6. **Each DLL says "Release".** .NET writes the build's name into the file; the existing release builds have it. This is weak alone: a release built with
    the `DEBUG` symbol still says "Release". Marks 1 to 3 catch that one.
-7. **It is asked.** The listener's tests run on the release's code too, not only on the development build's as today
-   (`scripts/check.sh:115`). They send every path that the development build knows, and a few hundred made-up ones: all get 404. **Then the guard compares:** the
+7. **It is asked.** The tests of the listener and of the window run on the release's code too, since step 9 (`agent_steps` in
+   `scripts/check.sh`). They send every path that the development build knows, and a few hundred made-up ones: all get 404. **Not built yet: the guard compares.** The
    DLLs that were tested and those in the package have the same SHA-256. Whether two builds of one commit come out equal is
    `[NEEDS VERIFICATION: step 10]`; if not, the tests run on the package's own DLLs.
 8. **The .NET inside is the tested one.** The package names [one exact version][dotnet], and the guard compares it with the version that the tests
@@ -360,15 +364,15 @@ The app's core reads both codes, so no new kind of app is needed.
 
 1. Quit the usual Umbrapen. Only one can run, and both use the same list of iPads and settings, so rename the folder first, as in the
    [package test](store-package-test.md#get-ready).
-2. Build the release and run the guard on it. Allow this program's path with `scripts/firewall-allow.ps1`.
-3. **Before the first real code: the Camera app,** once, on a made-up one from the vectors. Write down what it offers. Nothing stops here, whatever it is.
+2. Build the release and run the guard on it (the command is in `agent/README.md`, "Trying a release"). Allow this program's path with `scripts/firewall-allow.ps1`.
+3. **Before the first real code: the Camera app,** once, on a made-up one (`agent/README.md` says how to draw it). Write down what it offers. Nothing stops here, whatever it is.
 4. "Add iPad", scan in the app, "Allow", draw. Pause and resume. Quit and start again: nothing connects until "Connect iPad" is
    clicked, and then the iPad comes back without a code.
 5. On another device, open `http://`, the PC's address and `:47810/` in a browser while the code shows. **An empty page or the browser's own error is right;** any
    word or picture from Umbrapen is wrong.
 6. The event log and "Report a problem" show nothing about measuring, and before step 15 nothing about mirroring. Started with `--mirror-test`, `--mirror-screen` or
    `--log-lost-strokes` it behaves as without. (`--after-problem` does do something: it shows the message after a crash.)
-7. Remove the iPad and quit. Take the rule away with `scripts/firewall-remove.ps1`, delete the folder that the release made, and give the
+7. **After the steps in `agent/README.md`, "Trying a release":** remove the iPad and quit. Take the rule away with `scripts/firewall-remove.ps1`, delete the folder that the release made, and give the
    renamed one its name back. The usual Umbrapen then needs its own rule again, and **the iPad must be paired with it again,** because the app
    remembers one PC only (ADR 0019).
 
@@ -434,10 +438,10 @@ Tests first; each new test is seen to fail once. "Review" is the `security-revie
 | 4 | **The right words beside the code.** **Built on 2026-12-26.** "Point its Camera app at the code" was wrong for the app, and stood in `App/CodePage.xaml` twice. **Only that sentence changes:** "Open the Umbrapen app on your iPad, and scan this code inside the app." What follows it stays: "Don't let anyone else scan it, and stop sharing your screen first." The development build adds: "For the test page, use the Camera app." `#if` doesn't work in XAML, so the code behind the page chooses the sentence | `CodePage.xaml`, `CodePage.xaml.cs` | Both places say the same; the warning still stands there; the words fit in the smallest window with large text; a release doesn't name the Camera app | No |
 | 5 | **The release's code as text.** The PC can write it; no build shows it yet. **Built on 2026-12-28:** it hands the text out as bytes, only while the QR code is drawn, and erases them after. **What it can't erase:** the drawn image, which stays in memory until that memory is used again, also after the window let go of it, and QRCoder's working copies, the same `[NEEDS VERIFICATION]`. What is left for the window is in step 9 | New `agent/src/Session/Pairing/AppCode.cs` | Equal to each valid release code in `pairing-codes.json`; port 0 and an IPv6 address are refused; the bytes that hold the secret are cleared | Yes |
 | 6 | **Take the delay table out of a release.** `#if` doesn't work in XAML, so the page and its button are added from code, as mirroring's page is. **Built on 2026-12-26** | `App/Delay*`, `App/MeasurementsPage*`, `MainWindow.xaml:24`, `HomePage.xaml:89` and `.cs:46`, `WindowModel*.cs`, `WindowPage.cs`, `Agent.cs`, `Umbrapen.App.csproj`; `check_release.py` | The guard's new marks fail on today's release and pass after. A missing control fails (`scripts/tests/test_guards.py`). The development build still shows the button and the table | Yes, for the guard |
-| 7 | **Split the listener:** the port, the limits and `/pen` in one part, everything of the page in another that a release leaves out. New names, because it isn't the page's any more. No change in behaviour but one: **the accept refuses new connections when the last finished look of `Connection` is several seconds old,** because a look that waits for Windows ends nothing in time (finding 4 of the review of ADR 0018, 2026-12-26), with a test | `Network/PageListener.cs`, `PageRequests.cs`, `PageSocket.cs`, `PageFiles.cs`; `check_release.py`; the guard of rule S8 | The existing tests and the own-network check's. Their listener starts from a folder with a page (`agent/tests/Network.Tests/Listening.cs`), which a release won't have, so first that helper learns to start without one, and the page's own tests become development only | With 9 |
-| 8 | **The release's answers:** one 404 for every refused request | The same | Each refusal in part 1 gives the same bytes but for the `Date`; a connection too many is closed without an answer; Kestrel's own answers are listed | With 9 |
-| 8b | **The security review that [ADR 0018](adr/0018-waiting-for-a-paired-ipad.md) asks for itself,** of what is built of it (`App/Connection.Waiting.cs`, "back soon") and of what a release takes over. **Done on 2026-12-26:** the design is safe and nothing critical was found. The mistakes in the code (a double-click that opened the port again, an iPad that came just after a lock or a sleep and stayed, paired iPads taken for new ones) are mended with tests, the maintainer said yes to the eight open details, and the ADR is Accepted. **Left:** the look that ends a wait also waits for Windows (finding 4, a known gap), and the words for a missing file (finding 5, with step 9) | `docs/adr/0018-waiting-for-a-paired-ipad.md`, threats 38 and 39 | What it finds gets a test first | **Yes, this is one** |
-| 9 | **The release listens and shows its code;** the web address leaves it; it doesn't wait at the start (decided). `HasListener` gets a name that says this, such as `WaitsAtStart`: under the old name somebody would "correct" it to true, and the port would open at every start. **Left by step 5, for a release:** the code is drawn inside `AppCode.Draw`, with QRCoder's `byte[]` overload. `PairingStart.Ready` and the model hold only the frozen image: no string, and no binding of the bytes. `QrSecret.Secret` is cleared in a `finally`, which nothing does today. If drawing throws, the code that `ShowPairingCode` made is ended. `Ready.ToString` still tells nothing, and `Page = Code` still comes before the image is shown | `App/ConnectionParts.cs`, `Connection.cs`, `Connection.Waiting.cs`, `OpenPort.cs`, `ProblemTexts.cs`, `QrImage.cs`, `PairingStart.cs`, `WindowModel.cs`, `CodePage.xaml`; `Session/Pairing/PairingLink.cs`, `QrSecret.cs`; `scripts/check.sh` | The tests of the listener and of `Connection` in both kinds of build; `Only_a_development_build_has_a_listener` (`WaitingTests.Failures.cs:116`) becomes "only a development build waits at the start"; a release opens nothing at the start and opens on "Connect iPad"; its code holds no `:`, `/`, `.` or `@`; the core pairs with a release code and draws. The image is frozen, and read back it holds `AppCode`'s text; in a release `Ready` and the model have no text or bytes of the code; the secret's array is zero after drawing, also when that throws, and then the code no longer pairs; `Ready` prints only its name; the page is `Code` when the image arrives | **Yes, all of 7 to 9 together** |
+| 7 | **Split the listener:** the port, the limits and `/pen` in one part, everything of the page in another that a release leaves out. New names, because it isn't the page's any more. No change in behaviour but one: **the accept refuses new connections when the last finished look of `Connection` is several seconds old,** because a look that waits for Windows ends nothing in time (finding 4 of the review of ADR 0018, 2026-12-26), with a test. **Built on 2026-12-29:** `PenListener`, `PenRequests` and `PenSocket` in every build, `PageAnswers` and `PageFiles` in development builds only. "Several seconds" is over 5 (`Connection.WatchedForUs`). It counts from the beginning of the look, so one that waited long for Windows doesn't count, and one that failed neither. After a sleep nobody gets in before the first look | `Network/PageListener.cs`, `PageRequests.cs`, `PageSocket.cs` (their names until this step), `PageFiles.cs`; `check_release.py`; the guard of rule S8 | The existing tests and the own-network check's. Their listener starts from a folder with a page (`agent/tests/Network.Tests/Listening.cs`), which a release won't have, so first that helper learns to start without one, and the page's own tests become development only | With 9 |
+| 8 | **The release's answers:** one 404 for every refused request. **Built on 2026-12-29** for every listener without the page. Kestrel's own answers are listed in [`spec-v0.md`](protocol/spec-v0.md) §6, "Listener". New with it: the path is compared letter by letter as it was sent, in every build | The same | Each refusal in part 1 gives the same bytes but for the `Date`; a connection too many is closed without an answer; Kestrel's own answers are listed | With 9 |
+| 8b | **The security review that [ADR 0018](adr/0018-waiting-for-a-paired-ipad.md) asks for itself,** of what is built of it (`App/Connection.Waiting.cs`, "back soon") and of what a release takes over. **Done on 2026-12-26:** the design is safe and nothing critical was found. The mistakes in the code (a double-click that opened the port again, an iPad that came just after a lock or a sleep and stayed, paired iPads taken for new ones) are mended with tests, the maintainer said yes to the eight open details, and the ADR is Accepted. **Left:** the look that ends a wait also waits for Windows (finding 4: since step 7 nobody new gets in meanwhile, but whoever connected just before stays). The words for a missing file (finding 5) came with step 9 | `docs/adr/0018-waiting-for-a-paired-ipad.md`, threats 38 and 39 | What it finds gets a test first | **Yes, this is one** |
+| 9 | **The release listens and shows its code;** the web address leaves it; it doesn't wait at the start (decided). `HasListener` gets a name that says this, such as `WaitsAtStart`: under the old name somebody would "correct" it to true, and the port would open at every start. **Left by step 5, for a release:** the code is drawn inside `AppCode.Draw`, with QRCoder's `byte[]` overload. `PairingStart.Ready` and the model hold only the frozen image: no string, and no binding of the bytes. `QrSecret.Secret` is cleared in a `finally`, which nothing does today. If drawing throws, the code that `ShowPairingCode` made is ended. `Ready.ToString` still tells nothing, and `Page = Code` still comes before the image is shown. **Built on 2026-12-29, all of it,** and for both kinds of build alike but for the code's text, which in a development build is a string. **What stays in memory:** the image, its shapes and QRCoder's own working copies, as step 5 says. **Known, and left so:** the words for a missing file are for one that the listener needs. Without `QRCoder.dll` the code can't be drawn, and Umbrapen ends with the message after a crash; the code pairs nobody then. **Also known:** while Windows takes over 5 s for a look, nobody new gets in, and only the first page says so ("Not ready for your iPad"). Beside a code nothing does: those words follow rules of their own (`WindowModel.KeptOut.cs`). **Reviewed on 2026-12-29,** nothing critical or important, and the small findings mended. **Not tried by hand** (step 12) | `App/ConnectionParts.cs`, `Connection.cs`, `Connection.Waiting.cs`, `OpenPort.cs`, `ProblemTexts.cs`, `QrImage.cs`, `PairingStart.cs`, `WindowModel.cs`, `CodePage.xaml`; `Session/Pairing/PairingLink.cs`, `QrSecret.cs`; `scripts/check.sh` | The tests of the listener and of `Connection` in both kinds of build; `Only_a_development_build_has_a_listener` (`WaitingTests.Failures.cs:116`) becomes "only a development build waits at the start"; a release opens nothing at the start and opens on "Connect iPad"; its code holds no `:`, `/`, `.` or `@`; the core pairs with a release code and draws. The image is frozen, and read back it holds `AppCode`'s text; in a release `Ready` and the model have no text or bytes of the code; the secret's array is zero after drawing, also when that throws, and then the code no longer pairs; `Ready` prints only its name; the page is `Code` when the image arrives | **Yes, all of 7 to 9 together** |
 | 10 | **The package, with one exact version of .NET inside, and its guard** (part 4). **Written on 2026-12-27:** the package and the guard on the finished file ([how to](../agent/packaging/release/README.md)). **Not to be uploaded yet:** `package store` refuses until a committed switch says that all six conditions of [ADR 0012](adr/0012-when-and-where-the-agent-listens.md) are met. Since 2026-12-28 the guard refuses the mark and the identity of rule F6's test package. It compares each file with the release, and for the Store asks for the recorded full check of the same tree. **Left:** checks 2, 3, 6 and 7 of part 4. The tests run on a development build, so nothing shows yet that the packaged DLLs are tested ones. **Also left, before testers get a package:** the logos in all sizes and without a plate, which need a `resources.pri`, and the guard must learn to check that file | `agent/packaging/release/`, `check_package.py`, `msix_files.py`, `Umbrapen.App.csproj`, `check_release.py`, `check.sh` | Made-up packages, each with one thing wrong: another .NET than the tested one, a page, a `.pdb`, `/mirror` in another DLL than the network's, one single development DLL, a release built with the `DEBUG` symbol, an unknown start option, a DLL that wasn't the tested one, the test package's mark | Yes |
 | 11 | **Notice a fix. It must exist before testers get a release:** the release brings its own .NET, and nothing in `check.sh package` notices that a newer one with a fix is out. A script compares what the last release holds with the newest: .NET, NSec with libsodium, QRCoder. It runs **once a week** and at each security notice, not only before a release. The maintainer owns it; an agent may run it and prepares the update. **The maintainer also subscribes** to [Microsoft's .NET announcements][dotnet], from written steps. **They come as all of `dotnet/announcements`, not only security:** the page names no way to get the security ones alone, but they have a label of their own. A serious fix starts the 7 days. **Written on 2026-12-28:** `scripts/dev/look_for_fixes.py` and [when a fix comes out](when-a-fix-comes-out.md). Its first real run, on the same day, read every list. **Left:** the maintainer's subscription; trying the way to ship a fix once | `scripts/dev/look_for_fixes.py`; `DEPENDENCIES.md`; `docs/when-a-fix-comes-out.md` | An old version in a made-up release is reported; a list that can't be read is a failure, not "all fine" | Yes |
 | 12 | The maintainer tries it, the pen alone (part 4) | — | — | — |
@@ -445,15 +449,15 @@ Tests first; each new test is seen to fail once. "Review" is the `security-revie
 | | **The pen's path is finished here. Mirroring begins** | | | |
 | 14 | **Mirroring's inner parts join a release,** without a way to start them: agreement, limits, ends, capture, pictures. First the ties to `MirrorTimings` and the other types of measuring are cut (part 3), so that measuring stays behind | The files of part 3 marked "step 14"; `check_release.py` | Their tests run in a release build too; nothing in a release calls `EnableMirroring`; the guard still forbids the question, the sign and `/mirror`, and finds each other way to capture in a made-up DLL (checks 9 and 10) | Yes |
 | 15 | **It starts from the window and the tray menu,** by the question each time. The window is kept out of captures from the question to the end (part 3). A refused crash flag says "Mirroring is off" and the pen works. The one call to `EnableMirroring` moves into `AgentWiring`. **Mirroring ends 10 minutes after the pause, not 60, in every build,** and the question says "for 10 minutes more" in place of "for an hour" | `Session/Sessions/MirrorAgreement.cs` (`EndAfterPausedUs`); `docs/protocol/spec-v0.md:507` and `agent/README.md:272`, which say an hour and 70 minutes; `App/Agent.cs`, `AgentWiring.cs`, `CaptureRule.cs`, `MainWindow.Mirroring.cs`, `WindowModel.Mirroring.cs`, `MirrorQuestionPage.xaml`, `MirrorSign.xaml`, `TrayIcon.cs`, `App.xaml.cs`, `Umbrapen.App.csproj` | A touch just before the 10 minutes after the pause goes on, one just after them brings nothing back (`MirrorLimitsTests`); the method in `AgentWiring` sets the sign, the reach and the report of a loss, and is the only caller; a code closes and the question opens at once: the window stays out; the guard fails when a part of check 9 is missing; a release offers the button without any option, and no option changes anything; the window is out of captures before the question and until the end, paused and away included, and back in after it; a refusal keeps mirroring off; the question doesn't name a test page | Yes |
-| 16 | **`/mirror` in the release's listener:** the one 404 without an offer, and only the address of the pen session gets further | `Network/PageRequests.cs`, `MirrorSocket.cs`; `Session/Sessions/` for the address; `check_release.py`; `docs/protocol/spec-v0.md:477-480`, which says "behind a start option" and "A release has no `/mirror`" | The same bytes as for a made-up path, without an offer, when it is taken and after each end; another address gets 404 while an offer waits, and the iPad still gets through; the address is that of the session's last valid packet, also after it changed; the guard allows `/mirror` in the network's DLL only | Yes |
+| 16 | **`/mirror` in the release's listener:** the one 404 without an offer, and only the address of the pen session gets further | `Network/PenRequests.cs`, `MirrorSocket.cs`; `Session/Sessions/` for the address; `check_release.py`; `docs/protocol/spec-v0.md:477-480`, which says "behind a start option" and "A release has no `/mirror`" | The same bytes as for a made-up path, without an offer, when it is taken and after each end; another address gets 404 while an offer waits, and the iPad still gets through; the address is that of the session's last valid packet, also after it changed; the guard allows `/mirror` in the network's DLL only | Yes |
 | 17 | **The core takes an offer from a release** and shows made-up pictures | `agent/tests/Network.Tests/SwiftCore` | The mirroring tests of the core and the agent, on the release's code | No |
 | 18 | **What ADR 0016 still owes:** no known test picture in a file, log or error; two drops within 10 s; the help text; lower quality on weak Wi-Fi, only if the pen's network time (p95) there rises by over 5 ms | New tests; a page for the help text | They are the tests | Yes, for the tests about leaks |
 | 19 | **The security review of mirroring in a release,** all of 14 to 18 together, with rows 31 to 37 of the threat model and rule 7a of the reviewer | — | What it finds gets a test first | **Yes, this is one** |
 | 20 | The maintainer tries mirroring with the app: the list of part 3 on a release, the figures and the film with a development build, which can be done any time before | `agent/README.md`, whose steps are written for the Safari page and need the app's words first | — | A result that ADR 0016 calls a reason to stop, stops the release |
 | 21 | The attack test on the whole release, parts A and B, with `/mirror` (part 5) | `agent/tests/Attack/` | The controls of part 5 | Results are looked at |
 
-That all tests build and pass as a release is `[NEEDS VERIFICATION: step 9's first run]`; `check.sh` has only run them in the
-development build.
+The tests of the listener and of the window pass as a release (2026-12-29), and `check.sh` runs them so. The other test projects run in the
+development build alone; what a release leaves out of `src/Session` and `src/Core` is mostly mirroring and measuring.
 
 **Only the maintainer can:** subscribe to `dotnet/announcements`; say yes to showing their real screen, on the day (step 20); scan with the Camera app and the iPad; run the firewall script as administrator; part B with a second
 device; everything at Apple and at Microsoft; the yes at the end.

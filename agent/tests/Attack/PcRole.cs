@@ -21,8 +21,8 @@ internal sealed class PcRole : IDisposable
     private readonly PcWorld _controlWorld = new();
     private readonly SessionServer _server;
     private readonly SessionServer _controlServer;
-    private readonly PageListener _listener;
-    private readonly PageListener _control;
+    private readonly PenListener _listener;
+    private readonly PenListener _control;
     private WatchedPort? _port;
     private long _ticks;
     private double _droppedByQueue;
@@ -36,14 +36,16 @@ internal sealed class PcRole : IDisposable
             _controlWorld, _controlWorld, _controlWorld, _controlWorld, _controlWorld);
         var pc = new PcAddresses();
         pc.Set([TestNetwork.Pc, TestNetwork.PcSecond]);
-        _listener = PageListener.Start(
+        var page = PageAnswers.Read(pageFolder);
+        _listener = PenListener.Start(
             new IPEndPoint(TestNetwork.Pc, TestNetwork.Port),
-            new SenderCheck(TestNetwork.Pc, new LocalSubnet(TestNetwork.Pc, TestNetwork.PrefixBits), pc), pageFolder,
-            _server, _world, open: address => _port = new WatchedPort(ListeningSocket.Open(address)));
-        _control = PageListener.Start(
+            new SenderCheck(TestNetwork.Pc, new LocalSubnet(TestNetwork.Pc, TestNetwork.PrefixBits), pc),
+            _server, _world, () => true, open: address => _port = new WatchedPort(ListeningSocket.Open(address)),
+            page: page);
+        _control = PenListener.Start(
             new IPEndPoint(TestNetwork.Pc, TestNetwork.ControlPort),
             new SenderCheck(TestNetwork.Pc, new LocalSubnet(TestNetwork.Outside, TestNetwork.PrefixBits), pc),
-            pageFolder, _controlServer, _controlWorld);
+            _controlServer, _controlWorld, () => true, page: page);
     }
 
     /// <summary>Runs until the container ends.</summary>

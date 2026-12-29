@@ -33,7 +33,8 @@ internal static class ProblemTexts
         ConnectionProblem.FirewallMissing or ConnectionProblem.FirewallMissingInStore => LogEvent.FirewallMissing,
         ConnectionProblem.FirewallOther => LogEvent.FirewallOther,
         ConnectionProblem.PortTaken => LogEvent.PortTaken,
-        ConnectionProblem.NoPage => LogEvent.NoPage,
+        // Its older name, and the number that logs have for it.
+        ConnectionProblem.MissingFile => LogEvent.NoPage,
         ConnectionProblem.NetworkChanged or ConnectionProblem.NetworkChangedWhileWaiting => LogEvent.NetworkChanged,
         ConnectionProblem.NotAccepting => LogEvent.NotAccepting,
         _ => throw new ArgumentOutOfRangeException(nameof(problem)),
@@ -62,10 +63,10 @@ internal static class ProblemTexts
             "Another rule in Windows Firewall is in the way. An administrator has to remove it: see \"Windows Firewall\" in Umbrapen's instructions. Then try again.",
         ConnectionProblem.PortTaken =>
             $"Another program uses the port that Umbrapen needs ({ConnectionParts.Port}). Close it, or restart Windows, and try again.",
-        ConnectionProblem.NoPage =>
-            "This copy of Umbrapen isn't complete: the page for your iPad is missing. Please get a new copy of Umbrapen.",
+        ConnectionProblem.MissingFile =>
+            "This copy of Umbrapen isn't complete: one of its files is missing or damaged. Please get a new copy of Umbrapen.",
         ConnectionProblem.NetworkChanged =>
-            "The network changed, so your iPad was disconnected. Connect it again with a new code.",
+            "The network changed, so your iPad was disconnected. Choose Connect iPad. If it doesn't come back, choose Add iPad and scan the code. It stays paired.",
         ConnectionProblem.NetworkChangedWhileWaiting =>
             "The network changed, so Umbrapen stopped waiting for your iPad. Choose Connect iPad to wait again.",
         ConnectionProblem.NotAccepting =>

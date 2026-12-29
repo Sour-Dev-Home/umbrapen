@@ -289,7 +289,7 @@ starts with a `kind` byte; an unknown kind or a wrong length is dropped and coun
 **Pairing:**
 1. The PC shows a QR code holding its address, a random `key_id` and a 256-bit secret. It expires after 2 minutes.
    **In development builds** its text is the address, `#`, and 49 bytes in base64url without padding: the version (1),
-   `key_id` and the secret. **In a release** (no build shows it yet) it isn't a web address or any other link, for
+   `key_id` and the secret. **In a release** it isn't a web address or any other link, for
    the native app alone (threat 14, ADR 0019); see "The release's pairing code" below.
 2. The client runs the handshake with that secret as the PSK. **The first session to become active spends the secret:**
    in one atomic step the agent deletes it and discards every other half-open handshake for that `key_id`. Until the
@@ -774,16 +774,33 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
 `[NEEDS VERIFICATION: positions on a second monitor left of or above the main one]`
 
 **What the parts around the session server must do**. Each needs a test:
-- **Listener** (built: `PageListener`, for the Safari page; started by `Connection`, below). Kestrel without a host or
+- **Listener** (built: `PenListener`; the Safari page's part is `PageAnswers`; started by `Connection`, below). Kestrel without a host or
   logger, plain HTTP/1.1, on one IPv4 address that its caller gives, never a wildcard, IPv6 or the loopback address. The
   caller still has to call `Tick` at least every 100 ms.
   - **Who is answered:** a sender outside the local subnet (`LocalSubnet`), or with an address of the PC itself, is reset
-    at the accept, before a byte of it is read ([rules S1 to S9](../own-network-check.md#the-rules)).
+    at the accept, before a byte of it is read ([rules S1 to S9](../own-network-check.md#the-rules)). So is everybody
+    while the last finished check of the port ("When the port is open") is over 5 s old, counted from its beginning.
+    **Then no session begins on an open connection either** (`IPeer.MayBeginSession`), neither a pen session nor a pairing: its
+    first sealed packet gets no answer, also not "busy", and the handshake stays half-open for the rest of its 5 s. A running
+    session goes on. Once a check has ended in time, the client's next `Hello` begins the session, or its next try does.
     `Host` must be the listener's own address and port; the WebSocket at `/pen` also needs that `Origin`. A
     `LocalSubnet` is IPv4 only and refuses a prefix shorter than 16 bits
     `[NEEDS VERIFICATION: that no home network uses a shorter one]` or longer than 30.
-  - **What is served:** the page's `.html`, `.js` and `.css` files, read once at the start, with headers that forbid
+  - **What is served,** in development builds only: the page's `.html`, `.js` and `.css` files, read once at the start, with headers that forbid
     framing, caching and anything from elsewhere. Request bodies are refused and compression is never agreed on.
+  - **What a refused request gets** from a listener without the page, as in every release: always the same empty 404, but
+    for its `Date`, and the end of the connection. It doesn't say why: a wrong path, method, `Host` or `Origin`, a body, no
+    WebSocket, or no free one. Paths are compared letter by letter as they were sent, so `/PEN`, `/%70en` and `/pen?a` are
+    refused too. A development build's page gets 403, 400, 404 or 503. Three cases differ:
+    - **A connection too many,** over the 32 or an address's 12, is closed without an answer, as is every sender that the
+      accept refuses.
+    - **A connection on which nothing is said** is closed after 10 s, also without an answer.
+    - **Kestrel itself answers** what it can't read, before our code hears of it, also empty and with the end of the
+      connection (`RefusalTests` holds the list): 400 for a request that is none, for a missing, doubled or impossible `Host`, a zero
+      byte in the path, or a bad header or length; 405 for `*` with another method than `OPTIONS`, and for a
+      name and a port as the target, such as `GET a.example:80`; 408 for headers that take over 5 s;
+      414 for a line over 2,048 bytes; 431 for headers over 8,192 bytes or over 32 of them; 505 for another HTTP version. The
+      start of HTTP/2 gets HTTP/2's own goodbye.
   - **Messages:** one binary WebSocket message is one datagram. A text message or one above 1,200 bytes closes the
     connection, as does 10 s without a whole message. Each connection's messages are handled one at a time. A
     connection's outgoing queue holds 64 packets and then drops. Every WebSocket frame counts, pings, pongs and
@@ -793,7 +810,8 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
     second (burst 8), also charged to its address (40 and 40) and to everyone (1,000 and 1,000); reconnecting resets
     only the first. What is over a budget is dropped unread. A WebSocket still unproven after 10 s is closed.
   - **Senders:** only those that passed the check are counted, from the accept until the connection ends. Each address may
-    hold 12 of the 32 connections and 4 of the 8 WebSockets. At most 256 addresses are remembered; the one unused for longest, with nothing open, goes first.
+    hold 12 of the 32 connections and 4 of the 8 WebSockets. An open WebSocket no longer counts among the 32, which are Kestrel's, but
+    among its address's 12. At most 256 addresses are remembered; the one unused for longest, with nothing open, goes first.
   - **Key exchanges** are limited by the session server, after the repeat and key lookups and the tag check, before
     the exchange: 4 a second (burst 8) per `key_id` and 50 a second (burst 40) overall. So an unknown `key_id`, a
     wrong secret, a repeat (5 s, 8 per `key_id`) and an active session's own packets are never charged.
@@ -831,8 +849,8 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   minutes (2, when a lock, another user, a sleep, a gap in the ticks or an administrator prompt came since) and none was
   newly paired in the last 2. Resuming opens it again for up to 2 minutes, on the same address and after the same
   checks, when an iPad was connected at the pause and is still paired. A resume within the same second leaves the port
-  open, because closing it would tell the iPad to forget its key. **Waiting for a paired iPad** (ADR 0018): at the start
-  and on "Connect iPad" the port opens after the same checks for 10 minutes, when a device is paired. The pairing code is
+  open, because closing it would tell the iPad to forget its key. **Waiting for a paired iPad** (ADR 0018): on "Connect iPad", and
+  in development builds at the start too (`WaitsAtStart`; ADR 0020), the port opens after the same checks for 10 minutes, when a device is paired. The pairing code is
   deleted first, also a used one, so only a saved key gets an answer. It ends when a device connects (the 10 minutes after a
   lost connection then apply), and for good with a pause, a lock, a sleep, a gap in the server's ticks, "Add iPad", "Stop waiting" or the
   removal of the last device. A device that connects after a lock, a sleep or such a gap ended it, and before the next

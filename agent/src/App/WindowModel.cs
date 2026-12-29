@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Windows.Media;
 using Umbrapen.Core;
 using Umbrapen.Platform;
 using Umbrapen.Session.Pairing;
@@ -168,8 +169,8 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         }
     }
 
-    /// <summary>The text of the QR code, only while it is shown.</summary>
-    public string? CodeText { get; private set => Set(ref field, value); }
+    /// <summary>The finished QR code, only while it is shown. The window never has its text.</summary>
+    public ImageSource? Code { get; private set => Set(ref field, value); }
 
     public int SecondsLeft { get; private set => Set(ref field, value); }
 
@@ -269,15 +270,18 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         var names = Distinct(devices);
         DeviceRow[] rows = [.. devices.Select((d, i) => new DeviceRow(d.KeyId, names[i], Detail(d, d == connected)))];
         var connectedName = connected is null ? null : names[devices.TakeWhile(d => d != connected).Count()];
+        // Once, so that the title and the words below it agree.
+        var isHeldUp = _connection.IsHeldUp;
         Status = status.IsPaused ? "Paused"
             // The device chose its name, so our own word comes first.
             : connectedName is not null ? $"Connected: {connectedName}"
+            : isHeldUp ? HeldUpTitle
             : _connection.IsOpen || _connection.IsWaiting ? "Waiting for your iPad"
             : "Not connected";
         if (!rows.SequenceEqual(Devices))
             Devices = rows;
-        FollowWaiting();
-        FollowHome(connectedName);
+        FollowWaiting(isHeldUp);
+        FollowHome(connectedName, isHeldUp);
         if (PenHint is not null && !Guard.IsPenInUse())
             PenHint = null;
         FollowPairing(status, devices);
@@ -322,7 +326,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
                 _sessionsBefore = _server.Status.Sessions;
                 // The page first: it keeps the window out of captures before the code is in the window.
                 Page = WindowPage.Code;
-                CodeText = ready.Link;
+                Code = ready.Code;
                 break;
             case PairingStart.Refused refused:
                 Explain(refused.Why);
@@ -345,7 +349,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     public void GoHome()
     {
         _question = null;
-        CodeText = null;
+        Code = null;
         PenHint = null;
         CancelMirrorQuestion();
         _server.HidePairingCode();
@@ -492,7 +496,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
 
         _question = request;
         _askedUs = _clock.NowMicros;
-        CodeText = null;
+        Code = null;
         DeviceName = request.DeviceName;
         Page = WindowPage.Question;
     }
@@ -574,7 +578,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
             CountdownText = $"Works for another {SecondsLeft} {(SecondsLeft == 1 ? "second" : "seconds")}";
             if (step == PairingStep.None)
             {
-                CodeText = null;
+                Code = null;
                 Page = status.PairingFailed ? WindowPage.Failed
                     // The code has done its work.
                     : IsBack ? WindowPage.Home
