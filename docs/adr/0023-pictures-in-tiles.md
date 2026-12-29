@@ -4,7 +4,7 @@
   sends tiles to a client that says it takes them ("Step 3 as built"). Step 4, the iPad's half, is written: the pieces ran
   on the maintainer's iPad with two test builds on 2026-12-28 ("Step 4 as written"). Its checks by hand were fine on 2026-12-29, with a development build.
   Step 1 is built too: its shrinking was measured with made-up pictures (row 1 of the steps) and it was reviewed for security, both on
-  2026-12-27. It hasn't run on a real screen or graphics card yet. Nothing was tried for this record itself
+  2026-12-27. Since then it ran on the maintainer's real screen, in step 4's checks by hand of 2026-12-29. Nothing was tried for this record itself
 - **Decided by the maintainer:** tiles are the main goal for the picture (2026-12-26). Marked **M** below, yes to both on 2026-12-27: packet
   sizes are rounded up to a few steps, and the picture gets sharper at rest. The rest is the implementation's
 - Reviewed for security on 2026-12-26, as a design: nothing critical, 6 important and 11 minor points, all worked in below. Each step

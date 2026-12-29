@@ -4,8 +4,8 @@ namespace Umbrapen.Platform;
 
 /// <summary>
 /// What Windows may put into a report about a crash of this program (ADR 0016, "Memory and disk"). Asked for in every
-/// build: the memory holds the keys of paired iPads and, for a while, the code's secret, and in a development build
-/// pictures of the screen (docs/release-listener-plan.md, "Memory in crash reports").
+/// build: the memory holds the keys of paired iPads, for a while the code's secret, and pictures of the screen while an
+/// iPad shows it (docs/release-listener-plan.md, "Memory in crash reports").
 /// <para>A value is Windows' answer. Only asking makes one that says yes, so nobody can hand on a yes of their own; the
 /// default is a refusal.</para>
 /// </summary>

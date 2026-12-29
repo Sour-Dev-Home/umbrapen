@@ -22,7 +22,8 @@ namespace Umbrapen.App.Tests;
 public sealed partial class WindowModelTests
 {
     private const string Sees = "iPad sees this screen.";
-    private const string Paused = "Paused. A touch on the iPad shows this screen again.";
+    // Not only "Paused", which the window says when the pen is off: here a touch still brings the picture back.
+    private const string Paused = "Picture paused. A touch on the iPad shows this screen again.";
     private const string LostPaused =
         "iPad lost while paused. If it is back within a minute, a touch on it shows this screen again.";
 

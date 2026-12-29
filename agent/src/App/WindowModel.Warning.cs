@@ -33,8 +33,13 @@ internal sealed partial class WindowModel
         FollowWarning();
     }
 
-    // Before the question's page is open, so that nothing of the one before counts.
-    private void WarningIsNew() => (_warning, _warningSinceUs) = (WarningPlace.Unknown, _clock.NowMicros);
+    // While no question's page is open, before one and after one, so that nothing of the one before counts. At once, not
+    // only at the next Refresh.
+    private void WarningIsNew()
+    {
+        (_warning, _warningSinceUs) = (WarningPlace.Unknown, _clock.NowMicros);
+        (MayAllow, MayShowMonitor) = (false, false);
+    }
 
     private void FollowWarning()
     {

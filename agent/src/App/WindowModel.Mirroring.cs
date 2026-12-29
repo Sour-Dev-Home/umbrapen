@@ -255,7 +255,7 @@ internal sealed partial class WindowModel
     // Before the offer, and after the end until the connection is cut, the iPad counts as seeing the screen.
     private static string InWords(MirrorState state) => state switch
     {
-        MirrorState.Paused => "Paused. A touch on the iPad shows this screen again.",
+        MirrorState.Paused => "Picture paused. A touch on the iPad shows this screen again.",
         MirrorState.Away => "iPad lost. It sees this screen again if it is back within a minute.",
         MirrorState.AwayPaused =>
             "iPad lost while paused. If it is back within a minute, a touch on it shows this screen again.",

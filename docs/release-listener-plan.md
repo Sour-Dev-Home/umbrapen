@@ -83,9 +83,10 @@ connections and 8 WebSockets beside them. An address's 12 count both.
   WebSocket frames covers both paths (`PenListener.cs`), and 10 s without a proof close it. After that the iPad may only answer pictures, one answer for each.
 
 **The places: 4 WebSockets per address and 8 in all stay.** An iPad with the picture uses two. After a drop its old pen connection can stay for up to 10 s
-(`ListenerLimits.IdleTimeout`), while the pictures' one is given up after 3 s, so one drop fits. A second drop within those 10 s can find no place, and
-the iPad then waits some seconds. More places would also be more for a removed iPad or a stranger to hold. Step 18 tests two drops
-in 10 s; if the iPad doesn't get its picture back within the minute, the limits are looked at again.
+(`ListenerLimits.IdleTimeout`), while the pictures' one is given up after 3 s, so one drop fits. **A second drop within those 10 s fits too, exactly**
+(tested in step 18, 2026-12-29, `MirrorSocketTests.Drops.cs`): the two old pen connections and the new pair are all 4. The old pictures' connection gives its place back as soon as
+the new session begins. A third drop, or another try of the app that stays open, finds no place until the oldest is 10 s silent, so the iPad waits some seconds then, well within the
+minute. More places would also be more for a removed iPad or a stranger to hold, so the limits stay.
 
 ### Who sees or causes what
 
@@ -308,11 +309,15 @@ So the window comes back only when neither reason holds, and a test does just th
 | The steps by hand with the real screen: every end, the pause, lost connections, the lock, an administrator prompt, a change of resolution, **and that Umbrapen's window isn't in the picture,** for which nothing else is proof | Run once on 2026-12-23 without a list of answers; the window's step was confirmed that day. They were written for the Safari page | 20, with the app |
 | The two limits: opening a picture takes at most 4 ms (median), and the pen's network time (p95) rises by at most 5 ms | Never checked. A release measures nothing, so this takes a development build. The pen's figure is also taken on weak Wi-Fi, before step 18 | 20 |
 | At most 100 ms from the PC's light to the iPad's, on film | 61 ms with made-up pictures; not known for the real screen | 20 |
-| **Lower picture quality on weak Wi-Fi,** which the maintainer chose on 2026-12-22 | **Not built** (ADR 0016, step 7). The release may go out without it, unless the pen's network time (p95) on weak Wi-Fi rises by over 5 ms (decision 8) | 18, if so |
-| A test that no file, log or error holds a known test picture (threat 35) | Not built | 18 |
-| A help text: an interview may forbid a second screen, and people in a call don't see the sign | Not written | 18 |
+| **Lower picture quality on weak Wi-Fi,** which the maintainer chose on 2026-12-22 | **Open, and not built** (ADR 0016, step 7). The release may go out without it, unless the pen's network time (p95) on weak Wi-Fi rises by over 5 ms (decision 8). Nobody has measured that yet, and nothing is built before: the maintainer measures it with a development build and the app | 20 measures; built after that, if so |
+| A test that no file, log or error holds a known test picture (threat 35) | **Built on 2026-12-29,** in both kinds of build (`NoPictureLeftTests`, `NobodyWritesPicturesTests`, `CrashProcessTests`). It can't look at Windows' own crash reports, nor at the page file | 18 |
+| A help text: an interview may forbid a second screen, and people in a call don't see the sign | **Written on 2026-12-29:** [showing your PC's screen](showing-your-screen.md). The maintainer approved the words on that day. **Open: linking it.** So far nothing links to it, neither the program nor the website. The names of the app's buttons in it need a look at the app | 18 |
+| Whether Windows' crash reports leave out the memory of .NET, of the encoder and of Direct3D too (ADR 0016, "Memory and disk") | Not verified. Windows takes the setting, and mirroring stays off without it | Open |
+| A click of the pen at the place of the sign, and whether the sign is really missing from the pictures (ADR 0016, "Chosen") | Not tried on an iPad | 20 |
+| Which causes end the capture and how soon: a lock, an administrator prompt, a change of mode, a full-screen program (ADR 0016, "Capture") | Not known. Every one ends mirroring, so this is about comfort, not safety | 20 |
 | The sign with the Magnifier, which people need to see, and with Remote Desktop: it may be missing there | Not tried. **If the Magnifier hides it, the maintainer decides before the release:** the sign goes back into captures, or mirroring doesn't start while the Magnifier runs | 20 |
 | A PC with two graphics cards, where the capture may fail | Not tried. It ends with a message and the pen goes on | Testers |
+| An altered iPad that is paired shows, drops and returns about once a second for as long as the yes holds (row 36 of the threat model) | **Known, and no cap now,** because an ordinary bad Wi-Fi would hit it. About 24 to 56 MB of buffers are made anew each time, by the code. **Not measured:** the program's memory, and whether the pen and Windows stay quick meanwhile. The attack test or a measurement of its own should look at it | 21, or a measurement |
 | How long mirroring may go on | Decided again on 2026-12-25: it ends 10 minutes after the pause, not 60 (decision 7). **Built on 2026-12-29** | 15 |
 | The iPad wipes the picture when the app is hidden, paused or cut off | The app's own step 14 ([plan](native-app-plan.md)) | 20 |
 | Remote control | Doesn't exist, so "never both" isn't touched | — |
@@ -471,13 +476,32 @@ Tests first; each new test is seen to fail once. "Review" is the `security-revie
 | 15 | **Built on 2026-12-29.** Two things to know: the window's rule for captures is the same in a development build now, and a yes that no iPad follows captures nothing and ends after 10 s (part 3). **It starts from the window and the tray menu,** by the question each time. The window is kept out of captures from the question to the end (part 3). A refused crash flag says "Mirroring is off" and the pen works. The one call to `EnableMirroring` moves into `AgentWiring`. **Mirroring ends 10 minutes after the pause, not 60, in every build,** and the question says "For 10 more minutes" in place of "for an hour" | `Session/Sessions/MirrorAgreement.cs` (`EndAfterPausedUs`); `docs/protocol/spec-v0.md:507` and `agent/README.md:272`, which say an hour and 70 minutes; `App/Agent.cs`, `AgentWiring.cs`, `CaptureRule.cs`, `MainWindow.Mirroring.cs`, `WindowModel.Mirroring.cs`, `MirrorQuestionPage.xaml`, `MirrorSign.xaml`, `TrayIcon.cs`, `App.xaml.cs`, `Umbrapen.App.csproj` | A touch just before the 10 minutes after the pause goes on, one just after them brings nothing back (`MirrorLimitsTests`); the method in `AgentWiring` sets the sign, the reach and the report of a loss, and is the only caller; a code closes and the question opens at once: the window stays out; the guard fails when a part of check 9 is missing; a release offers the button without any option, and no option changes anything; the window is out of captures before the question and until the end, paused and away included, and back in after it; a refusal keeps mirroring off; the question doesn't name a test page | Yes |
 | 16 | **Built on 2026-12-29, and reviewed for security on that day (two reviews and a re-review). `/mirror` in the release's listener:** the one 404 without an offer, and only the address of the pen session gets further ("The second path" in part 1) | `Network/PenRequests.cs`, `MirrorSocket.cs`; `Session/Sessions/` for the address; `check_release.py`; `docs/protocol/spec-v0.md` §5, "Mirroring" | The same bytes as for a made-up path, without an offer, when it is taken and after each end; another address gets 404 while an offer waits, and the iPad still gets through; the address is that of the session's last valid packet, also after it changed; the guard allows `/mirror` in the network's DLL only | Yes |
 | 17 | **Built on 2026-12-29. The core takes an offer from a release** and gets made-up pictures through `/mirror`. The core opens each packet and checks the picture's header and size; turning a JPEG into a picture on the screen is the app's own code, which step 20 tries | `agent/tests/Network.Tests/SwiftCore`; `scripts/check.sh` | The mirroring tests of the core and the agent, on the release's code (`check.sh swift`) | No |
-| 18 | **What ADR 0016 still owes:** no known test picture in a file, log or error; two drops within 10 s; the help text; lower quality on weak Wi-Fi, only if the pen's network time (p95) there rises by over 5 ms | New tests; a page for the help text | They are the tests | Yes, for the tests about leaks |
-| 19 | **The security review of mirroring in a release,** all of 14 to 18 together, with rows 31 to 37 of the threat model and rule 7a of the reviewer | — | What it finds gets a test first | **Yes, this is one** |
+| 18 | **What ADR 0016 still owes:** no known test picture in a file, log or error; two drops within 10 s; the help text; lower quality on weak Wi-Fi, only if the pen's network time (p95) there rises by over 5 ms. **Built on 2026-12-29:** the two tests, which found no fault in the program, and the help text. The maintainer approved its words on that day. **Open:** linking it; lower quality, which waits for the measurement (part 3). Reviewed in step 19 | `agent/tests/App.Tests/Capture/NoPictureLeftTests.cs`, `NobodyWritesPicturesTests.cs`; `agent/tests/Network.Tests/MirrorSocketTests.Drops.cs`; [the help text](showing-your-screen.md) | They are the tests | Yes, for the tests about leaks |
+| 19 | **The security review of mirroring in a release,** all of 14 to 18 together, with rows 31 to 37 of the threat model and rule 7a of the reviewer. **Done on 2026-12-29, on the local commit `7314a2a`, since squashed into the one that added this row's result: no hole in the program,** two important mistakes in the help text (what to do about a lost iPad) and some minor points, all corrected on that day; the sign says "Picture paused" since. One thing is known and not limited: a paired iPad that shows, drops and returns once a second (part 3, and row 36). **Still open before anybody else gets the program:** see [below](#open-before-anybody-else-gets-mirroring) | — | What it finds gets a test first | **Yes, this is one** |
 | 20 | The maintainer tries mirroring with the app: the list of part 3 on a release, the figures and the film with a development build, which can be done any time before | `agent/README.md`, whose steps are written for the Safari page and need the app's words first | — | A result that ADR 0016 calls a reason to stop, stops the release |
 | 21 | The attack test on the whole release, parts A and B, with `/mirror` (part 5) | `agent/tests/Attack/` | The controls of part 5 | Results are looked at |
 
 The tests of `Core`, `Session`, `Network` and `App` pass as a release (2026-12-29), and `check.sh agent`, which is part of the full check, runs
 them so, each with a number of tests that must run at least. The other test projects run in the development build alone.
+
+### Open before anybody else gets mirroring
+
+As of the review in step 19, compared with ADR 0016, 0020 and 0023. ADR 0020's condition 2, the three security reviews, is met,
+and [the tiles](adr/0023-pictures-in-tiles.md) (step 4) were fine by hand on an iPad on 2026-12-29, with a development build.
+
+- **Step 20, by hand:** the app and the real screen, on a release, with all of ADR 0016's steps by hand: what ends the capture (a lock, an
+  administrator prompt), the sign's place, a click of the pen on it, and that it is missing from the pictures. ADR 0023's step 4 is repeated with it.
+- **The Magnifier:** the maintainer decides if it hides the sign (part 3).
+- **Three measurements,** with a development build: opening a picture takes at most 4 ms (median), the pen's network time (p95) rises by at most
+  5 ms, also on weak Wi-Fi, and at most 100 ms from the PC's light to the iPad's, on film. If the pen's time rises by more on weak Wi-Fi,
+  lower picture quality is built first.
+- **Step 21:** the attack test on the whole release with `/mirror`, part A and part B.
+- **Crash reports:** whether Windows leaves the memory of .NET, the encoder and Direct3D out of them too (part 3).
+- **The help text:** the maintainer approved its words and the pictures of the sign on 2026-12-29. Still open: linking it from the program and
+  the website.
+- **The other conditions of [ADR 0020](adr/0020-what-a-release-listens-for.md#before-anyone-else-gets-a-release):** the own-network check and ADR 0012's
+  conditions 1 to 6, the fuzzer's long run, the Camera app tried on a made-up code, pairing and drawing with a release on the
+  maintainer's PC, the weekly look for fixes with the notices and one trial of shipping one, and the exact version of .NET.
 
 **Only the maintainer can:** subscribe to `dotnet/announcements`; say yes to showing their real screen, on the day (step 20); scan with the Camera app and the iPad; run the firewall script as administrator; part B with a second
 device; everything at Apple and at Microsoft; the yes at the end.
