@@ -6,8 +6,8 @@ var number = args.Length > 0 && int.TryParse(args[^1], CultureInfo.InvariantCult
 switch (args)
 {
     // On this PC.
-    case ["judge", var file, var mode, var broken]:
-        return Report(file, mode == "short", broken);
+    case ["judge", var file, var mode, var broken, ("release" or "development") and var build]:
+        return Report(file, mode == "short", broken, build == "release");
     case ["break", var name, var folder]:
         Break.All.Single(one => one.Name == name).ApplyToCopy(folder);
         return 0;
@@ -33,8 +33,8 @@ switch (args)
         TestNetwork.Check(TestNetwork.Outside, TestNetwork.Pc);
         using (var patience = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
         {
-            var isServed = await Http.GetsPageAsync(TestNetwork.Pc, TestNetwork.ControlPort, patience.Token);
-            Print(new Note { What = "control.outside", Numbers = { ["ok"] = isServed ? 1 : 0 } });
+            var isOpen = await Http.OpensPenAsync(TestNetwork.Pc, TestNetwork.ControlPort, patience.Token);
+            Print(new Note { What = "control.outside", Numbers = { ["ok"] = isOpen ? 1 : 0 } });
         }
 
         return 0;
@@ -61,16 +61,25 @@ switch (args)
     case ["flood", var kind, _]:
         Print(await Flood.RunAsync(kind, number));
         return 0;
-    case ["ipad", var what, var name, .. var rest]:
-        TestNetwork.Check(TestNetwork.IPad, TestNetwork.Pc);
+    case ["hold", var kind, var role, var seconds, _]:
+        Print(await Hold.RunAsync(kind, role, int.Parse(seconds, CultureInfo.InvariantCulture), number));
+        return 0;
+    // What an iPad does, from the iPad's container or, for the rows beside the others, from a stranger's.
+    case ["as", var role, var what, var name, .. var rest]:
+        TestNetwork.Check(TestNetwork.AtHome(role), TestNetwork.Pc);
         Print(what switch
         {
-            "page" => await IPadRole.PageAsync(name),
-            "pair" => await IPadRole.PairAsync(name, Convert.FromHexString(rest[0]), Convert.FromHexString(rest[1])),
-            "draw" => await IPadRole.DrawAsync(name, number),
-            "join" => await IPadRole.JoinAsync(name, number),
-            "places" => await IPadRole.PlacesAsync(name, number),
-            "knock" => await IPadRole.KnockAsync(name, number),
+            "build" => [await IPadRole.BuildAsync(name)],
+            "pen" => [await IPadRole.PenAsync(name)],
+            "pair" => [await IPadRole.PairAsync(name, Convert.FromHexString(rest[0]), Convert.FromHexString(rest[1]))],
+            "draw" => [await IPadRole.DrawAsync(name, number)],
+            "join" => [await IPadRole.JoinAsync(name, number)],
+            "back" => [await IPadRole.BackAsync(name, number)],
+            "places" => [await IPadRole.PlacesAsync(name, number)],
+            "knock" => [await IPadRole.KnockAsync(name, number)],
+            "watch" => [await IPadRole.WatchAsync(name, number)],
+            "slow-new" => [await IPadRole.SlowNewAsync(name, number)],
+            "slow-early" => [await IPadRole.SlowEarlyAsync(name, number)],
             _ => throw new ArgumentException("No such work for the iPad."),
         });
         return 0;
@@ -82,10 +91,10 @@ switch (args)
 static void Print(params Note[] notes) => Array.ForEach(notes, note => note.Print());
 
 // 0: everything passed, or a broken copy was caught in all its rows. 1: not so.
-static int Report(string file, bool isShort, string broken)
+static int Report(string file, bool isShort, string broken, bool isRelease)
 {
     var notes = File.ReadLines(file).Where(line => line.StartsWith('{')).Select(Note.Read).ToList();
-    var rows = new Judge(notes, isShort).Rows();
+    var rows = new Judge(notes, isShort, isRelease).Rows();
     foreach (var row in rows)
     {
         var verdict = row.Verdict switch { Verdict.Passed => "passed    ", Verdict.Missed => "MISSED    ", _ => "not tested" };
@@ -98,8 +107,8 @@ static int Report(string file, bool isShort, string broken)
         Console.WriteLine(string.Create(
             CultureInfo.InvariantCulture,
             $"{note.What}: {note.Numbers["memoryMb"]:F0} MB, of it .NET's objects {note.Numbers["heapMb"]:F1} MB, "
-            + $"{note.Numbers["files"]} open files, {note.Numbers["accepted"]} accepted, "
-            + $"{note.Numbers["turnedAway"]} turned away, errors of the accept: {string.Join(", ", errors)}"));
+            + $"{note.Numbers["threads"]} threads, {note.Numbers["files"]} open files, {note.Numbers["accepted"]} accepted, "
+            + $"{note.Numbers["turnedAway"]} turned away, errors: {string.Join(", ", errors)}"));
     }
 
     if (broken != "nothing")
@@ -112,7 +121,6 @@ static int Report(string file, bool isShort, string broken)
         return unseen.Count == 0 ? 0 : 1;
     }
 
-    var isPassed = rows.TrueForAll(row => row.Verdict == Verdict.Passed);
-    Console.WriteLine((isShort ? "SHORT ROUND, NOT A RESULT: " : "RESULT: ") + (isPassed ? "every row passed" : "not passed"));
-    return isPassed ? 0 : 1;
+    Console.WriteLine(Judge.LastLine(rows, isShort));
+    return rows.TrueForAll(row => row.Verdict == Verdict.Passed) ? 0 : 1;
 }

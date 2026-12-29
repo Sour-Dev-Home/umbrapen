@@ -7,30 +7,28 @@ namespace Umbrapen.Attack;
 /// <summary>One session of the made-up iPad, over the product's WebSocket.</summary>
 internal sealed class PenSession : IDisposable
 {
-    private static readonly Uri Address = new($"ws://{TestNetwork.Pc}:{TestNetwork.Port}/pen");
-
     private readonly SemaphoreSlim _sending = new(1);
     private readonly ClientWebSocket _socket = new();
     private readonly SocketsHttpHandler _handler = new() { UseProxy = false };
     private readonly HttpMessageInvoker _invoker;
     private readonly TestClient _client;
 
-    private PenSession(byte[] keyId, byte[] key)
+    private PenSession(byte[] keyId, byte[] key, int port)
     {
         _client = new TestClient(keyId, key);
         _invoker = new HttpMessageInvoker(_handler);
-        _socket.Options.SetRequestHeader("Origin", $"http://{TestNetwork.Pc}:{TestNetwork.Port}");
+        _socket.Options.SetRequestHeader("Origin", $"http://{TestNetwork.Pc}:{port}");
     }
 
-    /// <summary>Connects and does the handshake. Nothing has proven this iPad to the PC yet.</summary>
-    public static async Task<PenSession> ShakeAsync(byte[] keyId, byte[] key, CancellationToken cancel)
+    /// <summary>Opens the WebSocket and says nothing yet.</summary>
+    public static async Task<PenSession> ConnectAsync(
+        byte[] keyId, byte[] key, CancellationToken cancel, int port = TestNetwork.Port)
     {
-        var session = new PenSession(keyId, key);
+        var session = new PenSession(keyId, key, port);
         try
         {
-            await session._socket.ConnectAsync(Address, session._invoker, cancel);
-            await session.SendRawAsync(session._client.Init, cancel);
-            session._client.Finish(await session.ReceiveRawAsync(cancel));
+            await session._socket.ConnectAsync(
+                new Uri($"ws://{TestNetwork.Pc}:{port}/pen"), session._invoker, cancel);
             return session;
         }
         catch
@@ -40,21 +38,34 @@ internal sealed class PenSession : IDisposable
         }
     }
 
-    /// <summary>The same, until the PC takes this iPad's pen: it has answered, and it knows the iPad's clock.</summary>
-    public static async Task<PenSession> OpenAsync(CancellationToken cancel)
+    /// <summary>Does the handshake. Nothing has proven this iPad to the PC yet.</summary>
+    public async Task ShakeAsync(CancellationToken cancel)
     {
-        var session = await ShakeAsync(PcWorld.PairedId, PcWorld.PairedKey, cancel);
+        await SendRawAsync(_client.Init, cancel);
+        _client.Finish(await ReceiveRawAsync(cancel));
+    }
+
+    /// <summary>The handshake, and until the PC takes this iPad's pen: it has answered, and it knows the iPad's clock.</summary>
+    public async Task BeginAsync(CancellationToken cancel)
+    {
+        await ShakeAsync(cancel);
+        await SendAsync(seq => new Message.Ping(seq, 1), cancel);
+        var (isAnswered, isAsked) = (false, false);
+        while (!isAnswered || !isAsked)
+        {
+            var message = await ReceiveAsync(cancel);
+            isAnswered |= message is Message.Pong;
+            isAsked |= message is Message.Ping;
+        }
+    }
+
+    /// <summary>All of it, for the iPad that is paired.</summary>
+    public static async Task<PenSession> OpenAsync(CancellationToken cancel, int port = TestNetwork.Port)
+    {
+        var session = await ConnectAsync(PcWorld.PairedId, PcWorld.PairedKey, cancel, port);
         try
         {
-            await session.SendAsync(seq => new Message.Ping(seq, 1), cancel);
-            var (isAnswered, isAsked) = (false, false);
-            while (!isAnswered || !isAsked)
-            {
-                var message = await session.ReceiveAsync(cancel);
-                isAnswered |= message is Message.Pong;
-                isAsked |= message is Message.Ping;
-            }
-
+            await session.BeginAsync(cancel);
             return session;
         }
         catch

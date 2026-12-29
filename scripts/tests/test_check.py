@@ -1498,13 +1498,52 @@ class Fuzzer(unittest.TestCase):
         self.assertEqual(self.docker_calls(), [])
 
 
+class AttackTest(unittest.TestCase):
+    """The options of scripts/dev/attack-test.sh, with a stub docker that logs its calls and has no image. So nothing
+    is ever built or started."""
+
+    def setUp(self) -> None:
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(remove_folder, self.tmp)
+        (self.tmp / "scripts/dev").mkdir(parents=True)
+        (self.tmp / "bin").mkdir()
+        self.script = self.tmp / "scripts/dev/attack-test.sh"
+        shutil.copy(ROOT / "scripts/dev/attack-test.sh", self.script)
+        docker = self.tmp / "bin/docker"
+        docker.write_text('#!/usr/bin/env bash\necho "$*" >> "${0%/*}/docker.txt"\nexit 1\n', encoding="utf-8", newline="\n")
+        docker.chmod(0o755)
+
+    def run_with(self, *args: str) -> tuple[int, bool]:
+        """The exit code, and whether it got as far as Docker."""
+        log = self.tmp / "bin/docker.txt"
+        log.unlink(missing_ok=True)
+        env = dict(os.environ, PATH=str(self.tmp / "bin") + os.pathsep + os.environ["PATH"])
+        done = subprocess.run([find_bash(), self.script.as_posix(), *args], cwd=self.tmp, env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return done.returncode, log.is_file()
+
+    def test_only_a_known_break_is_taken(self):
+        for name in ("../elsewhere", "", "no-reset no-look-needed", "no-rese", "*"):
+            with self.subTest(name=name):
+                self.assertEqual(self.run_with("--break", name), (2, False))
+        self.assertEqual(self.run_with("--break", "no-reset", "--break", "unknown"), (2, False))
+        self.assertEqual(self.run_with("--break", "no-reset", "--break", "no-look-needed"), (1, True))
+
+    def test_the_script_knows_every_break_of_the_program(self):
+        source = (ROOT / "agent/tests/Attack/Break.cs").read_text(encoding="utf-8")
+        names = re.findall(r'new\(\s*"([a-z-]+)"', source)
+        listed = re.search(r"all_breaks=\(([^)]*)\)", self.script.read_text(encoding="utf-8"))
+        self.assertGreater(len(names), 1)
+        self.assertEqual(listed and sorted(listed[1].split()), sorted(names))
+
+
 def run_in_parallel() -> int:
     """Each test of a command waits on its own bash processes in its own folder, so four run at once. The others
     redirect stdout, which threads share, so they run one by one first."""
     # Every test in this file is collected, so a new class can't be left out by mistake.
     classes = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     tests = [test for one_class in classes for test in one_class]
-    commands = (CheckCommand, SendBranch, Fuzzer)
+    commands = (CheckCommand, SendBranch, Fuzzer, AttackTest)
     alone = [test for test in tests if not isinstance(test, commands)]
     parallel = [test for test in tests if isinstance(test, commands)]
 

@@ -13,6 +13,16 @@
     <Compile Include="../Session.Tests/Sessions/TestClient.cs" Link="Shared/TestClient.cs" />
     <Compile Include="../Fuzz/Assert.cs;../Fuzz/BrokenRuleException.cs" LinkBase="Shared" />
   </ItemGroup>
+  <!-- The part of the program that opens and closes the port, as it is. The rest of src/App and src/Platform is for
+       Windows only; StandIns/ has the three types of it that this part names. -->
+  <ItemGroup>
+    <Compile Include="../../src/App/Connection.cs;../../src/App/Connection.Waiting.cs;../../src/App/ConnectionProblem.cs" LinkBase="App" />
+    <Compile Include="../../src/App/OpenPort.cs;../../src/App/PairingStart.cs;../../src/App/PauseRequests.cs" LinkBase="App" />
+    <Compile Include="../../src/App/RefusedSenders.cs;../../src/App/WaitEnd.cs" LinkBase="App" />
+    <Compile Include="../../src/Platform/FirewallAccess.cs;../../src/Platform/HomeNetwork.cs;../../src/Platform/Ipv4Range.cs" LinkBase="Platform" />
+    <Compile Include="../../src/Platform/NetworkAdapter.cs;../../src/Platform/NetworkCategory.cs;../../src/Platform/NetworkFacts.cs" LinkBase="Platform" />
+    <Compile Include="../../src/Platform/NetworkRoute.cs;../../src/Platform/PairedDevice.cs" LinkBase="Platform" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Network/Umbrapen.Network.csproj" />
   </ItemGroup>

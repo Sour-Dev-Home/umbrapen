@@ -3,16 +3,19 @@ using System.Diagnostics.CodeAnalysis;
 using Umbrapen.Core;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
+using Umbrapen.Platform;
 using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.Attack;
 
 /// <summary>
-/// Everything around the PC's server, with the real time: one paired iPad, a user who allows every device, and a pen that
-/// moves nothing and only notes when each frame came.
+/// Everything around the PC's server: one paired iPad, a user who allows every device, and a pen that moves nothing and
+/// only notes when each frame came.
 /// </summary>
-internal sealed class PcWorld : IClock, IDeviceKeys, IPenInput, IPairingPrompt, IDesktop
+/// <param name="now">Its clock. The real time by default.</param>
+internal sealed class PcWorld(Func<long>? now = null)
+    : IClock, IDeviceKeys, IPenInput, IPairingPrompt, IDesktop
 {
     // Made up, and of no use anywhere else.
     public static readonly byte[] PairedId = [.. Enumerable.Repeat((byte)0xA, 16)];
@@ -25,7 +28,11 @@ internal sealed class PcWorld : IClock, IDeviceKeys, IPenInput, IPairingPrompt, 
 
     public Action<PairingRequest>? OnAsk { get; set; }
 
-    public long NowMicros => Note.NowUs;
+    public long NowMicros => now?.Invoke() ?? Note.NowUs;
+
+    /// <summary>The paired iPads, as the window lists them.</summary>
+    public IReadOnlyList<PairedDevice> Devices =>
+        [.. _keys.Keys.Select(id => new PairedDevice(Convert.FromHexString(id), "iPad", default))];
 
     public bool IsOpen => true;
 

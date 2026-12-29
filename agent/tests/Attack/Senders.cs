@@ -84,17 +84,18 @@ internal static class Senders
     }
 
     /// <summary>
-    /// Behind the router that hides the sender: the page, and then packets of somebody without a key. Two handshakes with
-    /// a wrong key, and 20 packets of random bytes that look sealed.
+    /// Behind the router that hides the sender: the pen's WebSocket, and in a second one packets of somebody without a
+    /// key. Two handshakes with a wrong key, and 20 packets of random bytes that look sealed.
     /// </summary>
     public static async Task<Note> HiddenAsync(string what)
     {
         using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var isServed = await Http.GetsPageAsync(TestNetwork.RouterOutside, TestNetwork.RelayPort, patience.Token);
+        var isServed = await Http.OpensPenAsync(
+            TestNetwork.RouterOutside, TestNetwork.RelayPort, patience.Token, TestNetwork.Port);
         using var socket = await Http.ConnectAsync(TestNetwork.RouterOutside, TestNetwork.RelayPort, patience.Token);
         await socket.SendAsync(Http.OpenPen(), patience.Token);
         var head = new byte[4096];
-        var isOpen = await socket.ReceiveAsync(head, patience.Token) > 12 && head.AsSpan(9, 3).SequenceEqual("101"u8);
+        var isOpen = Http.IsOpenPen(head.AsSpan(0, await socket.ReceiveAsync(head, patience.Token)));
 
         var sent = 0;
         for (var i = 0; i < 2; i++, sent++)
@@ -222,7 +223,7 @@ internal static class Senders
     }
 
     /// <summary>A WebSocket's binary message, masked as a client must. RFC 6455 §5.2; the mask of zeros is allowed.</summary>
-    private static byte[] Framed(byte[] packet) =>
+    public static byte[] Framed(byte[] packet) =>
         packet.Length < 126
             ? [0x82, (byte)(0x80 | packet.Length), 0, 0, 0, 0, .. packet]
             : [0x82, 0x80 | 126, (byte)(packet.Length >> 8), (byte)packet.Length, 0, 0, 0, 0, .. packet];

@@ -110,7 +110,8 @@ maintainer's own PC and network, never released. None of this is the yes of cond
 4. After that review, the attack test passes within its limits: part A in containers, and part B by the maintainer with a second real
    device. It uses the test package with the development listener. A guard on the uploaded package refuses the test package's switch
    and identity.
-5. The release's own listener uses the same check (built on 2026-12-29), has its own security review, and passes parts A and B again
-   (neither is done yet).
+5. The release's own listener uses the same check (built on 2026-12-29), has its own security review, and passes parts A and B again.
+   **For the pen's path** the review is done, and part A passed after it, both on 2026-12-29. **Still to do:** part B, and part A with `/mirror`, after the
+   review of mirroring ([the plan](../release-listener-plan.md), steps 19 and 21).
 6. The maintainer has seen the results and says yes. The change that switches the wider rule on has its own security review, and
    changes this section, ADR 0011 and the threat model too.
