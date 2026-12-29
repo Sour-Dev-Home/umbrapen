@@ -267,8 +267,8 @@ public sealed partial class WindowModelTests
         // No countdown: a screen reader would hear every second of it.
         var changed = new List<string?>();
         _window.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
-        _world.NowMicros += 594_500 * World.Ms;
-        Refresh();
+        for (var second = 0; second < 594; second++)
+            TicksForASecond();
         Assert.Equal(WaitingWords, _window.WaitingText);
         Assert.DoesNotContain(nameof(WindowModel.WaitingText), changed);
         Assert.DoesNotContain(nameof(WindowModel.HomeText), changed);
@@ -277,6 +277,59 @@ public sealed partial class WindowModelTests
 
         Assert.Equal(("Not connected", null, true), (_window.Status, _window.WaitingText, _window.CanConnect));
         Assert.Equal(0, _network.OpenPorts);
+    }
+
+    /// <summary>A look that Windows holds up: nobody new gets in, so the window must not say that it waits.</summary>
+    [Fact]
+    public void While_Windows_is_too_slow_the_window_does_not_say_that_it_waits()
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        TicksForASecond();
+        var waits = (HomeState.Waiting, "Waiting for your iPad", WaitingWords);
+        ServerTicks(50);
+        Assert.Equal(waits, Says());
+
+        ServerTicks(1);
+
+        // "Stop waiting" stays where it is.
+        Assert.Equal(
+            (HomeState.Waiting, "Not ready for your iPad",
+                "Windows is slow to answer right now. Your iPad can connect as soon as it does."),
+            Says());
+        Assert.Equal("Not ready for your iPad", _window.Status);
+
+        // The next look that ends, without a click.
+        _connection.Tick();
+        Refresh();
+        Assert.Equal(waits, Says());
+        Assert.Equal("Waiting for your iPad", _window.Status);
+    }
+
+    [Fact]
+    public void An_iPad_that_draws_hears_nothing_of_a_slow_Windows()
+    {
+        PairWithoutConnecting();
+        _window.ConnectDevice();
+        ConnectPaired();
+        _world.NowMicros += (Connection.WatchedForUs / 2) + 1;
+        Refresh();
+        _world.NowMicros += Connection.WatchedForUs / 2;
+        Refresh();
+
+        Assert.Equal((HomeState.Connected, "iPad is connected."), (_window.Home, _window.HomeText));
+        Assert.Equal("Connected: iPad", _window.Status);
+    }
+
+    private void ServerTicks(int count)
+    {
+        for (var turn = 0; turn < count; turn++)
+        {
+            _world.NowMicros += 100 * World.Ms;
+            _server.Tick();
+        }
+
+        Refresh();
     }
 
     [Fact]

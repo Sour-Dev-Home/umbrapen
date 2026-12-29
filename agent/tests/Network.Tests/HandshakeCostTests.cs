@@ -74,6 +74,8 @@ public sealed class HandshakeCostTests(ITestOutputHelper output)
 
     private sealed class Sink : IPeer
     {
+        public bool MayBeginSession => true;
+
         public void Send(byte[] datagram)
         {
         }

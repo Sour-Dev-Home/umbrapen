@@ -25,6 +25,7 @@
     <!-- The simulated iPad, network, time and monitor of the other tests. -->
     <Compile Include="../Session.Tests/Sessions/CountingKeyboard.cs;../Session.Tests/Sessions/TestClient.cs;../Session.Tests/Sessions/World.cs" LinkBase="Session" />
     <Compile Include="../App.Tests/TestNetwork.cs;../App.Tests/TestTime.cs;../App.Tests/Capture/FakeDesktop.cs" LinkBase="App" />
+    <Compile Include="../Shared/DrawnCode.cs" Link="DrawnCode.cs" />
     <Compile Include="../Shared/LongRun.cs" Link="LongRun.cs" />
   </ItemGroup>
   <ItemGroup>

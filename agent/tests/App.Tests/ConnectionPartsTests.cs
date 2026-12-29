@@ -63,9 +63,6 @@ public sealed class ConnectionPartsTests : IDisposable
     [Fact]
     public async Task Add_iPad_replaces_a_port_whose_listening_socket_is_dead()
     {
-        var page = Path.Combine(_folder, "page");
-        Directory.CreateDirectory(page);
-        await File.WriteAllTextAsync(Path.Combine(page, "index.html"), "the page", Patience());
         var world = new World();
         using var store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
         using var server = new SessionServer(store, world, world, world, world);
@@ -77,14 +74,18 @@ public sealed class ConnectionPartsTests : IDisposable
         var parts = new ConnectionParts(
             () => new HomeNetwork.Found(TestNetwork.Home),
             () => FirewallAccess.Allowed,
-            _ => ConnectionParts.Of(PageListener.Start(
-                new IPEndPoint(IPAddress.Loopback, 0), check, page, server, world, open: at =>
+            (_, isWatched) => ConnectionParts.Of(PenListener.Start(
+                new IPEndPoint(IPAddress.Loopback, 0), check, server, world, isWatched, open: at =>
                 {
                     ports.Add(new OrderedPort(at));
                     return ports[^1];
-                })));
+                })),
+            DrawnCode.Draw)
+        {
+            WaitsAtStart = false,
+        };
         using var connection = new Connection(server, store, world, parts, _ => { });
-        Assert.StartsWith("HTTP/1.1 200", await AskAsync(connection.StartPairing()), StringComparison.Ordinal);
+        Assert.StartsWith("HTTP/1.1 404", await AskAsync(connection.StartPairing()), StringComparison.Ordinal);
 
         // The PC itself and a device on another network, both refused.
         await RefusedAsync(ports[0], IPAddress.Loopback);
@@ -98,7 +99,10 @@ public sealed class ConnectionPartsTests : IDisposable
         while (!connection.IsBroken)
             await Task.Delay(10, patience);
 
-        Assert.StartsWith("HTTP/1.1 200", await AskAsync(connection.StartPairing()), StringComparison.Ordinal);
+        Assert.StartsWith("HTTP/1.1 404", await AskAsync(connection.StartPairing()), StringComparison.Ordinal);
+        // The iPad itself, once nobody has looked for a while. That isn't told as a stranger's try.
+        world.NowMicros += Connection.WatchedForUs + 1;
+        await RefusedAsync(ports[1], IPad);
         Assert.False(connection.IsBroken);
         Assert.Equal(new RefusedSenders(2, 1), connection.Refused);
         Assert.Equal(2, ports.Count);
@@ -116,7 +120,7 @@ public sealed class ConnectionPartsTests : IDisposable
             async () => await tcp.GetStream().ReadExactlyAsync(new byte[1], Patience()));
     }
 
-    /// <summary>Asks for the page at the code's address, as an iPad.</summary>
+    /// <summary>Asks at the code's address for something that isn't there, from the iPad's.</summary>
     private static async Task<string> AskAsync(PairingStart start)
     {
         var link = new Uri(Assert.IsType<PairingStart.Ready>(start).Link);

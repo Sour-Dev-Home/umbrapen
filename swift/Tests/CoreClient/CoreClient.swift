@@ -200,8 +200,9 @@ private final class Pad {
         case ("pictures", 1):
             guard let packet = bytes(rest[0]) else { return false }
             pictures.receive(packet)
-        case ("pair", 1):
-            guard let code = PairingCode(rest[0]) else { return false }
+        // A release's code has a space in it.
+        case ("pair", 1), ("pair", 2):
+            guard let code = PairingCode(rest.joined(separator: " ")) else { return false }
             session.pair(with: code)
         case ("opened", 1): return tell(rest, .opened)
         case ("closed", 1): return tell(rest, .closed)

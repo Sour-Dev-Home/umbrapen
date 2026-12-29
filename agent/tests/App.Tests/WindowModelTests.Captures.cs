@@ -13,7 +13,11 @@ public sealed partial class WindowModelTests
     // Beside the code. The last one is said by a development build only.
     private const string HowToScan = "Open the Umbrapen app on your iPad, and scan this code inside the app.";
     private const string DoNotShare = "Don't let anyone else scan it, and stop sharing your screen first.";
-    private const string ForTheTestPage = "For the test page, use the Camera app.";
+#if DEBUG
+    private const string ForTheTestPage = " For the test page, use the Camera app.";
+#else
+    private const string ForTheTestPage = "";
+#endif
 
     [Fact]
     public void The_window_is_kept_out_before_the_code_is_in_it()
@@ -133,16 +137,16 @@ public sealed partial class WindowModelTests
         _window.Captures.Apply = _ => false;
         _window.AddDevice();
         var texts = renderer.Render("code-seen-by-others");
-        Assert.Contains($"{HowToScan} {OthersMaySee} {ForTheTestPage}", texts);
+        Assert.Contains($"{HowToScan} {OthersMaySee}{ForTheTestPage}", texts);
         // The window at its smallest still has the way out.
         var cancel = Assert.Single(renderer.All<System.Windows.Controls.Button>(), b => (string)b.Content == "Cancel");
         Assert.InRange(renderer.BottomOf(cancel), 1, SmallHeight - PagePadding);
-        TheWordsBesideTheCodeFitInTheLargestText($"{HowToScan} {OthersMaySee} {ForTheTestPage}");
+        TheWordsBesideTheCodeFitInTheLargestText($"{HowToScan} {OthersMaySee}{ForTheTestPage}");
         _window.GoHome();
 
         _window.Captures.Apply = _ => true;
         _window.AddDevice();
-        TheWordsBesideTheCodeFitInTheLargestText($"{HowToScan} {DoNotShare} {ForTheTestPage}");
+        TheWordsBesideTheCodeFitInTheLargestText($"{HowToScan} {DoNotShare}{ForTheTestPage}");
         _window.GoHome();
     }
 

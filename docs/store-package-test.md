@@ -246,8 +246,8 @@ point at nothing.
 - **Loose files aren't a Store install.** Microsoft calls registering a folder "development mode" and recommends that "the final
   validation be performed on a packaged app that is signed" ([source][install]). Different are at least: the folder (the Store's is
   `WindowsApps`, locked and read-only, [source][data]), the signature, the updates and the review.
-- **They are development builds.** For the whole program there is no other way yet: a release can't talk to an iPad, because the page
-  for Safari is for development only.
+- **They are development builds,** as the test was written before a release could listen (it does since 2026-12-29, for the app alone).
+  A release does some things otherwise: nothing connects after a start until "Connect iPad" is clicked, and it has no page for Safari.
 - **They use the .NET that is installed on this PC.** A package for other people must bring its own .NET, and the Visual C++ files
   that `libsodium` needs (`DEPENDENCIES.md`).
 - **The crash message** isn't tried. See the table below.

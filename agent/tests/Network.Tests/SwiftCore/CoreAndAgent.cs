@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Net;
 using System.Net.WebSockets;
+using System.Text;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
@@ -81,19 +83,28 @@ internal sealed partial class CoreAndAgent : IDisposable
     }
 
     /// <summary>Scans a new code of the PC, as far as the PC's question.</summary>
-    public async Task ScanAsync()
+    /// <param name="ofRelease">The code that a release shows. A development build shows a web address.</param>
+    public async Task ScanAsync(bool ofRelease = false)
     {
         var code = Server.ShowPairingCode();
-        await TellAsync("pair " + PairingLink.Create(new Uri(_listening.Listener.Origin + "/"), code));
+        var at = new Uri(_listening.Listener.Origin + "/");
+        var text = AppCode.Draw(IPAddress.Parse(at.Host), at.Port, code, Encoding.ASCII.GetString);
+#if DEBUG
+        if (!ofRelease)
+            text = PairingLink.Create(at, code);
+#else
+        _ = ofRelease;
+#endif
+        await TellAsync("pair " + text);
         await PassUntilAsync(() => World.Question is not null && Status == "waitingForApproval", 1_000);
         Assert.Equal("Test pad", World.Question!.DeviceName);
     }
 
     public void Answer(bool allow) => Server.AnswerPairing(World.Question!, allow);
 
-    public async Task PairAsync()
+    public async Task PairAsync(bool ofRelease = false)
     {
-        await ScanAsync();
+        await ScanAsync(ofRelease);
         Answer(allow: true);
         await PassUntilAsync(() => Status == "connected", 1_000);
     }

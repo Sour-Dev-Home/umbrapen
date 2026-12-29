@@ -33,8 +33,8 @@ internal enum ConnectionProblem
     /// <summary>Windows or another program has the port.</summary>
     PortTaken,
 
-    /// <summary>This build has no page to serve.</summary>
-    NoPage,
+    /// <summary>A file of the program is missing or damaged: in a development build nearly always the page.</summary>
+    MissingFile,
 
     /// <summary>The network changed while the agent listened.</summary>
     NetworkChanged,

@@ -119,9 +119,8 @@ internal sealed partial class RunningUmbrapen
 
         void Look(INotifyPropertyChanged part, string? name)
         {
-            // The code itself holds the address, and nothing else may.
-            if (name is null or nameof(WindowModel.CodeText)
-                || part.GetType().GetProperty(name)?.GetValue(part) is not string text)
+            // The code is no text here, but a picture.
+            if (name is null || part.GetType().GetProperty(name)?.GetValue(part) is not string text)
             {
                 return;
             }

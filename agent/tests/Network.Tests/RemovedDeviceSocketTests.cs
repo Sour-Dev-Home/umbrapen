@@ -56,7 +56,7 @@ public sealed class RemovedDeviceSocketTests
         using var listening = new Listening(Patient);
         for (var i = 0; i < Patient.MaxWebSocketsPerAddress; i++)
             await listening.ActivateAsync();
-        Assert.StartsWith("HTTP/1.1 503", (await listening.UpgradeAsync()).Head);
+        Assert.StartsWith("HTTP/1.1 404", (await listening.UpgradeAsync()).Head);
 
         // None of them reads, or answers the close.
         Remove(listening);
@@ -94,7 +94,7 @@ public sealed class RemovedDeviceSocketTests
     public async Task A_send_that_never_ends_is_cut(string order)
     {
         using var listening = new Listening(Patient);
-        var peer = new PageSocket(listening.Listener, IPAddress.Loopback);
+        var peer = new PenSocket(listening.Listener, IPAddress.Loopback);
         using var stuck = new StuckSocket();
         var running = peer.RunAsync(stuck, CancellationToken.None);
         peer.Send(new byte[40]);
@@ -121,7 +121,7 @@ public sealed class RemovedDeviceSocketTests
     public async Task A_connection_that_ended_by_itself_counts_as_closed()
     {
         using var listening = new Listening(Patient);
-        var peer = new PageSocket(listening.Listener, IPAddress.Loopback);
+        var peer = new PenSocket(listening.Listener, IPAddress.Loopback);
         using var stuck = new StuckSocket();
         using var gone = new CancellationTokenSource();
         var running = peer.RunAsync(stuck, gone.Token);

@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Windows.Threading;
 
 namespace Umbrapen.App;
@@ -15,4 +14,3 @@ internal static class WpfThread
     /// </summary>
     public static void End() => Dispatcher.FromThread(Thread.CurrentThread)?.InvokeShutdown();
 }
-#endif

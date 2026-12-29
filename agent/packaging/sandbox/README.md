@@ -81,7 +81,7 @@ that is in it. A missing line is a failure.
 
 - **A restart.** Microsoft says that a Sandbox keeps its data through one, but this kit doesn't do it. That nothing starts by itself is read from the lists of what Windows starts, and from 30 seconds of waiting.
 - **The Store:** its signature, its delivery and its updates. And no update from one version to the next: there is one version only.
-- **An iPad,** the pen, or a connection. The release has no listener yet, and the Sandbox has no network.
+- **An iPad,** the pen, or a connection. The Sandbox has no network, so the release finds none to listen on.
 - **Whether the firewall rule works.** Only that it is there, with the manifest's values.
 - **Every kind of crash.** It forces the one that Umbrapen's own handler can't catch. `crash.dumps` is about .NET's memory dump. Windows' own
   crash reports may be off in the Sandbox, and there is no control for them.

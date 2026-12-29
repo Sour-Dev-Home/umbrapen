@@ -12,7 +12,7 @@ namespace Umbrapen.Network;
 /// queue. Messages are handled one at a time, so a sender that is too fast waits in TCP, not in this process. Until
 /// the server accepts a sealed packet from it, it gets a small budget and a short time (spec-v0 §6).
 /// </summary>
-internal sealed class PageSocket : IPeer
+internal sealed class PenSocket : IPeer
 {
     private static readonly TimeSpan CloseWait = TimeSpan.FromMilliseconds(500);
 
@@ -22,7 +22,7 @@ internal sealed class PageSocket : IPeer
     // Held only for moments: Close is called under the server's lock.
     private readonly Lock _ending = new();
 
-    private readonly PageListener _listener;
+    private readonly PenListener _listener;
     private readonly IPAddress _remote;
     private readonly Channel<byte[]> _outbox;
     private TokenBucket _messages;
@@ -31,7 +31,7 @@ internal sealed class PageSocket : IPeer
     private volatile bool _isClosed;
     private CancellationTokenSource? _cut; // Only while the connection runs, and only under _ending.
 
-    public PageSocket(PageListener listener, IPAddress remote)
+    public PenSocket(PenListener listener, IPAddress remote)
     {
         _listener = listener;
         _remote = remote;
@@ -56,6 +56,8 @@ internal sealed class PageSocket : IPeer
     public bool IsClosed => _isClosed;
 
     public IPAddress? OwnAddress => _listener.Address;
+
+    public bool MayBeginSession => _listener.IsWatched();
 
     public void Close()
     {

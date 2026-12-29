@@ -68,6 +68,8 @@ internal sealed class MadeUpWifi(RoughAgent agent, Random random)
         private long _lastUpUs;
         private long _lastDownUs;
 
+        public bool MayBeginSession => true;
+
         /// <summary>From the agent.</summary>
         public void Send(byte[] datagram) => wifi.Carry(() => toIPad(datagram), ref _lastDownUs);
 

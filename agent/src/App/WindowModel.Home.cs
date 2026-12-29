@@ -57,7 +57,8 @@ internal sealed partial class WindowModel
         or WindowPage.Report;
 
     /// <param name="connectedName">The connected iPad's name as the list shows it, or null.</param>
-    private void FollowHome(string? connectedName)
+    /// <param name="isHeldUp">Whether the open port lets nobody new in, because Windows is too slow.</param>
+    private void FollowHome(string? connectedName, bool isHeldUp)
     {
         HasDevices = Devices.Count > 0;
         Home = IsPaused ? HomeState.Paused
@@ -72,6 +73,8 @@ internal sealed partial class WindowModel
             // PenOffText says why not, below.
             HomeState.Connected => (
                 PenOffText is null ? "Ready to draw" : "Not ready to draw", $"{connectedName} is connected."),
+            // The buttons stay: it is still the same wait.
+            HomeState.Waiting or HomeState.Open when isHeldUp => (HeldUpTitle, HeldUpWords),
             HomeState.Waiting => ("Waiting for your iPad", WaitingText!),
             HomeState.Open => ("Waiting for your iPad", OpenOnTheIPad),
             HomeState.Idle when WhyStopped(_connection.LastEnd) is { } why => (

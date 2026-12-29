@@ -1,3 +1,4 @@
+#if DEBUG
 using System.Buffers.Text;
 using Umbrapen.Session.Pairing;
 
@@ -18,3 +19,4 @@ public class PairingLinkTests
         Assert.Equal([1, .. keyId, .. secret], Base64Url.DecodeFromChars(link.Fragment.AsSpan(1)));
     }
 }
+#endif

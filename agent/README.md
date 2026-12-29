@@ -4,8 +4,8 @@ Receives pen samples from the iPad and gives them to Windows as a real pen. So f
 protocol's messages, move a simulated pen, encrypt a session's packets, pair a device, store its
 key and decide which one has the pen. Its window and tray icon (`src/App`) work. "Add iPad" (before the first one, "Show the code")
 opens TCP port 47810 on a private network, and so does resuming after a pause that sent an iPad away (ADR 0012). With a
-paired iPad, starting Umbrapen and "Connect iPad" open it too, for 10 minutes (ADR 0018). It needs a rule in [Windows Firewall](#windows-firewall) and a debug
-build made after the Safari page (`pnpm build` in `web/`). An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program:
+paired iPad, "Connect iPad" opens it too, for 10 minutes (ADR 0018), and in a debug build so does the start. It needs a rule in [Windows Firewall](#windows-firewall). A debug
+build also serves the Safari page, so it must be made after that (`pnpm build` in `web/`); a release has only the app's connection. An iPad Air 3 with an Apple Pencil 1 drew in Krita this way on 2026-12-22. The app's tests draw every page of the window into `pages/` beside the test program:
 in light and dark, two contrast themes, the smallest window, a low one, and with Windows' text size at 225 %.
 
 **The window's look** ([ADR 0014](../docs/adr/0014-tools-on-the-ipad.md), "The PC window's look"). Colours, sizes and
@@ -60,6 +60,39 @@ build and pair the iPad with "Add iPad" once. The page keeps its key only while 
 5. **Ten minutes.** Leave it alone: it ends at 0:00, and the window says "No iPad is connected".
 6. **Without an iPad.** Remove every iPad (under "iPads"): the window says "Add your iPad", without "Connect iPad", also
    after a restart.
+
+**Trying a release** (ADR 0020, by hand, on the maintainer's own PC with the app; **not done yet**). Do steps 1 to 6 of
+["Trying a release"](../docs/release-listener-plan.md#trying-a-release-on-the-maintainers-pc) first, then the ones here, and then
+its step 7, which removes the iPad and brings the usual Umbrapen back.
+
+**Build it** (step 2 there) from the repository root. This also runs the guards, and never starts the program:
+
+```bash
+bash scripts/check.sh package
+```
+
+The program is then `agent/artifacts/publish/Umbrapen.App/release_win-x64/Umbrapen.exe`.
+
+**A made-up code** for the Camera app (step 3 there): a test draws the release's page with a random secret and an address that
+nothing listens on. In this folder:
+
+```bash
+dotnet run --project tests/App.Tests -- -method "*Every_page_shows_its_texts_in_both_themes"
+```
+
+Open `tests/App.Tests/bin/Debug/net10.0-windows/pages/code-light.png` and point the iPad's Camera app at it.
+
+What a release does otherwise:
+1. **Nothing is open at the start.** Start it with a paired iPad and don't click anything. The window offers "Connect iPad" and
+   doesn't wait. The app doesn't connect, however long you leave it, and in PowerShell
+   `Get-NetTCPConnection -LocalPort 47810 -State Listen` finds nothing.
+2. **Open after the click.** Press "Connect iPad": the command finds the port on one address, and the app connects without a code.
+   Quit: it finds nothing again.
+3. **Closed again.** "Stop waiting", Ctrl+Alt+P, Win+L and 10 minutes without an iPad each close it, as in "Every end" above. After
+   each of them it takes a new click, but for the 2 minutes after a pause that sent an iPad away.
+4. **The code.** "Add iPad": the words don't name the Camera app or a test page. The app reads the code, and "Allow" pairs it.
+5. **A browser gets nothing.** While the code shows, open `http://`, the PC's address and `:47810/` on another device: an empty page
+   or the browser's own error.
 
 **Finding out why a stroke was lost** (development builds only, off unless you ask for it). Quit Umbrapen (tray icon, Quit), because
 a second start only shows the running one's window. Then start it in this folder with the switch:

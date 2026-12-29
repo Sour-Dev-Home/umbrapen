@@ -58,7 +58,11 @@ internal sealed partial class RunningUmbrapen : IDisposable
         _connection = new Connection(
             Server, _store, pc.Clock,
             new ConnectionParts(
-                () => ConnectionParts.Look(() => pc.Place.Read(), addresses), () => pc.Firewall, Listen),
+                () => ConnectionParts.Look(() => pc.Place.Read(), addresses), () => pc.Firewall, Listen,
+                DrawnCode.Draw)
+            {
+                WaitsAtStart = true,
+            },
             HearLost);
         Window = new WindowModel(
             Server, _store, pc.Clock, _connection,
@@ -308,13 +312,13 @@ internal sealed partial class RunningUmbrapen : IDisposable
         }
     }
 
-    private OpenPort Listen(NetworkAdapter adapter)
+    private OpenPort Listen(NetworkAdapter adapter, Func<bool> isWatched)
     {
         Port = _pc.Listen(adapter);
         _portPlace = adapter;
-        var listener = _listener = new Listener(this);
+        var listener = _listener = new Listener(this, isWatched);
         return new OpenPort(
-            new Uri($"http://{adapter.Address}:47810/"), listener.Close, () => listener.IsBroken, () => listener.Refused);
+            new IPEndPoint(adapter.Address, ConnectionParts.Port), listener.Close, () => listener.IsBroken, () => listener.Refused);
     }
 
     /// <summary>A stranger's connections are turned away because of where they come from.</summary>
@@ -327,12 +331,17 @@ internal sealed partial class RunningUmbrapen : IDisposable
     /// <summary>The port stays open and takes no connection any more, or takes them again.</summary>
     public void BreakPort(bool isBroken) => _listener!.IsBroken = isBroken;
 
-    /// <summary>Whether a new connection gets in.</summary>
-    public bool IsPortBroken => Port is not null && _listener!.IsBroken;
+    /// <summary>Whether no new connection gets in although the port is open: also while nobody looks after it.</summary>
+    public bool IsPortBroken => Port is not null && (_listener!.IsBroken || !IsPortWatched);
 
-    /// <summary>Ends what the real one ends, in its order (<c>PageListener.Close</c>).</summary>
-    private sealed class Listener(RunningUmbrapen program)
+    /// <summary>Whether somebody looks after the port, so that a session may begin.</summary>
+    public bool IsPortWatched => _listener?.IsWatched() == true;
+
+    /// <summary>Ends what the real one ends, in its order (<c>PenListener.Close</c>).</summary>
+    private sealed class Listener(RunningUmbrapen program, Func<bool> isWatched)
     {
+        public Func<bool> IsWatched { get; } = isWatched;
+
         public RefusedSenders Refused { get; set; } = new(0, 0);
 
         public bool IsBroken { get; set; }

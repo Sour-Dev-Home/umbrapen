@@ -87,7 +87,7 @@ internal static class EventTexts
         LogEvent.FirewallMissing => "Windows Firewall has no rule for Umbrapen",
         LogEvent.FirewallOther => "Windows Firewall has another rule in the way",
         LogEvent.PortTaken => "another program is in the way",
-        LogEvent.NoPage => "no page for the iPad",
+        LogEvent.NoPage => "a file of Umbrapen is missing or damaged",
         LogEvent.NetworkChanged => "the network changed",
         LogEvent.OtherNetworkInTheWay => "another connection of the PC is in the way",
         LogEvent.NotHomeNetwork => "not a home network",

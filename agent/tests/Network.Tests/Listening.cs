@@ -9,7 +9,10 @@ using Umbrapen.Session.Tests.Sessions;
 
 namespace Umbrapen.Network.Tests;
 
-/// <summary>A listener on the loopback address, with a simulated pen and clock behind it and a small page.</summary>
+/// <summary>
+/// A listener on the loopback address, with a simulated pen and clock behind it. It has no page, as in a release; only a
+/// test of the page gives it one.
+/// </summary>
 internal sealed class Listening : IDisposable
 {
     public static readonly byte[] Id = [.. Enumerable.Repeat((byte)0xA, 16)];
@@ -26,27 +29,26 @@ internal sealed class Listening : IDisposable
     public Listening(
         ListenerLimits? limits = null, IPAddress? address = null, Action<Exception>? onError = null,
         Func<World, IClock>? listenerClock = null, Func<World, IPenInput>? pen = null,
-        Func<IPEndPoint, IListeningSocket>? open = null)
+        Func<IPEndPoint, IListeningSocket>? open = null, Func<bool>? isWatched = null
+#if DEBUG
+        , PageAnswers? page = null
+#endif
+        )
     {
         address ??= IPAddress.Loopback;
         if (!IPAddress.IsLoopback(address))
             throw new InvalidOperationException("Tests listen on the loopback address only.");
 
-        Root = Directory.CreateTempSubdirectory("umbrapen-page-").FullName;
-        PageFolder = Path.Combine(Root, "dist");
-        Directory.CreateDirectory(Path.Combine(PageFolder, "assets"));
-        File.WriteAllText(Path.Combine(Root, "outside.html"), "outside the folder");
-        File.WriteAllText(Path.Combine(PageFolder, "index.html"), "<!doctype html>the page");
-        File.WriteAllText(Path.Combine(PageFolder, "assets", "app.js"), "// script");
-        File.WriteAllText(Path.Combine(PageFolder, "assets", "app.css"), "body{}");
-        File.WriteAllText(Path.Combine(PageFolder, "assets", "app.js.map"), "source map");
-
         Assert.True(World.TryAdd(Id, Key, "iPad"));
         Server = new SessionServer(World, pen?.Invoke(World) ?? World, World, World, World);
         Pc.Set([address]);
-        Listener = PageListener.Start(
-            new IPEndPoint(address, 0), Check(address, Pc), PageFolder, Server, listenerClock?.Invoke(World) ?? World,
-            limits, onError, open);
+        Listener = PenListener.Start(
+            new IPEndPoint(address, 0), Check(address, Pc), Server, listenerClock?.Invoke(World) ?? World,
+            isWatched ?? (() => true), limits, onError, open
+#if DEBUG
+            , page
+#endif
+            );
         Address = address;
     }
 
@@ -57,13 +59,9 @@ internal sealed class Listening : IDisposable
 
     public SessionServer Server { get; }
 
-    public PageListener Listener { get; }
+    public PenListener Listener { get; }
 
     public IPAddress Address { get; }
-
-    public string Root { get; }
-
-    public string PageFolder { get; }
 
     /// <summary>Gives up on anything that should happen but doesn't, long after a slow machine would be done.</summary>
     public static CancellationToken Patience() => new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token;
@@ -256,6 +254,5 @@ internal sealed class Listening : IDisposable
             owned.Dispose();
         Listener.Dispose();
         Server.Dispose();
-        Directory.Delete(Root, recursive: true);
     }
 }

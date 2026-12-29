@@ -1,6 +1,8 @@
 using System.Net;
+using System.Windows.Media;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Platform;
+using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App.Tests;
@@ -46,8 +48,21 @@ internal sealed class TestNetwork
     /// <summary>The same for something on the PC itself (S4).</summary>
     public void RefuseFromThePc() => Refused += new RefusedSenders(1, 0);
 
-    public ConnectionParts Parts(SessionServer server) => new(() => Network, () => Firewall, adapter =>
+    /// <summary>Whether the last port that opened may take a new connection. The real one asks at each accept.</summary>
+    public Func<bool> IsWatched { get; private set; } = () => throw new InvalidOperationException("No port was open.");
+
+    /// <summary>Runs while the PC looks for its network; it may throw or wait.</summary>
+    public Action? OnFind { get; set; }
+
+    private HomeNetwork Find()
     {
+        OnFind?.Invoke();
+        return Network;
+    }
+
+    public ConnectionParts Parts(SessionServer server) => new(Find, () => Firewall, (adapter, isWatched) =>
+    {
+        IsWatched = isWatched;
         OnListen?.Invoke();
         Opened.Add(adapter.Address);
         OpenPorts++;
@@ -55,8 +70,15 @@ internal sealed class TestNetwork
         IsBroken = false;
         var count = _count = new Count();
         return new OpenPort(
-            new Uri($"http://{adapter.Address}:47810/"), reason => Close(server, reason), () => IsBroken, () => count.Refused);
-    });
+            new IPEndPoint(adapter.Address, ConnectionParts.Port), reason => Close(server, reason), () => IsBroken,
+            () => count.Refused);
+    }, (port, secret) => (OnDraw ?? DrawnCode.Draw)(port, secret))
+    {
+        WaitsAtStart = true,
+    };
+
+    /// <summary>Draws the code in place of the program; it may throw.</summary>
+    public Func<IPEndPoint, QrSecret, ImageSource>? OnDraw { get; set; }
 
     private sealed class Count
     {

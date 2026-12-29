@@ -1,7 +1,10 @@
 using System.IO;
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Windows.Media;
 using Umbrapen.Core;
 using Umbrapen.Platform;
 using Umbrapen.Session.Pairing;
@@ -36,8 +39,16 @@ internal sealed partial class Connection(
     /// </summary>
     internal const long PatienceUs = 120_000_000;
 
+    /// <summary>
+    /// How old the last finished look may be for the port to take a new connection. The app looks once a second, and only a
+    /// look ends a wait or notices another network. It asks Windows, which may not answer for long.
+    /// </summary>
+    internal const long WatchedForUs = 5_000_000;
+
     private readonly Lock _turn = new();
     private readonly PauseRequests _pauses = new();
+    /// <summary>When the last look that found the port in order began: what it found is from then on.</summary>
+    private long _watchedAtUs;
     // Both in one, so that whoever reads the count without the lock never sees a port twice.
     private volatile Ports _ports = new(null, new RefusedSenders(0, 0));
     /// <summary>Where the port is open, or was last: an iPad can come back to that address only.</summary>
@@ -58,6 +69,9 @@ internal sealed partial class Connection(
 
     /// <summary>Whether the port is open and still can't take connections. It never waits.</summary>
     public bool IsBroken => Port?.IsBroken() == true;
+
+    /// <summary>Whether the port is open and lets nobody new in, because Windows takes long to answer. It never waits.</summary>
+    public bool IsHeldUp => IsOpen && !IsWatched();
 
     /// <summary>Whom the port has refused since Umbrapen started. It never waits.</summary>
     public RefusedSenders Refused => _ports.Refused;
@@ -89,7 +103,27 @@ internal sealed partial class Connection(
                 _ = IsLetInBy(waiting, server.Status);
             _waiting = null;
             // Under the same lock, so that no Tick finds the port open and without a code.
-            return new PairingStart.Ready(PairingLink.Create(Port!.Page, server.ShowPairingCode()));
+            return new PairingStart.Ready(NewCode(Port!.At));
+        }
+    }
+
+    /// <summary>A new code as a finished picture. Of its secret only that and the server's own copy are left.</summary>
+    private ImageSource NewCode(IPEndPoint port)
+    {
+        var secret = server.ShowPairingCode();
+        try
+        {
+            return parts.DrawCode(port, secret);
+        }
+        catch
+        {
+            // Nobody sees this code, so nobody may pair with it. The next look closes the port.
+            server.HidePairingCode();
+            throw;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(secret.Secret);
         }
     }
 
@@ -103,6 +137,7 @@ internal sealed partial class Connection(
         {
             if (_disposed)
                 return;
+            var nowUs = clock.NowMicros;
             var (isStopAsked, returning) = _pauses.Take();
             // Pause() takes no lock, so the look before this one may have noted the end of the time after it.
             if (isStopAsked || returning is not null)
@@ -154,8 +189,17 @@ internal sealed partial class Connection(
                     onLost(hasWaited ? ConnectionProblem.NetworkChangedWhileWaiting : ConnectionProblem.NetworkChanged);
                 }
             }
+
+            Volatile.Write(ref _watchedAtUs, nowUs);
         }
     }
+
+    /// <summary>
+    /// Whether the port may take a new connection or begin a session now: only while the looks go on. Without them nothing
+    /// would end a wait after a lock, and an iPad that came then would keep the pen. It never waits, also not for a look
+    /// that hangs.
+    /// </summary>
+    private bool IsWatched() => clock.NowMicros - Volatile.Read(ref _watchedAtUs) <= WatchedForUs;
 
     /// <summary>Makes the next <see cref="Tick"/> close the port. Never waits. Call it after pausing the server.</summary>
     /// <param name="connectedKeyId">The iPad that was connected just before, which may come back.</param>
@@ -289,6 +333,7 @@ internal sealed partial class Connection(
     /// <param name="keepsBroken">Whether an open port stays also when it takes no connections.</param>
     private ConnectionProblem? Open(NetworkAdapter? only = null, bool keepsBroken = false)
     {
+        var nowUs = clock.NowMicros;
         var network = Find();
         if (network is not HomeNetwork.Found { Adapter: var adapter })
             return Explain(network);
@@ -305,11 +350,16 @@ internal sealed partial class Connection(
         try
         {
             _lastLook = (clock.NowMicros, server.Status.Departures);
-            (_ports, _adapter) = (_ports with { Open = parts.Listen(adapter) }, adapter);
+            // This look at the network and the firewall counts too, or the port would refuse everybody until the next one.
+            Volatile.Write(ref _watchedAtUs, nowUs);
+            (_ports, _adapter) = (_ports with { Open = parts.Listen(adapter, IsWatched) }, adapter);
         }
-        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        // The last two are a DLL that is damaged or of another version. FileLoadException is an IOException too, so this
+        // comes first.
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or FileLoadException
+            or BadImageFormatException)
         {
-            return ConnectionProblem.NoPage;
+            return ConnectionProblem.MissingFile;
         }
         catch (Exception error) when (error is IOException or SocketException)
         {

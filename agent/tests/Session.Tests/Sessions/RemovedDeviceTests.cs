@@ -242,6 +242,8 @@ public sealed class RemovedDeviceTests : IDisposable
 
         public bool IsClosed => Closes > 0;
 
+        public bool MayBeginSession => true;
+
         public void Send(byte[] datagram)
         {
             OnSend?.Invoke();

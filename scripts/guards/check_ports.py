@@ -42,7 +42,7 @@ NAMES = {
 # Our own transport's port, and the server that gets its connections.
 ALLOWED = {
     "agent/src/Network/ListeningSocket.cs": {"Socket(", ".Bind(", "SocketType"},
-    "agent/src/Network/PageListener.cs": {"KestrelServer(", "ListeningSocket.Open"},
+    "agent/src/Network/PenListener.cs": {"KestrelServer(", "ListeningSocket.Open"},
 }
 
 
@@ -62,7 +62,7 @@ def main(files: list[str]) -> int:
         for number, line in enumerate(content.split("\n"), start=1):
             for name in names_in(line):
                 if name not in allowed:
-                    print(f"{file}:{number}: {name} can open a port. Only PageListener.cs does that, "
+                    print(f"{file}:{number}: {name} can open a port. Only PenListener.cs does that, "
                           "with ListeningSocket.cs")
                     bad += 1
     return 1 if bad else 0

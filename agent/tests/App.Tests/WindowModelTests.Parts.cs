@@ -172,9 +172,11 @@ public sealed partial class WindowModelTests
         Assert.NotNull(_window.PenOffText);
         var page = new PageRenderer(_window);
         _ = page.Render("home-waiting-pencil");
+#if DEBUG
         // As people get it: a development build's row of measurements leaves a pencil no room here.
         ((Button)page.Named("Measurements")).Visibility = Visibility.Collapsed;
         _ = page.Render("home-waiting-pencil");
+#endif
 
         var pencil = page.All<PencilView>().Single();
         Assert.NotNull(PencilPlace.Of(pencil.Pose).In(pencil.ActualHeight));

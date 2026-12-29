@@ -15,6 +15,10 @@ internal sealed partial class WindowModel
     private const string ForTheTestPage = "";
 #endif
 
+    // Nobody new gets in until Windows answers again (spec-v0 §6, "When the port is open").
+    private const string HeldUpTitle = "Not ready for your iPad";
+    private const string HeldUpWords = "Windows is slow to answer right now. Your iPad can connect as soon as it does.";
+
     /// <summary>What to do on a paired iPad while the PC waits for it, or nothing.</summary>
     public string? WaitingText { get; private set => Set(ref field, value); }
 
@@ -65,12 +69,12 @@ internal sealed partial class WindowModel
         _ => null,
     };
 
-    private void FollowWaiting()
+    private void FollowWaiting(bool isHeldUp)
     {
         // The connection looks only once a second, and a pause or an iPad ends the wait at once.
         // After a click, or for an iPad that just lost its connection: the same words and buttons.
         var isWaiting = !IsPaused && !IsConnected && (_connection.IsWaiting || _connection.IsAwaiting);
-        WaitingText = isWaiting ? OpenOnTheIPad + ForTheTestPage : null;
+        WaitingText = !isWaiting ? null : isHeldUp ? HeldUpWords : OpenOnTheIPad + ForTheTestPage;
         CanConnect = !IsPaused && !IsConnected && !isWaiting && Devices.Count > 0;
     }
 }

@@ -27,6 +27,8 @@ internal sealed class Line(RunningUmbrapen program, DayClock clock, IPAddress ad
 
     public IPAddress? OwnAddress => address;
 
+    public bool MayBeginSession => program.IsPortWatched;
+
     /// <summary>The PC's side is over. What it sent before still arrives.</summary>
     public bool IsClosed { get; private set; }
 

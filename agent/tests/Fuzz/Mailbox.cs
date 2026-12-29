@@ -7,5 +7,7 @@ internal sealed class Mailbox : IPeer
 {
     public List<byte[]> Packets { get; } = [];
 
+    public bool MayBeginSession => true;
+
     public void Send(byte[] datagram) => Packets.Add(datagram);
 }

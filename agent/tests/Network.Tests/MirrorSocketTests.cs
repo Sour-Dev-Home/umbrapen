@@ -49,7 +49,7 @@ public sealed partial class MirrorSocketTests
 
         var (_, head) = await mirror.Listening.UpgradeAsync(origin: "http://other.example", path: "/mirror");
 
-        Assert.StartsWith("HTTP/1.1 403", head);
+        Assert.StartsWith("HTTP/1.1 404", head);
     }
 
     [Fact]

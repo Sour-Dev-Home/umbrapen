@@ -217,7 +217,8 @@ internal sealed partial class Day
             Say(isTold ? "and the PC slept" : "and the PC slept without a message");
             if (isTold)
                 Umbrapen.Hear(DesktopWatch.PowerChange, DesktopWatch.Suspend, pc.Truth.FallsAsleep);
-            pc.SleepFor(_random.Next(3, 600) * DayClock.Second);
+            // Mostly short: after more than 5 s without a look nobody new gets in at all.
+            pc.SleepFor((OneIn(3) ? _random.Next(5, 600) : _random.Next(2, 4)) * DayClock.Second);
             Umbrapen.LookLater(_random.Next(10, 100) * Pc.StepUs);
             // The server's timer can be late too.
             if (OneIn(2))

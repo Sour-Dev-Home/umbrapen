@@ -1,11 +1,12 @@
+#if DEBUG
 using System.Buffers.Text;
 using System.Security.Cryptography;
 
 namespace Umbrapen.Session.Pairing;
 
 /// <summary>
-/// The text of the QR code (spec-v0 §5, "Pairing"): the client's address with the secret in its fragment. Whoever
-/// reads it can pair, so it is never logged.
+/// The text of a development build's QR code (spec-v0 §5, "Pairing"): the client's address with the secret in its
+/// fragment. Whoever reads it can pair, so it is never logged. A release has <see cref="AppCode"/> alone.
 /// </summary>
 internal static class PairingLink
 {
@@ -24,3 +25,4 @@ internal static class PairingLink
         }
     }
 }
+#endif

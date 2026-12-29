@@ -1,9 +1,10 @@
+#if DEBUG
 using System.Collections.Frozen;
 
 namespace Umbrapen.Network;
 
 /// <summary>
-/// The built page: a fixed list of files, read once. A request's path is only ever looked up in the list, so it can't
+/// The built page, in development builds only: a fixed list of files, read once. A request's path is only ever looked up in the list, so it can't
 /// reach anything else on the disk.
 /// </summary>
 internal static class PageFiles
@@ -38,3 +39,4 @@ internal static class PageFiles
         return files.ToFrozenDictionary(StringComparer.Ordinal);
     }
 }
+#endif

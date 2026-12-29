@@ -98,8 +98,8 @@ public sealed class PageCloseTests
         // A loopback address of its own, so that no parallel test can take the port once it is free again.
         var address = IPAddress.Parse("127.0.0.9");
         using var endPoint = new HeldEndPoint(address);
-        using var listener = PageListener.Start(
-            endPoint, Listening.Check(address), listening.PageFolder, listening.Server, listening.World, Patient);
+        using var listener = PenListener.Start(
+            endPoint, Listening.Check(address), listening.Server, listening.World, () => true, Patient);
         endPoint.HoldNextAccept();
         using var client = new TcpClient(new IPEndPoint(Listening.IPad, 0));
         await client.ConnectAsync(address, listener.Port, Listening.Patience());
@@ -130,9 +130,9 @@ public sealed class PageCloseTests
         var port = listening.Listener.Port;
         await Task.Run(listening.Listener.Dispose, Listening.Patience());
 
-        using var again = PageListener.Start(
-            new IPEndPoint(listening.Address, port), Listening.Check(listening.Address), listening.PageFolder,
-            listening.Server, listening.World);
+        using var again = PenListener.Start(
+            new IPEndPoint(listening.Address, port), Listening.Check(listening.Address), listening.Server,
+            listening.World, () => true);
 
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(listening.Address, port, Listening.Patience());
@@ -206,9 +206,9 @@ public sealed class PageCloseTests
         using var listening = new Listening();
         var (socket, client) = await listening.ActivateAsync();
 
-        Assert.Throws<IOException>(() => PageListener.Start(
+        Assert.Throws<IOException>(() => PenListener.Start(
             new IPEndPoint(IPAddress.Loopback, listening.Listener.Port), Listening.Check(IPAddress.Loopback),
-            listening.PageFolder, listening.Server, listening.World));
+            listening.Server, listening.World, () => true));
 
         Assert.Equal(0, listening.World.Ends);
         await listening.DrawAsync(socket, client);

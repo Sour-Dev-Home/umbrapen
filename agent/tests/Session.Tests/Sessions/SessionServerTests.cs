@@ -1,5 +1,6 @@
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
+using Umbrapen.Session.Pairing;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.Session.Tests.Sessions;
@@ -178,6 +179,86 @@ public sealed class SessionServerTests : IDisposable
         Assert.Empty(_b.Received);
         _a.Send(_server, Frame);
         Assert.Equal(["PenFrame"], _world.Input);
+    }
+
+    [Fact]
+    public void Nobody_new_gets_the_pen_while_nobody_looks_after_the_port_and_the_next_packet_after_that_does()
+    {
+        var isWatched = true;
+        _a.IsWatched = () => isWatched;
+        _a.Shake(_server);
+
+        isWatched = false;
+        _a.Send(_server, Hello);
+        Assert.Empty(_a.Received);
+        Assert.Null(_server.Status.ConnectedKeyId);
+        Assert.Equal(0, _server.Status.Sessions);
+
+        // The iPad sends its Hello every 250 ms, on the same connection.
+        isWatched = true;
+        _a.Send(_server, Hello);
+        Assert.Contains(_a.Messages(), message => message is Message.HelloAck);
+        Assert.Equal(1, _server.Status.Sessions);
+    }
+
+    [Fact]
+    public void A_running_session_stays_while_nobody_looks_after_the_port()
+    {
+        var isWatched = true;
+        _a.IsWatched = _b.IsWatched = () => isWatched;
+        using var second = new TestClient(IdA, KeyA) { IsWatched = () => isWatched };
+        Activate(_a);
+
+        isWatched = false;
+        // Another iPad, and this one's key once more, which would take its place.
+        _b.Shake(_server);
+        _b.Send(_server, Frame);
+        second.Shake(_server);
+        second.Send(_server, Frame);
+
+        Assert.Empty(_b.Received);
+        Assert.Empty(second.Received);
+        Assert.Equal(0, _world.Ends);
+        _a.Send(_server, Frame);
+        Assert.Equal(["PenFrame"], _world.Input);
+    }
+
+    /// <summary>One that was turned away as "busy" keeps its connection, and can shake hands on it again.</summary>
+    [Fact]
+    public void One_that_was_told_busy_does_not_get_the_pen_later_while_nobody_looks()
+    {
+        var isWatched = true;
+        _b.IsWatched = () => isWatched;
+        Activate(_a);
+        _b.Shake(_server);
+        _b.Send(_server, Frame);
+        Assert.Equal((byte)ByeReason.Busy, Assert.IsType<Message.Bye>(Assert.Single(_b.Messages())).Reason);
+        using var again = new TestClient(IdB, KeyB) { IsWatched = () => isWatched };
+        again.Shake(_server);
+
+        isWatched = false;
+        _server.Disconnect(ByeReason.None);
+        again.Send(_server, Hello);
+
+        Assert.Empty(again.Received);
+        Assert.Null(_server.Status.ConnectedKeyId);
+    }
+
+    [Fact]
+    public void Nobody_is_asked_about_a_new_iPad_while_nobody_looks_after_the_port()
+    {
+        var isWatched = false;
+        var code = _server.ShowPairingCode();
+        using var iPad = new TestClient(code.KeyId, code.Secret) { IsWatched = () => isWatched };
+        iPad.Shake(_server);
+
+        iPad.Send(_server, seq => new Message.DeviceName(seq, "New"));
+        Assert.Equal(PairingStep.Code, _server.Status.Pairing);
+
+        // The code isn't spent.
+        isWatched = true;
+        iPad.Send(_server, seq => new Message.DeviceName(seq, "New"));
+        Assert.Equal(PairingStep.Question, _server.Status.Pairing);
     }
 
     [Theory]
@@ -399,6 +480,8 @@ public sealed class SessionServerTests : IDisposable
         Assert.NotEmpty(_world.Input);
     }
 
+    private static Message.Hello Hello(uint seq) => new(seq, 0, 0, ClientKind.Native, 0, 100, 100);
+
     private Message Frame(uint seq) => _world.PenFrame(seq);
 
     private void Activate(TestClient client) => _world.Activate(_server, client);
@@ -408,6 +491,8 @@ public sealed class SessionServerTests : IDisposable
         public int Count { get; private set; }
 
         public Action? OnSend { get; init; }
+
+        public bool MayBeginSession => true;
 
         public void Send(byte[] datagram)
         {
