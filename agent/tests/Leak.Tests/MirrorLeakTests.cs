@@ -29,9 +29,10 @@ public sealed class MirrorLeakTests
         using var port = new LoopbackPort(Monitor, growth.Deadline);
         port.World.Reach = new MirrorScope(new MonitorPlace("one", Monitor, 0), Monitor);
         var opened = 0;
+        port.Server.MirrorTimings = new MirrorTimings();
         port.Server.EnableMirroring(
             agreed => growth.Watch(new ScreenPictures(agreed, _ => Desktop(), () => port.Pen.View)),
-            () => port.World.Reach, signSaysSeen: () => true, new MirrorTimings(),
+            () => port.World.Reach, signSaysSeen: () => true,
             failed: error => Assert.Fail(error.Message), turns: () => new WaitableTimer(1));
         using var pen = new TestClient(LoopbackPort.Id, LoopbackPort.Key);
         port.World.Activate(port.Server, pen);

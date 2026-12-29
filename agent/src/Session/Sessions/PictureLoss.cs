@@ -1,4 +1,3 @@
-#if DEBUG
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>
@@ -15,4 +14,3 @@ internal enum PictureLoss
     /// <summary>There never was access: Windows refused it, or the monitor wasn't found.</summary>
     NotStarted,
 }
-#endif

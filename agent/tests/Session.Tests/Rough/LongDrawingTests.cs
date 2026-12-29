@@ -1,10 +1,8 @@
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
-using Umbrapen.Tests.Shared;
-#if DEBUG
 using Umbrapen.Session.Sessions;
 using Umbrapen.Session.Tests.Sessions;
-#endif
+using Umbrapen.Tests.Shared;
 
 namespace Umbrapen.Session.Tests.Rough;
 
@@ -88,7 +86,6 @@ public sealed class LongDrawingTests
         }
     }
 
-#if DEBUG
     [Fact]
     public void Hours_of_mirroring_with_lost_connections_hold_no_more_than_ten_minutes()
     {
@@ -122,5 +119,4 @@ public sealed class LongDrawingTests
         Assert.InRange(Weight.Of(iPad.Server, iPad.Pen), 0, early + SlackBytes);
         Assert.True(iPad.Contacts > 60 * minutes);
     }
-#endif
 }

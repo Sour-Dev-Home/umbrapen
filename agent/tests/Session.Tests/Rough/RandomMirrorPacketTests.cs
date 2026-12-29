@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
 using Umbrapen.Session.Sessions;
@@ -25,7 +24,7 @@ public sealed class RandomMirrorPacketTests
         for (var round = 0; round < 300; round++)
         {
             var agreement = new MirrorAgreement(new byte[16], _world.Reach!.Value, stops: 0, _world.NowMicros);
-            var mirroring = Mirroring.Create(_world, null, agreement, out var agentKey, out var clientKey);
+            var mirroring = Mirroring.Create(_world, agreement, out var agentKey, out var clientKey);
             using var iPad = PictureChannel.ForClient(mirroring.Number, agentKey, clientKey);
             object connection = new();
             var first = Answer(iPad, 0);
@@ -88,4 +87,3 @@ public sealed class RandomMirrorPacketTests
         return packet[..length];
     }
 }
-#endif

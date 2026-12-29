@@ -14,7 +14,8 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The simulated client and pen of the session tests. -->
-    <Compile Include="../Session.Tests/Sessions/TestClient.cs;../Session.Tests/Sessions/World.cs" LinkBase="Session" />
+    <Compile Include="../Session.Tests/Sessions/TestClient.cs;../Session.Tests/Sessions/World.cs;../Session.Tests/Sessions/NoPictures.cs"
+             LinkBase="Session" />
     <Compile Include="../Shared/DrawnCode.cs" Link="DrawnCode.cs" />
     <Compile Include="../Shared/LongRun.cs" Link="LongRun.cs" />
     <Compile Include="../Shared/MadeUpScreens.cs" Link="MadeUpScreens.cs" />

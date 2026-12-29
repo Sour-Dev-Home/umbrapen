@@ -833,7 +833,8 @@ internal sealed partial class SessionServer(
 
     partial void NoteNotFresh(Active active, Message.PenFrame frame, long ageUs, long nowUs);
 
-    // Mirroring exists in development builds only (SessionServer.Mirroring.cs). In a release these calls are gone.
+    // Mirroring (SessionServer.Mirroring.cs). While nothing turned it on, as in a release, there is no yes, and these change
+    // nothing.
     partial void HoldForMirrorQuestion(ref bool isHeld);
 
     partial void TouchMirroring(Message.PenFrame frame, long nowUs);
@@ -895,10 +896,8 @@ internal sealed partial class SessionServer(
         /// <summary>Whether the device said how large its surface is.</summary>
         public bool SaidHello { get; set; }
 
-#if DEBUG
         /// <summary>Whether it takes pictures in tiles, or null before it said so.</summary>
         public bool? TakesTiles { get; set; }
-#endif
 
         /// <summary>The view that the device was last told of.</summary>
         public PenView? ToldView { get; set; }

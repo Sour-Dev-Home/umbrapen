@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.Platform.Capture;
@@ -11,6 +10,8 @@ namespace Umbrapen.Platform.Capture;
 /// </summary>
 internal interface IDesktopFrames : IDisposable
 {
+    const int MoreData = unchecked((int)0x887A_0003); // DXGI_ERROR_MORE_DATA, dxgi-error
+
     /// <summary>The graphics card of the monitor. It goes with this object.</summary>
     GraphicsDevice Device { get; }
 
@@ -23,13 +24,24 @@ internal interface IDesktopFrames : IDisposable
     int ReleaseFrame();
 
     /// <summary>
-    /// The areas that Windows reports as changed in the picture that is held, for the figures. Fails also when they don't
-    /// fit; then the count is 0.
+    /// The areas that Windows reports as changed in the picture that is held. Fails also when they don't fit; then the count
+    /// is 0.
     /// </summary>
     int DirtyAreas(Span<DesktopRect> areas, out int count);
 
     /// <summary>The same for the areas that only moved.</summary>
     int MovedAreas(Span<DesktopMove> areas, out int count);
+
+    /// <summary>
+    /// The result of either list, or a failure for a yes with more bytes than there was room for, or with a part of an area:
+    /// a list that was cut short would leave a change out.
+    /// </summary>
+    static int Checked(int result, uint used, int room, int size, out int count)
+    {
+        var isWhole = used % (uint)size == 0 && used / (uint)size <= (uint)room;
+        count = result == 0 && isWhole ? (int)(used / (uint)size) : 0;
+        return result == 0 && !isWhole ? MoreData : result;
+    }
 
     /// <summary>As <see cref="GraphicsDevice.CopyArea"/>.</summary>
     void CopyArea(nint from, PenRegion area, nint to, int left = 0, int top = 0) =>
@@ -44,4 +56,3 @@ internal interface IDesktopFrames : IDisposable
     /// <summary>Ends what <see cref="Map"/> gave.</summary>
     void Unmap(nint texture) => Device.Unmap(texture);
 }
-#endif

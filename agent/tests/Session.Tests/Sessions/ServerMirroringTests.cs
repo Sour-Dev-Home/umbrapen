@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
@@ -817,4 +816,3 @@ public sealed class ServerMirroringTests : IDisposable
     private void Hello(TestClient client, ushort capabilities = 0) =>
         client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, capabilities, 1024, 768));
 }
-#endif

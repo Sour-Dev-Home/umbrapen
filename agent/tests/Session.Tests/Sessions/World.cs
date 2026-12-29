@@ -33,7 +33,6 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     /// <summary>Runs when somebody asks whether the desktop is open.</summary>
     public Action? OnLook { get; set; }
 
-#if DEBUG
     /// <summary>What the pen can reach, for mirroring: all of one monitor.</summary>
     public MirrorScope? Reach
     {
@@ -43,7 +42,6 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
 
     public bool ReachFails { get; set; }
 
-#endif
     public bool StorageFails { get; set; }
 
     public bool PenFails { get; set; }

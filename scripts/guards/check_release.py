@@ -1,5 +1,7 @@
-"""Release guard: a released Umbrapen holds no mirroring yet, so no `/mirror` and no capture (ADR 0016, step 4), and no
-file of `--log-lost-strokes`. The event log, which is in a release, uses the watch for lost strokes too. It also holds
+"""Release guard: a released Umbrapen holds the inner parts of mirroring, and no way to start them: no `/mirror`, no
+question, no sign, no option, and no call from another DLL of what turns it on. The one way to capture the screen is in one
+DLL, and every other way whose name is in OTHER_CAPTURES is refused (ADR 0016; docs/release-listener-plan.md, step 14 and part 4, checks 9 and 10). It holds no file of
+`--log-lost-strokes`. The event log, which is in a release, uses the watch for lost strokes too. It also holds
 no delay table, no page for Safari and no code as a web address, never names Safari, the test page or the Camera app, and
 holds no path of the PC that built it. It must ask for the crash report flag, and hold the pen's listener and the code
 for the app (docs/release-listener-plan.md, steps 1, 3, 4, 6, 7 and 9).
@@ -12,6 +14,8 @@ package is compared with that list (check_package.py), so a file that changes af
 Searches every file of the release folder, which may be a self-contained one, with .NET and other files of others:
 - Ours (Umbrapen*): no mark of the list below, and nothing that looks like a path of any PC. Umbrapen.exe is the SDK's
   apphost with another name, so it may hold the path where Microsoft built that, if an apphost here has the same text.
+  A part of mirroring only in the DLLs that ONLY_IN names, and no other way to capture a screen (OTHER_CAPTURES).
+  A project of ours with another name is refused, by the program's list of what it was built from (deps.json).
 - All files, also of others: no value of this PC (building_pc.py). Theirs hold paths of the PCs that built them.
 - No .pdb, by name or by how it starts. One packed into a DLL of others is unpacked and searched, in ours it is refused.
 - A link, and a file of a kind that isn't listed as readable, such as an archive, is refused.
@@ -21,7 +25,14 @@ and a .pdb beside each of our DLLs, or a zero hit in the release would mean noth
 folder that built both. It can't see whether the Debug build is older than the sources of the release, so build both
 from the same sources, as check.sh does.
 
-What it doesn't see: something compressed or encrypted inside a DLL other than a .pdb or a bundle, such as the text in a
+OTHER_CAPTURES has no control there, because a development build has none either: the tests have a made-up DLL with each.
+
+What it doesn't see: who calls what, beyond a name in a DLL. So a helper with a new name could open the monitor for the
+program. The tests that a Release build runs look into the code for that: Session.Tests/Sessions/NotTurnedOnTests.cs for the
+call that turns mirroring on, and App.Tests/Capture/NobodyCapturesTests.cs for opening the monitor and making its pictures.
+Nor a call by its place in a table, as our own are made, when no name or GUID here goes with it; a GUID written as numbers;
+an import by its number; a window message such as the one that asks a window to print itself; Print Screen with the
+clipboard; a file of ours that is no project in deps.json; something compressed or encrypted inside a DLL other than a .pdb or a bundle, such as the text in a
 PNG; a packed .pdb that is damaged where it starts, which looks like the mark alone; source file names in a packed .pdb,
 which are stored in pieces; and what building_pc.py names, such as the main repository's folder in a worktree.
 
@@ -55,53 +66,25 @@ MARKS = {
     "the start option": "--mirror-test".encode("utf-16-le"),
     "the picture connection": b"MirrorSocket\0",
     "the made-up pictures": b"MadeUpPictures\0",
-    "the server's offer": b"EnableMirroring\0",
     # The types. A name may be stored as the tail of a longer one, so nothing is asked of what comes before it.
     # Not "Mirroring" itself: the offer's field of that name is in every build.
-    "the mirroring": b"MayMakePicture\0",
-    "the picture source": b"IPictureSource\0",
     "mirroring's times": b"MirrorTimings\0",
     "mirroring's stages": b"MirrorStage\0",
     "mirroring's figures of a picture": b"PictureFacts\0",
-    "how much of a picture changed": b"ChangedTiles\0",
     "the share of changed tiles": b"PictureTiles\0",
     "the figures of changed tiles": b"TileFigures\0",
     "why there was no picture": b"MirrorSkip\0",
-    "the call that lists what changed": b"GetFrameDirtyRects\0",
-    "the call that lists what moved": b"GetFrameMoveRects\0",
-    "an area that moved": b"DesktopMove\0",
     "the option's reader": b"MirrorOption\0",
     "the question's page": b"MirrorQuestionPage\0",
-    "the question's state": b"AskToMirror\0",
+    "whether the window and the tray offer it": b"OffersMirroring\0",
+    "the wiring that turns it on": b"TurnOnMirroring\0",
     "the sign": b"MirrorSign\0",
     "the look at the sign": b"SignWindow\0",
     "what Windows says about the sign": b"SignFacts\0",
     "the sign's place": b"SignPlace\0",
     "the sign's file": b"SignFile\0",
-    "the look at the monitor": b"MainMonitor\0",
     "the pen's reach": b"PenReach\0",
-    "the agreement": b"MirrorScope\0",
-    "the monitor's place": b"MonitorPlace\0",
-    "the lost picture": b"PictureLoss\0",
-    "the whole monitor's picture": b"BackdropNeed\0",
-    # The capture of the real screen (step 4).
     "the start option for the screen": "--mirror-screen".encode("utf-16-le"),
-    "the screen's pictures": b"ScreenPictures\0",
-    "the screen's JPEG": b"PictureJpeg\0",
-    "the capture": b"ScreenCapture\0",
-    "the calls that capture": b"DuplicatedMonitor\0",
-    "the call that starts a capture": b"DuplicateOutput\0",
-    "the call that takes a picture": b"AcquireNextFrame\0",
-    "the graphics card": b"GraphicsDevice\0",
-    "the graphics card's own call": b"D3D11CreateDevice\0",
-    "the picture made smaller": b"PictureShrinker\0",
-    # Pictures in tiles (ADR 0023).
-    "the tiles' format": b"TilesCodec\0",
-    "the tiles' canvas": b"PictureCanvas\0",
-    "the changed tiles in pieces": b"TilePieces\0",
-    "what the client still needs of a view": b"ViewTiles\0",
-    "the fixed sizes": b"PictureSizes\0",
-    "what writes the pictures": b"PictureWriter\0",
     "a picture's size for the figures": b"SentPicture\0",
     "the figures of what was sent": b"SentFigures\0",
     # The record of lost strokes.
@@ -129,9 +112,88 @@ MARKS = {
     "the code as a web address": b"PairingLink\0",
 }
 
+PROGRAM_DLL = "Umbrapen.dll"
+CORE, NETWORK, PLATFORM, SESSION = (f"Umbrapen.{part}.dll" for part in ("Core", "Network", "Platform", "Session"))
+
+# The parts of mirroring that a release holds: the name, the DLLs that may have it, and those where only a development
+# build has it as well, because something there uses it. Both kinds are the control. The name of a method is in another DLL
+# than its own only when something there calls it. As the name of a type or method, or as a text.
+ONLY_IN: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
+    # What starts it. Nothing outside the server's own DLL may call these.
+    "the call that turns mirroring on": ("EnableMirroring", (SESSION,), (PROGRAM_DLL,)),
+    "the call that opens the question": ("AskToMirror", (SESSION,), (PROGRAM_DLL,)),
+    "the call that answers the question": ("AnswerMirroring", (SESSION,), (PROGRAM_DLL,)),
+    # Reading the screen. This proves only that the program's DLL doesn't name it. NobodyCapturesTests.cs looks for a helper.
+    "the calls that capture": ("DuplicatedMonitor", (PLATFORM,), (PROGRAM_DLL,)),
+    "the call that starts a capture": ("DuplicateOutput", (PLATFORM,), ()),
+    # IDXGIOutput1, dxgi1_2.h, line 2312 of the Windows SDK 10.0.26100.0.
+    "the interface that starts a capture": ("00cddea8-939b-4b83-a340-a685226666cc", (PLATFORM,), ()),
+    "the call that takes a picture": ("AcquireNextFrame", (PLATFORM,), ()),
+    # Places of changes, without any content. They choose which parts are read, and stay in that DLL.
+    "the call that lists what changed": ("GetFrameDirtyRects", (PLATFORM,), ()),
+    "the call that lists what moved": ("GetFrameMoveRects", (PLATFORM,), ()),
+    "an area that changed": ("DesktopRect", (PLATFORM,), ()),
+    "an area that moved": ("DesktopMove", (PLATFORM,), ()),
+    "the call that lists the graphics cards": ("CreateDXGIFactory1", (PLATFORM,), ()),
+    "the graphics card": ("GraphicsDevice", (PLATFORM,), ()),
+    "the graphics card's own call": ("D3D11CreateDevice", (PLATFORM,), ()),
+    "the look at the monitor": ("MainMonitor", (PLATFORM,), (PROGRAM_DLL,)),
+    "the capture": ("ScreenCapture", (PLATFORM, PROGRAM_DLL), ()),
+    # The pictures.
+    "the screen's pictures": ("ScreenPictures", (PROGRAM_DLL,), ()),
+    "the screen's JPEG": ("PictureJpeg", (PROGRAM_DLL,), ()),
+    "the picture made smaller": ("PictureShrinker", (CORE, PROGRAM_DLL), ()),
+    "which tiles changed": ("ChangedTiles", (CORE, PROGRAM_DLL), ()),
+    "what the client still needs of a view": ("ViewTiles", (CORE, PROGRAM_DLL), ()),
+    "the changed tiles in pieces": ("TilePieces", (CORE,), ()),
+    "the tiles' format": ("TilesCodec", (CORE, SESSION), ()),
+    "the tiles' canvas": ("PictureCanvas", (CORE, SESSION), ()),
+    "the fixed sizes": ("PictureSizes", (CORE, SESSION), ()),
+    "what writes the pictures": ("PictureWriter", (SESSION,), (NETWORK,)),
+    # The agreement and the ends.
+    "the mirroring": ("MayMakePicture", (SESSION,), (NETWORK,)),
+    "the picture source": ("IPictureSource", (SESSION, PROGRAM_DLL), (NETWORK,)),
+    "the lost picture": ("PictureLoss", (SESSION, PLATFORM, PROGRAM_DLL), (NETWORK,)),
+    "the whole monitor's picture": ("BackdropNeed", (SESSION, PROGRAM_DLL), (NETWORK,)),
+    "the agreement": ("MirrorScope", (CORE, SESSION, PLATFORM, PROGRAM_DLL), (NETWORK,)),
+    "the monitor's place": ("MonitorPlace", (CORE, PLATFORM, PROGRAM_DLL), ()),
+}
+
+# Every other way to read a screen that we know, forbidden in all our files. Found as a part of a longer name too, with
+# small or capital letters. The first four are check_capture.py's. The names are in the headers of the Windows SDK
+# 10.0.26100.0, but for the first, which is .NET's, and the last, which is in none of them.
+OTHER_CAPTURES = {
+    "CopyFromScreen": "System.Drawing.Graphics, which WinForms brings along",
+    "BitBlt": "GDI, wingdi.h: copies from the screen's device context, as the next six do",
+    "PrintWindow": "WinUser.h: has a window draw itself into a picture",
+    "GraphicsCapture": "Windows.Graphics.Capture, with its item, session and the interface IGraphicsCaptureItemInterop",
+    "StretchBlt": "GDI",
+    "PlgBlt": "GDI",
+    "MaskBlt": "GDI",
+    "TransparentBlt": "GDI, also as GdiTransparentBlt",
+    "AlphaBlend": "GDI, also as GdiAlphaBlend",
+    "GetPixel": "GDI: one pixel of the screen",
+    "DuplicateOutput1": "dxgi1_5.h: Desktop Duplication by its newer call",
+    "80a07424-ab52-42eb-833c-0c42fd282d98": "IDXGIOutput5, dxgi1_5.h: the interface that has it",
+    "GetFrontBufferData": "Direct3D 9, d3d9.h",
+    "DwmRegisterThumbnail": "dwmapi.h: shows another window live in one of ours",
+    "MagInitialize": "magnification.h: the Magnifier's picture of the screen",
+    "GetDisplaySurfaceData": "dxgi.h, and dxgi1_2.h with a 1 at the end",
+    "D3DKMTOutputDupl": "d3dkmthk.h: how several calls begin that are named after Desktop Duplication",
+    # By the namespace: a class in it may be called ScreenCapture, as ours is.
+    "Windows.Media.Capture": "the WinRT namespace, windows.media.capture.idl",
+    "RDPSRAPI": "rdpencomapi.h: how the interfaces of Windows Desktop Sharing begin",
+    "DwmGetDxSharedSurface": "without a source",
+}
 
 # Words that no release may say. A page keeps its words as UTF-8 and code as UTF-16, so both are searched.
-WORDS = {"the Camera app named": "Camera app", "Safari named": "Safari", "the test page named": "test page"}
+WORDS = {
+    "the Camera app named": "Camera app",
+    "Safari named": "Safari",
+    "the test page named": "test page",
+    # In the window's button, the tray's entry and the question.
+    "an offer to show the screen": "Show my screen",
+}
 
 # What a release must hold: the DLL that has it, and the mark. In the program's own DLL the name is there only when
 # something calls it.
@@ -304,6 +366,36 @@ def found_in(contents: dict[str, bytes]) -> set[str]:
     return {name for name, marks in sought.items() if any(m in c for m in marks for c in contents.values())}
 
 
+def holds_part(content: bytes, name: str) -> bool:
+    """The name of a type or method, which a zero ends, or a text, which nothing here has to end."""
+    return name.encode("utf-8") + b"\0" in content or name.encode("utf-16-le") in content
+
+
+def parts_problems(of_debug: dict[str, bytes], of_release: dict[str, bytes],
+                   search: building_pc.Search) -> list[str]:
+    """Mirroring's parts in the wrong place, or without a control, and other ways to capture."""
+    problems = []
+    for name, (mark, allowed, only_debug) in ONLY_IN.items():
+        problems += [f"the search misses {name} in {dll} of the Debug build" for dll in (*allowed, *only_debug)
+                     if not holds_part(of_debug.get(dll, b""), mark)]
+        problems += [f"the release holds {name} in {shown(file, search)}, where it doesn't belong"
+                     for file, content in of_release.items() if file not in allowed and holds_part(content, mark)]
+    for file, content in of_release.items():
+        content = content.lower()
+        problems += [f"the release holds another way to capture a screen, in {shown(file, search)}: {way}"
+                     for way in OTHER_CAPTURES
+                     if any(way.lower().encode(coding) in content for coding in ("utf-8", "utf-16-le"))]
+    return problems
+
+
+def projects_with_another_name(deps: bytes, search: building_pc.Search) -> list[str]:
+    """What was built from our sources and would be searched as a file of others."""
+    names = [library.split("/")[0] for library, about in json.loads(deps).get("libraries", {}).items()
+             if about.get("type") == "project"]
+    return [f"the release holds a project of ours that isn't named Umbrapen: {shown(name, search)}"
+            for name in names if not is_ours(name)]
+
+
 def with_a_path(contents: dict[str, bytes]) -> list[str]:
     return [dll for dll, content in contents.items() if any(path.search(content) for path in PATHS)]
 
@@ -415,6 +507,9 @@ def check(debug: pathlib.Path, release: pathlib.Path, search: building_pc.Search
         if mark not in of_release.get(dll, b""):
             problems.append(f"the release misses {name}")
     problems += [f"the release holds {name}" for name in forbidden if name in in_release]
+    problems += parts_problems(of_debug, of_release, search)
+    # A missing one is told above.
+    problems += projects_with_another_name(of_release.get("Umbrapen.deps.json", b"{}"), search)
     # The path itself isn't printed: it can name the account.
     problems += [f"the release holds a path of the building PC, in {shown(file, search)}"
                  for file in with_a_path(of_release) if file != PROGRAM]

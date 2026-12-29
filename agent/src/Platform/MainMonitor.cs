@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pen;
@@ -7,7 +6,7 @@ namespace Umbrapen.Platform;
 
 /// <summary>
 /// The main monitor as Windows has it now, for mirroring's agreement (ADR 0016). It reads sizes and names, never what
-/// is on the screen. Any thread may ask. In development builds only.
+/// is on the screen. Any thread may ask.
 /// </summary>
 public static partial class MainMonitor
 {
@@ -102,4 +101,3 @@ public static partial class MainMonitor
         public uint Orientation;
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
@@ -230,4 +229,3 @@ internal sealed class MirroredIPad : IDisposable
         }
     }
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pen;
@@ -8,7 +7,7 @@ namespace Umbrapen.Core.Pictures;
 /// <summary>
 /// Writes a picture of 4 bytes a pixel into another buffer, smaller where it must be: each new pixel is the average of
 /// the old ones that it covers, so nothing is left out and nothing from beside the picture is mixed in. For one size,
-/// used by one thread. In development builds only, as mirroring is (ADR 0016).
+/// used by one thread.
 /// </summary>
 public sealed class PictureShrinker
 {
@@ -66,6 +65,7 @@ public sealed class PictureShrinker
     public bool Write(ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride) =>
         Write(source, sourceStride, destination, destinationStride, All, isCounted: false);
 
+#if DEBUG
     /// <summary>The same, and counts for the figures how much of the new picture differs from what the buffer held.</summary>
     public bool Write(
         ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride, out PictureTiles tiles)
@@ -75,10 +75,14 @@ public sealed class PictureShrinker
         return isNew;
     }
 
+    /// <summary>For the figures: how much of the new picture was changed, and what <see cref="ForgetChanges"/> does.</summary>
+    public PictureTiles TakeTiles() => _tiles.Take();
+#endif
+
     /// <summary>
     /// The same where only a part of the old picture changed since the last call. Every new pixel that covers some of it is
     /// made anew, from all the old ones that it covers, so the bytes are those of a whole <c>Write</c> (ADR 0023, step 1).
-    /// What changed is kept for <see cref="TakeTiles"/>.
+    /// What changed is kept until <see cref="ForgetChanges"/>.
     /// </summary>
     /// <param name="source">The whole old picture.</param>
     /// <param name="sourceStride">Bytes from one of its rows to the next.</param>
@@ -89,11 +93,10 @@ public sealed class PictureShrinker
         ReadOnlySpan<byte> source, int sourceStride, Span<byte> destination, int destinationStride, PenRegion part) =>
         Write(source, sourceStride, destination, destinationStride, part, isCounted: true);
 
-    /// <summary>Which tiles of the new picture changed since the last <see cref="TakeTiles"/>.</summary>
+    /// <summary>Which tiles of the new picture changed since the last <see cref="ForgetChanges"/>.</summary>
     public ChangedTiles Changed => _tiles;
 
-    /// <summary>For the figures: how much of the new picture was changed since the last call.</summary>
-    public PictureTiles TakeTiles() => _tiles.Take();
+    public void ForgetChanges() => _tiles.Clear();
 
     private PenRegion All => new(0, 0, _fromWidth, _fromHeight);
 
@@ -233,4 +236,3 @@ public sealed class PictureShrinker
 
     private readonly record struct Share(int New, int Old, int Weight);
 }
-#endif

@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Pictures;
 
@@ -109,4 +108,3 @@ public sealed class ViewTilesTests
 
     private void Change(string map) => _tiles.Add(TilePiecesTests.Marked(map, out _, out _));
 }
-#endif

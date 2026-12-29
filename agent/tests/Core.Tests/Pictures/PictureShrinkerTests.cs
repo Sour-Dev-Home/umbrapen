@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pictures;
 
@@ -127,4 +126,3 @@ public sealed class PictureShrinkerTests
 
     private static (int R, int G, int B) Rgb(uint pixel) => ((byte)(pixel >> 16), (byte)(pixel >> 8), (byte)pixel);
 }
-#endif

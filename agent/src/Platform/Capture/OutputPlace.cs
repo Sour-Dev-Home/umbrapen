@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.Platform.Capture;
@@ -32,4 +31,3 @@ internal readonly record struct OutputPlace(
         && (Left - cornerLeft, Top - cornerTop, Right - Left, Bottom - Top)
             == (monitor.Edges.Left, monitor.Edges.Top, monitor.Edges.Width, monitor.Edges.Height);
 }
-#endif

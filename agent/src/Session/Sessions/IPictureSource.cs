@@ -1,12 +1,13 @@
 #if DEBUG
 using Umbrapen.Core.Delay;
+#endif
 using Umbrapen.Core.Protocol;
 
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>
 /// Where a mirroring's pictures come from: made up, or the screen (ADR 0016). Made for one agreed monitor and used
-/// by one thread, but for <see cref="Clear"/>. In development builds only.
+/// by one thread, but for <see cref="Clear"/>. Only the screen in a release, where nothing makes one yet.
 /// </summary>
 internal interface IPictureSource : IDisposable
 {
@@ -63,11 +64,13 @@ internal interface IPictureSource : IDisposable
     /// <summary>Whether what was drawn last is of the view that the iPad covers now. It must not wait.</summary>
     bool ShowsPresentView => true;
 
+#if DEBUG
     /// <summary>For the figures: what it knows about the picture that <see cref="Draw"/> made last.</summary>
     PictureFacts Facts => default;
 
     /// <summary>For the figures: whether the last <see cref="Draw"/> knew the view. Without one there is no picture.</summary>
     bool KnowsView => true;
+#endif
 
     /// <summary>
     /// Whether there is a backdrop to make, for what a moving view uncovers before its own picture is there. Never
@@ -125,4 +128,3 @@ internal interface INamedPictureSource : IPictureSource
     {
     }
 }
-#endif

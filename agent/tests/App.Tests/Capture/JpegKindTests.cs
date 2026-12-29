@@ -1,4 +1,3 @@
-#if DEBUG
 using System.IO;
 using System.Windows.Media.Imaging;
 using Umbrapen.Core.Pen;
@@ -72,6 +71,7 @@ public sealed class JpegKindTests
         Assert.False(picture.Bytes.AsSpan(0, at).ContainsAnyExcept((byte)0xAB));
     }
 
+#if DEBUG
     [Fact]
     public void A_made_up_picture_and_its_backdrop_are_too()
     {
@@ -86,6 +86,7 @@ public sealed class JpegKindTests
         AssertBaseline(backdrop.Span);
     }
 
+#endif
     private static void AssertBaseline(ReadOnlySpan<byte> jpeg)
     {
         var markers = Markers(jpeg);
@@ -120,4 +121,3 @@ public sealed class JpegKindTests
         return markers;
     }
 }
-#endif

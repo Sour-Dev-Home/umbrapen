@@ -1,5 +1,3 @@
-#if DEBUG
-using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Pictures;
 using Umbrapen.Core.Protocol;
@@ -12,9 +10,9 @@ namespace Umbrapen.App;
 /// Pictures of the real screen, cut to the agreed area and then to the view that fingers moved inside it (ADR 0016,
 /// steps 4 and 5), and made smaller where that is larger than a picture may be. The agreed area is kept whole: Windows
 /// gives nothing while the screen stands still, and a moved view shows another part of it. Nothing goes to a file, a log
-/// or an error.
+/// or an error. A release holds this too, but nothing in it makes one yet (docs/release-listener-plan.md, step 14).
 /// </summary>
-internal sealed class ScreenPictures : INamedPictureSource
+internal sealed partial class ScreenPictures : INamedPictureSource
 {
     private const int BytesPerPixel = 4;
 
@@ -112,8 +110,6 @@ internal sealed class ScreenPictures : INamedPictureSource
         return hasFound;
     }
 
-    public PictureFacts Facts { get; private set; }
-
     public bool KnowsView => _header.View != 0;
 
     public bool ShowsPresentView => ReferenceEquals(_view(), _shown);
@@ -124,7 +120,7 @@ internal sealed class ScreenPictures : INamedPictureSource
         _nowUs = nowUs;
         // Without a new picture of the screen only the view moved, or the last picture wasn't sent.
         var isRead = _capture.Read(nowUs, _take, out loss);
-        Facts = isRead ? _capture.Facts : default;
+        MeasureFrame(isRead);
         TellBackdrop();
         if (loss is not null || !_hasArea)
             return false;
@@ -136,12 +132,19 @@ internal sealed class ScreenPictures : INamedPictureSource
             return false;
         var isNew = Shrink();
         _tiles.Add(_shrinker.Changed);
-        var tiles = _shrinker.TakeTiles();
         // Before the first picture of a view the buffer holds another one's, or nothing.
         if (_isSent && isRead)
-            Facts = Facts with { Tiles = tiles };
+            MeasureTiles();
+        _shrinker.ForgetChanges();
         return isNew || !_isSent;
     }
+
+    // For the figures. All three are gone from a release (ScreenPictures.Measuring.cs).
+    partial void MeasureFrame(bool isRead);
+
+    partial void MeasureTiles();
+
+    partial void ForgetFigures();
 
     /// <summary>Brings the picture up to date: all of it for a new view, and then only what changed in the area.</summary>
     private bool Shrink()
@@ -232,7 +235,7 @@ internal sealed class ScreenPictures : INamedPictureSource
     public void Dispose()
     {
         // Not in Clear, which another thread may call.
-        Facts = default;
+        ForgetFigures();
         try
         {
             _capture.Dispose();
@@ -273,4 +276,3 @@ internal sealed class ScreenPictures : INamedPictureSource
         return (shrinker, new ViewTiles(shrinker.Width, shrinker.Height));
     }
 }
-#endif

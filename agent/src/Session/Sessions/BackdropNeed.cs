@@ -1,4 +1,3 @@
-#if DEBUG
 namespace Umbrapen.Session.Sessions;
 
 /// <summary>Whether a source has a backdrop to send: a small picture of the whole agreed monitor (ADR 0016).</summary>
@@ -13,4 +12,3 @@ internal enum BackdropNeed
     /// <summary>The iPad has none that belongs to the view that it shows.</summary>
     Missing,
 }
-#endif

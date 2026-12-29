@@ -587,7 +587,6 @@ public sealed class PenInputTests : IDisposable
     // As the page would have been told.
     private byte View => _input.View?.Number ?? 0;
 
-#if DEBUG
     // ADR 0016: a Pencil that lies on the glass must not keep the pictures going, whenever it was put down: only putting
     // it down is a touch. The pen doesn't follow one that Windows refuses. One that is too light to draw is a touch.
     [Theory]
@@ -649,7 +648,6 @@ public sealed class PenInputTests : IDisposable
                 Send(PenPhase.Down, 0.1f, stroke: 2);
         }
     }
-#endif
 
     private sealed class TimerClock(World world) : IClock
     {

@@ -1,5 +1,3 @@
-#if DEBUG
-using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Pictures;
 using Umbrapen.Core.Protocol;
@@ -14,7 +12,7 @@ namespace Umbrapen.Session.Sessions;
 /// <param name="agreed">What the user agreed to show.</param>
 /// <param name="takesTiles">Whether the client said so.</param>
 /// <param name="inside">Where the packets' content goes, all of <see cref="PictureCodec.MaxBytes"/>.</param>
-internal sealed class PictureWriter(MirrorScope agreed, bool takesTiles, byte[] inside)
+internal sealed partial class PictureWriter(MirrorScope agreed, bool takesTiles, byte[] inside)
 {
     private const byte Tile = ChangedTiles.Side / PictureCodec.TileUnitPixels;
 
@@ -29,8 +27,8 @@ internal sealed class PictureWriter(MirrorScope agreed, bool takesTiles, byte[] 
     /// <summary>Whether the client has a canvas that tiles can go onto.</summary>
     public bool HasCanvas => _canvas is not null;
 
-    /// <summary>What was written last, for the figures.</summary>
-    public SentPicture Last { get; private set; }
+    /// <summary>Whether what was written last are tiles. They don't say themselves which view they are of.</summary>
+    public bool WroteTiles { get; private set; }
 
     /// <summary>A whole picture of the view. Gives the length of the content, or 0 when it doesn't fit in a packet.</summary>
     public int Whole(in PictureHeader picture, ReadOnlySpan<byte> jpeg)
@@ -72,11 +70,9 @@ internal sealed class PictureWriter(MirrorScope agreed, bool takesTiles, byte[] 
         var content = TilesCodec.HeaderBytes + (pieces.Length * TilesCodec.EntryBytes) + data.Length;
         if (content > PictureCodec.MaxBytes)
             return 0;
-        var tiles = 0;
-        foreach (var piece in pieces)
-            tiles += piece.Columns * piece.Rows;
         var length = TilesCodec.Encode(header, pieces, data, PictureSizes.Padded(content), inside);
-        Last = new SentPicture(content, length, pieces.Length, (double)tiles / (canvas.Columns * canvas.Rows));
+        WroteTiles = true;
+        Measure(content, length, pieces);
         return length;
     }
 
@@ -111,8 +107,14 @@ internal sealed class PictureWriter(MirrorScope agreed, bool takesTiles, byte[] 
             ? PictureCodec.EncodePadded(
                 picture, jpeg, PictureSizes.Padded(PictureCodec.CanvasHeaderBytes + jpeg.Length), inside)
             : PictureCodec.Encode(picture, jpeg, inside);
-        Last = new SentPicture(takesTiles ? PictureCodec.CanvasHeaderBytes + jpeg.Length : length, length, 0, 1);
+        WroteTiles = false;
+        Measure(takesTiles ? PictureCodec.CanvasHeaderBytes + jpeg.Length : length, length, []);
         return length;
     }
+
+    /// <summary>For the figures. Gone from a release (PictureWriter.Measuring.cs).</summary>
+    /// <param name="bytes">Of what was written, without its padding.</param>
+    /// <param name="paddedBytes">With it.</param>
+    /// <param name="pieces">None for a whole picture.</param>
+    partial void Measure(int bytes, int paddedBytes, ReadOnlySpan<TilePiece> pieces);
 }
-#endif

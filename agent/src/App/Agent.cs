@@ -75,7 +75,7 @@ internal sealed class Agent : IDisposable
         var isScreen = MirrorOption.IsScreenAsked(arguments);
         if (isScreen || MirrorOption.IsAsked(arguments))
         {
-            timings = new MirrorTimings();
+            _server.MirrorTimings = timings = new MirrorTimings();
             var tell = AgentWiring.Notices(post, () => Window!);
             AgentWiring.TurnOnMirroring(
                 crashReports,
@@ -92,8 +92,7 @@ internal sealed class Agent : IDisposable
             void Enable<TSource>(Func<MirrorScope, TSource> pictures)
                 where TSource : class, INamedPictureSource => _server.EnableMirroring(
                     pictures, AgentWiring.PenReach(MainMonitor.Read, monitor), () => Window!.SignSaysSeen(post),
-                    timings, AgentWiring.MirrorFailures(tell), () => new WaitableTimer(1),
-                    AgentWiring.MirrorLosses(tell));
+                    AgentWiring.MirrorFailures(tell), () => new WaitableTimer(1), AgentWiring.MirrorLosses(tell));
         }
 #endif
         pen.Watch = _server.Watch = watch ?? new StrokeWatch(addLost, _ => { });

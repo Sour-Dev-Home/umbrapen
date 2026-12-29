@@ -77,7 +77,6 @@ public sealed class HeldLockTests : IDisposable
         Assert.Contains("fallen behind", text, StringComparison.Ordinal);
     }
 
-#if DEBUG
     [Fact]
     public void Pause_ends_the_pictures_before_it_waits_for_the_pen()
     {
@@ -125,7 +124,7 @@ public sealed class HeldLockTests : IDisposable
 
     private Mirroring Mirror()
     {
-        _server.EnableMirroring<MadeUpPictures>(
+        _server.EnableMirroring<NoPictures>(
             _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
         _world.Activate(_server, _client);
         _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
@@ -147,8 +146,6 @@ public sealed class HeldLockTests : IDisposable
         Assert.True(add.Join(Patience));
         Assert.NotNull(_window.CodeText);
     }
-#endif
-
     private void HoldTheLock()
     {
         _world.OnHandle = message =>

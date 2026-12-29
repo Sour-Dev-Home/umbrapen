@@ -336,7 +336,6 @@ public sealed class HappenedTests : IDisposable
         Assert.Equal([told], _told);
     }
 
-#if DEBUG
     /// <summary>Every way in which the PC's screen on the iPad ends has its own reason, and only the first counts.</summary>
     [Theory]
     [InlineData("pause", LogEvent.ScreenPaused)]
@@ -541,7 +540,6 @@ public sealed class HappenedTests : IDisposable
         {
         }
     }
-#endif
 
     private void Connect() => _world.Activate(_server, _client);
 

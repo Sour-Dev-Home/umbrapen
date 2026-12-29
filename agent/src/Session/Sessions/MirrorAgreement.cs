@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core;
 using Umbrapen.Core.Pen;
 
@@ -181,4 +180,3 @@ internal sealed class MirrorAgreement(
             ended?.Invoke(why);
     }
 }
-#endif

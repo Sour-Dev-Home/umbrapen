@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pen;
 
@@ -8,7 +7,7 @@ namespace Umbrapen.Platform.Capture;
 /// Desktop Duplication of one monitor (ADR 0016, step 4): the only place in this program that reads the screen. It holds
 /// nothing but calls, because no test may run them; what is decided about them is in <see cref="ScreenCapture"/> and
 /// <see cref="OutputPlace"/>. The places in the tables were counted in dxgi.h and dxgi1_2.h of the Windows SDK
-/// 10.0.26100.0. In development builds only.
+/// 10.0.26100.0. A release holds this too, but nothing in it opens one yet (docs/release-listener-plan.md, step 14).
 /// </summary>
 internal sealed unsafe partial class DuplicatedMonitor : IDesktopFrames
 {
@@ -104,8 +103,7 @@ internal sealed unsafe partial class DuplicatedMonitor : IDesktopFrames
         var result = ((delegate* unmanaged<nint, uint, void*, uint*, int>)GraphicsDevice.Call(_duplication, place))(
             _duplication, (uint)(room * size), first, &used);
         // When they didn't fit, it says how many bytes they need.
-        count = result == 0 ? Math.Min((int)(used / (uint)size), room) : 0;
-        return result;
+        return IDesktopFrames.Checked(result, used, room, size, out count);
     }
 
     public void Dispose()
@@ -207,4 +205,3 @@ internal sealed unsafe partial class DuplicatedMonitor : IDesktopFrames
         public nint Monitor;
     }
 }
-#endif

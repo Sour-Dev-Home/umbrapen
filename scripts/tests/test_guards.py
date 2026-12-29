@@ -312,7 +312,8 @@ class ReleaseCase(unittest.TestCase):
         self.debug, self.release = tmp / "Debug" / "net", tmp / "Release" / "net"
         for folder in (self.debug, self.release):
             folder.mkdir(parents=True)
-            for dll in ("Umbrapen.Core.dll", *(dll for dll, _ in check_release.REQUIRED.values())):
+            for dll in ("Umbrapen.Core.dll", "Umbrapen.Session.dll",
+                        *(dll for dll, _ in check_release.REQUIRED.values())):
                 (folder / dll).write_bytes(b"MZ nothing of note" + self.required_in(dll))
             (folder / "Umbrapen.exe").write_bytes(b"MZ\0" + self.MICROSOFT)
         path = b"\0" + self.REPOSITORY.encode() + rb"\Umbrapen.pdb" + b"\0"
@@ -323,6 +324,11 @@ class ReleaseCase(unittest.TestCase):
         words = "".join(check_release.WORDS.values()).encode("utf-16-le")
         (self.debug / "Umbrapen.Network.dll").write_bytes(
             b"".join(check_release.MARKS.values()) + words + self.required_in("Umbrapen.Network.dll") + path)
+        for name, allowed, only_debug in check_release.ONLY_IN.values():
+            for dll in allowed:
+                self.add(dll, name.encode())
+            for dll in (*allowed, *only_debug):
+                self.add(dll, name.encode(), folder=self.debug)
         # What a self-contained release holds of others.
         (self.release / "coreclr.dll").write_bytes(b"MZ\0" + self.MICROSOFT)
         (self.release / "cs").mkdir()
@@ -546,7 +552,8 @@ class ReleaseCase(unittest.TestCase):
     def test_a_debug_build_of_another_folder_fails_the_control(self):
         self.assertEqual(self.check(repository=r"C:\quix\other"),
                          [f"the search misses the repository folder in {dll} of the Debug build" for dll in
-                          ("Umbrapen.Core.dll", "Umbrapen.Network.dll", "Umbrapen.Platform.dll", "Umbrapen.dll")])
+                          ("Umbrapen.Core.dll", "Umbrapen.Network.dll", "Umbrapen.Platform.dll", "Umbrapen.Session.dll",
+                           "Umbrapen.dll")])
 
     def test_the_values_of_this_pc_are_known(self):
         found = building_pc.values(ROOT)
@@ -706,10 +713,97 @@ class ReleaseCase(unittest.TestCase):
                      b"ScreenPictures", b"ScreenCapture", b"DuplicatedMonitor", b"DuplicateOutput",
                      b"AcquireNextFrame", b"GraphicsDevice", b"PictureFacts", b"ChangedTiles",
                      b"PictureTiles", b"TileFigures", b"MirrorSkip", b"GetFrameDirtyRects", b"GetFrameMoveRects",
-                     b"DesktopMove"):
+                     b"DesktopRect", b"DesktopMove"):
             with self.subTest(name):
                 (self.release / "Umbrapen.Network.dll").write_bytes(b"MZ\0" + name + b"\0")
                 self.assertNotEqual(self.check(), [])
+
+    # The parts of mirroring that a release holds without a way to start them (docs/release-listener-plan.md, step 14).
+
+    def add(self, dll: str, *marks: bytes, folder: pathlib.Path | None = None) -> None:
+        path = (folder or self.release) / dll
+        path.write_bytes(path.read_bytes() + b"\0" + b"\0".join(marks) + b"\0")
+
+    def test_the_calls_that_capture_are_allowed_in_their_own_dll_and_in_no_other(self):
+        for mark in (b"DuplicatedMonitor", b"DuplicateOutput", b"AcquireNextFrame", b"GraphicsDevice",
+                     b"D3D11CreateDevice", b"CreateDXGIFactory1", b"GetFrameDirtyRects", b"GetFrameMoveRects",
+                     b"DesktopRect", b"DesktopMove",
+                     "00cddea8-939b-4b83-a340-a685226666cc".encode("utf-16-le")):
+            with self.subTest(mark):
+                self.add("Umbrapen.Platform.dll", mark)
+                self.assertEqual(self.check(), [])
+                for dll in ("Umbrapen.dll", "Umbrapen.Core.dll", "Umbrapen.Network.dll", "Umbrapen.Session.dll",
+                            "Umbrapen.exe"):
+                    kept = (self.release / dll).read_bytes()
+                    self.add(dll, mark)
+                    self.assertIn(f"in {dll}, where it doesn't belong", " ".join(self.check()))
+                    (self.release / dll).write_bytes(kept)
+
+    def test_a_call_that_starts_mirroring_in_the_release_is_found(self):
+        # A name is in the program's own DLL only when something there calls it.
+        for mark in (b"EnableMirroring", b"AskToMirror", b"AnswerMirroring", "EnableMirroring".encode("utf-16-le")):
+            with self.subTest(mark):
+                kept = (self.release / "Umbrapen.dll").read_bytes()
+                self.add("Umbrapen.Session.dll", mark)
+                self.assertEqual(self.check(), [])
+                self.add("Umbrapen.dll", mark)
+                self.assertIn("in Umbrapen.dll, where it doesn't belong", " ".join(self.check()))
+                (self.release / "Umbrapen.dll").write_bytes(kept)
+
+    def test_the_offer_in_the_window_and_in_the_tray_is_found(self):
+        for mark in ("Show my screen on the iPad".encode("utf-16-le"), b"Show my screen on it", b"OffersMirroring",
+                     b"TurnOnMirroring"):
+            with self.subTest(mark):
+                kept = (self.release / "Umbrapen.dll").read_bytes()
+                self.add("Umbrapen.dll", mark)
+                self.assertNotEqual(self.check(), [])
+                (self.release / "Umbrapen.dll").write_bytes(kept)
+
+    def test_an_allowed_part_that_the_debug_build_lacks_fails_the_control(self):
+        # In its own DLL, and for a call also where only a development build makes it.
+        for dll, mark in (("Umbrapen.Platform.dll", b"DuplicateOutput"), ("Umbrapen.Session.dll", b"EnableMirroring"),
+                          ("Umbrapen.dll", b"EnableMirroring"), ("Umbrapen.dll", b"DuplicatedMonitor")):
+            with self.subTest(dll, mark=mark):
+                kept = (self.debug / dll).read_bytes()
+                (self.debug / dll).write_bytes(kept.replace(mark + b"\0", b"\0"))
+                self.assertIn(f"in {dll} of the Debug build", " ".join(self.check()))
+                (self.debug / dll).write_bytes(kept)
+
+    # The development build has none of these, so this DLL is the control (the plan, part 4, check 10).
+    OTHER_CAPTURES = (
+        "CopyFromScreen", "BitBlt", "StretchBlt", "PlgBlt", "MaskBlt", "TransparentBlt", "AlphaBlend", "GetPixel",
+        "PrintWindow", "GraphicsCapture", "DuplicateOutput1", "80a07424-ab52-42eb-833c-0c42fd282d98",
+        "GetFrontBufferData", "DwmRegisterThumbnail", "MagInitialize", "GetDisplaySurfaceData", "D3DKMTOutputDupl",
+        "Windows.Media.Capture", "RDPSRAPI", "DwmGetDxSharedSurface",
+    )
+
+    def test_a_dll_of_ours_with_another_name_is_found(self):
+        # It would be searched as a file of others, which may hold all of this.
+        def libraries(**kinds: str) -> str:
+            return json.dumps({"libraries": {f"{name.replace('_', '.')}/1.0.0": {"type": kind}
+                                             for name, kind in kinds.items()}})
+        deps = self.release / "Umbrapen.deps.json"
+        deps.write_text(libraries(Umbrapen="project", Umbrapen_Core="project", QRCoder="package"), encoding="utf-8")
+        self.assertEqual(self.check(), [])
+        deps.write_text(libraries(Umbrapen="project", Helper="project"), encoding="utf-8")
+        self.assertEqual(self.check(), ["the release holds a project of ours that isn't named Umbrapen: Helper"])
+        deps.unlink()
+        self.assertNotEqual(self.check(), [])
+
+    def test_each_other_way_to_capture_a_screen_is_found_in_every_dll(self):
+        for way in self.OTHER_CAPTURES:
+            # As the name of a method, as a text, and inside a longer name.
+            for mark in (way.encode(), way.encode("utf-16-le"), way.upper().encode(), b"Gdi" + way.encode() + b"W"):
+                for dll in ("Umbrapen.Platform.dll", "Umbrapen.dll", "Umbrapen.Session.dll"):
+                    with self.subTest(mark, dll=dll):
+                        kept = (self.release / dll).read_bytes()
+                        self.add(dll, mark)
+                        self.assertIn(f"the release holds another way to capture a screen, in {dll}: {way}", self.check())
+                        (self.release / dll).write_bytes(kept)
+
+    def test_no_test_may_name_a_way_that_the_release_guard_does_not_know(self):
+        ours = {"DuplicatedMonitor", "DuplicateOutput", "AcquireNextFrame", "StartAgent", "new Agent("}
+        self.assertLessEqual(set(check_capture.NAMES) - ours, set(check_release.OTHER_CAPTURES))
 
     def test_the_record_of_lost_strokes_in_the_release_is_found(self):
         for mark in (b"StrokeLine\0", b"StrokeLog\0", b"StrokeFile\0",
@@ -780,7 +874,8 @@ class ReleaseCase(unittest.TestCase):
         self.assertEqual(self.check(), [missed])
 
     def test_each_debug_file_must_show_its_path(self):
-        (self.debug / "Umbrapen.Core.dll").write_bytes(b"MZ nothing of note")
+        core = self.debug / "Umbrapen.Core.dll"
+        core.write_bytes(core.read_bytes().replace(self.REPOSITORY.encode() + rb"\Umbrapen.pdb", b""))
         self.assertEqual(self.check(),
                          ["the search misses a path of the building PC in Umbrapen.Core.dll of the Debug build",
                           "the search misses the repository folder in Umbrapen.Core.dll of the Debug build"])
@@ -830,6 +925,7 @@ class ReleaseCase(unittest.TestCase):
         files = len(list(self.debug.glob("*.dll")))
         # Each file misses two things: a path of any PC, and the repository's folder.
         self.assertEqual(len(found), len(check_release.MARKS) + len(check_release.WORDS)
+                         + sum(len(allowed) + len(only_debug) for _, allowed, only_debug in check_release.ONLY_IN.values())
                          + len(check_release.REQUIRED) + 2 * files)
         self.assertIn("the search misses a path of the building PC in Umbrapen.dll of the Debug build", found)
 

@@ -86,7 +86,7 @@ public sealed partial class RefusalTests
         { "a header without a colon", "GET / HTTP/1.1\r\nHost: {host}\r\nabc\r\n\r\n", 400 },
         { "a method with a wrong target", "GET * HTTP/1.1\r\nHost: {host}\r\n\r\n", 405 },
         { "a name and a port as the target", "GET a.example:80 HTTP/1.1\r\nHost: {host}\r\n\r\n", 405 },
-        { "a long line",$"GET /{new string('a', 3_000)} HTTP/1.1\r\nHost: {{host}}\r\n\r\n", 414 },
+        { "a long line", $"GET /{new string('a', 3_000)} HTTP/1.1\r\nHost: {{host}}\r\n\r\n", 414 },
         { "a long header", $"GET / HTTP/1.1\r\nHost: {{host}}\r\nX-A: {new string('a', 9_000)}\r\n\r\n", 431 },
         { "too many headers", $"GET / HTTP/1.1\r\nHost: {{host}}\r\n{string.Concat(Enumerable.Repeat("X-A: 1\r\n", 40))}\r\n", 431 },
         { "headers that never end", "GET / HTTP/1.1\r\nHost: {host}\r\n", 408 },

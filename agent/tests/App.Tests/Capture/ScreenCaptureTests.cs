@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pen;
@@ -166,6 +165,25 @@ public sealed class ScreenCaptureTests : IDisposable
     }
 
     [Fact]
+    public void Without_word_of_what_changed_all_of_every_picture_is_read_and_the_card_keeps_nothing()
+    {
+        _desktop.Paint(Place);
+        for (var i = 0; i < 3; i++)
+        {
+            var parts = new List<PenRegion>();
+            Assert.True(_capture.WaitForChange(out _));
+            Assert.True(_capture.Read(i, (_, _, part) => parts.Add(part), out _));
+
+            Assert.Equal([All], parts);
+            Assert.True(_desktop.IsEmpty(_capture.Own));
+            AssertCutIsEmpty();
+            Assert.False(_capture.ReadRest(long.MaxValue, NothingToRead, out var loss));
+            Assert.Null(loss);
+        }
+    }
+
+#if DEBUG
+    [Fact]
     public void After_the_first_picture_it_knows_the_time_the_frames_and_the_reported_share()
     {
         _desktop.Dirty = [new DesktopRect { Right = 64, Bottom = 48 }];
@@ -202,12 +220,29 @@ public sealed class ScreenCaptureTests : IDisposable
         TakeOne();
 
         Assert.Equal((1, expected), (_capture.Facts.Frames, _capture.Facts.Reported01));
+        _capture.Dispose();
+        Assert.Equal(default, _capture.Facts);
+    }
+
+#endif
+    [Theory]
+    [InlineData(0, 32u, 0, 2)]
+    [InlineData(0, 64u, 0, 4)] // Full.
+    [InlineData(0, 0u, 0, 0)]
+    [InlineData(0, 80u, IDesktopFrames.MoreData, 0)] // A yes with more than there was room for.
+    [InlineData(0, 24u, IDesktopFrames.MoreData, 0)] // One and a half areas.
+    [InlineData(0, uint.MaxValue, IDesktopFrames.MoreData, 0)]
+    [InlineData(FakeDesktop.AccessLost, 32u, FakeDesktop.AccessLost, 0)]
+    public void A_list_that_was_cut_short_is_no_list(int result, uint usedBytes, int expected, int count)
+    {
+        Assert.Equal(expected, IDesktopFrames.Checked(result, usedBytes, room: 4, size: 16, out var counted));
+        Assert.Equal(count, counted);
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(FakeDesktop.AccessLost)] // The first list came and the second didn't.
-    public void No_place_of_a_change_stays_and_the_end_leaves_no_facts(int result)
+    public void No_place_of_a_change_stays(int result)
     {
         TakeOne();
         _desktop.Dirty = [new DesktopRect { Left = 16, Right = 32, Bottom = 12 }];
@@ -221,9 +256,6 @@ public sealed class ScreenCaptureTests : IDisposable
         // The control.
         Assert.True(wereThere);
         Assert.False(_capture.HasAreas);
-        Assert.NotEqual(default, _capture.Facts);
-        _capture.Dispose();
-        Assert.Equal(default, _capture.Facts);
     }
 
     /// <summary>
@@ -494,7 +526,7 @@ public sealed class ScreenCaptureTests : IDisposable
     }
 
     public static TheoryData<string> WholeReads =>
-        ["nothing named", "upside down", "empty", "off the monitor", "negative", "moved from outside", "too many", "failed",
+        ["nothing named", "upside down", "empty", "off the monitor", "negative", "overflowing", "moved from outside", "too many", "failed",
             "nearly all", "a list too short"];
 
     [Theory]
@@ -521,6 +553,11 @@ public sealed class ScreenCaptureTests : IDisposable
                 break;
             case "negative":
                 _desktop.Dirty = [Rect(12, 6, 15, 8), Rect(-1, 0, 5, 5)];
+                break;
+            case "overflowing":
+                // As an int its width is -1, and its area 1.
+                _desktop.Dirty =
+                    [Rect(12, 6, 15, 8), Rect(int.MinValue, int.MinValue, int.MaxValue, int.MaxValue)];
                 break;
             case "moved from outside":
                 _desktop.Moved = [new DesktopMove { FromX = int.MaxValue, FromY = 0, To = Rect(12, 6, 15, 8) }];
@@ -755,10 +792,6 @@ public sealed class ScreenCaptureTests : IDisposable
         Assert.True(isEmpty);
     }
 
-    private static PenRegion All => new(0, 0, Agreed.Area.Width, Agreed.Area.Height);
-
-    private static uint Place(int x, int y) => 0xFF00_0000 | (uint)(x << 8) | (uint)y;
-
     private static DesktopRect Rect(int left, int top, int right, int bottom) =>
         new() { Left = left, Top = top, Right = right, Bottom = bottom };
 
@@ -784,6 +817,10 @@ public sealed class ScreenCaptureTests : IDisposable
         return parts;
     }
 
+    private static PenRegion All => new(0, 0, Agreed.Area.Width, Agreed.Area.Height);
+
+    private static uint Place(int x, int y) => 0xFF00_0000 | (uint)(x << 8) | (uint)y;
+
     private static void NothingToRead(ReadOnlySpan<byte> pixels, int stride, PenRegion part) =>
         Assert.Fail("Read all the same.");
 
@@ -795,4 +832,3 @@ public sealed class ScreenCaptureTests : IDisposable
         _desktop.Device.Unmap(_capture.Cut);
     }
 }
-#endif

@@ -422,17 +422,24 @@ class CheckCommand(unittest.TestCase):
                 self.assert_failed_step("full", "no gitleaks overrides")
                 (self.tmp / name).unlink()
 
+    # Whose tests run against a Release build too.
+    OF_A_RELEASE = ("Core", "Session", "Network", "App")
+
     def test_the_agent_stage_restores_locked_then_checks_format_builds_and_tests(self):
         self.make_passing_repo()
         code, out = self.run_check("agent")
         self.assertEqual(code, 0, out)
         calls = self.dotnet_calls()
         self.assertEqual([c.split("|")[1].split()[0] for c in calls],
-                         ["restore", "format", "build", "test", "build", "build", "test", "build", "test"])
-        self.assertEqual(["-c Release" in c for c in calls], [False] * 4 + [True] * 5)
-        # The listener and its window, on the code of a release too.
-        for call, project in zip(calls[5:], ("Network", "Network", "App", "App"), strict=True):
-            self.assertIn(f"tests/{project}.Tests/Umbrapen.{project}.Tests.csproj", call)
+                         ["restore", "format", "build", "test", "build", *["build", "test"] * 4])
+        self.assertEqual(["-c Release" in c for c in calls], [False] * 4 + [True] * 9)
+        # On the code of a release too.
+        for project, build, run in zip(self.OF_A_RELEASE, calls[5::2], calls[6::2], strict=True):
+            path = f"tests/{project}.Tests/Umbrapen.{project}.Tests.csproj"
+            self.assertIn(f"{path} -c Release --no-restore", build)
+            self.assertIn(f"--project {path} -c Release --no-build", run)
+            # Tests that moved behind `#if DEBUG` must not vanish unseen.
+            self.assertRegex(run, r"--minimum-expected-tests [1-9]\d\d\b")
         self.assertTrue(all(c.startswith("agent|") for c in calls), calls)
         self.assertIn("--locked-mode", calls[0])
         self.assertIn("--verify-no-changes", calls[1])
@@ -450,13 +457,13 @@ class CheckCommand(unittest.TestCase):
         self.make_passing_repo()
         self.write("scripts/guards/check_sources.py", "raise SystemExit(1)\n")
         self.assert_failed_step("full", "source headers")
-        self.assertEqual(len(self.dotnet_calls()), 10)
+        self.assertEqual(len(self.dotnet_calls()), 14)
 
     def test_a_failing_test_of_a_release_fails_the_agent_stage(self):
         self.make_passing_repo()
         self.set_dotnet(failing="test")
         _, out = self.run_check("agent")
-        for name in ("Network", "App"):
+        for name in self.OF_A_RELEASE:
             self.assertIn(f"FAIL  agent: a release's tests, {name}", out)
 
     def test_a_wrong_release_fails_the_agent_stage(self):
@@ -560,6 +567,7 @@ class CheckCommand(unittest.TestCase):
         code, out = self.run_check("package")
         self.assertEqual(code, 0, out)
         calls = [c.split("|")[1] for c in self.dotnet_calls()]
+        # No tests: those of a release are in the agent stage, which every branch runs.
         self.assertEqual([c.split()[0] for c in calls], ["restore", "restore", "restore", "build", "build", "publish"])
         own = "-p:SelfContainedRelease=true"
         self.assertEqual([own in c for c in calls], [False, True, False, False, False, True])
@@ -794,8 +802,8 @@ class CheckCommand(unittest.TestCase):
     def test_a_full_run_builds_the_agent_once(self):
         self.make_passing_repo()
         self.assertEqual(self.run_check("full")[0], 0)
-        self.assertEqual(self.subcommands(), ["restore", "format", "build", "test", "build", "build", "test", "build",
-                                              "test", "exec"])
+        self.assertEqual(self.subcommands(),
+                         ["restore", "format", "build", "test", "build", *["build", "test"] * 4, "exec"])
 
     def test_the_core_runs_in_a_container_that_can_change_nothing(self):
         self.make_passing_repo()
@@ -1100,7 +1108,7 @@ class CheckCommand(unittest.TestCase):
     def test_a_failure_on_either_side_or_on_both_fails_the_full_check_and_is_named_at_the_end(self):
         self.make_passing_repo()
         self.set_dotnet(failing="test")
-        of_the_agent = ("agent: tests", "agent: a release's tests, Network", "agent: a release's tests, App")
+        of_the_agent = ("agent: tests", *(f"agent: a release's tests, {name}" for name in self.OF_A_RELEASE))
         self.assert_full_fails(*of_the_agent)
         self.set_docker(failing="test")
         self.assert_full_fails(*of_the_agent, "swift: tests")

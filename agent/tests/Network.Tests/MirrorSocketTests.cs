@@ -1368,6 +1368,7 @@ public sealed partial class MirrorSocketTests
             var listening = new Listening(limits, onError: onError);
             var pictures = new FakePictures();
             var timings = new MirrorTimings();
+            listening.Server.MirrorTimings = timings;
             listening.World.Reach = agreed ?? listening.World.Reach;
             listening.Server.EnableMirroring(
                 scope =>
@@ -1377,7 +1378,7 @@ public sealed partial class MirrorSocketTests
                     pictures.Opened++;
                     return pictures;
                 },
-                () => listening.World.Reach, signSaysSeen, timings, failed, turns, lost);
+                () => listening.World.Reach, signSaysSeen, failed, turns, lost);
             if (tiled is not null)
             {
                 // For a test that asks for a header before it is opened.
@@ -1388,7 +1389,7 @@ public sealed partial class MirrorSocketTests
                         tiled.Agreed = scope;
                         return tiled;
                     },
-                    () => listening.World.Reach, signSaysSeen, timings, failed, turns, lost);
+                    () => listening.World.Reach, signSaysSeen, failed, turns, lost);
             }
 
             var capabilities = tiled is not null && takesTiles ? Message.Hello.TakesTiles : default;

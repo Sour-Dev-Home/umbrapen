@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
@@ -932,4 +931,3 @@ public sealed class MirrorLimitsTests : IDisposable
         _iPad.Pass(100);
     }
 }
-#endif

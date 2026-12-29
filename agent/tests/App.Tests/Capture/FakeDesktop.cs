@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -15,8 +14,6 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
 {
     public const int WaitTimeout = unchecked((int)0x887A_0027); // DXGI_ERROR_WAIT_TIMEOUT, dxgi-error
     public const int AccessLost = unchecked((int)0x887A_0026); // DXGI_ERROR_ACCESS_LOST, dxgi-error
-
-    private const int MoreData = unchecked((int)0x887A_0003); // DXGI_ERROR_MORE_DATA, dxgi-error
 
     private readonly nint _texture;
     private readonly int _width;
@@ -102,6 +99,16 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
         Device.Unmap(_texture);
     }
 
+    /// <summary>Names these areas as changed.</summary>
+    public void Report(params PenRegion[] changed) =>
+        Dirty = [.. changed.Select(area => new DesktopRect
+        {
+            Left = area.Left,
+            Top = area.Top,
+            Right = area.Left + area.Width,
+            Bottom = area.Top + area.Height,
+        })];
+
     /// <summary>One colour inside an area of the monitor, and another around it.</summary>
     public void Paint(PenRegion area, uint inside, uint outside) => Paint((x, y) =>
         area.Contains(new PenRegion(x, y, 1, 1)) ? inside : outside);
@@ -150,7 +157,7 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
         if (AreasResult != 0)
             return AreasResult;
         if (list.Length > areas.Length)
-            return MoreData;
+            return IDesktopFrames.MoreData;
         list.CopyTo(areas);
         count = list.Length;
         return 0;
@@ -217,4 +224,3 @@ internal sealed unsafe class FakeDesktop : IDesktopFrames
         _isDisposed = true;
     }
 }
-#endif
