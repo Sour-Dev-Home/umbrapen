@@ -229,7 +229,7 @@ agent_steps() {
 release_tests() {
   local name project least
   for name in Core Session Network App; do
-    case "$name" in Core) least=940 ;; Session) least=950 ;; Network) least=480 ;; App) least=920 ;; esac
+    case "$name" in Core) least=940 ;; Session) least=950 ;; Network) least=550 ;; App) least=970 ;; esac
     project="tests/$name.Tests/Umbrapen.$name.Tests.csproj"
     step "agent: a release's tests built, $name" agent_dotnet build "$project" -c Release --no-restore -m:4 -nodeReuse:false
     if [ "$last_failed" -eq 0 ]; then

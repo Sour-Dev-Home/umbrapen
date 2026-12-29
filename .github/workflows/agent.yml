@@ -19,7 +19,8 @@ concurrency:
 jobs:
   agent:
     runs-on: windows-2025
-    timeout-minutes: 10
+    # The tests run in a development build and in a release: about 11 minutes here.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

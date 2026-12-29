@@ -358,6 +358,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         CancelMirrorQuestion();
         _server.HidePairingCode();
         Page = WindowPage.Home;
+        WarningIsNew();
         // A notice from the list of iPads goes with the user, to where the button is.
         if (Notice?.Contains(PauseBack, StringComparison.Ordinal) == true)
             Notice = Notice.Replace(PauseBack, PauseHere, StringComparison.Ordinal);

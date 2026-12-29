@@ -174,7 +174,8 @@ public sealed class RequestTests
         isWatched = true;
         await Listening.SendAsync(socket, client.Seal(Hello));
         Assert.NotNull(await Listening.ReceiveAsync(socket));
-        Assert.NotNull(listening.Server.Status.ConnectedKeyId);
+        // The answer goes out under the server's lock, and the status says so only once that is let go.
+        await Listening.Eventually(() => listening.Server.Status.ConnectedKeyId is not null);
     }
 
     private static Message.Hello Hello(uint seq) => new(seq, 0, 0, ClientKind.Native, 0, 100, 100);

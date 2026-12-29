@@ -205,6 +205,23 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.Null(_server.CurrentMirroring);
     }
 
+    /// <summary>At once, not only at the next look, which comes a moment later.</summary>
+    [Fact]
+    public void A_yes_that_could_be_pressed_ends_with_its_page()
+    {
+        Ask();
+        Assert.True(_window.MayShowMonitor);
+
+        _window.GoHome();
+        Assert.False(_window.MayShowMonitor);
+
+        _window.AddDevice();
+        _window.Ask(new Session.Pairing.PairingRequest("Another iPad"));
+        Assert.True(_window.MayAllow);
+        _window.GoHome();
+        Assert.False(_window.MayAllow);
+    }
+
     [Fact]
     public void The_two_seconds_begin_again_when_the_window_comes_back_to_the_front()
     {
@@ -562,7 +579,7 @@ public sealed class MirrorWindowTests : IDisposable
 
         Later(600_000);
         Assert.Equal(
-            (true, "Paused. A touch on the iPad shows this screen again."),
+            (true, "Picture paused. A touch on the iPad shows this screen again."),
             (_window.IsMirroring, _window.MirrorSignText));
 
         // A touch. The pictures wait until the sign has changed, and it changes at once.
@@ -582,7 +599,7 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.False(_window.SignSaysSeen(posted.Add));
         posted[^1]();
         Assert.False(_window.SignSaysSeen(posted.Add));
-        Assert.Equal((3, "Paused. A touch on the iPad shows this screen again."), (posted.Count, _window.MirrorSignText));
+        Assert.Equal((3, "Picture paused. A touch on the iPad shows this screen again."), (posted.Count, _window.MirrorSignText));
 
         // Lost while the pictures run, and lost during a pause, need different things of the user.
         if (!isLostPaused)

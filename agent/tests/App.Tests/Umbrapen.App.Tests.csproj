@@ -19,7 +19,7 @@
     <Compile Include="../Shared/DrawnCode.cs" Link="DrawnCode.cs" />
     <Compile Include="../Shared/LongRun.cs" Link="LongRun.cs" />
     <Compile Include="../Shared/MadeUpScreens.cs" Link="MadeUpScreens.cs" />
-    <Compile Include="../Network.Tests/OrderedPort.cs" Link="OrderedPort.cs" />
+    <Compile Include="../Network.Tests/Listening.cs;../Network.Tests/OrderedPort.cs" LinkBase="Network" />
     <!-- What the program has to carry (IconTests.cs). -->
     <EmbeddedResource Include="../../src/App/Icons/umbrapen.ico" LogicalName="umbrapen.ico" />
   </ItemGroup>

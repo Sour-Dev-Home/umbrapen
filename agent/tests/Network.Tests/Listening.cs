@@ -1,4 +1,6 @@
+using System.IO; // This and the next but one are for App.Tests, where WPF leaves them out of what is there by itself.
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
@@ -226,11 +228,11 @@ internal sealed class Listening : IDisposable
         client.Finish(reply);
     }
 
-    /// <summary>A pen session over a WebSocket, whose clock the server knows.</summary>
-    public async Task<(ClientWebSocket Socket, TestClient Client)> ActivateAsync()
+    /// <summary>A pen session over a WebSocket, whose clock the server knows. Of <see cref="Id"/>, if nothing is said.</summary>
+    public async Task<(ClientWebSocket Socket, TestClient Client)> ActivateAsync(byte[]? keyId = null, byte[]? key = null)
     {
         var socket = await OpenAsync();
-        var client = NewClient();
+        var client = NewClient(keyId, key);
         await ShakeAsync(socket, client);
         await SendAsync(socket, client.Seal(seq => new Message.Ping(seq, 1)));
         client.Send((await ReceiveAsync(socket))!);
