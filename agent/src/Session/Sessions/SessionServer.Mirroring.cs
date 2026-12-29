@@ -16,6 +16,10 @@ internal sealed partial class SessionServer
     // A picture connection that fails again and again isn't offered more often.
     private const long OfferEveryUs = 1_000_000;
 
+    // How long the next offer waits for the lost connection's place. Up to 2.4 s were seen on an overloaded PC, and one
+    // that hangs must not keep the pictures away.
+    private const long PlaceIsBackWithinUs = 3_000_000;
+
     // Many times what an answer takes on a Wi-Fi network that the pen is usable on.
     private const long FirstAnswersWithinUs = 1_000_000;
 
@@ -26,6 +30,10 @@ internal sealed partial class SessionServer
     private volatile MirrorAgreement? _agreement;
     private volatile Mirroring? _mirroring;
     private long _offeredUs;
+
+    // The mirroring lost last, whose connection may still count among those of its address, and when. Under the lock.
+    private Mirroring? _lost;
+    private long _lostUs;
 
     // A session that a second one with the same key replaced a moment ago, and when it was asked if it is still there.
     // It can do nothing but answer. Under the lock.
@@ -398,6 +406,7 @@ internal sealed partial class SessionServer
         _agreement = null;
         _mirroring?.End();
         _mirroring = null;
+        _lost = null;
         DropFirst();
     }
 
@@ -415,8 +424,12 @@ internal sealed partial class SessionServer
 
         agreement.Lost(clock.NowMicros);
         _mirrorQuestion = null;
-        _mirroring?.End();
+        // While the iPad is away, this comes with every tick.
+        if (_mirroring is not { } lost)
+            return;
+        lost.End();
         _mirroring = null;
+        (_lost, _lostUs) = (lost, clock.NowMicros);
     }
 
     partial void EndMirroringOfOthers(byte[] keyId)
@@ -494,6 +507,11 @@ internal sealed partial class SessionServer
     /// <summary>The same iPad has a session: offers it the pictures again, without a question.</summary>
     private void GoOnMirroring(long nowUs)
     {
+        // The iPad would be refused if dead connections hold the other places, and it doesn't ask twice. The next tick
+        // looks again.
+        if (_lost is { HoldsPlace: true } && nowUs - _lostUs < PlaceIsBackWithinUs)
+            return;
+        _lost = null;
         // Only for the iPad that the yes was for: another one's session has ended the yes.
         if (_agreement is { } agreement && _first is null && nowUs - _offeredUs >= OfferEveryUs && MayMirror(nowUs))
             OfferMirroring(_active!, agreement, nowUs);

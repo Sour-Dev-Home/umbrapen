@@ -640,6 +640,57 @@ public sealed class MirrorLimitsTests : IDisposable
         Assert.Equal(MirrorState.Running, Server.MirrorState);
     }
 
+    /// <summary>The iPad doesn't ask again for an offer that was refused because all places were taken.</summary>
+    [Fact]
+    public void The_next_offer_waits_for_the_place_of_the_lost_connection_and_only_that_one_gives_it_back()
+    {
+        _iPad.KeepsPlace = true;
+        LosePictures();
+        _iPad.TakeOffer();
+        _iPad.Show();
+        var lost = _iPad.Mirroring;
+        LosePictures();
+
+        _iPad.Pass(1_000);
+        lost.PlaceIsBack(new object());
+        _iPad.Pass(1_000);
+        Assert.Empty(_iPad.Offers());
+        Assert.Equal(MirrorState.Away, Server.MirrorState);
+
+        lost.PlaceIsBack(_iPad.Connection);
+        Server.Tick();
+        _iPad.TakeOffer();
+        _iPad.Show();
+        Assert.Equal(MirrorState.Running, Server.MirrorState);
+    }
+
+    /// <summary>Each connection hangs and keeps its place for good.</summary>
+    [Fact]
+    public void Places_that_never_come_back_cost_three_seconds_each_and_do_not_stretch_the_minute()
+    {
+        _iPad.KeepsPlace = true;
+        LosePictures();
+        var offers = 0;
+        for (var tick = 1; tick < 600; tick++)
+        {
+            if (Server.CurrentMirroring is { CanBind: true })
+            {
+                _iPad.TakeOffer();
+                _iPad.Mirroring.End();
+                offers++;
+            }
+
+            _iPad.Pass(100);
+            Assert.Equal(MirrorState.Away, Server.MirrorState);
+        }
+
+        // Noticed with the next tick, and offered again 3 s after that.
+        Assert.InRange(offers, 19, 20);
+        _iPad.Pass(100);
+        Assert.Equal(MirrorState.None, Server.MirrorState);
+        Assert.False(Server.IsMirroring);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

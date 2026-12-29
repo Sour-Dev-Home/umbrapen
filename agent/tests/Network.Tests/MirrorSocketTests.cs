@@ -357,7 +357,8 @@ public sealed partial class MirrorSocketTests
         await Listening.Eventually(() => mirror.Mirroring.IsEnded && mirror.Pictures.IsDisposed);
         Assert.False(mirror.Mirroring.Agreement.IsEnded);
         Assert.Equal(1, mirror.Pictures.Opened);
-        // The next tick offers a new one.
+        // The next tick offers a new one, once the lost one's place is back, which happens in real time.
+        await Listening.Eventually(() => !mirror.Mirroring.HoldsPlace);
         mirror.Later(1_000);
         Assert.NotSame(mirror.Mirroring, mirror.Listening.Server.CurrentMirroring);
         Assert.True(mirror.Listening.Server.CurrentMirroring!.CanBind);

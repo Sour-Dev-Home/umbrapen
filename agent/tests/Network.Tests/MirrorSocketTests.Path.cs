@@ -228,6 +228,8 @@ public sealed partial class MirrorSocketTests
 
         await Listening.Eventually(() => mirror.Mirroring.IsEnded);
         await RefusalTests.IsLikeAMadeUpPathAsync("the pictures' connection was lost", mirror.Listening);
+        // The next offer waits for the lost connection's place, which is given back in real time.
+        await Listening.Eventually(() => !mirror.Mirroring.HoldsPlace);
         mirror.Later(1_000);
         Assert.True(mirror.Listening.Server.CurrentMirroring!.CanBind);
         await RefusalTests.IsLikeAMadeUpPathAsync("a new offer waits", mirror.Listening, from: _stranger);

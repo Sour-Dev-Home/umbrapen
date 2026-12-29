@@ -66,19 +66,29 @@ internal sealed class PenRequests(
             && listener.Server is { Pictures: { } pictures } server
             && server.OfferFor(context.Connection.RemoteIpAddress!) is { } mirroring)
         {
-            await AcceptAsync(
-                context,
-                (socket, remote) => new MirrorSocket(listener, remote, mirroring, pictures)
-                {
-                    Failed = server.MirrorFailed,
-                    Turns = server.MirrorTurns,
-                    EndThread = server.EndPictureThread,
-                    Lost = server.PicturesLost,
-                    Look = server.LookBeforePicture,
-                    SignSaysSeen = server.SignSaysSeen,
-                    IsPenBusy = () => server.IsPenBusy,
-                }
-                    .RunAsync(socket, context.RequestAborted)).ConfigureAwait(false);
+            MirrorSocket? connection = null;
+            try
+            {
+                await AcceptAsync(
+                    context,
+                    (socket, remote) => (connection = new MirrorSocket(listener, remote, mirroring, pictures)
+                    {
+                        Failed = server.MirrorFailed,
+                        Turns = server.MirrorTurns,
+                        EndThread = server.EndPictureThread,
+                        Lost = server.PicturesLost,
+                        Look = server.LookBeforePicture,
+                        SignSaysSeen = server.SignSaysSeen,
+                        IsPenBusy = () => server.IsPenBusy,
+                    })
+                        .RunAsync(socket, context.RequestAborted)).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Only here does its address have the place back. The next offer waits for this.
+                if (connection is not null)
+                    mirroring.PlaceIsBack(connection);
+            }
         }
 #if DEBUG
         else if (page is not null && await page.TryServeAsync(context).ConfigureAwait(false))
