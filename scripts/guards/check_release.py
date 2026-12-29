@@ -1,7 +1,10 @@
-"""Release guard: a released Umbrapen holds the inner parts of mirroring, and no way to start them: no `/mirror`, no
-question, no sign, no option, and no call from another DLL of what turns it on. The one way to capture the screen is in one
-DLL, and every other way whose name is in OTHER_CAPTURES is refused (ADR 0016; docs/release-listener-plan.md, step 14 and part 4, checks 9 and 10). It holds no file of
-`--log-lost-strokes`. The event log, which is in a release, uses the watch for lost strokes too. It also holds
+"""Release guard: a released Umbrapen starts mirroring from its window and the tray, and only with all that belongs to it:
+the question, the sign, the look at the sign, the flag for crash reports and the call that keeps windows out of captures.
+What starts it is in the program's own DLL and nowhere else. It has no start option for it. The way that the pictures take,
+`/mirror`, is in the listener's DLL and nowhere else, and must be there. The one way to capture the screen is in one DLL,
+and every other way whose name is in OTHER_CAPTURES is refused (ADR 0016; docs/release-listener-plan.md, steps 14 to 16, and
+part 4, checks 9 and 10). It holds
+no file of `--log-lost-strokes`. The event log, which is in a release, uses the watch for lost strokes too. It also holds
 no delay table, no page for Safari and no code as a web address, never names Safari, the test page or the Camera app, and
 holds no path of the PC that built it. It must ask for the crash report flag, and hold the pen's listener and the code
 for the app (docs/release-listener-plan.md, steps 1, 3, 4, 6, 7 and 9).
@@ -27,9 +30,11 @@ from the same sources, as check.sh does.
 
 OTHER_CAPTURES has no control there, because a development build has none either: the tests have a made-up DLL with each.
 
-What it doesn't see: who calls what, beyond a name in a DLL. So a helper with a new name could open the monitor for the
-program. The tests that a Release build runs look into the code for that: Session.Tests/Sessions/NotTurnedOnTests.cs for the
-call that turns mirroring on, and App.Tests/Capture/NobodyCapturesTests.cs for opening the monitor and making its pictures.
+What it doesn't see: who calls what, beyond a name in a DLL. So a second place, or a helper with a new name, could open the
+monitor for the program. The tests that a Release build runs look into the code for that:
+App.Tests/Capture/NobodyCapturesTests.cs for the one place that opens the monitor and makes its pictures, the one that turns
+mirroring on and the one that hands the pictures to a connection, and Session.Tests/Sessions/NotTurnedOnTests.cs for the
+server's own DLL, which never does. Nor who gets an answer at `/mirror`, and when: Network.Tests/MirrorSocketTests.Path.cs.
 Nor a call by its place in a table, as our own are made, when no name or GUID here goes with it; a GUID written as numbers;
 an import by its number; a window message such as the one that asks a window to print itself; Print Screen with the
 clipboard; a file of ours that is no project in deps.json; something compressed or encrypted inside a DLL other than a .pdb or a bundle, such as the text in a
@@ -62,9 +67,7 @@ FRAMEWORK = "net10.0-windows"
 
 # Text in the code is UTF-16 in a .NET assembly, names of types and members are UTF-8.
 MARKS = {
-    "the /mirror path": "/mirror".encode("utf-16-le"),
     "the start option": "--mirror-test".encode("utf-16-le"),
-    "the picture connection": b"MirrorSocket\0",
     "the made-up pictures": b"MadeUpPictures\0",
     # The types. A name may be stored as the tail of a longer one, so nothing is asked of what comes before it.
     # Not "Mirroring" itself: the offer's field of that name is in every build.
@@ -75,15 +78,6 @@ MARKS = {
     "the figures of changed tiles": b"TileFigures\0",
     "why there was no picture": b"MirrorSkip\0",
     "the option's reader": b"MirrorOption\0",
-    "the question's page": b"MirrorQuestionPage\0",
-    "whether the window and the tray offer it": b"OffersMirroring\0",
-    "the wiring that turns it on": b"TurnOnMirroring\0",
-    "the sign": b"MirrorSign\0",
-    "the look at the sign": b"SignWindow\0",
-    "what Windows says about the sign": b"SignFacts\0",
-    "the sign's place": b"SignPlace\0",
-    "the sign's file": b"SignFile\0",
-    "the pen's reach": b"PenReach\0",
     "the start option for the screen": "--mirror-screen".encode("utf-16-le"),
     "a picture's size for the figures": b"SentPicture\0",
     "the figures of what was sent": b"SentFigures\0",
@@ -115,48 +109,69 @@ MARKS = {
 PROGRAM_DLL = "Umbrapen.dll"
 CORE, NETWORK, PLATFORM, SESSION = (f"Umbrapen.{part}.dll" for part in ("Core", "Network", "Platform", "Session"))
 
-# The parts of mirroring that a release holds: the name, the DLLs that may have it, and those where only a development
-# build has it as well, because something there uses it. Both kinds are the control. The name of a method is in another DLL
-# than its own only when something there calls it. As the name of a type or method, or as a text.
-ONLY_IN: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
-    # What starts it. Nothing outside the server's own DLL may call these.
-    "the call that turns mirroring on": ("EnableMirroring", (SESSION,), (PROGRAM_DLL,)),
-    "the call that opens the question": ("AskToMirror", (SESSION,), (PROGRAM_DLL,)),
-    "the call that answers the question": ("AnswerMirroring", (SESSION,), (PROGRAM_DLL,)),
-    # Reading the screen. This proves only that the program's DLL doesn't name it. NobodyCapturesTests.cs looks for a helper.
-    "the calls that capture": ("DuplicatedMonitor", (PLATFORM,), (PROGRAM_DLL,)),
-    "the call that starts a capture": ("DuplicateOutput", (PLATFORM,), ()),
+# The path of the pictures, whole, as our DLLs hold it: a text in code has its length in bytes before it, and one byte after
+# it that counts too; a constant has no such byte. So "/mirror2" is another text. The control is the Debug build.
+MIRROR_PATH = "/mirror"
+WHOLE_MIRROR_PATH = b"\x0f" + MIRROR_PATH.encode("utf-16-le") + b"\0"
+CONSTANT_MIRROR_PATH = b"\x0e" + MIRROR_PATH.encode("utf-16-le")
+
+# The parts of mirroring that a release holds: the name, and the DLLs that may have it, where a development build must have
+# it as the control. The name of a method is in another DLL than its own only when something there calls it. As the name of
+# a type or method, or as a text.
+ONLY_IN: dict[str, tuple[str, tuple[str, ...]]] = {
+    # What starts it: the server's own DLL has it, and the program calls it. That one place does is NobodyCapturesTests.cs's
+    # to say.
+    "the call that turns mirroring on": ("EnableMirroring", (SESSION, PROGRAM_DLL)),
+    "the call that opens the question": ("AskToMirror", (SESSION, PROGRAM_DLL)),
+    "the call that answers the question": ("AnswerMirroring", (SESSION, PROGRAM_DLL)),
+    "the wiring that turns it on": ("TurnOnMirroring", (PROGRAM_DLL,)),
+    "the wiring that offers the screen": ("OfferTheScreen", (PROGRAM_DLL,)),
+    "whether the window and the tray offer it": ("OffersMirroring", (PROGRAM_DLL,)),
+    "the question's page": ("MirrorQuestionPage", (PROGRAM_DLL,)),
+    "the sign": ("MirrorSign", (PROGRAM_DLL,)),
+    "the look at the sign": ("SignWindow", (PROGRAM_DLL,)),
+    "what Windows says about the sign": ("SignFacts", (PROGRAM_DLL,)),
+    "the sign's place": ("SignPlace", (PROGRAM_DLL,)),
+    "the sign's file": ("SignFile", (PROGRAM_DLL,)),
+    "the pen's reach": ("PenReach", (PROGRAM_DLL,)),
+    # Reading the screen. The program names only what opens the monitor, never the calls behind it.
+    "the monitor that is captured": ("DuplicatedMonitor", (PLATFORM, PROGRAM_DLL)),
+    "the call that starts a capture": ("DuplicateOutput", (PLATFORM,)),
     # IDXGIOutput1, dxgi1_2.h, line 2312 of the Windows SDK 10.0.26100.0.
-    "the interface that starts a capture": ("00cddea8-939b-4b83-a340-a685226666cc", (PLATFORM,), ()),
-    "the call that takes a picture": ("AcquireNextFrame", (PLATFORM,), ()),
+    "the interface that starts a capture": ("00cddea8-939b-4b83-a340-a685226666cc", (PLATFORM,)),
+    "the call that takes a picture": ("AcquireNextFrame", (PLATFORM,)),
     # Places of changes, without any content. They choose which parts are read, and stay in that DLL.
-    "the call that lists what changed": ("GetFrameDirtyRects", (PLATFORM,), ()),
-    "the call that lists what moved": ("GetFrameMoveRects", (PLATFORM,), ()),
-    "an area that changed": ("DesktopRect", (PLATFORM,), ()),
-    "an area that moved": ("DesktopMove", (PLATFORM,), ()),
-    "the call that lists the graphics cards": ("CreateDXGIFactory1", (PLATFORM,), ()),
-    "the graphics card": ("GraphicsDevice", (PLATFORM,), ()),
-    "the graphics card's own call": ("D3D11CreateDevice", (PLATFORM,), ()),
-    "the look at the monitor": ("MainMonitor", (PLATFORM,), (PROGRAM_DLL,)),
-    "the capture": ("ScreenCapture", (PLATFORM, PROGRAM_DLL), ()),
+    "the call that lists what changed": ("GetFrameDirtyRects", (PLATFORM,)),
+    "the call that lists what moved": ("GetFrameMoveRects", (PLATFORM,)),
+    "an area that changed": ("DesktopRect", (PLATFORM,)),
+    "an area that moved": ("DesktopMove", (PLATFORM,)),
+    "the call that lists the graphics cards": ("CreateDXGIFactory1", (PLATFORM,)),
+    "the graphics card": ("GraphicsDevice", (PLATFORM,)),
+    "the graphics card's own call": ("D3D11CreateDevice", (PLATFORM,)),
+    "the look at the monitor": ("MainMonitor", (PLATFORM, PROGRAM_DLL)),
+    "the capture": ("ScreenCapture", (PLATFORM, PROGRAM_DLL)),
     # The pictures.
-    "the screen's pictures": ("ScreenPictures", (PROGRAM_DLL,), ()),
-    "the screen's JPEG": ("PictureJpeg", (PROGRAM_DLL,), ()),
-    "the picture made smaller": ("PictureShrinker", (CORE, PROGRAM_DLL), ()),
-    "which tiles changed": ("ChangedTiles", (CORE, PROGRAM_DLL), ()),
-    "what the client still needs of a view": ("ViewTiles", (CORE, PROGRAM_DLL), ()),
-    "the changed tiles in pieces": ("TilePieces", (CORE,), ()),
-    "the tiles' format": ("TilesCodec", (CORE, SESSION), ()),
-    "the tiles' canvas": ("PictureCanvas", (CORE, SESSION), ()),
-    "the fixed sizes": ("PictureSizes", (CORE, SESSION), ()),
-    "what writes the pictures": ("PictureWriter", (SESSION,), (NETWORK,)),
+    "the screen's pictures": ("ScreenPictures", (PROGRAM_DLL,)),
+    "the screen's JPEG": ("PictureJpeg", (PROGRAM_DLL,)),
+    "the picture made smaller": ("PictureShrinker", (CORE, PROGRAM_DLL)),
+    "which tiles changed": ("ChangedTiles", (CORE, PROGRAM_DLL)),
+    "what the client still needs of a view": ("ViewTiles", (CORE, PROGRAM_DLL)),
+    "the changed tiles in pieces": ("TilePieces", (CORE,)),
+    "the tiles' format": ("TilesCodec", (CORE, SESSION)),
+    "the tiles' canvas": ("PictureCanvas", (CORE, SESSION)),
+    "the fixed sizes": ("PictureSizes", (CORE, SESSION)),
+    "what writes the pictures": ("PictureWriter", (SESSION, NETWORK)),
+    # The way to the iPad: the second and last path of the listener, and its connection. Who gets there and when is for the
+    # tests of a release to say.
+    "the pictures' path": (MIRROR_PATH, (NETWORK,)),
+    "the pictures' connection": ("MirrorSocket", (NETWORK,)),
     # The agreement and the ends.
-    "the mirroring": ("MayMakePicture", (SESSION,), (NETWORK,)),
-    "the picture source": ("IPictureSource", (SESSION, PROGRAM_DLL), (NETWORK,)),
-    "the lost picture": ("PictureLoss", (SESSION, PLATFORM, PROGRAM_DLL), (NETWORK,)),
-    "the whole monitor's picture": ("BackdropNeed", (SESSION, PROGRAM_DLL), (NETWORK,)),
-    "the agreement": ("MirrorScope", (CORE, SESSION, PLATFORM, PROGRAM_DLL), (NETWORK,)),
-    "the monitor's place": ("MonitorPlace", (CORE, PLATFORM, PROGRAM_DLL), ()),
+    "the mirroring": ("MayMakePicture", (SESSION, NETWORK)),
+    "the picture source": ("IPictureSource", (SESSION, NETWORK, PROGRAM_DLL)),
+    "the lost picture": ("PictureLoss", (SESSION, NETWORK, PLATFORM, PROGRAM_DLL)),
+    "the whole monitor's picture": ("BackdropNeed", (SESSION, NETWORK, PROGRAM_DLL)),
+    "the agreement": ("MirrorScope", (CORE, SESSION, NETWORK, PLATFORM, PROGRAM_DLL)),
+    "the monitor's place": ("MonitorPlace", (CORE, PLATFORM, PROGRAM_DLL)),
 }
 
 # Every other way to read a screen that we know, forbidden in all our files. Found as a part of a longer name too, with
@@ -191,9 +206,12 @@ WORDS = {
     "the Camera app named": "Camera app",
     "Safari named": "Safari",
     "the test page named": "test page",
-    # In the window's button, the tray's entry and the question.
-    "an offer to show the screen": "Show my screen",
 }
+
+# Texts that only look like a mark: the addresses that WPF makes for the two pages, and the name of a message that every
+# build has. Exactly these, as texts in the code, are passed over.
+LOOK_ALIKES = tuple(text.encode("utf-16-le") for text in (
+    "/Umbrapen;component/mirrorquestionpage.xaml", "/Umbrapen;component/mirrorsign.xaml", "MirrorSignal"))
 
 # What a release must hold: the DLL that has it, and the mark. In the program's own DLL the name is there only when
 # something calls it.
@@ -206,6 +224,16 @@ REQUIRED = {
     "the pen's path": ("Umbrapen.Network.dll", "/pen".encode("utf-16-le")),
     "the call for the listener": ("Umbrapen.dll", b"PenListener\0"),
     "the call for the app's code": ("Umbrapen.dll", b"AppCode\0"),
+    # Mirroring, and all without which it may not be offered (the plan, part 4, check 9). The flag is above.
+    "the call that turns mirroring on": ("Umbrapen.dll", b"EnableMirroring\0"),
+    "the pictures' path": ("Umbrapen.Network.dll", WHOLE_MIRROR_PATH),
+    "the pictures' connection": ("Umbrapen.Network.dll", b"MirrorSocket\0"),
+    "the window's button for mirroring": ("Umbrapen.dll", "Show my screen on it".encode("utf-16-le")),
+    "the tray's entry for mirroring": ("Umbrapen.dll", "Show my screen on the iPad".encode("utf-16-le")),
+    "the question's page": ("Umbrapen.dll", b"MirrorQuestionPage\0"),
+    "the sign": ("Umbrapen.dll", b"MirrorSign\0"),
+    "the look at the sign": ("Umbrapen.dll", b"SignWindow\0"),
+    "the call that keeps windows out of captures": ("Umbrapen.dll", b"SetWindowDisplayAffinity\0"),
 }
 
 # A path of a PC, such as where the compiler says the .pdb lay. Under a user's folder it names the account. With either
@@ -360,7 +388,15 @@ def texts_with_a_path(content: bytes) -> list[bytes]:
     return found
 
 
+def without_look_alikes(content: bytes) -> bytes:
+    for text in LOOK_ALIKES:
+        # As long as before, so that what stood around it doesn't become a new text.
+        content = content.replace(text, bytes(len(text)))
+    return content
+
+
 def found_in(contents: dict[str, bytes]) -> set[str]:
+    contents = {file: without_look_alikes(content) for file, content in contents.items()}
     sought = {name: (mark,) for name, mark in MARKS.items()}
     sought |= {name: (words.encode("utf-8"), words.encode("utf-16-le")) for name, words in WORDS.items()}
     return {name for name, marks in sought.items() if any(m in c for m in marks for c in contents.values())}
@@ -375,11 +411,17 @@ def parts_problems(of_debug: dict[str, bytes], of_release: dict[str, bytes],
                    search: building_pc.Search) -> list[str]:
     """Mirroring's parts in the wrong place, or without a control, and other ways to capture."""
     problems = []
-    for name, (mark, allowed, only_debug) in ONLY_IN.items():
-        problems += [f"the search misses {name} in {dll} of the Debug build" for dll in (*allowed, *only_debug)
+    of_debug, of_release = ({file: without_look_alikes(content) for file, content in build.items()}
+                            for build in (of_debug, of_release))
+    for name, (mark, allowed) in ONLY_IN.items():
+        problems += [f"the search misses {name} in {dll} of the Debug build" for dll in allowed
                      if not holds_part(of_debug.get(dll, b""), mark)]
         problems += [f"the release holds {name} in {shown(file, search)}, where it doesn't belong"
                      for file, content in of_release.items() if file not in allowed and holds_part(content, mark)]
+    # Any other text with the path in it, where the path itself is allowed.
+    rest = of_release.get(NETWORK, b"").replace(WHOLE_MIRROR_PATH, b"\0").replace(CONSTANT_MIRROR_PATH, b"\0")
+    if MIRROR_PATH.encode("utf-16-le") in rest:
+        problems.append(f"the release holds more than the pictures' path in {NETWORK}")
     for file, content in of_release.items():
         content = content.lower()
         problems += [f"the release holds another way to capture a screen, in {shown(file, search)}: {way}"

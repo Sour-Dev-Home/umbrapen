@@ -1,4 +1,3 @@
-#if DEBUG
 using System.IO;
 using System.Text.Json;
 
@@ -95,4 +94,3 @@ internal sealed class SignFile
     // The file can lack any of these, or hold null.
     private sealed record Content(int? Schema, string? Edge, double? Along);
 }
-#endif

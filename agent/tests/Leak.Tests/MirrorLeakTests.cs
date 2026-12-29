@@ -34,7 +34,7 @@ public sealed class MirrorLeakTests
             agreed => growth.Watch(new ScreenPictures(agreed, _ => Desktop(), () => port.Pen.View)),
             () => port.World.Reach, signSaysSeen: () => true,
             failed: error => Assert.Fail(error.Message), turns: () => new WaitableTimer(1));
-        using var pen = new TestClient(LoopbackPort.Id, LoopbackPort.Key);
+        using var pen = new TestClient(LoopbackPort.Id, LoopbackPort.Key) { RemoteAddress = LoopbackPort.IPad };
         port.World.Activate(port.Server, pen);
         pen.Send(port.Server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 640));
         var times = 0;

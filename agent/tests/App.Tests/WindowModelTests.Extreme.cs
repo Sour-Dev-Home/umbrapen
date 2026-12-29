@@ -42,10 +42,8 @@ public sealed partial class WindowModelTests
         [
             t => t.HostileNamesAndAFullHomePageFit(),
             t => t.ThePairingPagesFitWithTheLongestName(),
-#if DEBUG
             t => t.TheMirrorQuestionKeepsWhatItSaysInView("Studio", "mirror-question-normal"),
             t => t.TheMirrorQuestionKeepsWhatItSaysInView(new string('W', 64), "extreme-mirror-question"),
-#endif
         ];
         foreach (var one in cases)
         {
@@ -54,13 +52,13 @@ public sealed partial class WindowModelTests
         }
     }
 
-#if DEBUG
-    private void AsksAbout(string name)
+    private void AsksAbout(string name, bool isAlone = false)
     {
         _server.EnableMirroring<ScreenPictures>(
             _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
         // An older one with the same name, so that only "(2)" tells which of them asks.
-        Assert.True(((IDeviceKeys)_store).TryAdd([.. Enumerable.Repeat((byte)6, 16)], new byte[32], name));
+        Assert.True(isAlone
+            || ((IDeviceKeys)_store).TryAdd([.. Enumerable.Repeat((byte)6, 16)], new byte[32], name));
         byte[] keyId = [.. Enumerable.Repeat((byte)7, 16)];
         Assert.True(((IDeviceKeys)_store).TryAdd(keyId, new byte[32], name));
         var client = new TestClient(keyId, new byte[32]);
@@ -68,7 +66,7 @@ public sealed partial class WindowModelTests
         _world.Activate(_server, client);
         client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
         _window.SetPauseShortcut(works: true);
-        _window.KeepsOutOfCaptures = () => true;
+        _window.Captures.Apply = _ => true;
         _window.AskToMirror();
         Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
     }
@@ -80,26 +78,21 @@ public sealed partial class WindowModelTests
         var page = Small(picture);
 
         AssertOnThePage(page, "Show my screen", "Cancel");
-        HasTheNameApart(page, "Show your screen on this iPad?", $"{name} (2)");
+        HasTheNameApart(page, "Show your screen on this iPad?", name, "(2)");
         Assert.Equal(
             [$"Cancel, and don't show {name} (2) my screen", $"Show my screen on {name} (2)"],
             page.All<Button>().Select(b => new ButtonAutomationPeer(b).GetName()));
         var texts = page.All<TextBlock>().Where(t => t.Text.Length > 0).ToList();
-        var title = texts.FindIndex(t => t.Text == $"{name} (2)");
-        var (shownName, controls, shows) = (texts[title], texts[title + 1], texts[title + 2]);
-        Assert.Equal(ScreenPictures.WhatItShows, shows.Text);
-        Assert.Equal("Whoever holds it can control this PC, click and type.", controls.Text);
-        // Whole, or the number would be cut off.
-        Assert.Equal(
-            (TextWrapping.Wrap, TextTrimming.None, double.PositiveInfinity),
-            (shownName.TextWrapping, shownName.TextTrimming, shownName.MaxHeight));
-        var scroller = page.All<ScrollViewer>().Single(viewer => shows.IsDescendantOf(viewer));
+        var title = texts.FindIndex(t => t.Text == name);
+        var (shownName, danger) = (texts[title], texts[title + 2]);
+        Assert.Equal(WhatTheQuestionSays[0], danger.Text);
+        Assert.Equal(TextWrapping.Wrap, shownName.TextWrapping);
+        TakesTwoLinesAtMost(page, name, isCut: name.Length > 60);
+        var scroller = page.All<ScrollViewer>().Single(viewer => danger.IsDescendantOf(viewer));
         Assert.Equal(0, scroller.VerticalOffset);
         // What the iPad sees and what the pen can do there, without scrolling.
-        Assert.InRange(page.BottomOf(shows), 1, page.BottomOf(scroller));
-        Assert.InRange(page.BottomOf(controls), 1, page.BottomOf(scroller));
+        Assert.InRange(page.BottomOf(danger), 1, page.BottomOf(scroller));
     }
-#endif
 
     private void HostileNamesAndAFullHomePageFit()
     {

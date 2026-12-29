@@ -1,4 +1,3 @@
-#if DEBUG
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -409,10 +408,10 @@ public sealed partial class WindowModelTests
 
     private TestClient MirrorsAnew()
     {
-        _server.EnableMirroring<MadeUpPictures>(
+        _server.EnableMirroring<ScreenPictures>(
             _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
         _window.SetPauseShortcut(works: true);
-        _window.KeepsOutOfCaptures = () => true;
+        _window.Captures.Apply = _ => true;
         _server.Disconnect(ByeReason.None);
         for (var i = 0; i < 20; i++)
             _server.Tick();
@@ -557,4 +556,3 @@ public sealed partial class WindowModelTests
             typeof(MirrorSign).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(Window, arguments);
     }
 }
-#endif

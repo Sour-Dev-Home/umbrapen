@@ -85,11 +85,11 @@ public sealed class MirrorLimitsTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_touch_in_the_hour_brings_it_back_without_a_question(bool isPencil)
+    public void A_touch_within_ten_minutes_of_the_pause_brings_it_back_without_a_question(bool isPencil)
     {
         var mirroring = _iPad.Mirroring;
         _iPad.Reach(MirrorState.Paused);
-        _iPad.Pass((60 * Minute) - 1);
+        _iPad.Pass((10 * Minute) - 1);
         Assert.Equal(MirrorState.Paused, Server.MirrorState);
 
         if (isPencil)
@@ -111,11 +111,11 @@ public sealed class MirrorLimitsTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void After_the_hour_it_ends_and_a_touch_changes_nothing(bool isTicked)
+    public void Ten_minutes_after_the_pause_it_ends_and_a_touch_changes_nothing(bool isTicked)
     {
         var mirroring = _iPad.Mirroring;
         _iPad.Reach(MirrorState.Paused);
-        _iPad.Pass((60 * Minute) - 1);
+        _iPad.Pass((10 * Minute) - 1);
         // Without a tick nobody has noticed yet.
         if (isTicked)
             _iPad.Pass(1);
@@ -584,10 +584,10 @@ public sealed class MirrorLimitsTests : IDisposable
     }
 
     [Fact]
-    public void Connecting_again_stretches_neither_the_ten_minutes_nor_the_hour()
+    public void Connecting_again_stretches_neither_the_ten_minutes_before_the_pause_nor_those_after_it()
     {
         var pictures = 0;
-        for (var i = 0; i < 35; i++)
+        for (var i = 0; i < 10; i++)
         {
             _iPad.Drop();
             _iPad.Return();
@@ -599,7 +599,7 @@ public sealed class MirrorLimitsTests : IDisposable
             _iPad.Pass((2 * Minute) - 3_001);
         }
 
-        // Exactly 70 minutes without a touch, and pictures only in the first 10.
+        // Exactly 20 minutes without a touch, and pictures only in the first 10.
         Assert.Equal(5, pictures);
         Assert.Equal(MirrorState.None, Server.MirrorState);
     }

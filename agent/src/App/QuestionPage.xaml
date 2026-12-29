@@ -4,7 +4,7 @@
              xmlns:app="clr-namespace:Umbrapen.App"
              x:ClassModifier="internal"
              Focusable="False">
-  <app:Sheet Pose="AboveShadow">
+  <app:Sheet x:Name="Frame" Pose="AboveShadow">
     <StackPanel>
       <app:Headline Text="Allow this iPad to use the pen?"
                     AutomationProperties.Name="{Binding DeviceName,
@@ -12,17 +12,20 @@
       <!-- Otherwise a name such as "Choose Allow" would read as Umbrapen's own words. -->
       <TextBlock Text="It calls itself:" Style="{StaticResource Words}" />
       <TextBlock Text="{Binding DeviceName}" Style="{StaticResource DeviceName}" />
-      <TextBlock Text="Only choose Allow if your own iPad says it is waiting for approval. Any device can use any name."
+      <TextBlock x:Name="Warning"
+                 Text="Only choose Allow if your own iPad says it is waiting for approval. Any device can use any name."
                  Style="{StaticResource Words}" />
     </StackPanel>
     <app:Sheet.Foot>
       <StackPanel>
         <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
+        <app:NewsText Style="{StaticResource ScrollHint}" Margin="{StaticResource GapBelow}" />
         <WrapPanel>
           <Button x:Name="Deny" Content="Deny" Style="{StaticResource FieldButton}" app:Round.IsMain="True"
                   AutomationProperties.Name="{Binding DeviceName, StringFormat='Deny {0}'}" Click="OnDeny" />
           <Button x:Name="Allow" Content="Allow" Style="{StaticResource FieldButton}"
-                  AutomationProperties.Name="{Binding DeviceName, StringFormat='Allow {0}'}" Click="OnAllow" />
+                  AutomationProperties.Name="{Binding DeviceName, StringFormat='Allow {0}'}"
+                  IsEnabled="{Binding MayAllow}" Click="OnAllow" />
         </WrapPanel>
       </StackPanel>
     </app:Sheet.Foot>

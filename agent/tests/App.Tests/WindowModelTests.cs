@@ -58,6 +58,11 @@ public sealed partial class WindowModelTests : IDisposable
         _window = new WindowModel(_server, _store, _world, _connection, Guard(), Report());
 #endif
         prompt.Window = _window;
+        _window.PropertyChanged += (_, changed) =>
+        {
+            if (changed.PropertyName == nameof(WindowModel.Page))
+                LookForThePage();
+        };
         Refresh();
     }
 
@@ -1052,24 +1057,24 @@ public sealed partial class WindowModelTests : IDisposable
         TheRealWindowIsKeptOutWhileTheCodeShows();
         SaysThatOthersMaySeeTheCode();
         _window.Refresh();
-#if DEBUG
         AsksToMirror(Shows, ShowsHint);
-        AMirroringRunNeverLetsTheWindowBackIn();
         TheSignGivesWay();
-#endif
+        SaysThatMirroringIsOff();
         Assert.False(app.HasAgent);
         Assert.DoesNotContain(true, app.Windows.OfType<System.Windows.Window>().Select(w => w.IsVisible));
         app.Shutdown();
     }
 
-#if DEBUG
-    /// <summary>The button, the question and the sign of mirroring, which only the start option brings.</summary>
+    /// <summary>
+    /// The button, the question and the sign of mirroring, once it was turned on. In a development build that takes the start
+    /// option.
+    /// </summary>
     private void AsksToMirror(Action<string, string[]> shows, Action<string, Action, string> showsHint)
     {
         const string button = "Show my screen on it";
         _window.GoHome();
         Assert.DoesNotContain(button, new PageRenderer(_window).Render("home-no-mirroring"));
-        Enable<MadeUpPictures>();
+        Enable<ScreenPictures>();
         _window.SetPauseShortcut(works: true);
         _server.Disconnect(ByeReason.None);
         for (var i = 0; i < 20; i++)
@@ -1086,23 +1091,26 @@ public sealed partial class WindowModelTests : IDisposable
         [
             "Show your screen on this iPad?",
             "iPad",
-            "Whoever holds it can control this PC, click and type.",
-            "This test version sends only made-up pictures, not your screen.",
-            "Whoever holds it can also see everything on your main monitor, passwords and messages too.",
-            "Ctrl+Alt+P stops it at once. It pauses after 10 minutes without a touch, but for an hour a touch on the iPad starts it again without asking you.",
-            "In a call or a recording, people don't see the sign that an iPad is watching. Tell them.",
-            "This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too.",
+            .. WhatTheQuestionSays,
             "More about this", "Show my screen", "Cancel",
         ]);
+        OnlyADevelopmentBuildNamesATestPage();
         OpensTheRestOfTheQuestion();
         // The question says what the source says about itself, and nothing else.
         Enable<OtherPictures>();
         var other = new PageRenderer(_window).Render("mirror-question-other");
         Assert.Contains(OtherPictures.WhatItShows, other);
-        Assert.DoesNotContain(other, text => text.Contains("made-up", StringComparison.Ordinal));
+        Assert.DoesNotContain(other, text => text.Contains("sees your main monitor", StringComparison.Ordinal));
+#if DEBUG
+        Enable<MadeUpPictures>();
+        var madeUp = new PageRenderer(_window).Render("mirror-question-made-up");
+        Assert.Contains(
+            "This test version sends only made-up pictures, not your screen. Whoever holds it can control this PC, click and type.",
+            madeUp);
+        Assert.DoesNotContain(madeUp, text => text.Contains("sees your main monitor", StringComparison.Ordinal));
+#endif
         Enable<ScreenPictures>();
         TheQuestionSaysFirstWhatIsShown();
-        Enable<MadeUpPictures>();
         var page = new PageRenderer(_window);
         _ = page.Render("mirror-question-early");
         var buttons = page.All<Button>().ToList();
@@ -1148,7 +1156,7 @@ public sealed partial class WindowModelTests : IDisposable
         void MirrorAgain()
         {
             TwoSecondsPass();
-            _window.KeepsOutOfCaptures = () => true;
+            _window.Captures.Apply = _ => true;
             _window.AskToMirror();
             TwoSecondsPass();
             _window.AnswerMirroring(show: true);
@@ -1178,21 +1186,84 @@ public sealed partial class WindowModelTests : IDisposable
     /// <summary>The main window gets a handle here, as Windows needs one, but nothing shows it.</summary>
     private void AsksOnlyInAWindowThatNoPictureHolds()
     {
+        // Back in after what came before, which kept other windows out.
+        DrawnAndHalfASecondLater();
         var main = new MainWindow(_window);
-        _window.AskToMirror();
-        Assert.Contains("wouldn't keep this window out", _window.Notice, StringComparison.Ordinal);
-        Assert.Equal(WindowPage.Home, _window.Page);
-
         var handle = new WindowInteropHelper(main).EnsureHandle();
-        // From the first moment, not only once somebody asks: WDA_EXCLUDEFROMCAPTURE, winuser.h.
-        Assert.True(GetWindowDisplayAffinity(handle, out var affinity));
-        Assert.Equal(0x11u, affinity);
+        // Offering mirroring alone keeps it out of nothing.
+        Assert.Equal(0u, AffinityOf(handle));
+
         _window.AskToMirror();
         Assert.Null(_window.Notice);
+        Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
+        // WDA_EXCLUDEFROMCAPTURE, winuser.h.
+        Assert.Equal(0x11u, AffinityOf(handle));
+        DrawnAndHalfASecondLater();
+        Assert.Equal(0x11u, AffinityOf(handle));
+
+        _window.AnswerMirroring(show: false);
+        DrawnAndHalfASecondLater();
+        // The first look finds that the question is gone, and only what is drawn after it counts.
+        DrawnAndHalfASecondLater();
+        Assert.Equal(0u, AffinityOf(handle));
+
+        _window.AskToMirror();
         Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
         Assert.False(main.IsVisible);
         main.IsQuitting = true;
         main.Close();
+
+        void DrawnAndHalfASecondLater()
+        {
+            _window.Captures.Frame(isOnScreen: true);
+            _window.Captures.Frame(isOnScreen: true);
+            _world.NowMicros += 500 * World.Ms;
+            _server.Tick();
+            _window.Refresh();
+        }
+    }
+
+    /// <summary>A release has no page for Safari, so its question names none.</summary>
+    private void OnlyADevelopmentBuildNamesATestPage()
+    {
+        var named = new PageRenderer(_window).Render("mirror-question-test-page")
+            .Where(text => text.Contains("test", StringComparison.OrdinalIgnoreCase));
+#if DEBUG
+        Assert.Equal(
+            "This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too.",
+            Assert.Single(named));
+#else
+        Assert.Empty(named);
+#endif
+    }
+
+    /// <summary>Windows wouldn't keep the memory out of crash reports. The pen works, and there is no button.</summary>
+    private void SaysThatMirroringIsOff()
+    {
+        const string off = "Mirroring is off, because Windows wouldn't keep pictures out of its crash reports. The pen works.";
+        using var server = new SessionServer(_store, _world, _world, _world, _world);
+        using var connection = new Connection(server, _store, _world, _network.Parts(server), _ => { });
+        var posted = new Queue<Action>();
+        WindowModel? window = null;
+        AgentWiring.TurnOnMirroring<ScreenPictures>(
+            default, server, _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach,
+            posted.Enqueue, () => window!);
+        // As the program does it: the window comes after the wiring.
+        window = new WindowModel(server, _store, _world, connection, Guard());
+        var client = new TestClient([.. Enumerable.Repeat((byte)7, 16)], new byte[32]);
+        _clients.Add(client);
+        _world.Activate(server, client);
+        client.Send(server, seq => new Message.Hello(seq, 0, 0, ClientKind.Native, default, 1024, 768));
+        window.Refresh();
+        Assert.True(window.IsConnected);
+        posted.Dequeue()();
+
+        var texts = DrawEverywhere(
+            "home-mirroring-off", (width, height) => new PageRenderer(window, width, height));
+
+        Assert.Contains(off, texts);
+        Assert.Contains("Pause", texts);
+        Assert.DoesNotContain("Show my screen on it", texts);
     }
 
     /// <summary>The sign's window exists here, but nothing shows it.</summary>
@@ -1286,6 +1357,15 @@ public sealed partial class WindowModelTests : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Edges(int Left, int Top, int Right, int Bottom);
 
+    // The maintainer's words of 2026-12-29, for the real screen.
+    private static readonly string[] WhatTheQuestionSays =
+    [
+        "Whoever holds it sees your main monitor live: other programs, messages, and passwords wherever they can be read. They can also control this PC, click and type.",
+        "Ctrl+Alt+P stops it at once. It pauses after 10 minutes without a touch. For 10 more minutes, a touch on the iPad starts it again without asking you.",
+        "In a call or a recording, people don't see the sign that an iPad is watching. Tell them.",
+        "Windows is asked to keep Umbrapen's own window out, but promises nothing.",
+    ];
+
     /// <summary>That it is the real screen has to be seen without scrolling, also in the smallest window.</summary>
     private void TheQuestionSaysFirstWhatIsShown()
     {
@@ -1294,10 +1374,14 @@ public sealed partial class WindowModelTests : IDisposable
         _ = page.Render("mirror-question-smallest");
         var texts = page.All<TextBlock>().Where(text => text.Text.Length > 0).ToList();
         var title = texts.FindIndex(text => text.Text == "Show your screen on this iPad?");
-        // After the name and what the pen can do.
-        var shown = texts[title + 4];
-        Assert.Equal(ScreenPictures.WhatItShows, shown.Text);
+        // In this order, right after the name, and nothing between.
+        Assert.Equal(
+            ["It calls itself:", "iPad", .. WhatTheQuestionSays],
+            texts.Skip(title + 1).Take(2 + WhatTheQuestionSays.Length).Select(text => text.Text));
+        var shown = texts[title + 3];
         Assert.Equal(FontWeights.SemiBold, shown.FontWeight);
+        // A screen reader hears the same words.
+        Assert.Equal(WhatTheQuestionSays[0], new TextBlockAutomationPeer(shown).GetName());
         // Not in the muted colour.
         Assert.Equal(((SolidColorBrush)texts[title].Foreground).Color, ((SolidColorBrush)shown.Foreground).Color);
         var scroller = page.All<ScrollViewer>().Single(viewer => shown.IsDescendantOf(viewer));
@@ -1327,7 +1411,6 @@ public sealed partial class WindowModelTests : IDisposable
         {
         }
     }
-#endif
 
     /// <summary>Runs what waits for this thread.</summary>
     private static void Drain() =>

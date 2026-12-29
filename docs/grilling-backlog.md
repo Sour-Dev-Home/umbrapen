@@ -36,7 +36,7 @@ it sees the screen (threat 31). The maintainer chose 30 minutes and 2 minutes wi
 **Still open:** answer 3, both together in the native app, is to be confirmed again before that is built.
 
 **2026-12-23, mirroring's limits again:** answers 1 and 2 of round 5 and the times of item 29 are replaced. No fixed end; a
-pause after 10 minutes without a touch, which a touch ends within the next hour; a lost connection may come back within a
+pause after 10 minutes without a touch, which a touch ends within the next hour (10 minutes: decided on 2026-12-25, built on 2026-12-29); a lost connection may come back within a
 minute (ADR 0016, "States"). **Decided by the maintainer the same day:** a hidden page (a short lock, another app
 in front) no longer ends mirroring. It counts as away, so it may come back within that minute. A longer lock ends it, and so
 does the iPad's own Auto-Lock, which is often shorter than 10 minutes.

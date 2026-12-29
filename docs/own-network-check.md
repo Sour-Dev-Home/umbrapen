@@ -257,7 +257,7 @@ This shows our code, not Windows. The choice and the change of network (N1 to N7
 ### Part A: the results
 
 **On 2026-12-29 a whole round on a release, with the product's code of main commit `8f5f326`, passed in every row that it judges. A stranger with three
-addresses kept a new iPad out while the flood went on, which is [known and not prevented](#a-stranger-who-wants-every-place). `/mirror` isn't tested.**
+addresses kept a new iPad out while the flood went on, which is [known and not prevented](#a-stranger-who-wants-every-place). `/mirror` isn't tested: a release got it only after this round.**
 The round took 516 s. The test program is the one of the change that adds this text: git's tree of `agent/` is
 `7c1ab2c31a53349b774f1e6c729d9d97b9bdc0fd` (`git rev-parse COMMIT:agent`), and only documents changed after the round.
 
@@ -287,7 +287,7 @@ changes to the test program; they passed, and control 3 told the two builds apar
 | The 10 minutes, while a stranger held 10.6 places on average | Passed | Open until 600.0 s of the fast clock, and then 184 of 184 tries refused |
 | A look at the network that takes 14 s | Passed | For 11 s nobody new got in: 10 new iPads were refused, and 4 on connections from before got no answer. Before and after it 30 got in, 10 of them on such connections |
 | Two floods from outside, four from strangers | Passed | Below |
-| `/mirror` | **Not tested** | Comes with the whole release |
+| `/mirror` | **Not tested** | A release got it after this round. It comes with the round on the whole release |
 
 The first four floods last 76 s, one after another. The iPad draws for 61 s of each; then new iPads come for 7 s:
 

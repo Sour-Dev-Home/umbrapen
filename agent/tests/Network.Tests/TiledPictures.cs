@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Pictures;
 using Umbrapen.Core.Protocol;
@@ -246,4 +245,3 @@ internal sealed class PaintingIPad
         Assert.False(inside.AsSpan(content).ContainsAnyExcept((byte)0));
     }
 }
-#endif

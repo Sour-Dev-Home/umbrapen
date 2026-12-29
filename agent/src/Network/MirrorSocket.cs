@@ -1,8 +1,6 @@
-#if DEBUG
 using System.Net;
 using System.Net.WebSockets;
 using Umbrapen.Core;
-using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
@@ -11,14 +9,13 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.Network;
 
 /// <summary>
-/// One connection at <c>/mirror</c> (spec-v0 §5, "Mirroring"), in development builds only. It gets nothing until a
-/// packet of its own opens with the mirroring's key; a first one that doesn't closes it. Then a thread of its own makes,
-/// seals and sends the pictures, one after the other, so a slow reader holds up only that thread. Nothing here takes the
-/// server's lock or a lock of the pen's.
+/// One connection at <c>/mirror</c> (spec-v0 §5, "Mirroring"). It gets nothing until a packet of its own opens with the
+/// mirroring's key; a first one that doesn't closes it. Then a thread of its own makes, seals and sends the pictures, one
+/// after the other, so a slow reader holds up only that thread. Nothing here takes the server's lock or a lock of the
+/// pen's.
 /// </summary>
-internal sealed class MirrorSocket(
-    PenListener listener, IPAddress remote, Mirroring mirroring, Func<MirrorScope, IPictureSource> pictures,
-    MirrorTimings? timings)
+internal sealed partial class MirrorSocket(
+    PenListener listener, IPAddress remote, Mirroring mirroring, Func<MirrorScope, IPictureSource> pictures)
 {
     // How long the sender waits when there is nothing to do; an answer wakes it sooner.
     private const int IdleWaitMs = 4;
@@ -60,6 +57,9 @@ internal sealed class MirrorSocket(
     /// <summary>The last call on the thread of the pictures, after the mirroring has ended. It may throw.</summary>
     public Action? EndThread { get; init; }
 
+    /// <summary>Starts the thread of the pictures. Only a test gives another, which fails as Windows can.</summary>
+    public Action<Thread> StartThread { get; init; } = thread => thread.Start();
+
     /// <summary>Returns when the connection is over. It doesn't throw.</summary>
     public async Task RunAsync(WebSocket socket, CancellationToken requestAborted)
     {
@@ -68,6 +68,7 @@ internal sealed class MirrorSocket(
             proof.Token, mirroring.Ended, listener.Stopping, requestAborted);
         // Also ends a send that waits for a reader that doesn't read.
         using var cut = abort.Token.Register(socket.Abort);
+        var isBound = false;
         Task? sending = null;
         try
         {
@@ -76,13 +77,15 @@ internal sealed class MirrorSocket(
             int length;
             while ((length = await ReadAsync(socket, buffer, abort.Token).ConfigureAwait(false)) > 0)
             {
-                // A first packet is opened only within the budget of those who haven't proven anything.
-                if ((sending is null && !listener.Remotes.TryTakeUnproven(remote))
+                // A first packet is opened only while the looks that end an access go on, as for a pen session that would
+                // begin, and within the budget of those who haven't proven anything.
+                if ((sending is null && !(listener.IsWatched() && listener.Remotes.TryTakeUnproven(remote)))
                     || !mirroring.TryReceive(buffer.AsSpan(0, length), this))
                 {
                     break;
                 }
 
+                isBound = true;
                 if (sending is null)
                 {
                     proof.CancelAfter(Timeout.InfiniteTimeSpan);
@@ -96,8 +99,8 @@ internal sealed class MirrorSocket(
         }
 
         // A lost connection ends its mirroring, and the server may offer a new one for a minute (ADR 0016). A connection
-        // that never bound ends nothing.
-        if (sending is not null)
+        // that never bound ends nothing. One that did can still be without its thread, when Windows gave none.
+        if (isBound)
             mirroring.End();
         socket.Abort();
         if (sending is not null)
@@ -131,8 +134,9 @@ internal sealed class MirrorSocket(
             catch (Exception failure)
             {
                 // The thread's one handler. A connection that was cut is no news; a picture that can't be made is.
-                // After that nothing goes on without a new question.
-                if (!abort.IsCancellationRequested && failure is not WebSocketException)
+                // After that nothing goes on without a new question. The mirroring is asked too: the cut hears of its end
+                // on another thread, a moment later.
+                if (!abort.IsCancellationRequested && !mirroring.IsEnded && failure is not WebSocketException)
                 {
                     mirroring.Stop();
                     (Failed ?? listener.Report)(failure);
@@ -162,7 +166,7 @@ internal sealed class MirrorSocket(
             // The pen comes first.
             Priority = ThreadPriority.BelowNormal,
         };
-        thread.Start();
+        StartThread(thread);
         return done.Task;
     }
 
@@ -200,17 +204,14 @@ internal sealed class MirrorSocket(
                 var source = _source ?? Open();
                 PictureLoss? loss = null;
                 var turnUs = listener.Clock.NowMicros;
-                var isTurn = mirroring.MayMakePicture(turnUs, out var skip);
+                var isTurn = mirroring.MayMakePicture(turnUs);
                 // A missing backdrop takes this turn, before the screen is asked, so it holds up nothing that is known.
                 var isMissing = isTurn && source.Backdrop == BackdropNeed.Missing
                     && mirroring.BackdropDue(turnUs, BackdropNeed.Missing);
                 var isNew = isTurn && !isMissing && source.WaitForChange(out loss);
                 if (IsLost(loss))
                     return;
-                if (isTurn && !isMissing && !isNew && source.KnowsView)
-                    skip = MirrorSkip.NothingNew;
-                if (skip is { } why)
-                    timings?.Skip(why);
+                MeasureTurn(source, turnUs, isTurn, hasNothingNew: isTurn && !isMissing && !isNew);
                 if (!TakeTurn(source, isTurn, isNew, socket, abort))
                     WaitHandle.WaitAny(waits, IdleWaitMs);
             }
@@ -292,12 +293,13 @@ internal sealed class MirrorSocket(
             if (isPicture && !mirroring.IsEnded)
                 Tell(source, isSent);
             if (isPicture && isSent && mirroring.TakesTiles)
-                timings?.AddSent(_writer.Last);
+                MeasureSent();
             // After the packet, so that it holds up no picture that is ready. An end clears what it would read.
             if (!mirroring.IsEnded)
             {
-                if (source.CatchUp(nowUs, out var loss) is { } hasFound)
-                    timings?.AddFullRead(hasFound);
+                // Not inside the call below: a release leaves that out, with all that is worked out for it.
+                var hasFound = source.CatchUp(nowUs, out var loss);
+                MeasureFullRead(hasFound);
                 _ = IsLost(loss);
             }
 
@@ -344,8 +346,7 @@ internal sealed class MirrorSocket(
             return 0;
         if (!isDrawn)
         {
-            if (source.KnowsView)
-                timings?.Skip(MirrorSkip.NothingNew);
+            MeasureNothingNew(source);
             return 0;
         }
 
@@ -357,11 +358,8 @@ internal sealed class MirrorSocket(
         // View 0 is a backdrop's. The iPad wouldn't show a picture with that number, so none goes.
         if (length == 0 && source.TryCompress(out picture, out var jpeg) && picture.View != 0)
             length = _writer.Whole(picture, jpeg.Span);
-        if (length == 0)
-            return 0;
-        timings?.Add(MirrorStage.Make, drawnUs - fromUs);
-        timings?.Add(MirrorStage.Compress, listener.Clock.NowMicros - drawnUs);
-        timings?.Describe(source.Facts, fromUs, _writer.Last.Bytes);
+        if (length > 0)
+            MeasureMade(source, fromUs, drawnUs);
         return length;
     }
 
@@ -395,12 +393,21 @@ internal sealed class MirrorSocket(
 
         sending.GetAwaiter().GetResult();
         if (pictureFromUs is not null)
-        {
-            timings?.Add(MirrorStage.Seal, sealedUs - fromUs);
-            timings?.Add(MirrorStage.Send, listener.Clock.NowMicros - sealedUs);
-        }
-
+            MeasureGone(fromUs, sealedUs);
         return true;
     }
+
+    // For the figures. Gone from a release (MirrorSocket.Measuring.cs), and their arguments aren't worked out there either:
+    // nothing that does something may stand in one.
+    partial void MeasureTurn(IPictureSource source, long turnUs, bool isTurn, bool hasNothingNew);
+
+    partial void MeasureNothingNew(IPictureSource source);
+
+    partial void MeasureMade(IPictureSource source, long fromUs, long drawnUs);
+
+    partial void MeasureGone(long fromUs, long sealedUs);
+
+    partial void MeasureSent();
+
+    partial void MeasureFullRead(bool? hasFound);
 }
-#endif

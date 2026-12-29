@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using Umbrapen.Core.Pen;
@@ -324,30 +323,6 @@ public sealed partial class MirrorSocketTests
         Assert.IsType<InvalidOperationException>(Assert.Single(failed));
     }
 
-    [Fact]
-    public async Task What_went_is_told_apart_and_counted_with_and_without_its_padding()
-    {
-        var (mirror, pictures, iPad) = await WithCanvasAsync();
-        using var _ = mirror;
-        for (var i = 0; i < 39; i++)
-        {
-            pictures.Change(Dot, 1);
-            await NextAsync(mirror, iPad);
-            await mirror.AnswerAsync();
-        }
-
-        await Listening.Eventually(() => mirror.Timings.Text().Contains("Tiles answered: ", StringComparison.Ordinal));
-        var text = mirror.Timings.Text();
-        // One whole one and 39 of one tile: 64 by 64 pixels of 4 bytes, and 16 bytes before them.
-        Assert.Contains("\nSent whole: 2 %, only what changed: 98 %, about 40\n", text, StringComparison.Ordinal);
-        Assert.Contains(
-            "\nSize of only what changed: p50 17, p95 17 KB, filled up to p50 32, p95 32 KB", text, StringComparison.Ordinal);
-        Assert.Contains(
-            "\nPieces in one packet: p50 1, p95 1, covering p50 5.0, p95 5.0 % of the picture", text,
-            StringComparison.Ordinal);
-        Assert.Contains("\nBetween pictures: ", text, StringComparison.Ordinal);
-    }
-
     /// <summary>With its first picture shown and answered.</summary>
     private static async Task<(Mirror Mirror, TiledPictures Pictures, PaintingIPad IPad)> WithCanvasAsync()
     {
@@ -381,4 +356,3 @@ public sealed partial class MirrorSocketTests
             random.Next(1, Math.Min(most, TiledPictures.Height - top) + 1));
     }
 }
-#endif

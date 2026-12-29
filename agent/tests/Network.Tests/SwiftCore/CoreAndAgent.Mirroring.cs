@@ -1,5 +1,6 @@
-#if DEBUG
 using System.Globalization;
+using System.Net;
+using System.Net.WebSockets;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
@@ -9,16 +10,18 @@ using Umbrapen.Session.Tests.Sessions;
 namespace Umbrapen.Network.Tests.SwiftCore;
 
 /// <summary>
-/// The user's yes on the PC, and the iPad's end of the picture connection, which isn't the pen session's to open. The
-/// one picture is made up, and it goes from hand to hand without a socket.
+/// The user's yes on the PC, and the iPad's end of the picture connection, which isn't the pen session's to open. Every
+/// picture is made up. It goes from hand to hand, or through the listener's <c>/mirror</c> when there is a source.
 /// </summary>
 internal sealed partial class CoreAndAgent
 {
     /// <summary>The user says yes to mirroring, and the agent makes its first offer.</summary>
-    public async Task AgreeToMirrorAsync()
+    /// <param name="jpeg">What the source for <c>/mirror</c> shows, or null for none.</param>
+    public async Task AgreeToMirrorAsync(byte[]? jpeg = null)
     {
-        Server.EnableMirroring<NoSource>(
-            _ => throw new InvalidOperationException("No pictures here."), () => World.Reach, signSaysSeen: null);
+        Server.EnableMirroring(
+            _ => new MadeUpSource(jpeg ?? throw new InvalidOperationException("No pictures here.")),
+            () => World.Reach, signSaysSeen: null);
         // After a pairing the pen is withheld for a moment, and nothing is offered.
         await PassAsync(1_500);
         var question = Server.AskToMirror();
@@ -54,6 +57,58 @@ internal sealed partial class CoreAndAgent
         Assert.Empty(await CarryAnswersAsync("openPictures", connection));
         Assert.True(Server.CurrentMirroring!.IsConnected);
         return connection;
+    }
+
+    /// <summary>What anybody at this address gets who asks for <c>/mirror</c> now.</summary>
+    public Task IsRefusedAsync(string when, IPAddress? from = null) =>
+        RefusalTests.IsLikeAMadeUpPathAsync(when, _listening, from: from);
+
+    /// <summary>
+    /// Opens <c>/mirror</c> where the offer says, from the address of the pen's connection, and carries the first packet of
+    /// the Swift core's <c>PictureReader</c> there.
+    /// </summary>
+    public async Task<ClientWebSocket> ConnectPicturesAsync()
+    {
+        // Never anywhere else, whatever the program says.
+        Assert.Equal(["offered", _listening.Listener.Host], MirrorNotices[^1].Split(' ')[..2]);
+        var socket = await _listening.OpenAsync(path: "/mirror");
+        Assert.Empty(await CarryAnswersAsync("openPictures", socket));
+        return socket;
+    }
+
+    /// <summary>Carries what comes from <c>/mirror</c> to the Swift core until that has a picture, and says it is drawn.</summary>
+    /// <returns>The picture as the app gets it.</returns>
+    public async Task<string> SeePictureAsync(ClientWebSocket socket)
+    {
+        var buffer = new byte[PictureChannel.MaxFromAgentBytes];
+        while (true)
+        {
+            var length = 0;
+            ValueWebSocketReceiveResult part;
+            do
+            {
+                part = await socket.ReceiveAsync(buffer.AsMemory(length), Listening.Patience());
+                Assert.Equal(WebSocketMessageType.Binary, part.MessageType);
+                length += part.Count;
+            }
+            while (!part.EndOfMessage);
+
+            var said = await CarryAnswersAsync("pictures " + Convert.ToHexString(buffer.AsSpan(..length)), socket);
+            if (said.Count == 0)
+                continue;
+            Assert.Empty(await CarryAnswersAsync("handled", socket));
+            return Assert.Single(said);
+        }
+    }
+
+    /// <returns>Everything but the answers, which go to the agent through the socket.</returns>
+    private async Task<List<string>> CarryAnswersAsync(string command, ClientWebSocket socket)
+    {
+        const string Answer = "answer ";
+        var said = await TellAsync(command);
+        foreach (var line in said.Where(line => line.StartsWith(Answer, StringComparison.Ordinal)))
+            await Listening.SendAsync(socket, Convert.FromHexString(line.AsSpan(Answer.Length)));
+        return [.. said.Where(line => !line.StartsWith(Answer, StringComparison.Ordinal))];
     }
 
     /// <summary>The agent seals this, and the Swift core opens it. Its answers go back to the agent.</summary>
@@ -95,18 +150,23 @@ internal sealed partial class CoreAndAgent
         return packet[..length];
     }
 
-    private sealed class NoSource : INamedPictureSource
+    /// <summary>Shows the same picture anew each time.</summary>
+    private sealed class MadeUpSource(byte[] shown) : INamedPictureSource
     {
-        public static string WhatItShows => "Nothing.";
+        public static string WhatItShows => "A made-up picture.";
 
         public bool Draw(long nowUs, out PictureLoss? loss)
         {
             loss = null;
-            return false;
+            return true;
         }
 
-        public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg) =>
-            throw new InvalidOperationException("No pictures here.");
+        public bool TryCompress(out PictureHeader picture, out ReadOnlyMemory<byte> jpeg)
+        {
+            picture = new PictureHeader(1, 64, 48, 0, 0, 1, 1);
+            jpeg = shown;
+            return true;
+        }
 
         public void Clear()
         {
@@ -117,4 +177,3 @@ internal sealed partial class CoreAndAgent
         }
     }
 }
-#endif

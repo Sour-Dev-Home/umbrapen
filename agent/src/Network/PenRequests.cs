@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Http.Features;
 namespace Umbrapen.Network;
 
 /// <summary>
-/// Answers one HTTP request: the pen's WebSocket, or a refusal. In a development build also the pictures' WebSocket and,
-/// when it was given, the page.
+/// Answers one HTTP request: the pen's WebSocket, the pictures' one while an offer waits for this sender, or a refusal. In a
+/// development build also the page, when it was given.
 /// </summary>
 internal sealed class PenRequests(
     PenListener listener
@@ -17,9 +17,7 @@ internal sealed class PenRequests(
     )
 {
     public const string SocketPath = "/pen"; // The path that the app and the page ask for.
-#if DEBUG
     public const string MirrorPath = "/mirror"; // The second one, for pictures (ADR 0016).
-#endif
 
     public async Task HandleAsync(HttpContext context)
     {
@@ -61,19 +59,19 @@ internal sealed class PenRequests(
         {
             await AcceptAsync(context, RunPenAsync).ConfigureAwait(false);
         }
-#if DEBUG
-        // Only while an offer waits for its connection. Otherwise it is a path like any other: not there.
-        else if (target == MirrorPath
-            && listener.Server is { Pictures: { } pictures, CurrentMirroring: { CanBind: true } mirroring })
+        // Only while an offer waits for its connection, and only for the iPad's address. Otherwise it is a path like any
+        // other: not there. The connection can be older than the last look that ends an access, so that is asked again. All
+        // of it comes before a place is taken.
+        else if (target == MirrorPath && listener.IsWatched()
+            && listener.Server is { Pictures: { } pictures } server
+            && server.OfferFor(context.Connection.RemoteIpAddress!) is { } mirroring)
         {
-            var server = listener.Server;
-            var (timings, failed, turns) = (server.MirrorTimings, server.MirrorFailed, server.MirrorTurns);
             await AcceptAsync(
                 context,
-                (socket, remote) => new MirrorSocket(listener, remote, mirroring, pictures, timings)
+                (socket, remote) => new MirrorSocket(listener, remote, mirroring, pictures)
                 {
-                    Failed = failed,
-                    Turns = turns,
+                    Failed = server.MirrorFailed,
+                    Turns = server.MirrorTurns,
                     EndThread = server.EndPictureThread,
                     Lost = server.PicturesLost,
                     Look = server.LookBeforePicture,
@@ -82,6 +80,7 @@ internal sealed class PenRequests(
                 }
                     .RunAsync(socket, context.RequestAborted)).ConfigureAwait(false);
         }
+#if DEBUG
         else if (page is not null && await page.TryServeAsync(context).ConfigureAwait(false))
         {
             // The page's own file.

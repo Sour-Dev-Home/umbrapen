@@ -1,5 +1,5 @@
-<!-- Development builds only (Umbrapen.App.csproj): the question before an iPad sees the monitor (ADR 0016). A safety
-     text: every fact of it is here, and the rarer ones open in their place with "More about this". -->
+<!-- The question before an iPad sees the monitor (ADR 0016). A safety text: every fact of it is here, and the rarer ones
+     open in their place with "More about this". -->
 <UserControl x:Class="Umbrapen.App.MirrorQuestionPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -18,20 +18,25 @@
                     AutomationProperties.Name="{Binding MirrorName,
                       StringFormat='Show your screen on this iPad? Its name: {0}'}" />
       <TextBlock Text="It calls itself:" Style="{StaticResource Words}" />
-      <TextBlock Text="{Binding MirrorName}" Style="{StaticResource DeviceName}" />
-      <!-- The window opens tall enough for it (MainWindow.Mirroring.cs). -->
-      <TextBlock x:Name="Danger" Text="Whoever holds it can control this PC, click and type."
-                 Style="{StaticResource Fact}" FontWeight="SemiBold" />
-      <!-- From the source of the pictures, which knows. -->
-      <TextBlock Text="{Binding WhatPicturesShow}" Style="{StaticResource Fact}" FontWeight="SemiBold" />
-      <TextBlock Text="Whoever holds it can also see everything on your main monitor, passwords and messages too."
-                 Style="{StaticResource Fact}" />
-      <TextBlock Text="Ctrl+Alt+P stops it at once. It pauses after 10 minutes without a touch, but for an hour a touch on the iPad starts it again without asking you."
+      <!-- The number that tells it from another iPad stands apart: it is never cut off, and no name can imitate it. -->
+      <Grid HorizontalAlignment="Left">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding MirrorOwnName}" Style="{StaticResource DeviceName}" />
+        <TextBlock Text="{Binding MirrorNumber}" Style="{StaticResource DeviceNumber}" Grid.Column="1" />
+      </Grid>
+      <!-- What shows, from the source of the pictures, which knows, and what the pen can do. The window opens tall enough
+           for it (MainWindow.Mirroring.cs), as far as the screen goes, and the yes waits until its end was in view. -->
+      <TextBlock x:Name="Danger" Text="{Binding WhatPicturesShow}" Style="{StaticResource Fact}" FontWeight="SemiBold" />
+      <TextBlock Text="Ctrl+Alt+P stops it at once. It pauses after 10 minutes without a touch. For 10 more minutes, a touch on the iPad starts it again without asking you."
                  Style="{StaticResource Fact}" />
       <TextBlock Text="In a call or a recording, people don't see the sign that an iPad is watching. Tell them."
                  Style="{StaticResource Fact}" />
-      <TextBlock Text="This test page isn't protected against someone who tampers with your network. They could see everything and control this PC too."
+      <TextBlock Text="Windows is asked to keep Umbrapen's own window out, but promises nothing."
                  Style="{StaticResource Fact}" />
+      <!-- A development build says one more thing here, from the code behind. -->
       <Expander x:Name="More" Header="More about this" Template="{StaticResource MoreTemplate}">
         <StackPanel>
           <TextBlock Text="{Binding MirrorArea}" Style="{StaticResource Fact}" />
@@ -47,6 +52,7 @@
     <app:Sheet.Foot>
       <StackPanel>
         <TextBlock Style="{StaticResource PenHint}" Margin="{StaticResource GapBelow}" />
+        <app:NewsText Style="{StaticResource ScrollHint}" Margin="{StaticResource GapBelow}" />
         <WrapPanel>
           <Button x:Name="Cancel" Content="Cancel" Style="{StaticResource PaperButton}" app:Round.IsMain="True"
                   AutomationProperties.Name="{Binding MirrorName, StringFormat='Cancel, and don\'t show {0} my screen'}"

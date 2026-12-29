@@ -9,10 +9,10 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-all=(message envelope picture handshake pairing session)
+all=(message envelope picture handshake pairing session tiles)
 usage() {
   echo "usage: fuzz.sh [--seconds N] [--release] [--replay|--reduce TARGET FILE | TARGET...]" >&2
-  echo "targets: ${all[*]}, and without --release: tiles" >&2
+  echo "targets: ${all[*]}" >&2
   exit 2
 }
 
@@ -26,9 +26,7 @@ while [ $# -gt 0 ]; do
     *) break ;;
   esac
 done
-# Only the development build has the tiles.
 targets=("${all[@]}")
-if [ "$configuration" = Debug ]; then targets+=(tiles); fi
 input=""
 if [ "$way" != fuzz ]; then
   [ $# -eq 2 ] && [ -f "$2" ] || usage

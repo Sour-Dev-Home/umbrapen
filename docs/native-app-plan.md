@@ -33,7 +33,7 @@ holds, are in [ADR 0019](adr/0019-native-app-through-testflight.md) (Proposed). 
 
 **After step 12 comes step 14** (decided by the maintainer on 2026-12-24), before anything else that the first version leaves
 out. Steps 14 and 15 get their details when step 12 is done. **Step 14 uses a development build of the PC program: a release
-still has no `/mirror`** (ADR 0019). Before it begins, the maintainer decides on the connection for the pictures and on the
+had no `/mirror` then** (ADR 0019; it has one since 2026-12-29). Before it begins, the maintainer decides on the connection for the pictures and on the
 agreement on the PC (ADR 0016). **Mirroring in a release is decided (2026-12-25): it belongs in the first one,** after the pen's part and with its own
 security review ([ADR 0020](adr/0020-what-a-release-listens-for.md)).
 
@@ -211,7 +211,7 @@ The plan in detail: [`release-listener-plan.md`](release-listener-plan.md).
 
 - **Builds:** items 1 to 3 of "What a release of the PC program must gain" in ADR 0019, and after them mirroring. The threat model changes with it
   (rows 10, 14, 20 and 31 to 38).
-- **Proven by:** the listener's tests, run against a listener without a page: every path but `/pen` answers 404, and `/mirror` too unless an offer waits. The guard in
+- **Proven by:** the listener's tests, run against a listener without a page: every path but `/pen` answers 404, and `/mirror` too unless an offer waits, the request comes from the address of the pen session's last valid packet, and the port was looked at in the last 5 s. The guard in
   CI finds the page's marks in the development build and none in the release. A release's pairing code is in the form from
   step 3 and holds no web address. **Before any release shows a code,** the maintainer scans a made-up one with the Camera
   app, once, and what it offers is noted `[NEEDS VERIFICATION: what it does with plain text]`. The code stays plain text either way (decided on 2026-12-25).

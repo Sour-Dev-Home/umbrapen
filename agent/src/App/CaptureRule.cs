@@ -3,8 +3,9 @@ using Umbrapen.Core;
 namespace Umbrapen.App;
 
 /// <summary>
-/// When the window is left out of screenshots, recordings and screen shares: while a pairing code or the "Allow"
-/// question shows, and for a whole run that offers mirroring (ADR 0016). Used by the window's thread only.
+/// When the window is left out of screenshots, recordings, screen shares and the iPad's pictures, for two reasons: a
+/// pairing code or the "Allow" question shows, or mirroring is asked about, runs, is paused or may go on (ADR 0016 and
+/// 0020). It comes back only when neither holds. Used by the window's thread only.
 /// </summary>
 internal sealed class CaptureRule(IClock clock)
 {
@@ -17,6 +18,7 @@ internal sealed class CaptureRule(IClock clock)
     private const long ReachScreenUs = 500_000;
 
     private bool _isSecretShown;
+    private bool _isMirroring;
     private bool _isKeptOut;
     private int _frames;
     private long? _drawnUs;
@@ -26,14 +28,16 @@ internal sealed class CaptureRule(IClock clock)
     /// </summary>
     public Func<bool, bool> Apply { private get; set; } = _ => false;
 
-    /// <summary>Whether the window, once kept out, stays out.</summary>
-    public bool Always { private get; set; }
+    /// <summary>
+    /// Called when <see cref="AwaitsFrames"/> became true although the page stays the same. The window sets it.
+    /// </summary>
+    public Action FramesWanted { private get; set; } = () => { };
 
     /// <summary>A code or the question shows, and Windows wouldn't keep the window out.</summary>
     public bool IsRefused { get; private set; }
 
-    /// <summary>Whether the window must say when it has drawn what follows the code or the question.</summary>
-    public bool AwaitsFrames => !Always && !_isSecretShown && _isKeptOut && _drawnUs is null;
+    /// <summary>Whether the window must say when it has drawn what follows the code, the question or mirroring.</summary>
+    public bool AwaitsFrames => !_isSecretShown && !_isMirroring && _isKeptOut && _drawnUs is null;
 
     /// <summary>The window is about to show this page. Call it before the page changes.</summary>
     public void Shows(WindowPage page)
@@ -47,6 +51,31 @@ internal sealed class CaptureRule(IClock clock)
         IsRefused = !isKeptOut;
         // An earlier yes still holds.
         _isKeptOut |= isKeptOut;
+    }
+
+    /// <summary>
+    /// Before the question about mirroring: keeps the window out until <see cref="MirroringIsOver"/>. False when Windows
+    /// refused, and then nobody may be asked.
+    /// </summary>
+    public bool TryKeepOutForMirroring()
+    {
+        // Refused: nothing changed, and what was being let back in goes on.
+        if (!Apply(true))
+            return false;
+        (_isMirroring, _isKeptOut) = (true, true);
+        (_frames, _drawnUs) = (0, null);
+        return true;
+    }
+
+    /// <summary>Neither the question nor a yes is left, and no picture is on its way. It may be called again and again.</summary>
+    public void MirroringIsOver()
+    {
+        if (!_isMirroring)
+            return;
+        _isMirroring = false;
+        (_frames, _drawnUs) = (0, null);
+        if (AwaitsFrames)
+            FramesWanted();
     }
 
     /// <summary>The window is about to draw a frame, or is not on the screen and draws nothing.</summary>

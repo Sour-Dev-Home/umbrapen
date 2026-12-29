@@ -35,8 +35,6 @@ internal enum WindowPage
     /// <summary>"Report a problem": the whole text, and what can be done with it.</summary>
     Report,
 
-#if DEBUG
     /// <summary>"Show your screen on this iPad?"</summary>
     MirrorQuestion,
-#endif
 }

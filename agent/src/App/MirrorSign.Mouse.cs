@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -98,4 +97,3 @@ internal sealed partial class MirrorSign
 
     private void OnMouseLost(object sender, MouseEventArgs e) => LetGo();
 }
-#endif

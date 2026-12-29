@@ -126,6 +126,7 @@ public sealed partial class WindowModelTests
         Assert.True(_store.Remove([.. Enumerable.Repeat((byte)7, 16)]));
         Refresh();
     }
+#endif
 
     /// <summary>"More about this" has the rest of the safety text, and each question begins with it closed.</summary>
     private void OpensTheRestOfTheQuestion()
@@ -149,10 +150,9 @@ public sealed partial class WindowModelTests
         _window.GoHome();
         _ = page.Render("mirror-question-left");
         // The window that said so is closed again.
-        _window.KeepsOutOfCaptures = () => true;
+        _window.Captures.Apply = _ => true;
         _window.AskToMirror();
         Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
         Assert.Empty(page.Render("mirror-question-again").Intersect(rest));
     }
-#endif
 }

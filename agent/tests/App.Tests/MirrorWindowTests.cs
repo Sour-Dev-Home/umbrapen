@@ -1,4 +1,3 @@
-#if DEBUG
 using System.IO;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
@@ -23,20 +22,33 @@ public sealed class MirrorWindowTests : IDisposable
     private readonly WindowModel _window;
     private readonly TestClient _client = new(Id, new byte[32]);
     private readonly List<string> _events = [];
+    private readonly Queue<Action> _posted = new();
+
+    // What Windows was asked for the window: out of captures or back in. And what it says to "out".
+    private readonly List<bool> _keptOut = [];
+    private bool _windowsKeepsOut = true;
 
     public MirrorWindowTests()
     {
         _store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
         Assert.True(((IDeviceKeys)_store).TryAdd(Id, new byte[32], "Studio"));
         _server = new SessionServer(_store, _world, _world, _world, _world);
-        _server.EnableMirroring<MadeUpPictures>(
-            _ => throw new InvalidOperationException("No pictures here."), () => _world.Reach, signSaysSeen: null);
+        // As the program does it, but for the source. Making one would be a failure of any test here.
+        AgentWiring.TurnOnMirroring<NoPictures>(
+            CrashReports.LeaveOutHeap(), _server, _ => throw new InvalidOperationException("No pictures here."),
+            () => _world.Reach, _posted.Enqueue, () => _window!);
         _connection = new Connection(_server, _store, _world, new TestNetwork().Parts(_server), _ => { });
         _window = new WindowModel(
             _server, _store, _world, _connection,
             new PenGuard(_world, () => _server.Status.LastPenInputUs));
+        // No page here to say that the warning is in view.
+        _window.PropertyChanged += (_, _) => _window.WarningLooked(WarningPlace.InView);
         _window.SetPauseShortcut(works: true);
-        _window.KeepsOutOfCaptures = () => true;
+        _window.Captures.Apply = keepOut =>
+        {
+            _keptOut.Add(keepOut);
+            return !keepOut || _windowsKeepsOut;
+        };
         _window.NeedsAttention += () => _events.Add($"front on {_window.Page}");
         _world.Activate(_server, _client);
         _client.Send(_server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, default, 1024, 768));
@@ -285,7 +297,7 @@ public sealed class MirrorWindowTests : IDisposable
     [Fact]
     public void It_needs_a_window_that_stays_out_of_the_pictures()
     {
-        _window.KeepsOutOfCaptures = () => false;
+        _windowsKeepsOut = false;
 
         _window.AskToMirror();
 
@@ -615,6 +627,304 @@ public sealed class MirrorWindowTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Turning_it_on_sets_the_sign_the_reach_and_the_reports_of_what_ends_it()
+    {
+        // The button and the tray's entry need no start option.
+        Assert.True(_window.OffersMirroring);
+        Assert.Equal(_world.Reach, _server.Reach);
+        using (var turns = _server.MirrorTurns?.Invoke())
+            Assert.IsType<WaitableTimer>(turns);
+
+        Assert.NotNull(_server.PicturesLost);
+        _server.PicturesLost(PictureLoss.ModeChanged);
+        Assert.Null(_window.Notice);
+        _posted.Dequeue()();
+        Assert.StartsWith("Mirroring stopped, because the screen's resolution", _window.Notice, StringComparison.Ordinal);
+
+        _window.SetPaused(false);
+        Assert.NotNull(_server.MirrorFailed);
+        _server.MirrorFailed(new InvalidOperationException("secret detail"));
+        _posted.Dequeue()();
+        Assert.StartsWith("Mirroring stopped because of a problem.", _window.Notice, StringComparison.Ordinal);
+
+        // The pictures wait for what the sign says now, and not for whether there is one.
+        Assert.NotNull(_server.SignSaysSeen);
+        TakeOffer();
+        Assert.True(_server.SignSaysSeen());
+        Later(600_000);
+        Assert.False(_server.SignSaysSeen());
+        Assert.Single(_posted);
+    }
+
+    [Fact]
+    public void Without_a_clean_crash_report_it_is_off_and_the_window_says_so()
+    {
+        using var server = new SessionServer(_store, _world, _world, _world, _world);
+
+        // Only Windows makes a yes; the default is a refusal.
+        AgentWiring.TurnOnMirroring<NoPictures>(
+            default, server, _ => new NoPictures(), () => _world.Reach, _posted.Enqueue, () => _window);
+
+        Assert.Null(server.Pictures);
+        _posted.Dequeue()();
+        Assert.Equal(
+            "Mirroring is off, because Windows wouldn't keep pictures out of its crash reports. The pen works.",
+            _window.Notice);
+        // Without a button that could do nothing.
+        using var connection = new Connection(server, _store, _world, new TestNetwork().Parts(server), _ => { });
+        Assert.False(new WindowModel(server, _store, _world, connection, _window.Guard).OffersMirroring);
+    }
+
+    [Fact]
+    public void What_the_program_offers_is_the_real_screen_and_nothing_is_opened_for_the_offer()
+    {
+        using var server = new SessionServer(_store, _world, _world, _world, _world);
+
+        // Where this PC's monitor is and how large, never what it shows.
+        var now = Assert.NotNull(MainMonitor.Read());
+        AgentWiring.OfferTheScreen(
+            CrashReports.LeaveOutHeap(), server, _ => throw new InvalidOperationException("Nobody asked for a picture."),
+            () => null, now.Edges, _posted.Enqueue, () => _window);
+
+        Assert.NotNull(server.Pictures);
+        Assert.Equal(ScreenPictures.WhatItShows, server.WhatPicturesShow);
+        // A turned monitor can't be shown, and then there is no reach.
+        Assert.Equal(now.RotationDeg == 0 ? new MirrorScope(now, now.Edges) : null, server.Reach);
+        Assert.Empty(_posted);
+    }
+
+    [Fact]
+    public void A_yes_asks_Windows_once_more_to_keep_the_window_out_before_the_iPad_is_offered_anything()
+    {
+        Ask();
+        _client.Received.Clear();
+        _window.AnswerMirroring(show: true);
+        var offersBefore = new List<int>();
+        _window.Captures.Apply = keepOut =>
+        {
+            Assert.True(keepOut);
+            offersBefore.Add(_client.Messages().OfType<Message.MirrorOffer>().Count());
+            return true;
+        };
+
+        _window.SignLooked(SignFault.None);
+
+        Assert.Equal([0], offersBefore);
+        Assert.True(_server.IsMirroring);
+        Assert.Single(_client.Messages().OfType<Message.MirrorOffer>());
+    }
+
+    [Fact]
+    public void A_yes_starts_nothing_when_Windows_no_longer_keeps_the_window_out()
+    {
+        Ask();
+        _client.Received.Clear();
+        _windowsKeepsOut = false;
+
+        SayYes();
+
+        Assert.Equal((false, false), (_window.IsMirroring, _server.IsMirroringAgreed));
+        Assert.Empty(_client.Messages().OfType<Message.MirrorOffer>());
+        Assert.Equal(WindowPage.Home, _window.Page);
+        Assert.Contains("wouldn't keep this window out", _window.Notice, StringComparison.Ordinal);
+        // The pen goes on, and the window comes back.
+        Assert.Null(_window.PenOffText);
+        DrawnAndAWhileLater();
+        Assert.Equal([true, true, false], _keptOut);
+    }
+
+    [Fact]
+    public void A_yes_that_no_iPad_can_follow_makes_no_picture_and_ends_by_itself()
+    {
+        // As with an iPad that has no way to "/mirror". The source here throws.
+        Agree();
+        Later(9_000);
+        Assert.True(_window.IsMirroring);
+
+        Later(2_000);
+
+        Assert.Equal((false, MirrorState.None), (_window.IsMirroring, _server.MirrorState));
+        Assert.True(_window.IsConnected);
+        // The pen goes on.
+        Assert.Null(_window.PenOffText);
+        DrawnAndAWhileLater();
+        Assert.False(_keptOut[^1]);
+        // And it isn't offered again by itself.
+        _client.Received.Clear();
+        Later(5_000);
+        Assert.Empty(_client.Messages().OfType<Message.MirrorOffer>());
+    }
+
+    [Fact]
+    public void The_window_is_out_of_captures_before_the_question_and_back_after_a_no()
+    {
+        var pages = new List<WindowPage>();
+        _window.Captures.Apply = keepOut =>
+        {
+            pages.Add(_window.Page);
+            _keptOut.Add(keepOut);
+            return true;
+        };
+        DrawnAndAWhileLater();
+        Assert.Empty(_keptOut);
+
+        _window.AskToMirror();
+
+        Assert.Equal((WindowPage.Home, true), (Assert.Single(pages), Assert.Single(_keptOut)));
+        Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
+        DrawnAndAWhileLater();
+        Assert.Equal([true], _keptOut);
+
+        _window.AnswerMirroring(show: false);
+        _window.Refresh();
+        Later(10_000);
+        // Not before what was on it is drawn away.
+        Assert.Equal([true], _keptOut);
+        DrawnAndAWhileLater();
+        Assert.Equal([true, false], _keptOut);
+    }
+
+    [Theory]
+    [InlineData("shortcut")]
+    [InlineData("monitor")]
+    [InlineData("server")]
+    [InlineData("Windows")]
+    public void A_question_that_was_not_asked_leaves_the_window_in_captures(string refusal)
+    {
+        switch (refusal)
+        {
+            case "shortcut":
+                _window.SetPauseShortcut(works: false);
+                break;
+            case "monitor":
+                _world.Reach = null;
+                break;
+            case "server":
+                _server.SessionChanged();
+                break;
+            case "Windows":
+                _windowsKeepsOut = false;
+                break;
+        }
+
+        _window.AskToMirror();
+
+        Assert.Equal(WindowPage.Home, _window.Page);
+        DrawnAndAWhileLater();
+        // The server says no only when it is asked, and by then the window has to be out.
+        Assert.Equal(refusal switch { "server" => [true, false], "Windows" => [true], _ => (bool[])[] }, _keptOut);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_window_stays_out_of_captures_while_it_is_paused_or_away_and_comes_back_after_the_end(bool isLostPaused)
+    {
+        TakeOffer();
+        StaysOut();
+        if (isLostPaused)
+        {
+            Later(600_000);
+            Assert.Equal(MirrorState.Paused, _server.MirrorState);
+            StaysOut();
+        }
+
+        // The iPad is gone, and the window still sees to the sign.
+        for (var i = 0; i < 4; i++)
+            Alone();
+        Assert.Equal(isLostPaused ? MirrorState.AwayPaused : MirrorState.Away, _server.MirrorState);
+        StaysOut();
+        for (var i = 0; i < 50; i++)
+            Alone();
+        Assert.True(_window.IsMirroring);
+        StaysOut();
+
+        for (var i = 0; i < 10; i++)
+            Alone();
+        Assert.False(_window.IsMirroring);
+        DrawnAndAWhileLater();
+        Assert.Equal([true, true, false], _keptOut);
+
+        void StaysOut()
+        {
+            Assert.True(_window.IsMirroring);
+            // As when the user opens another page, and whatever is drawn.
+            _window.OpenDevices();
+            _window.Captures.Frame(isOnScreen: true);
+            _window.Captures.Frame(isOnScreen: true);
+            _window.Captures.Tick();
+            _window.GoHome();
+            _window.Captures.Frame(isOnScreen: true);
+            _window.Captures.Frame(isOnScreen: true);
+            Assert.False(_window.Captures.AwaitsFrames);
+            // Before the question, and again at the yes.
+            Assert.Equal([true, true], _keptOut);
+        }
+
+        void Alone()
+        {
+            _world.NowMicros += 1_000 * Ms;
+            _server.Tick();
+            _server.SignSeen();
+            _window.Refresh();
+        }
+    }
+
+    [Fact]
+    public void A_question_right_after_a_code_closed_is_never_let_back_into_captures()
+    {
+        _window.AddDevice();
+        _window.GoHome();
+        _window.Captures.Frame(isOnScreen: true);
+        _window.Captures.Frame(isOnScreen: true);
+        Later(400);
+        Assert.DoesNotContain(false, _keptOut);
+
+        _window.AskToMirror();
+        Assert.Equal(WindowPage.MirrorQuestion, _window.Page);
+        DrawnAndAWhileLater();
+        Later(2_000);
+        SayYes();
+        DrawnAndAWhileLater();
+
+        Assert.True(_window.IsMirroring);
+        Assert.DoesNotContain(false, _keptOut);
+        _window.StopMirroring();
+        Later(100);
+        DrawnAndAWhileLater();
+        Assert.Equal([false], _keptOut.Where(keptOut => !keptOut));
+    }
+
+    /// <summary>The window draws two frames, and they have the time to reach the screen.</summary>
+    private void DrawnAndAWhileLater()
+    {
+        _window.Captures.Frame(isOnScreen: true);
+        _window.Captures.Frame(isOnScreen: true);
+        Later(500);
+    }
+
+    /// <summary>The iPad takes the offer and shows a picture, which the test makes up.</summary>
+    private void TakeOffer()
+    {
+        Agree(keepsOffer: true);
+        var offer = _client.Messages().OfType<Message.MirrorOffer>().Single();
+        using var channel = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
+        var mirroring = _server.CurrentMirroring!;
+        Shows(0);
+        Assert.True(mirroring.TrySeal(World.Picture(), new byte[64], _world.NowMicros, out _));
+        Shows(1);
+
+        void Shows(uint count)
+        {
+            Span<byte> shown = stackalloc byte[Codec.MaxMessageBytes];
+            var packet = new byte[2_000];
+            Assert.True(channel.TrySeal(
+                shown[..Codec.Encode(new Message.PictureShown(count, count), shown)], packet, out var length));
+            Assert.True(mirroring.TryReceive(packet.AsSpan(0, length), this));
+        }
+    }
+
     private void Ask()
     {
         _window.AskToMirror();
@@ -654,4 +964,3 @@ public sealed class MirrorWindowTests : IDisposable
         }
     }
 }
-#endif

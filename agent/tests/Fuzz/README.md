@@ -18,8 +18,8 @@ nobody is told when it wasn't run.
 |---|---|
 | `message` | Any bytes to the decoder, as they are and with the right version and length. It never throws, a broken header is named as such, values are in range, what was read is written as the same bytes, and little memory is reserved. Whether a broken body gets the right error is left to the vectors |
 | `envelope` | Sealed packets with any counter, session and content, altered ones, the agent's own sent back, and junk. The ones that count are those of a second, simple replay window |
-| `picture` | The same for the picture connection (development builds use it), where each counter must be the next one |
-| `tiles` | What is inside those packets, for a client that takes tiles: whole pictures and tiles, one after another. Nothing throws, what was read is written as the same bytes, and a canvas takes exactly the pieces that a simple model takes: those that lie on it and never overlap. Not with `--release`, which has no tiles |
+| `picture` | The same for the picture connection, where each counter must be the next one |
+| `tiles` | What is inside those packets, for a client that takes tiles: whole pictures and tiles, one after another. Nothing throws, what was read is written as the same bytes, and a canvas takes exactly the pieces that a simple model takes: those that lie on it and never overlap |
 | `handshake` | First packets from a stranger, from a client with the secret, altered, and with a chosen public key. Only a right one gets an answer, and the client can finish with it |
 | `pairing` | One or two devices that saw the QR code, with the whole server. They never move the pen, their names are safe to show, and only one is saved, after the user's yes and its own answer |
 | `session` | Up to 40 steps with a made-up key, with the whole server and the pen's logic: messages, altered and repeated packets, time, lost connections, a locked PC, another device. The pen always comes up, and stays away while the PC is paused or locked; a refused packet changes nothing |

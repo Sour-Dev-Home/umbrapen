@@ -1,8 +1,8 @@
 # 0016. Live mirroring: the iPad shows the monitor it draws on
 
 - Status: **Accepted** (2026-12-22, by the maintainer): the first table and the first six rows of "Chosen". The rest is the
-  implementation's, corrected after the security review of the same day. **Steps 0 to 5 are built, in development builds
-  only, but for the view of step 5, which works in every build. The capture of step 4 was run by the maintainer once on 2026-12-23, who reports that mirroring works; the steps by
+  implementation's, corrected after the security review of the same day. **Steps 0 to 5 are built, and since
+  2026-12-29 they are in a release too, without the made-up pictures and the figures (below). The capture of step 4 was run by the maintainer once on 2026-12-23, who reports that mirroring works; the steps by
   hand have no other answer yet:** see "Built so far"
 - Deciders: the maintainer
 - **Changed on the same day, by the maintainer:** the pen can type on Windows' touch keyboard, so mirroring got the
@@ -16,7 +16,7 @@
   limits and the ends are as before. Where the tables below say "drawing area" or "agreed area", it is the whole monitor;
   what they say of a smaller one is the history of steps 3 and 4
 - **Amended on 2026-12-23 again, decided by the maintainer: other limits,** because the first ones were too restrictive in
-  use. No fixed end; 10 minutes without a touch pause it, for an hour at most; a lost connection may come back within a
+  use. No fixed end; 10 minutes without a touch pause it, for an hour at most (10 minutes since 2026-12-29, below); a lost connection may come back within a
   minute. See "States". Remote control isn't built, and its planned limits (0015) stay. **Reviewed for security on
   2026-12-23,** changed after it, and the changes reviewed the same day: nothing critical or important. **Since then,
   decided by the maintainer the same day:** a hidden page counts as "Away" ("States"). Open: a changed page, and a copied
@@ -26,17 +26,18 @@
 - **Amended on 2026-12-28, decided by the maintainer: the sign gives way.** The mouse can move it along the top or the bottom
   edge, and after a few seconds only its icon and "Stop" are left. See the second note under "Chosen"
 - **Added on 2026-12-25, decided by the maintainer: the first release for other people has mirroring** ([0020](0020-what-a-release-listens-for.md)).
-  **Since 2026-12-29 a release holds the agreement, the limits, the ends, the capture and the making of pictures, without a way
-  to start them.** It chooses the parts to read as a development build does, so "Memory" holds for both. The question, the sign and `/mirror` aren't in it yet. "Debug builds only, behind a start option" under "Security" was for
+  **Since 2026-12-29 a release holds the agreement, the limits, the ends, the capture and the making of pictures, and the button,
+  the question and the sign, without any start option.** It chooses the parts to read as a development build does, so "Memory" holds for both. **Since the same day it has `/mirror` too** (step 16 of the plan, reviewed on that day), so after a yes the iPad gets the pictures. "Debug builds only, behind a start option" under "Security" was for
   the Safari page, which a release doesn't have. What this record still demands before that is in
   [`release-listener-plan.md`](../release-listener-plan.md), part 3
-- **Amended on 2026-12-25, decided by the maintainer, not built yet: mirroring ends 10 minutes after the pause, not 60,** so 20
+- **Amended on 2026-12-25, decided by the maintainer, built on 2026-12-29: mirroring ends 10 minutes after the pause, not 60,** so 20
   minutes after the last touch at the latest, in every build and for everybody. This replaces the hour in "Chosen", "States" and the question's words
-  below, and the "70 minutes". On the same day: Umbrapen's window will be kept out of captures from the mirroring question until mirroring is over, besides the code and
-  "Allow", which replaces the decision of 2026-12-23 ("Our own windows"); and the first release may go out without step 7 (lower quality), unless
+  below, and the "70 minutes". On the same day: Umbrapen's window is kept out of captures from just before the mirroring question until mirroring is over, besides the code and
+  "Allow", in every build, which replaces the decision of 2026-12-23 ("Our own windows"); and the first release may go out without step 7 (lower quality), unless
   the pen's network time (p95) on weak Wi-Fi rises by over 5 ms
 - **Proposed on 2026-12-26: [0023](0023-pictures-in-tiles.md), pictures in tiles,** which would carry out "Format, next" and step 9. Until it
-  is accepted, this record counts as it stands. Its step 3 is built: only a client that says it takes tiles gets them, and none does yet. One
+  is accepted, this record counts as it stands. Its step 3 is built, since 2026-12-29 in a release's code too: only a client that says it takes tiles gets them, so far the maintainer's test builds of
+the app. No release is given to anyone before the checks by hand of its step 4. One
   more figure came with it, for such a client only: what was sent, whole or in tiles, and how large (0023, "Step 3 as built")
 - Facts: [capture](../raw-sources/ms-screen-capture-apis.md),
   [encoders and crash reports](../raw-sources/ms-video-encoders-and-crash-dumps.md),
@@ -82,7 +83,7 @@ The maintainer decided the first six rows, and approved the reviewer's rule belo
 | Question | Chosen | Rejected | What we give up | Revisit when |
 |---|---|---|---|---|
 | Agreement | **On the PC, every time** | Remembering it | A trip to the PC for each start | The native app exists |
-| How long (2026-12-23) | **No fixed end while the iPad is touched. After 10 minutes without a touch it pauses; a touch within the next hour goes on without a question; after that it ends** | 30 minutes at most and 2 minutes without touch, the limits until then: too restrictive in use | **A limit on a thief who keeps touching:** whoever holds the iPad, or changes the page, can keep it on until somebody at the PC ends it. For 70 minutes after the last touch, whoever takes the iPad gets the picture back with one | The native app exists, or remote control is built |
+| How long (2026-12-23) | **No fixed end while the iPad is touched. After 10 minutes without a touch it pauses; a touch within the next hour (10 minutes since 2026-12-29) goes on without a question; after that it ends** | 30 minutes at most and 2 minutes without touch, the limits until then: too restrictive in use | **A limit on a thief who keeps touching:** whoever holds the iPad, or changes the page, can keep it on until somebody at the PC ends it. For 20 minutes after the last touch (70 until 2026-12-29), whoever takes the iPad gets the picture back with one | The native app exists, or remote control is built |
 | A lost connection (2026-12-23) | **The same iPad may come back within a minute, without a question** | Ending it, the rule until then; a longer time | For that minute, whoever has the iPad's key gets the pictures | The native app shows how often that happens |
 | With remote control | **Never both in the Safari page.** In the native app both, each with its own agreement | One agreement for both | Remote control by sight in the page | **Before both are built in the native app:** the maintainer confirms this again, knowing that the pen can type |
 | The sign | **It shows in quiet mode too.** Since 2026-12-25 it is kept out of every capture (note below) | Until then: hiding it from screen sharing, which would mislead the people watching | The people watching a screen share or a recording no longer see it | — |
@@ -106,7 +107,7 @@ sign but what lies behind it, which the person at the PC doesn't see, and a clic
 reach it, "Stop" included `[NEEDS VERIFICATION: on a real iPad]`. That only ends their own view.
 
 **The sign gives way (2026-12-28, decided by the maintainer).** The reason: in the middle of the top edge it covered browser
-tabs. As built, in development builds only:
+tabs. As built, since 2026-12-29 in a release too:
 - **The mouse drags it** along the main monitor, and let go it goes to the nearer of the top and the bottom edge, above a
   taskbar that always shows there. One that hides itself takes nothing off the room that Windows leaves for windows
   `[NEEDS VERIFICATION]`, so at the bottom the sign lies over it when it slides in: a known cost, and the sign can be
@@ -136,7 +137,7 @@ only shows the state.
 | State | On the PC | On the iPad | What leaves it |
 |---|---|---|---|
 | Running | The sign: "iPad sees this screen." | The pictures | 10 minutes without a touch: paused. The connection is lost, or the page is hidden: away |
-| Paused | "Paused. A touch on the iPad shows this screen again." **Nothing is captured:** the capture is closed, its buffers are cleared | Dark: "Paused. Touch the screen to go on." The last picture is wiped, not only covered. "Stop mirroring" stays | A touch: running. An hour: ended. The connection is lost, or the page is hidden: away |
+| Paused | "Paused. A touch on the iPad shows this screen again." **Nothing is captured:** the capture is closed, its buffers are cleared | Dark: "Paused. Touch the screen to go on." The last picture is wiped, not only covered. "Stop mirroring" stays | A touch: running. 10 minutes (an hour until 2026-12-29): ended. The connection is lost, or the page is hidden: away |
 | Away | "iPad lost. It sees this screen again if it is back within a minute." During a pause: "iPad lost while paused. If it is back within a minute, a touch on it shows this screen again." Nothing is captured, and the pen is held | What the page says of a lost connection, no picture; or the page is hidden | The same iPad has taken a new offer: running or paused. A minute without an answer to a picture or to "paused": ended |
 | Ended | No sign | The page is a plain tablet | Only a new question |
 
@@ -250,7 +251,7 @@ only shows the state.
 | Keys | For each start the agent makes two random 256-bit keys, one per direction, and sends them inside the pen session, as it does a device key. So counters start at 0 without repeating a nonce, and no new cryptography is needed |
 | Packets | A new kind, `SealedPicture`, of at most 1 MB. **The kind, the mirroring's number and the counter are associated data.** TCP keeps the order, so each counter must be exactly the next one; anything else closes the connection. All that the iPad sends stays within 1,200 bytes |
 | Own parts | A channel class and a queue of 2 for pictures only. `SecureChannel` (a window of 64, 1,200 bytes) and `PenSocket`'s queue of 64 stay as they are |
-| Opening | Path `/mirror`, with the checks of `/pen`. **Only a packet that decrypts with the new key spends the offer,** once, within 10 s; anything else closes just the connection it came on. Only the iPad whose pen session is open is offered keys |
+| Opening | Path `/mirror`, with the checks of `/pen`, and since 2026-12-29 only for the address that the pen session's last valid packet came from: everybody else gets the 404 of a path that never existed. **Only a packet that decrypts with the new key spends the offer,** once, within 10 s; anything else closes just the connection it came on. Only the iPad whose pen session is open is offered keys |
 | Back-pressure | The iPad answers each picture with `PictureShown`. With 2 unanswered, the agent doesn't capture, and Windows collects the changes. When answers slow down, or the pen's transport time rises, it lowers quality, then size, then pictures a second |
 | A still screen | The agent sends a sealed keep-alive every second, and the iPad answers it. **3 s with something unanswered are a lost connection.** While paused, "paused" takes the keep-alive's place. The listener's own limit is 10 s (`ListenerLimits.IdleTimeout`). A keep-alive never counts as touch |
 | Locks | The mirror's lock covers only three things: checking "not ended and within the limits", sealing, and handing over to the queue. **Never capture or compression.** None of these holds the server's lock |
@@ -318,15 +319,18 @@ screen, control this PC and type on it."
 With the Safari page it also says: "This test page isn't protected against someone who tampers with your
 network. They could see everything and control this PC too."
 
-**Since 2026-12-25 it is shorter,** with the look of [ADR 0014](0014-tools-on-the-ipad.md), and every fact is still in it:
+**Since 2026-12-25 it is shorter,** with the look of [ADR 0014](0014-tools-on-the-ipad.md), and every fact is still in it. On 2026-12-29
+the maintainer approved these words, which say nothing twice:
 
 > **Show your screen on this iPad?**
 > It calls itself: **iPad**
-> **Whoever holds it can control this PC, click and type.** *(What the pictures show, from their source: "This is
-> your real screen, live.")* Whoever holds it can also see everything on your main monitor, passwords and messages too.
-> Ctrl+Alt+P stops it at once. It pauses after 10 minutes without a touch, but for an hour a touch on the iPad starts it
-> again without asking you. In a call or a recording, people don't see the sign that an iPad is watching. Tell them. *(The sentence about the
-> test page.)*
+> **Whoever holds it sees your main monitor live: other programs, messages, and passwords wherever they can be read. They
+> can also control this PC, click and type.** *(From the source of the pictures. Made-up ones say so instead, and what the pen can do.)*
+> Ctrl+Alt+P stops it at once. It pauses after 10 minutes without a touch. For 10 more minutes *(since
+> 2026-12-29; an hour before)*, a touch on the iPad starts it again without asking you.
+> In a call or a recording, people don't see the sign that an iPad is watching. Tell them.
+> Windows is asked to keep Umbrapen's own window out, but promises nothing.
+> *(In a development build alone, the sentence about the test page.)*
 > **More about this:** That is all of the main monitor, 1920 × 1080 pixels. No other monitor is shown. The iPad can see the
 > whole of it, whatever part it shows now: messages, notifications, passwords you make visible. It has no time limit while
 > the iPad is touched. The same iPad also goes on without asking you after up to a minute without a connection. **What was
@@ -334,9 +338,13 @@ network. They could see everything and control this PC too."
 > [Cancel] [Show my screen]
 
 "More about this" opens in its place, and is closed again for each question. The name has a bold line of its own, under
-"It calls itself:", so that it doesn't read as Umbrapen's words. What the pen can do comes right after it. With large text the window opens taller for
-this question, as far as the screen goes, until that sentence is in view. A test holds it there, also in the smallest window
-at 225 %. The source's own sentence and the one about the test page never need a click.
+"It calls itself:", so that it doesn't read as Umbrapen's words. Since 2026-12-29 it takes two lines at most and then ends in "…", here and
+in the question of pairing: the device chooses its own name, so a long one mustn't push a warning out of view. A screen
+reader still hears all of it. What the iPad sees and what the pen can do come right after it, in one text. With large text the window opens taller for
+this question, as far as the screen goes, until that text is in view. Where the screen has too little room for that,
+"Show my screen" stays grey until the end of that text was in view once, and the window says "Scroll down to read the warning
+first." The pairing question's "Allow" waits in the same way (both since 2026-12-29). The number that tells two iPads with one
+name apart, "(2)", stands beside the name as a text of its own: it is never cut off, and no name can imitate it. The source's own text and the one about the test page never need a click.
 
 | Risk | Rule |
 |---|---|
@@ -372,7 +380,7 @@ Each is one pull request with its own security review; stop where the last colum
 |---|---|---|---|
 | 0 | Threat 30: a lock, **sleep and a change of user** stop the pen. (Threat 28, the pen in our own window, is fixed; its rule must cover the new question and buttons in step 3) | As in its row, for each of the three | It isn't done |
 | 1 | `spec-v0.md`: `SealedPicture`, the offer, `PictureShown`, the view number; both codecs | Vectors; altered, repeated, skipped and oversized packets are refused | — |
-| 2 | `/mirror` with **made-up pictures,** in Debug builds only and **behind the start option;** timings of each stage (capture, copy, compress, seal, send, open, decode, draw), in memory, and since 2026-12-26 in the file that the user saves by hand ("More figures") | Slow reader: never more than 2 on their way; the pen still draws. **A release build has no `/mirror`.** A still screen stays on; 3 s unanswered end it. By hand on the iPad | Opening a picture takes over 4 ms (median), or the pen's transport p95 rises by over 5 ms: then smaller pictures or the changed rectangle first |
+| 2 | `/mirror` with **made-up pictures,** in Debug builds only and **behind the start option;** timings of each stage (capture, copy, compress, seal, send, open, decode, draw), in memory, and since 2026-12-26 in the file that the user saves by hand ("More figures") | Slow reader: never more than 2 on their way; the pen still draws. **A release build has no `/mirror`** (until 2026-12-29). A still screen stays on; 3 s unanswered end it. By hand on the iPad | Opening a picture takes over 4 ms (median), or the pen's transport p95 rises by over 5 ms: then smaller pictures or the changed rectangle first |
 | 3 | The question, the sign, every end, the time limits, **clearing the buffers, the crash-report flag,** still with made-up pictures | Each end cuts the connection, also when the lift throws or hangs, or a capture hangs; no picture passes the check after the mark; buffers are empty; the pen can't start it. **Before step 4, from the review of step 2:** nothing on the window's thread waits for the server's lock while pictures run (today "Add iPad", "Cancel", "Back", closing the window and "Allow" do, and a hung pen call would then also hold up Ctrl+Alt+P and the lock and sleep messages), or those messages are handled on another thread; the sender stops by itself when the ticks stop; forgetting the iPad while a pen call hangs is tested with the real `PenInput` | Any end leaves a picture going |
 | 4 | **Capture of the real screen, cut to the drawing area. It needs the maintainer's explicit OK on the day** | With a fake capture: lock, each cause of `ACCESS_LOST` and an unknown one, removed monitor, another monitor or area; no pixel from outside the area. By hand: lock, administrator prompt, our own windows | Anything is sent while locked, or a code is visible; over 100 ms on film |
 | 5 | The view: zoom, placing, numbers | Vectors for corners; a frame with an old number moves nothing | The picture and the tip differ by more than 1 pixel of the monitor in the vectors |
@@ -399,7 +407,7 @@ the two limits is checked yet.**
 | The agreement | **One whole monitor, as it was when the question opened** (`MirrorScope`): its name in Windows, its place, size and rotation. A yes is worth nothing if they changed since. Mirroring ends when any of these changes. The view of step 5 is no part of it. It is looked at ten times a second, at once when Windows says that a monitor changed, and before each picture is sent (step 4). New scaling alone changes nothing. **It doesn't start** on a rotated monitor, or on one that changed since Umbrapen started: the pen would still draw on the old one |
 | Only from the area | Each picture says which part of the monitor it shows. One that reaches outside the agreed area isn't sent and ends mirroring. This trusts the source's own word; the capture of step 4 is cut on the graphics card, before the agent can read a pixel |
 | A lost picture | The source reports a loss with its reason, or "unknown" (`PictureLoss`). **Every one ends mirroring,** and the window says why. Tested with a fake source only |
-| Our own windows | With the start option, Umbrapen's window is kept out of captures (`WDA_EXCLUDEFROMCAPTURE`) for as long as it exists. **If Windows refuses, mirroring doesn't start.** The confirmation of "Remove" is a message box of Windows, which can't be kept out that way, so opening it ends the pictures. **For the user:** with the start option the window is missing from every screenshot, recording and screen sharing too, not only from mirroring. Without the option, in every build, it is left out only while a pairing code or the "Allow" question shows (the maintainer's decision, 2026-12-23; ADR 0011). The tray menu, tooltips and notifications are not kept out; none shows a code or a question. The sign is kept out since 2026-12-25 ("Chosen"), and a refusal for it stops nothing |
+| Our own windows | **Since 2026-12-29, in every build:** Umbrapen's window is kept out of captures (`WDA_EXCLUDEFROMCAPTURE`) from just before the mirroring question until mirroring is over, also while paused or away. **If Windows refuses, mirroring doesn't start.** Until then it was with the start option, for as long as the window existed. The confirmation of "Remove" is a message box of Windows, which can't be kept out that way, so opening it ends the pictures. **For the user:** in that time the window is missing from every screenshot, recording and screen sharing too, not only from mirroring. Otherwise it is left out only while a pairing code or the "Allow" question shows (the maintainer's decision, 2026-12-23; ADR 0011). The tray menu, tooltips and notifications are not kept out; none shows a code or a question. The sign is kept out since 2026-12-25 ("Chosen"), and a refusal for it stops nothing |
 | Stop on the iPad | A button "Stop mirroring" on the page, also while paused or away. There is none to start. Since 2026-12-23 the page also tells the PC, because a closed connection alone could be a lost one. If the page isn't connected just then, it tells it as soon as it is, before it takes an offer |
 | Ink on the iPad | The page's own lines are cleared when the first picture comes and when the pictures end. Nothing is sent to the PC. Old ink goes when the pictures come (tried by the maintainer on 2026-12-22, iPad Air 3). **While pictures show, the page draws no strokes of its own:** on 2026-12-23, with the real screen (Safari, iPad Air 3), the maintainer reported that the page's strokes and the real ones overlap, and asked for an option to hide the page's. A switch there, "Show my strokes", turns them on and off at once, also in a stroke: off takes away what was drawn, on shows only what comes next. The choice lasts while the page is open; nothing is stored. It takes a finger while the Pencil touches, unlike the bar, and needs the contact to go down and lift on it. **Instant ink (step 6) later replaces this** |
 | The limits | Counted on the PC, see "States". A touch is a fresh message of the page that a finger or the Pencil went down, or a fresh pen frame in which the Pencil goes down, that the agent followed and that Windows took, also when it is too light to draw ([ADR 0017](0017-adjustable-pressure-curve.md)): no hovering, no Undo or Redo (`ToolEvent`) by itself, no keep-alive, and no Pencil left lying on the glass. **After a pause the capture is opened anew,** which the tests do only with a made-up source: with the real screen it is a step by hand |

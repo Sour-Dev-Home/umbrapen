@@ -1,4 +1,3 @@
-#if DEBUG
 namespace Umbrapen.App;
 
 /// <summary>When the sign shows its words, and when only its icon and "Stop". It always shows one of the two.</summary>
@@ -24,4 +23,3 @@ internal sealed class SignOpening
         return nowUs < _untilUs;
     }
 }
-#endif

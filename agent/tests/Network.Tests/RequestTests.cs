@@ -75,17 +75,32 @@ public sealed class RequestTests
     public async Task Connections_are_limited()
     {
         using var listening = new Listening(new ListenerLimits { MaxConnections = 2, HeadersTimeout = Never });
-        // Two requests that aren't finished: a finished one is over, and Kestrel counts a WebSocket apart.
-        for (var i = 0; i < 2; i++)
+        TcpClient[] held = [await HoldAsync(), await HoldAsync()];
+
+        // Kestrel counts each connection on a thread of its own. So it may count the request below before one that is
+        // held, and turn that one away for good: then another one takes its place. There are never more than two.
+        var patience = Listening.Patience();
+        while (await listening.GetAsync("/") != "")
+        {
+            for (var i = 0; i < held.Length; i++)
+            {
+                if (IsClosed(held[i]))
+                    held[i] = await HoldAsync();
+            }
+
+            await Task.Delay(10, patience);
+        }
+
+        // A request that isn't finished: a finished one is over, and Kestrel counts a WebSocket apart.
+        async Task<TcpClient> HoldAsync()
         {
             var tcp = await listening.ConnectAsync();
             await tcp.GetStream().WriteAsync("GET / HTTP/1.1\r\n"u8.ToArray(), Listening.Patience());
+            return tcp;
         }
 
-        // Kestrel counts each connection on a thread of its own.
-        var patience = Listening.Patience();
-        while (await listening.GetAsync("/") != "")
-            await Task.Delay(10, patience);
+        // Nothing is ever sent to it, so whatever there is to read is its end.
+        static bool IsClosed(TcpClient tcp) => tcp.Client.Poll(0, SelectMode.SelectRead);
     }
 
     [Fact]

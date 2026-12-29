@@ -131,11 +131,9 @@ internal sealed partial class App : Application
         _window.Hidden += _tray.ExplainHiding;
         _signal = ShowSignal.TryCreate(SignalFor(folder), OnAsked);
         model.SetPauseShortcut(agent.RegisterPauseKey());
-#if DEBUG
         // Both here and not in the windows themselves: a test that makes one must never open it.
         model.NeedsAttention += _window.Open;
         MirrorSign.Follow(model, new SignFile(Path.Combine(folder.Place, "sign.json")));
-#endif
         _window.Open();
 
         model.PropertyChanged += (_, e) =>

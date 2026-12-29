@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -8,7 +7,10 @@ using System.Windows.Threading;
 
 namespace Umbrapen.App;
 
-/// <summary>The button and the question of mirroring (ADR 0016), in development builds with the start option.</summary>
+/// <summary>
+/// The button and the question of mirroring (ADR 0016): in a release always, unless crash reports would hold the memory, in
+/// a development build with the start option.
+/// </summary>
 internal sealed partial class MainWindow
 {
     private MirrorQuestionPage? _mirrorPage;
@@ -27,17 +29,10 @@ internal sealed partial class MainWindow
         FocusDeny();
     }
 
-    partial void AddMirroring()
+    private void AddMirroring()
     {
         if (!_model.OffersMirroring)
             return;
-        // From its first moment on the screen, and once more before each question, which needs the answer. A run that
-        // offers mirroring never lets the window back in.
-        _model.Captures.Always = true;
-        SourceInitialized += (_, _) => _ = KeepOut(keepOut: true);
-        // No handle made here: a question in a window that was never shown is one nobody sees.
-        _model.KeepsOutOfCaptures =
-            () => CaptureShield.TrySet(new WindowInteropHelper(this).Handle, keepOut: true);
         _mirrorPage = new MirrorQuestionPage();
         Root.Children.Add(_mirrorPage);
         var ask = new Button { Content = "Show my screen on it", Style = (Style)FindResource("FieldButton") };
@@ -55,7 +50,7 @@ internal sealed partial class MainWindow
     }
 
     // With large text or a long name, what the pen can do would be out of view while "Show my screen" is in reach.
-    partial void FitQuestion()
+    private void FitQuestion()
     {
         if (_model.Page != WindowPage.MirrorQuestion)
         {
@@ -104,10 +99,9 @@ internal sealed partial class MainWindow
             Top = usual.Top;
     }
 
-    partial void FocusCancel()
+    private void FocusCancel()
     {
         if (_model.Page == WindowPage.MirrorQuestion)
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () => _mirrorPage?.FocusCancel());
     }
 }
-#endif

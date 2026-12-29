@@ -2,20 +2,26 @@
 using System.IO;
 using System.Windows.Media.Imaging;
 using Umbrapen.Core.Delay;
+#endif
 using Umbrapen.Core.Pen;
+#if DEBUG
 using Umbrapen.Core.Protocol;
-using Umbrapen.Platform;
+#endif
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App.Tests;
 
-/// <summary>The made-up pictures, the start option and the timings in the window.</summary>
+/// <summary>
+/// The notices, the pen's reach and the look at the sign; and of a development build the made-up pictures, the start option
+/// and the timings in the window.
+/// </summary>
 public sealed class MirroringTests
 {
-    private const long Second = 1_000_000;
-
     private static readonly PenRegion Monitor = new(0, 0, 2560, 1440);
     private static readonly MirrorScope Whole = new(new MonitorPlace("one", Monitor, 0), Monitor);
+
+#if DEBUG
+    private const long Second = 1_000_000;
 
     private static readonly PenView AllOfIt = new(1, Monitor, Monitor);
 
@@ -197,23 +203,6 @@ public sealed class MirroringTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Mirroring_stays_off_when_Windows_would_keep_pictures_in_crash_reports(bool isLeftOut)
-    {
-        var (isOn, told) = (false, new List<string>());
-
-        // Only Windows makes a yes; the default is a refusal.
-        var answer = isLeftOut ? CrashReports.LeaveOutHeap() : default;
-        Assert.Equal(isLeftOut, answer.IsHeapLeftOut);
-
-        AgentWiring.TurnOnMirroring(answer, () => isOn = true, told.Add);
-
-        Assert.Equal(isLeftOut, isOn);
-        Assert.Equal(isLeftOut ? [] : [AgentWiring.NoMirroring], told);
-    }
-
-    [Theory]
     [InlineData(true, "Umbrapen.exe", "--mirror-test")]
     [InlineData(false, "Umbrapen.exe")]
     [InlineData(false, "Umbrapen.exe", "--mirror")]
@@ -232,6 +221,7 @@ public sealed class MirroringTests
     [InlineData(false, "--mirror-screen")]
     public void The_real_screen_is_captured_only_with_an_option_of_its_own(bool expected, params string[] arguments) =>
         Assert.Equal(expected, MirrorOption.IsScreenAsked(arguments));
+#endif
 
     [Fact]
     public void A_failure_of_mirroring_has_a_notice_of_its_own()
@@ -319,6 +309,7 @@ public sealed class MirroringTests
         Assert.Equal((SignFault)expected, facts.Fault);
     }
 
+#if DEBUG
     [Fact]
     public void The_window_and_the_file_show_the_mirroring_figures_and_start_again_clears_them()
     {
@@ -347,5 +338,5 @@ public sealed class MirroringTests
         Assert.Null(model.MirrorText);
         Assert.DoesNotContain("Mirroring", model.Write(new DateOnly(2027, 1, 1)), StringComparison.Ordinal);
     }
-}
 #endif
+}

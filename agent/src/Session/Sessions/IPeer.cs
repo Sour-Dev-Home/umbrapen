@@ -40,4 +40,10 @@ internal interface IPeer
     /// known or isn't IPv4. Asking never waits.
     /// </summary>
     IPAddress? OwnAddress => null;
+
+    /// <summary>
+    /// The address that the other side sends from, as the network shows it, never as a packet says. Only a connection from
+    /// there may ask for pictures. Null when it isn't known: then none may. Asking never waits, from any thread.
+    /// </summary>
+    IPAddress? RemoteAddress => null;
 }

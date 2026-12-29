@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -63,11 +64,19 @@ public sealed partial class RefusalTests
         { "a WebSocket with another method","POST /pen HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\n" + Upgrade + "\r\n" },
     };
 
+    /// <summary>What isn't the pictures' path, also while an offer waits. Before the list that takes it in.</summary>
+    internal static string[] NearTheMirrorsPath { get; } =
+    [
+        "/MIRROR", "/Mirror", "/mirror/", "/mirror/1", "/mirror?", "/mirror?a=1", "//mirror", "/%6Dirror", "/./mirror",
+        "/pen/mirror",
+    ];
+
     /// <summary>Paths that a development build knows, or that somebody could take for the pen's.</summary>
     public static TheoryData<string> OtherPaths { get; } =
     [
         "/", "/index.html", "/mirror", "/app.js", "/main.js", "/style.css", "/page/index.html", "/PEN", "/Pen", "/pen/",
         "/pen/1", "/pen?a=1", "//pen", "/%70en", "/./pen", "/a/../pen", "/pen%2F", "/favicon.ico", "/robots.txt",
+        .. NearTheMirrorsPath,
     ];
 
     /// <summary>What Kestrel itself answers, before our code hears of the request.</summary>
@@ -204,19 +213,36 @@ public sealed partial class RefusalTests
         Assert.True(took.Elapsed < TimeSpan.FromSeconds(4), $"{took.Elapsed}");
     }
 
-    private static void IsRefusal(string what, string answer) =>
-        Assert.True(answer == Refusal, $"{what}: {answer.ReplaceLineEndings(" | ")}");
+    /// <summary>
+    /// The right request for a WebSocket at this path gets the same bytes as one for a path that never existed. For
+    /// <see cref="MirrorSocketTests"/>, which knows when the pictures' path isn't there.
+    /// </summary>
+    /// <param name="when">Named when it fails.</param>
+    /// <param name="listening">The listener.</param>
+    /// <param name="path">The path.</param>
+    /// <param name="from">The address to ask from, the iPad's by default.</param>
+    internal static async Task IsLikeAMadeUpPathAsync(
+        string when, Listening listening, string path = "/mirror", IPAddress? from = null)
+    {
+        IsRefusal($"{when}, {path}", await AskAsync(listening, Socket(path), from));
+        IsRefusal($"{when}, a made-up path", await AskAsync(listening, Socket("/a-made-up-path"), from));
+    }
+
+    /// <summary>The same for a request that was written by hand. {host} is the listener's own address and port.</summary>
+    internal static async Task IsRefusedAsync(string what, Listening listening, string request) =>
+        IsRefusal(what, await AskAsync(listening, request));
+
+    /// <summary>What a listener that refused said on this connection.</summary>
+    internal static void IsRefusal(string what, string answer) =>
+        Assert.True(Date().Replace(answer, "-") == Refusal, $"{what}: {answer.ReplaceLineEndings(" | ")}");
+
+    internal static string Socket(string path) =>
+        $"GET {path} HTTP/1.1\r\nHost: {{host}}\r\nOrigin: http://{{host}}\r\n{Upgrade}\r\n";
 
     private static string Page(string path) => $"GET {path} HTTP/1.1\r\nHost: {{host}}\r\n\r\n";
 
-    private static string Socket(string path) =>
-        $"GET {path} HTTP/1.1\r\nHost: {{host}}\r\nOrigin: http://{{host}}\r\n{Upgrade}\r\n";
-
-    /// <summary>All that comes back until the listener closes the connection, without the time.</summary>
-    private static async Task<string> AskAsync(Listening listening, string request)
-    {
-        var answer = await listening.ExchangeAsync(
-            request.Replace("{host}", listening.Listener.Host, StringComparison.Ordinal));
-        return Date().Replace(answer, "-");
-    }
+    /// <summary>All that comes back until the listener closes the connection.</summary>
+    private static Task<string> AskAsync(Listening listening, string request, IPAddress? from = null) =>
+        listening.ExchangeAsync(
+            request.Replace("{host}", listening.Listener.Host, StringComparison.Ordinal), from);
 }

@@ -57,6 +57,8 @@ internal sealed class Desk : IDisposable
                 Log.Read, Log.TryDelete, () => [new MonitorSize(1920, 1080, 100)], _ => { }, () => "", LogTime,
                 () => _connection.Refused.All));
         prompt.Window = Window;
+        // No page here to say that a question's warning is in view.
+        Window.PropertyChanged += (_, _) => Window.WarningLooked(WarningPlace.InView);
         Window.SetPauseShortcut(works: true);
         // The first second, in which the pen is withheld.
         Later(2_000);

@@ -636,9 +636,10 @@ public sealed partial class ScreenPicturesTests
     [Fact]
     public void The_question_says_that_it_is_the_real_screen_with_all_that_is_on_it()
     {
-        Assert.StartsWith("This is your real screen", ScreenPictures.WhatItShows, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "Whoever holds it sees your main monitor live", ScreenPictures.WhatItShows, StringComparison.Ordinal);
         Assert.All(
-            ["other programs' windows", "messages", "passwords"],
+            ["other programs", "messages", "passwords", "control this PC, click and type"],
             seen => Assert.Contains(seen, ScreenPictures.WhatItShows, StringComparison.Ordinal));
         Assert.DoesNotContain("made-up", ScreenPictures.WhatItShows, StringComparison.Ordinal);
     }

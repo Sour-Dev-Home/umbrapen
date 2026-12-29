@@ -1,4 +1,3 @@
-#if DEBUG
 using System.IO;
 using Umbrapen.Core.Pen;
 
@@ -312,4 +311,3 @@ public sealed class SignPlaceTests : IDisposable
         return move;
     }
 }
-#endif

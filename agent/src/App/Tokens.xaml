@@ -17,6 +17,7 @@
   <Thickness x:Key="GapLeft">12,0,0,0</Thickness>
   <Thickness x:Key="GapRight">0,0,12,0</Thickness>
   <Thickness x:Key="GapLeftHalf">4,0,0,0</Thickness>
+  <Thickness x:Key="DeviceNumberGap">4,0,0,12</Thickness>
   <!-- Between round buttons, which may need a second line. -->
   <Thickness x:Key="ButtonGap">0,0,10,10</Thickness>
   <!-- What a part of a page keeps before it scrolls, when there is little room (FitPanel). -->
@@ -81,6 +82,8 @@
     <sys:Double x:Key="TextSize">16</sys:Double>
     <sys:Double x:Key="ButtonTextSize">15</sys:Double>
     <sys:Double x:Key="SmallTextSize">14</sys:Double>
+    <!-- Two lines of TextSize. -->
+    <sys:Double x:Key="DeviceNameHeight">43</sys:Double>
   </ResourceDictionary>
   <!-- Large already, so they grow by this much at most: "Measurements" has to fit in one line. -->
   <sys:Double x:Key="HeadlineMostGrowth">1.2</sys:Double>

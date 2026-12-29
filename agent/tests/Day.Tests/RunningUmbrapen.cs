@@ -77,6 +77,9 @@ internal sealed partial class RunningUmbrapen : IDisposable
         {
             if (changed.PropertyName == nameof(WindowModel.Home))
                 ButtonsSinceUs = _pc.Clock.NowMicros;
+            // No page here to say that a question's warning is in view.
+            if (changed.PropertyName == nameof(WindowModel.Page))
+                Window.WarningLooked(WarningPlace.InView);
         };
         prompt.Window = Window;
         Window.SetPauseShortcut(works: true);

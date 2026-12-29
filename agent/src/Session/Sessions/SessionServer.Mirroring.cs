@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using Umbrapen.Core;
 using Umbrapen.Core.Pen;
@@ -8,8 +9,7 @@ namespace Umbrapen.Session.Sessions;
 /// <summary>
 /// The server's part in mirroring (ADR 0016, step 3). The window asks the question; only a yes to the one that is open
 /// makes an offer. No message of the iPad opens or answers anything. A touch on it only keeps a yes that is still good from
-/// pausing. A release has this too, but nothing in it calls <see cref="EnableMirroring"/> yet
-/// (docs/release-listener-plan.md, step 14), and without that there is no question.
+/// pausing. Without <see cref="EnableMirroring"/>, which the program calls once at its start, there is no question.
 /// </summary>
 internal sealed partial class SessionServer
 {
@@ -55,6 +55,21 @@ internal sealed partial class SessionServer
 
     /// <summary>The newest offer or picture connection. Read without the server's lock.</summary>
     public Mirroring? CurrentMirroring => _mirroring;
+
+    /// <summary>
+    /// The offer that a connection from this address may try to take, or null: only one that still waits, and only from where
+    /// the open pen session's last valid packet came. The address proves nothing. It keeps strangers from learning that
+    /// mirroring starts and from taking places; the offer's key alone opens the pictures. Without the server's lock: any
+    /// stranger can cause this call.
+    /// </summary>
+    public Mirroring? OfferFor(IPAddress sender)
+    {
+        // MustStop, because a tick that finds the offer over may be late or missing.
+        return _mirroring is { CanBind: true } mirroring && !mirroring.MustStop(clock.NowMicros)
+            && Volatile.Read(ref _active) is { } active && !IsOver(active) && sender.Equals(active.Peer.RemoteAddress)
+                ? mirroring
+                : null;
+    }
 
     /// <summary>Told when mirroring stopped because of a failure, or null. Called on mirroring's own thread.</summary>
     public Action<Exception>? MirrorFailed { get; private set; }

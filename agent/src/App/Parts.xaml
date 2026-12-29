@@ -29,11 +29,23 @@
     <Setter Property="Margin" Value="{StaticResource GapBelowSmall}" />
     <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
   </Style>
-  <!-- The name that a device gave itself, below a question. Never inside our own words, and whole: its end may be the
-       number that tells two alike apart. -->
+  <!-- The name that a device gave itself, below a question. Never inside our own words. Two lines at most, then
+       "…": the device chose it, so it mustn't push the warning below it away. A screen reader hears all of it. -->
   <Style x:Key="DeviceName" TargetType="TextBlock" BasedOn="{StaticResource Words}">
+    <Setter Property="MaxHeight" Value="{DynamicResource DeviceNameHeight}" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="Margin" Value="{StaticResource GapBelow}" />
+  </Style>
+  <!-- Our own number beside such a name, "(2)", and not bold as the name is. -->
+  <Style x:Key="DeviceNumber" TargetType="TextBlock" BasedOn="{StaticResource Words}">
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+    <Setter Property="Margin" Value="{StaticResource DeviceNumberGap}" />
+    <Style.Triggers>
+      <Trigger Property="Text" Value="">
+        <Setter Property="Visibility" Value="Collapsed" />
+      </Trigger>
+    </Style.Triggers>
   </Style>
   <!-- Less important words, on paper only. -->
   <Style x:Key="Quiet" TargetType="TextBlock">
@@ -47,6 +59,17 @@
     <Setter Property="FontWeight" Value="SemiBold" />
     <Style.Triggers>
       <DataTrigger Binding="{Binding PenHint}" Value="{x:Null}">
+        <Setter Property="Visibility" Value="Collapsed" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- Why a question's yes is grey, when its warning isn't in view. A screen reader hears it when it comes. -->
+  <Style x:Key="ScrollHint" TargetType="{x:Type app:NewsText}" BasedOn="{StaticResource Words}">
+    <Setter Property="Text" Value="{Binding ScrollHint}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding ScrollHint}" Value="{x:Null}">
         <Setter Property="Visibility" Value="Collapsed" />
       </DataTrigger>
     </Style.Triggers>

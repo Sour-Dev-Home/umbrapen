@@ -268,8 +268,12 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         IsConnected = connected is not null;
         PenOffText = WhyOff(status);
         var names = Distinct(devices);
-        DeviceRow[] rows = [.. devices.Select((d, i) => new DeviceRow(d.KeyId, names[i], Detail(d, d == connected)))];
-        var connectedName = connected is null ? null : names[devices.TakeWhile(d => d != connected).Count()];
+        DeviceRow[] rows =
+        [
+            .. devices.Select((d, i) => new DeviceRow(
+                d.KeyId, names[i].Own, names[i].Number, names[i].Full, Detail(d, d == connected))),
+        ];
+        var connectedName = connected is null ? null : names[devices.TakeWhile(d => d != connected).Count()].Full;
         // Once, so that the title and the words below it agree.
         var isHeldUp = _connection.IsHeldUp;
         Status = status.IsPaused ? "Paused"
@@ -361,11 +365,11 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
 
     /// <summary>
     /// The user's answer to the question that is shown. A yes right after it appeared doesn't count: that click was
-    /// meant for the page before.
+    /// meant for the page before. Nor does one before the end of the warning was in view.
     /// </summary>
     public void Answer(bool allow)
     {
-        if (_question is not { } question || (allow && _clock.NowMicros - _askedUs < TooSoonUs))
+        if (_question is not { } question || (allow && (!MayAllow || _clock.NowMicros - _askedUs < TooSoonUs)))
             return;
         if (allow && !MayChangeAccess(PenGuard.PutItDown))
             return;
@@ -498,6 +502,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         _askedUs = _clock.NowMicros;
         Code = null;
         DeviceName = request.DeviceName;
+        WarningIsNew();
         Page = WindowPage.Question;
     }
 
@@ -518,20 +523,20 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     }
 
     /// <summary>The devices' names, with a number after one that an earlier device already shows.</summary>
-    private static List<string> Distinct(IReadOnlyList<PairedDevice> devices)
+    private static List<(string Own, string Number, string Full)> Distinct(IReadOnlyList<PairedDevice> devices)
     {
-        var names = new List<string>();
+        var names = new List<(string Own, string Number, string Full)>();
         foreach (var device in devices)
         {
             // Cleaned again: the file may hold a name from before today's rules. The file itself stays.
             var own = DeviceNameText.Clean(device.Name);
-            var name = own;
+            var (number, full) = ("", own);
             // After a name written from right to left, "(2)" would be drawn in pieces around it. This mark, which is
             // not seen, holds it behind the name. Cleaning takes such marks out of names, so none can fake it.
             var mark = own.Any(IsRightToLeft) ? "\u200E" : "";
-            for (var number = 2; names.Contains(name); number++)
-                name = $"{own}{mark} ({number})";
-            names.Add(name);
+            for (var next = 2; names.Exists(name => name.Full == full); next++)
+                (number, full) = ($"({next})", $"{own}{mark} ({next})");
+            names.Add((own, number, full));
         }
 
         return names;
@@ -606,11 +611,6 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
             Notice = "Windows didn't let go of the pen at once. If the pointer is stuck, restart Umbrapen.";
         }
     }
-
-    // Mirroring exists in development builds only (WindowModel.Mirroring.cs). In a release these calls are gone.
-    partial void FollowMirroring();
-
-    partial void CancelMirrorQuestion();
 
     private void Set<T>(ref T field, T value, [CallerMemberName] string name = "")
     {

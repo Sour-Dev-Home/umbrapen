@@ -335,7 +335,7 @@ public sealed partial class MirroringTests : IDisposable
     public void A_limit_that_passed_is_not_revived_by_a_touch()
     {
         Bind();
-        Later((70 * 60_000) - 1);
+        Later((20 * 60_000) - 1);
         Assert.False(_mirroring.IsOver(_world.NowMicros));
         Later(1);
         Assert.True(_mirroring.IsOver(_world.NowMicros));

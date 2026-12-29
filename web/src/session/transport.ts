@@ -20,7 +20,7 @@ export const PEN_PATH = "/pen";
 /** `WebSocket.OPEN`. */
 const OPEN = 1;
 
-/** The second path, for mirroring's pictures. Only a development build of the agent answers on it. */
+/** The second path, for mirroring's pictures. The agent answers on it only while an offer waits. */
 export const MIRROR_PATH = "/mirror";
 
 const url = (location: { protocol: string; host: string }, path: string): string =>

@@ -57,6 +57,8 @@ internal sealed class PenSocket : IPeer
 
     public IPAddress? OwnAddress => _listener.Address;
 
+    public IPAddress? RemoteAddress => _remote;
+
     public bool MayBeginSession => _listener.IsWatched();
 
     public void Close()
