@@ -9,16 +9,21 @@ internal static class Http
 {
     public const string Missing = "/not-there";
 
+    /// <summary>What the page of a development build says here.</summary>
+    public const string PageText = "the page";
+
     private const string Host = "198.18.1.10";
 
-    public static byte[] Get(string path, int port = TestNetwork.Port) =>
-        Encoding.ASCII.GetBytes($"GET {path} HTTP/1.1\r\nHost: {Host}:{port}\r\n\r\n");
+    public static byte[] Get(string path) =>
+        Encoding.ASCII.GetBytes($"GET {path} HTTP/1.1\r\nHost: {Host}:{TestNetwork.Port}\r\n\r\n");
 
-    /// <summary>The request that opens the pen's WebSocket, as the page would send it.</summary>
-    public static byte[] OpenPen() => Encoding.ASCII.GetBytes(
-        $"GET /pen HTTP/1.1\r\nHost: {Host}:{TestNetwork.Port}\r\nOrigin: http://{Host}:{TestNetwork.Port}\r\n"
+    /// <summary>The request that opens the pen's WebSocket, as the app would send it to that port of the PC.</summary>
+    public static byte[] OpenPen(int port = TestNetwork.Port) => Encoding.ASCII.GetBytes(
+        $"GET /pen HTTP/1.1\r\nHost: {Host}:{port}\r\nOrigin: http://{Host}:{port}\r\n"
         + "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n"
         + "Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n\r\n");
+
+    public static bool IsOpenPen(ReadOnlySpan<byte> answer) => answer.StartsWith("HTTP/1.1 101 "u8);
 
     /// <exception cref="SocketException">It didn't connect.</exception>
     public static async Task<Socket> ConnectAsync(
@@ -41,28 +46,48 @@ internal static class Http
         }
     }
 
-    /// <summary>Whether the page came, on a connection of its own.</summary>
-    public static async Task<bool> GetsPageAsync(IPAddress to, int port, CancellationToken cancel)
+    /// <summary>
+    /// Whether the pen's WebSocket opens, on a connection of its own. What "it works" means for a release, which serves
+    /// nothing else.
+    /// </summary>
+    /// <param name="host">The port that the PC listens on, when a router passes the connection on.</param>
+    public static async Task<bool> OpensPenAsync(IPAddress to, int port, CancellationToken cancel, int? host = null)
     {
         try
         {
             using var socket = await ConnectAsync(to, port, cancel);
-            await socket.SendAsync(Get("/", port == TestNetwork.ControlPort ? port : TestNetwork.Port), cancel);
-            var text = new StringBuilder();
+            await socket.SendAsync(OpenPen(host ?? port), cancel);
             var buffer = new byte[4096];
-            while (!text.ToString().Contains("the page", StringComparison.Ordinal))
-            {
-                var count = await socket.ReceiveAsync(buffer, cancel);
-                if (count == 0)
-                    return false;
-                text.Append(Encoding.ASCII.GetString(buffer, 0, count));
-            }
-
-            return true;
+            return IsOpenPen(buffer.AsSpan(0, await socket.ReceiveAsync(buffer, cancel)));
         }
         catch (Exception refused) when (refused is SocketException or OperationCanceledException)
         {
             return false;
+        }
+    }
+
+    /// <summary>Everything that the PC answers to a request, until it closes the connection or says nothing for 1 s.</summary>
+    public static async Task<string> AskAsync(string path, CancellationToken cancel)
+    {
+        using var socket = await ConnectAsync(TestNetwork.Pc, TestNetwork.Port, cancel);
+        await socket.SendAsync(Get(path), cancel);
+        var text = new StringBuilder();
+        var buffer = new byte[4096];
+        try
+        {
+            while (true)
+            {
+                using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                patience.CancelAfter(TimeSpan.FromSeconds(1));
+                var count = await socket.ReceiveAsync(buffer, patience.Token);
+                if (count == 0)
+                    return text.ToString();
+                text.Append(Encoding.ASCII.GetString(buffer, 0, count));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return text.ToString();
         }
     }
 }

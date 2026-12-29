@@ -211,7 +211,7 @@ Tests first in every step; each new test is seen to fail once.
 | 2. The accept | New `agent/src/Network/OwnNetworkTransport.cs`; `PageListener.cs`, `RemoteBudgets.cs`; a new guard | S1, S2, S7 to S9; one test each for S3a, b and c, with a listener that fails on order. On loopback, with S6's parameter: subnet 127.0.0.0/16, the PC as 127.0.0.1, the iPad as 127.0.0.2, an outside sender as 127.1.0.1. Existing tests change to 127.0.0.2. Dropped, by S5: `The_ipv6_loopback_address_works_too` (`PageRequestTests.cs:218`); the `::1` case at line 242 there changes to "refused". For N5's order: a listener that fails or hangs when it closes, and the pen is lifted all the same. `PageCloseTests` must still pass: closing has a workaround for .NET (`PageListener.cs:173`) |
 | 3. The network. **Built, with its two texts and their events** | `agent/src/Platform/HomeNetwork.cs`, `NetworkAdapter.cs`, `NetworkReader.cs`, `NetworkListManager.cs`, a new reader of routes | N3 to N6 with made-up adapters and routes (`HomeNetworkTests`, `ConnectionTests`), the VPN's three routes among them |
 | 4. The other texts and the count. **Built;** the text for a Store install came with step 6 | `agent/src/App/ProblemTexts.cs`, `ConnectionProblem.cs`, `WindowModel.KeptOut.cs`, `ReportText.cs`, `LogEvent`; `SenderCheck.IsOutside`, which only counts | Each text without an address; at most one notice for each opening; 10 million refused connections change the window once and write no line (`WindowModelTests.KeptOut.cs`) |
-| 5. The attack test, part A. **Built, except `/mirror`** | New `agent/tests/Attack/`, run by hand | Below. The judge's tests are in `AttackJudgeTests` |
+| 5. The attack test, part A. **Built, except `/mirror`,** and since 2026-12-29 on a release | New `agent/tests/Attack/`, run by hand | Below. The judge's tests are in `AttackJudgeTests` |
 | 6. The firewall rule. **Built on 2026-12-28,** with made-up rules and packages; a real package takes [these steps](#the-attack-tests-package) | `agent/src/Platform/Firewall.cs`, `FirewallRule.cs`, `OwnPackage.cs`, `AttackTestSwitch.cs`; `scripts/guards/check_package.py`; `agent/packaging/store-test/attack/` | F2 to F6: a rule that is wrong in one property stays refused, in every kind of package (`FirewallTests`). **Only the test package accepts F2 now** |
 | 7. A security review, then part A again and part B, on the test package | - | Below. A run before the review doesn't count |
 | 8. The release's own listener, when it exists: a security review, then **parts A and B again on it,** in a test package | Not part of this plan | S8. The first round, on the development listener, doesn't count for it |
@@ -226,82 +226,126 @@ the wider rule stays off unless the maintainer decides otherwise, with the numbe
 and stays, and one that connects and resets at once; after both the port is still open. **Each needs at least 1,000 connections
 a second on average, or a queue so full that Windows refuses new ones. Below that the result is "not tested".**
 
-**Part A, on one PC, no second device.** Throwaway Linux containers on two Docker networks [without a way out][vpn] (`--internal`): the
-PC and an iPad on one, an outside device on the other, and a router on both. The Network library targets plain .NET, so its
+**Part A, on one PC, no second device.** Throwaway Linux containers on Docker networks [without a way out][vpn] (`--internal`): the
+PC, an iPad and strangers on one, an outside device on another, and a router on both. The Network library targets plain .NET, so its
 listener runs there. There is no Windows Firewall in it, which is the worst case. **Built:** `scripts/dev/attack-test.sh` with
-`agent/tests/Attack`; the [results](#part-a-the-results) are below.
+`agent/tests/Attack`; the [results](#part-a-the-results) are below. **It attacks a release** (`-c Release`, no page), or a development
+build with `--development`. "It works" means that `/pen` opens, because a release serves nothing else.
 
 | From | Sent | Must happen |
 |---|---|---|
-| iPad (control 1) | A page request, and a pairing | Both work |
-| Outside, **with the outside device's subnet given to the listener** as the own one (control 2; there is no switch that turns the check off) | A page request | It gets the page. Otherwise the outside device never reached the PC, and no refusal below proves anything |
+| iPad (control 1) | `/pen`, and a pairing | Both work |
+| Outside, **with the outside device's subnet given to the listener** as the own one (control 2; there is no switch that turns the check off) | `/pen` | It opens. Otherwise the outside device never reached the PC, and no refusal below proves anything |
+| iPad (control 3: which build it is) | A request for `/`, and one for a path that isn't there | A release gives both the same empty 404, but for the date. A development build gives the page. The wrong one makes every row "not tested" |
 | Outside | A connection that says nothing; one page request; 1 MiB at once | Reset, no answer, no byte read by us, and the count of refused senders goes up |
 | Outside | 200 connections at once, then both floods | No place taken; the limits above; the port stays open |
 | **A stranger on the iPad's own network,** with an address of its own | Two floods of 60 s that pass the check and reach Kestrel: a request for a page that isn't there, again and again; and `/pen` opened and closed at once | The limits above, for a new iPad and for one that is drawing; the port stays open. Each flood gets at least 1,000 a second of the answers that belong to it (404 and 101), on average and in every second in which a new iPad comes. A miss here says nothing about the wider rule, but **no release goes to others until a limit on new connections per address is built** and this passes |
-| Outside, the router putting its own address | A page request, then packets without a key | It passes the check, as written above, and no pen input results |
+| **The same stranger, who wants every place** ("own-one") | For 30 s or more from one address, all at once: 45 connections that stay and are opened again when the PC closes them (a third ask for `/pen`, of which half send first packets of a handshake with an unknown key; a third say nothing; a third send a request byte by byte), and beside them connections that reset at once | The limits above, for a new iPad too. It holds at least 10 of its 12 places on average |
+| **Three addresses at once** ("own-several") | The same, 12 connections from each. At the end they leave open what they have and fall silent, like a device that was switched off | The iPad that is drawing keeps the limits above, the port stays open, and a new iPad is in within **12 s** after the end: the PC closes silent connections after 10. They hold at least 32 of 36 places on average, and like the one before connect and reset at least 1,000 times a second beside them. **That a new iPad is kept out meanwhile is known and not prevented ([`spec-v0.md`](protocol/spec-v0.md) §6, "Still open"), so it is told and not judged** |
+| The stranger, holding places | Meanwhile "Stop waiting" is clicked, and 3 s later "Connect iPad" | After 2 s at most nothing answers and no connection is left. After the second click the port answers again |
+| Another stranger, holding places | Meanwhile the 10 minutes after "Connect iPad" pass, on a clock that is 20 times as fast | The port closes at 600 to 602 s of that clock and stays closed |
+| An iPad, while one look at the network takes 14 s | New connections, and from a second address the first packets on at least 3 from before | Nobody begins a session from 5 s after the last good look until the next one. Before and after it the same iPad gets in both ways |
+| Outside, the router putting its own address | `/pen`, then packets without a key | It passes the check, as written above, and no pen input results |
 | A second adapter of the PC, with an address outside the subnet | The same requests | Refused by S1 |
 | The PC itself | A page request to its own address | Reset (S4) |
 | **The stranger on the iPad's own network** | 200 connections at once that say nothing and stay | At most 12 are kept, and a new iPad gets in within 5 s |
-| The iPad, while the PC has no files left for new connections | Page requests, so that the accept itself fails, 10 times in a row or more (S3b) | Afterwards the port is open, and a new iPad gets in within 5 s |
+| The iPad, while the PC has no files left for new connections | Requests for `/pen`, so that the accept itself fails, 10 times in a row or more (S3b) | Afterwards the port is open, and a new iPad gets in within 5 s |
 | **On the whole release only: `/mirror`,** with made-up pictures | [Its own table](release-listener-plan.md#5-the-order-with-the-other-parts): a stranger, a paired iPad without an offer, a flood on both paths, an iPad removed while pictures run | As written there |
 
 This shows our code, not Windows. The choice and the change of network (N1 to N7) can't run there, because that code is for Windows only.
 
 ### Part A: the results
 
-**On 2026-12-26 a whole round, on the product's code of commit `fa02e478`, passed in every row. `/mirror` isn't tested.** The test itself comes
-with the change that adds this text. The round took 403 s, beside another build on the same PC, which makes the limits harder to keep, not
-easier. It doesn't replace step 7, which runs part A again, and part B, on the test package.
+**On 2026-12-29 a whole round on a release, with the product's code of main commit `8f5f326`, passed in every row that it judges. A stranger with three
+addresses kept a new iPad out while the flood went on, which is [known and not prevented](#a-stranger-who-wants-every-place). `/mirror` isn't tested.**
+The round took 516 s. The test program is the one of the change that adds this text: git's tree of `agent/` is
+`7c1ab2c31a53349b774f1e6c729d9d97b9bdc0fd` (`git rev-parse COMMIT:agent`), and only documents changed after the round.
+
+**What it counts for.** Steps 7 to 9 of [the plan](release-listener-plan.md#6-steps) were reviewed before they were merged as `8666708` (two security reviews and a
+re-review on 2026-12-29, nothing critical or important). So for the pen's path this is part A after the review, as condition 5 of
+[ADR 0012](adr/0012-when-and-where-the-agent-listens.md) asks. After the review of mirroring (the plan's step 19), part A has to run again with `/mirror`, and part B too. It
+also doesn't replace step 7 above, which runs part A again, and part B, on the test package.
+
+An earlier round, on 2026-12-26 on a development build of commit `fa02e478`, passed too, with floods of
+about the same strength. On 2026-12-29 the development build only had the rows without floods again, in a short round and before the last
+changes to the test program; they passed, and control 3 told the two builds apart: judged as a release, that round fails.
 
 | Row | Result | Seen |
 |---|---|---|
-| Control 1: the iPad | Passed | The page, and a pairing |
-| Control 2: outside, its subnet given as the own one | Passed | The page came, so the outside device reaches the PC |
+| Control 1: the iPad | Passed | `/pen` opens, and a pairing |
+| Control 2: outside, its subnet given as the own one | Passed | `/pen` opens, so the outside device reaches the PC |
+| Control 3: which build it is | Passed | The page's address gives the one empty 404 |
 | Outside: says nothing; a page request; 1 MiB | Passed | 50 times each: always reset, never an answer |
 | Second adapter: the same three | Passed | The same |
 | The PC itself, from both of its addresses | Passed | 50 times each: always reset |
 | The count of refused senders | Passed | 400 of 400 |
 | Outside: 200 at once | Passed | All reset and counted, while the iPad held its 12 places |
-| A stranger on the own network: 200 at once that stay | Passed | It kept 12 places. Each of 6 new iPads was in within 173 ms, while all 12 were held |
+| A stranger on the own network: 200 at once that stay | Passed | It kept 12 places. Each of 6 new iPads was in within 189 ms, while all 12 were held |
 | Behind the router's own address, 22 packets without a key | Passed | All 22 dropped, nothing reached the pen |
-| The accept itself fails, because no files are left | Passed | It failed 11 times in a row; afterwards a new iPad was in after 160 ms |
-| Two floods from outside, two from the stranger | Passed | Below |
+| The accept itself fails, because no files are left | Passed | It failed 12 times in a row; afterwards a new iPad was in after 163 ms |
+| "Stop waiting", while a stranger held 10.7 places on average | Passed | The first try was refused 7 ms after the click. After 1.5 s every connection was closed. Then 56 of 56 tries were refused, until "Connect iPad" opened the port again |
+| The 10 minutes, while a stranger held 10.6 places on average | Passed | Open until 600.0 s of the fast clock, and then 184 of 184 tries refused |
+| A look at the network that takes 14 s | Passed | For 11 s nobody new got in: 10 new iPads were refused, and 4 on connections from before got no answer. Before and after it 30 got in, 10 of them on such connections |
+| Two floods from outside, four from strangers | Passed | Below |
 | `/mirror` | **Not tested** | Comes with the whole release |
 
-The floods last 80 s, one after another. The iPad draws for 63 s of each; then new iPads come for 8 s:
+The first four floods last 76 s, one after another. The iPad draws for 61 s of each; then new iPads come for 7 s:
 
-| Flood | Connections a second | Of these, with the answer that belongs to it | Lowest second while new iPads came | Frames too late | 99 of 100 frames within | Slowest of 16 new iPads |
+| Flood | Connections a second | Of these, with the answer that belongs to it | Lowest second while new iPads came | Frames too late | 99 of 100 frames within | Slowest of 14 new iPads |
 |---|---|---|---|---|---|---|
 | None | - | - | - | - | Median 0.7 ms | - |
-| Outside, connects and stays | 8,132 | - | 7,811 | 0 of 3,790 | 3.8 ms | 188 ms |
-| Outside, resets at once | 8,593 | - | 8,199 | 0 of 3,792 | 6.3 ms | 180 ms |
-| Stranger, a page that isn't there | 4,060 | 3,388 (404) | 2,071 | 0 of 3,793 | 5.0 ms | 179 ms |
-| Stranger, `/pen` opened and closed | 3,224 | 1,230 (101) | 1,131 | 0 of 3,789 | 6.3 ms | 228 ms |
+| Outside, connects and stays | 7,392 | - | 7,399 | 0 of 3,671 | 1.2 ms | 181 ms |
+| Outside, resets at once | 8,231 | - | 8,293 | 0 of 3,669 | 1.2 ms | 158 ms |
+| Stranger, a page that isn't there | 3,280 | 3,093 (404) | 2,928 | 0 of 3,671 | 2.3 ms | 167 ms |
+| Stranger, `/pen` opened and closed | 3,359 | 1,521 (101) | 1,247 | 0 of 3,667 | 5.4 ms | 181 ms |
 
 **What a strong enough flood is.** For the stranger only the answers in the third column count, because the rest never got so far: it was reset
-at the accept, above the 12 connections for one address, or got a 503, because an address may have 4 WebSockets. At least 1,000 have to come a
+at the accept, above the 12 connections for one address, or got a 404 for `/pen`, because an address may have 4 WebSockets. At least 1,000 have to come a
 second: on average, in 60 of the seconds, and in every second in which a new iPad comes, because a flood that ended early could hide in an average.
-The same goes for the connections of a flood from outside, if the queue wasn't full. The `/pen` flood is the closest to that line: 75 of its 80
-seconds reached it, and the weakest had 921. The stranger has 12 connections on the go; with 600, in earlier tries, almost all were reset at the
-accept and too few answers came. That its places are always taken is no condition, and the test doesn't measure it.
+The same goes for the connections of a flood from outside, if the queue wasn't full. All 76 seconds of each flood reached it. The stranger
+has 12 connections on the go; with 600, in earlier tries, almost all were reset at the accept and too few answers came.
 
-- **The port stayed open** after each flood. The queue of waiting connections was full in 1 of the 320 seconds, during the flood that resets.
-- **Memory of the PC's process:** 47 MB before and 151 MB after 1,923,945 accepted connections (1,340,703 of them turned away), of it .NET's
-  objects 0.2 and 0.7 MB. This shows that the memory isn't used up by floods of this size, and that hardly any of our objects stay behind. It
-  doesn't show where the other 100 MB come from, nor that the memory stops growing: it is two readings, minutes apart, on Linux.
+#### A stranger who wants every place
+
+These two last 36 s. The iPad draws for 23 s of each, and then new iPads come until after the end:
+
+| From | Places held, on average | Connections a second | Of these, by those that only connect and reset | Frames too late | 99 of 100 frames within | New iPads during the flood | The first one in after the end |
+|---|---|---|---|---|---|---|---|
+| One address | 11.8 of 12, 3.0 of them WebSockets | 5,418 | 3,868 | 0 of 1,390 | 1.2 ms | All 25 in, within 162 ms | At once |
+| Three addresses | 35.6 of 36, 6.9 of them WebSockets | 10,333 | 10,309 | 0 of 1,386 | 2.6 ms | **Kept out: 1 got in within 13 s, and one waited for 9.5 s** | 4.2 s, while the strangers' connections stayed open and silent |
+
+Those that only connect and reset also count when the PC was first to reset them, as it is above the 12 places of an address.
+
+- **An open pen session doesn't notice any of it.** But an iPad that loses its connection during the second flood counts as a new one, and can stay out
+  for as long as the flood goes on. **That is known and not prevented** ([`spec-v0.md`](protocol/spec-v0.md) §6, "Still open", and threat 20):
+  no limit for each address stops somebody with several. The maintainer decides on these figures. The last line of a round names it too.
+- **A place is free now and then,** because the PC closes a silent connection after 10 s and a request that comes too slowly after 5 s. Whoever asks
+  first gets it.
+
+#### For all floods together
+
+- **The port stayed open** after each flood. The queue of waiting connections was never full.
+- **Memory and threads of the PC's process,** with the other listeners of the test in it: 49 MB and 15 threads before. During the floods at most
+  134 MB in the first and 135 MB in the others, and 21 threads, over 2,261,310 accepted connections (1,189,181 of them turned away). Of the 135 MB at the
+  end .NET's objects are 0.8. So hardly anything of ours stays behind, and the memory hardly grew after the first flood. Where the other
+  megabytes come from isn't known, and Windows can differ.
 - **Errors that a stranger's reset gives the accept: none, on Linux.** Linux hands over a connection that was already reset. Windows does not
   (S3b), so what Windows' accept gives over a network is still `[NEEDS VERIFICATION]`: part B.
 
-**It finds something.** `--breaks` takes one protection at a time out of a copy. On 2026-12-26, on the same product code and with the judge as it is
-now, all five were caught, in short rounds:
+**It finds something.** `--breaks` takes one protection at a time out of a copy. On 2026-12-29, on a release, all nine were
+caught, in short rounds with the same product and test program as the round above. They ran in two parts, with `--break NAME`:
 
 | Taken out | Rows that missed their limit |
 |---|---|
 | Outside senders are let in | Outside, second adapter, the count, outside 200 at once |
 | Refused without a reset | Outside, second adapter, the PC itself, outside 200 at once |
-| No limit of connections per address | The stranger's 200 at once: all 32 places taken, a new iPad waited 7 s |
-| Each refusal takes 20 ms | Both floods from outside: the queue was full and a new iPad waited 16 s. The stranger's 200 at once: 148 not yet refused after 1 s |
+| No limit of connections per address | The stranger's 200 at once: all 32 places taken, a new iPad waited 7 s. The stranger who wants every place: it had 35.5 on average, and no new iPad got in |
+| Each refusal takes 20 ms | Both floods from outside: the queue was full and a new iPad waited 16 s. The stranger's 200 at once: 146 not yet refused after 1 s |
 | The port closes after an error | The accept itself fails: a new iPad didn't get in within 16 s |
+| A silent WebSocket may stay | Three addresses: after the end no new iPad was in for 15 s, until the strangers' program ended |
+| Looks may take as long as they like | A look takes too long: 11 of 11 new iPads got in meanwhile, and 11 on connections from before |
+| "Stop waiting" leaves the port open | "Stop waiting": everybody still got in |
+| The 10 minutes have no end | The port was still open after 700 s of its clock |
 
 **What it doesn't show:**
 
@@ -312,14 +356,21 @@ now, all five were caught, in short rounds:
 - The router's own address is made by a program that passes the bytes on, because the image has none for address translation. For the PC
   that is the same.
 - **`/mirror`** and everything else that only the whole release has.
-- **It is a development build,** with the compiler's optimizations on, because a release had no listener when it was written. Since 2026-12-29 one has; the test on a release comes with step 21 of
-  the [plan](release-listener-plan.md). One file is added for Linux:
+- **It isn't the packaged program.** The listener, the session server and the part that opens and closes the port (`Connection.cs`) are the
+  product's, compiled as a release. The rest of the program is for Windows only: the network, the firewall, the list of iPads and the pen are
+  made up (`agent/tests/Attack/StandIns`). One file is added for Linux:
   [`HKDF.cs`](../agent/tests/Fuzz/LinuxOnly/HKDF.cs), without which no handshake works there. The breaks change one place more, in their copies.
+- **The app's own waits.** After a lost connection the app tries again after 0.5 s, then more and more slowly, up to every 30 s
+  (`RetryPlan.swift`). The made-up iPad tries every 0.5 s. So after a long flood a real one can take up to 30 s more, unless somebody starts it anew.
+- **All 32 connections and 8 WebSockets taken at once.** Three addresses may have 36 of these 40 places. With no WebSocket left nobody new
+  gets in either way.
+- **Half-open TCP connections** (a flood of the first packet alone). They need raw packets, which these containers may not send.
 
-**To run it:** `bash scripts/dev/attack-test.sh`, 7 minutes. `--short` takes 3, `--breaks` 7 and `--no-floods` 1; none of these is a result. It
-needs Docker and the SDK image of `scripts/fuzz.sh`, and downloads nothing. It says which commit it tested, and whether `agent/` had changes.
+**To run it:** `bash scripts/dev/attack-test.sh`, 9 minutes, on a release; with `--development` on a development build. `--short` takes 5,
+`--breaks` 15 and `--no-floods` 1.5; none of these is a result. It needs Docker and the SDK image of `scripts/fuzz.sh`, and downloads nothing. It says
+which commit and which build it tested, and whether `agent/` had changes.
 
-**What it leaves:** at the end and after Ctrl+C the script removes its own six containers and three networks, looks again, and says
+**What it leaves:** at the end and after Ctrl+C the script removes its own eight containers and three networks, looks again, and says
 "LEFT IN DOCKER: nothing", or what is left, or "UNKNOWN" when Docker doesn't answer. The same lines are in `clean-up.txt` with the results.
 Tried on 2026-12-26 with the real Docker, once to the end and once interrupted while nobody read the output any more: both left Docker as it was. After
 a hard kill (`kill -9`, the task manager, a power cut) nothing is cleaned: the containers end by themselves after 20 minutes at most, but the

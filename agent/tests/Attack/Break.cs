@@ -23,7 +23,7 @@ internal sealed record Break(string Name, string File, string Text, string By, s
         new(
             "no-limit-per-address", "src/Network/RemoteBudgets.cs",
             "remote.Connections >= limits.MaxConnectionsPerAddress", "remote.Connections == int.MaxValue",
-            ["stranger: 200 at once"]),
+            ["stranger: 200 at once", "flood: own-one"]),
         new(
             "refuse-slowly", "src/Network/OwnNetworkTransport.cs", "Refuse(socket);\n        return null;",
             "Thread.Sleep(20);\n        Refuse(socket);\n        return null;",
@@ -32,6 +32,23 @@ internal sealed record Break(string Name, string File, string Text, string By, s
             "close-after-an-error", "src/Network/OwnNetworkTransport.cs",
             "await FailedAsync(++failures).ConfigureAwait(false);",
             "{ await FailedAsync(++failures).ConfigureAwait(false); return null; }", ["the accept itself fails"]),
+        new(
+            "silent-may-stay", "src/Network/PenSocket.cs",
+            "idle.Token, proof.Token, cut.Token, requestAborted", "cut.Token, requestAborted",
+            ["flood: own-several"]),
+        new(
+            "no-look-needed", "src/App/Connection.cs", "Volatile.Read(ref _watchedAtUs) <= WatchedForUs",
+            "Volatile.Read(ref _watchedAtUs) <= long.MaxValue", ["a look takes too long"]),
+        new(
+            "stop-does-nothing", "src/App/Connection.Waiting.cs",
+            "else if (waiting is not null || status.ConnectedKeyId is null)\n            {\n"
+            + "                CloseWithoutGoodbye();",
+            "else if (waiting is not null || status.ConnectedKeyId is null)\n            {\n"
+            + "                _waiting = waiting;",
+            ["Stop waiting closes the port"]),
+        new(
+            "wait-has-no-end", "src/App/Connection.Waiting.cs", "UntilUs = clock.NowMicros + WaitingUs",
+            "UntilUs = long.MaxValue", ["the 10 minutes close the port"]),
     ];
 
     /// <summary>The file's text with the protection gone.</summary>

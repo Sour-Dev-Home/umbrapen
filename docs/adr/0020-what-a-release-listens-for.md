@@ -1,6 +1,6 @@
 # 0020. A release listens for the pen and for the picture of the screen, and for nothing else
 
-- Status: **Accepted** (2026-12-25). **The pen's part is built since 2026-12-29** (the plan, steps 7 to 9), and not reviewed yet; `/mirror` isn't in a release. The conditions under "Before anyone else gets a release" still hold.
+- Status: **Accepted** (2026-12-25). **The pen's part is built since 2026-12-29** (the plan, steps 7 to 9). It was reviewed on that day before it was merged (two security reviews and a re-review, nothing critical or important), and part A of the attack test passed on it afterwards. `/mirror` isn't in a release; part A with it, and part B, follow after its own review (steps 19 and 21). The conditions under "Before anyone else gets a release" still hold.
   Rows marked **M** were put to the maintainer one by one (the plan, part 7). They also said yes to 0018, to count once its own security review has passed
 - Deciders: the maintainer
 - Carries out "What a release of the PC program must gain" of [0019](0019-native-app-through-testflight.md). Builds on

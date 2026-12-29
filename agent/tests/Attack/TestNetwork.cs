@@ -21,12 +21,20 @@ internal static class TestNetwork
     /// <summary>The router's own port, behind which it hides the sender.</summary>
     public const int RelayPort = 40003;
 
+    /// <summary>An Umbrapen of its own on the same PC, whose 10 minutes pass in half a minute.</summary>
+    public const int TimedPort = 40004;
+
+    /// <summary>Another one, whose look at the network takes too long once.</summary>
+    public const int SlowPort = 40005;
+
     public const int PrefixBits = 24;
 
     public static readonly IPAddress Pc = IPAddress.Parse("198.18.1.10");
     public static readonly IPAddress RouterAtHome = IPAddress.Parse("198.18.1.2");
     public static readonly IPAddress IPad = IPAddress.Parse("198.18.1.20");
     public static readonly IPAddress Stranger = IPAddress.Parse("198.18.1.40");
+    public static readonly IPAddress Stranger2 = IPAddress.Parse("198.18.1.41");
+    public static readonly IPAddress Stranger3 = IPAddress.Parse("198.18.1.42");
     public static readonly IPAddress RouterOutside = IPAddress.Parse("198.18.2.2");
     public static readonly IPAddress Outside = IPAddress.Parse("198.18.2.30");
     public static readonly IPAddress PcSecond = IPAddress.Parse("198.18.3.10");
@@ -36,6 +44,16 @@ internal static class TestNetwork
     // the ranges of home networks. Nothing is sent there: connecting a UDP socket only looks for a route.
     private static readonly string[] Elsewhere =
         ["192.0.2.1", "10.0.0.1", "172.17.0.1", "172.31.255.254", "192.168.0.1", "192.168.65.254", "2001:db8::1"];
+
+    /// <summary>The devices on the iPad's own network, by the names of their containers.</summary>
+    public static IPAddress AtHome(string role) => role switch
+    {
+        "ipad" => IPad,
+        "stranger" => Stranger,
+        "stranger2" => Stranger2,
+        "stranger3" => Stranger3,
+        _ => throw new ArgumentException("No such device at home.", nameof(role)),
+    };
 
     /// <summary>Whether an address lies in one of the test's three networks.</summary>
     public static bool Contains(IPAddress address) =>

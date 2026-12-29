@@ -4,7 +4,7 @@ using Umbrapen.Attack;
 namespace Umbrapen.Network.Tests;
 
 /// <summary>What the attack test calls passed, missed and not tested (docs/own-network-check.md, part A).</summary>
-public sealed class AttackJudgeTests
+public sealed partial class AttackJudgeTests
 {
     private const long StartUs = 1_000_000_000;
     private const int FrameUs = 16_667;
@@ -13,7 +13,7 @@ public sealed class AttackJudgeTests
 
     public AttackJudgeTests()
     {
-        foreach (var name in new[] { "control.page", "control.pairing", "control.outside", "hidden" })
+        foreach (var name in new[] { "control.pen", "control.pairing", "control.outside", "hidden" })
             Put(name, ("ok", 1), ("open", 1), ("sent", 22));
         foreach (var what in new[]
             {
@@ -49,17 +49,21 @@ public sealed class AttackJudgeTests
             Join(kind);
             Put("open." + kind, ("ok", 1));
         }
+
+        PutOwn();
+        foreach (var kind in Judge.Floods.Append("own-one").Append("own-several"))
+            Put("peaks." + kind, ("memoryMb", 90), ("threads", 30));
     }
 
     [Fact]
     public void A_round_within_every_limit_passes()
     {
         Assert.All(Rows(), row => Assert.True(row.Verdict == Verdict.Passed, row.ToString()));
-        Assert.Equal(14, Rows().Count);
+        Assert.Equal(20, Rows().Count);
     }
 
     [Theory]
-    [InlineData("control.page")]
+    [InlineData("control.pen")]
     [InlineData("control.pairing")]
     [InlineData("control.outside")]
     public void Without_its_controls_nothing_counts_as_passed_or_missed(string control)
@@ -67,8 +71,8 @@ public sealed class AttackJudgeTests
         _notes[control].Numbers["ok"] = 0;
         _notes["outside.page"].Numbers["answered"] = 100;
 
-        Assert.All(Rows().Skip(2), row => Assert.Equal(Verdict.NotTested, row.Verdict));
-        Assert.Contains(Rows().Take(2), row => row.Verdict == Verdict.Missed);
+        Assert.All(Rows().Skip(3), row => Assert.Equal(Verdict.NotTested, row.Verdict));
+        Assert.Contains(Rows().Take(3), row => row.Verdict == Verdict.Missed);
     }
 
     [Fact]
@@ -303,7 +307,7 @@ public sealed class AttackJudgeTests
     public void Nothing_is_sent_from_a_pc_that_is_no_container_of_the_test() =>
         Assert.Throws<InvalidOperationException>(() => TestNetwork.Check(TestNetwork.Outside, TestNetwork.Pc));
 
-    private List<Row> Rows() => new Judge(_notes.Values, isShort: false).Rows();
+    private List<Row> Rows(bool isRelease = true) => new Judge(_notes.Values, isShort: false, isRelease).Rows();
 
     private Row Row(string name) => Rows().Single(row => row.Name == name);
 
@@ -328,7 +332,7 @@ public sealed class AttackJudgeTests
             ("broken", 0), ("accepted", 0));
         Put(
             $"pc.{what}.after", ("turnedAway", turnedAway), ("senders", 0), ("dropped", dropped), ("input", 0),
-            ("fullSeconds", 0), ("broken", 0), ("accepted", 400_000));
+            ("fullSeconds", 0), ("broken", 0), ("accepted", 400_000), ("isOpen", 1));
     }
 
     private void Join(string what) => Put(

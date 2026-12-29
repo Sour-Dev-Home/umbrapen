@@ -7,8 +7,9 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.Attack;
 
 /// <summary>
-/// The PC: the product's own listener with a made-up pen behind it, and a second one for control 2. It answers questions
-/// about itself on a local socket that only its own container can reach.
+/// The PC: Umbrapen's own server, Connection and listener with a made-up pen behind them (<see cref="MadeUpPc"/>), and
+/// beside it a listener for control 2 and two more Umbrapens that the rows about time need. It answers questions about
+/// itself on a local socket that only its own container can reach.
 /// </summary>
 internal sealed class PcRole : IDisposable
 {
@@ -16,46 +17,38 @@ internal sealed class PcRole : IDisposable
     private const int TicksPerSecond = 10;
     private static readonly TimeSpan TickEvery = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan NoFilesFor = TimeSpan.FromSeconds(3);
+    private const int SlowLookMs = 14_000;
 
-    private readonly PcWorld _world = new();
+    private readonly MadeUpPc _pc = new(TestNetwork.Port, new PcWorld());
+    private readonly MadeUpPc _slow = new(TestNetwork.SlowPort, new PcWorld());
+    private readonly TimedPc _timed = new();
     private readonly PcWorld _controlWorld = new();
-    private readonly SessionServer _server;
     private readonly SessionServer _controlServer;
-    private readonly PenListener _listener;
     private readonly PenListener _control;
-    private WatchedPort? _port;
     private long _ticks;
     private double _droppedByQueue;
     private int _fullSeconds;
 
-    private PcRole(string pageFolder)
+    // The highest since they were last asked for.
+    private double _mostMemoryMb;
+    private int _mostThreads;
+
+    private PcRole()
     {
-        _server = new SessionServer(_world, _world, _world, _world, _world);
-        _world.OnAsk = request => _server.AnswerPairing(request, allow: true);
         _controlServer = new SessionServer(
             _controlWorld, _controlWorld, _controlWorld, _controlWorld, _controlWorld);
         var pc = new PcAddresses();
         pc.Set([TestNetwork.Pc, TestNetwork.PcSecond]);
-        var page = PageAnswers.Read(pageFolder);
-        _listener = PenListener.Start(
-            new IPEndPoint(TestNetwork.Pc, TestNetwork.Port),
-            new SenderCheck(TestNetwork.Pc, new LocalSubnet(TestNetwork.Pc, TestNetwork.PrefixBits), pc),
-            _server, _world, () => true, open: address => _port = new WatchedPort(ListeningSocket.Open(address)),
-            page: page);
-        _control = PenListener.Start(
-            new IPEndPoint(TestNetwork.Pc, TestNetwork.ControlPort),
-            new SenderCheck(TestNetwork.Pc, new LocalSubnet(TestNetwork.Outside, TestNetwork.PrefixBits), pc),
-            _controlServer, _controlWorld, () => true, page: page);
+        _control = Listeners.Start(
+            TestNetwork.ControlPort, TestNetwork.Outside, pc, _controlServer, _controlWorld, () => true);
     }
 
     /// <summary>Runs until the container ends.</summary>
     public static async Task RunAsync()
     {
         TestNetwork.Check(TestNetwork.Pc);
-        var folder = Directory.CreateTempSubdirectory("page-").FullName;
-        await File.WriteAllTextAsync(Path.Combine(folder, "index.html"), "<!doctype html>the page");
-        using var pc = new PcRole(folder);
-        using var ticks = new Timer(_ => pc.Tick(), null, TickEvery, TickEvery);
+        using var pc = new PcRole();
+        await pc.OpenAsync();
         using var questions = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         questions.Bind(new UnixDomainSocketEndPoint(QuestionPath));
         questions.Listen();
@@ -93,20 +86,34 @@ internal sealed class PcRole : IDisposable
 
     public void Dispose()
     {
-        _listener.Dispose();
+        _pc.Dispose();
+        _slow.Dispose();
+        _timed.Dispose();
         _control.Dispose();
-        _server.Dispose();
         _controlServer.Dispose();
     }
 
-    private void Tick()
+    /// <summary>A release opens its port only after a click, so somebody clicks.</summary>
+    private async Task OpenAsync()
     {
-        _server.Tick();
+        _pc.Run(OnTick);
+        _slow.Run();
+        _pc.Click();
+        _slow.Click();
+        // Not at once: the pen is still off in the first second.
+        while (!_pc.IsOpen || !_slow.IsOpen)
+            await Task.Delay(TickEvery);
+    }
+
+    private void OnTick()
+    {
         _controlServer.Tick();
-        if (++_ticks % TicksPerSecond != 0)
-            return;
         try
         {
+            _mostMemoryMb = Math.Max(_mostMemoryMb, Environment.WorkingSet / 1048576.0);
+            _mostThreads = Math.Max(_mostThreads, Threads());
+            if (++_ticks % TicksPerSecond != 0)
+                return;
             var dropped = QueueWasFull();
             _fullSeconds += dropped > _droppedByQueue ? 1 : 0;
             _droppedByQueue = dropped;
@@ -124,47 +131,98 @@ internal sealed class PcRole : IDisposable
             case "status":
                 return Status(name).Line();
             case "frames":
-                var frames = _world.TakeFrames();
+                var frames = _pc.World.TakeFrames();
                 return new Note
                 {
                     What = name,
                     DueUs = [.. frames.Select(frame => frame.DueUs)],
                     DelayUs = [.. frames.Select(frame => frame.DelayUs)],
                 }.Line();
+            case "peaks":
+                var peaks = new Note
+                {
+                    What = name,
+                    Numbers = { ["memoryMb"] = _mostMemoryMb, ["threads"] = _mostThreads },
+                };
+                (_mostMemoryMb, _mostThreads) = (0, 0);
+                return peaks.Line();
             case "code":
-                var code = _server.ShowPairingCode();
+                var code = _pc.ShowCode();
                 return $"{Convert.ToHexString(code.KeyId)} {Convert.ToHexString(code.Secret)}";
+            case "click":
+                return Clicked(name, () => _pc.Click()).Line();
+            case "stop":
+                return Clicked(name, () => _pc.Stop()).Line();
             case "no-files":
                 _ = Task.Run(UseUpFilesAsync);
                 return "";
+            case "slow-look":
+                _slow.SlowDownOneLook(SlowLookMs);
+                return "";
+            case "held":
+                var (fromUs, toUs) = _slow.Held;
+                return new Note { What = name, Numbers = { ["fromUs"] = fromUs, ["toUs"] = toUs } }.Line();
+            case "start-timed":
+                _timed.Start();
+                return "";
+            case "timed":
+                return _timed.Result(name).Line();
             default:
                 throw new ArgumentException("No such question.", nameof(question));
         }
     }
 
+    private Note Clicked(string name, Action click)
+    {
+        var atUs = Note.NowUs;
+        click();
+        return new Note
+        {
+            What = name,
+            Numbers = { ["atUs"] = atUs, ["tookMs"] = (Note.NowUs - atUs) / 1000.0, ["isOpen"] = _pc.IsOpen ? 1 : 0 },
+        };
+    }
+
     private Note Status(string name)
     {
         GC.Collect();
+        var (listener, port) = (_pc.Listener!, _pc.Port!);
         return new Note
         {
             What = name,
             Numbers =
             {
-                ["accepted"] = _port!.Accepted,
-                ["turnedAway"] = _listener.TurnedAway,
-                ["senders"] = _listener.Remotes.Remotes,
-                ["input"] = _world.Input,
-                ["tooOld"] = _world.TooOld,
-                ["dropped"] = _server.DroppedPackets + _listener.DroppedMessages,
-                ["broken"] = _listener.IsBroken ? 1 : 0,
-                ["noFilesInARow"] = _port.NoFilesInARow,
+                ["accepted"] = port.Accepted,
+                ["turnedAway"] = listener.TurnedAway,
+                ["senders"] = listener.Remotes.Remotes,
+                ["input"] = _pc.World.Input,
+                ["tooOld"] = _pc.World.TooOld,
+                ["dropped"] = _pc.DroppedPackets + listener.DroppedMessages,
+                ["broken"] = listener.IsBroken ? 1 : 0,
+                ["isOpen"] = _pc.IsOpen ? 1 : 0,
+                ["connections"] = Connections(TestNetwork.Port),
+                ["noFilesInARow"] = port.NoFilesInARow,
                 ["fullSeconds"] = _fullSeconds,
                 ["memoryMb"] = Environment.WorkingSet / 1048576.0,
                 ["heapMb"] = GC.GetTotalMemory(forceFullCollection: false) / 1048576.0,
+                ["threads"] = Threads(),
                 ["files"] = Directory.EnumerateFileSystemEntries("/proc/self/fd").Count(),
             },
-            Errors = new Dictionary<string, long>(_port.Errors),
+            Errors = port.Errors.Concat(_pc.Problems.GroupBy(one => one)
+                .Select(one => new KeyValuePair<string, long>("port: " + one.Key, one.Count()))).ToDictionary(),
         };
+    }
+
+    private static int Threads() => Directory.EnumerateDirectories("/proc/self/task").Count();
+
+    /// <summary>The connections to this port that Linux has open in this container.</summary>
+    private static int Connections(int port)
+    {
+        const string Established = "01";
+        var end = ":" + port.ToString("X4", CultureInfo.InvariantCulture);
+        return File.ReadLines("/proc/net/tcp").Skip(1)
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Count(fields => fields[1].EndsWith(end, StringComparison.Ordinal) && fields[3] == Established);
     }
 
     /// <summary>How many connections Linux dropped in this container because a queue of accepted ones was full.</summary>

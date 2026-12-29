@@ -17,7 +17,7 @@ internal sealed record Row(string Name, Verdict Verdict, string Seen);
 /// Compares what the containers noted with the limits of docs/own-network-check.md. A note that is missing, a control that
 /// failed or a flood that was too weak makes "not tested". A limit that was missed stays missed however weak the flood was.
 /// </summary>
-internal sealed class Judge
+internal sealed partial class Judge
 {
     public const double JoinWithinMs = 5_000;
     public const long LaterByUs = 100_000;
@@ -39,19 +39,23 @@ internal sealed class Judge
 
     /// <param name="notes">Everything that the containers wrote.</param>
     /// <param name="isShort">Whether short floods are enough. Such a round is for trying things out, never a result.</param>
-    public Judge(IEnumerable<Note> notes, bool isShort)
+    /// <param name="isRelease">Which build was to be attacked: a release, or a development build with its page.</param>
+    public Judge(IEnumerable<Note> notes, bool isShort, bool isRelease = true)
     {
         foreach (var note in notes)
             _notes[note.What] = note;
         _floodSeconds = isShort ? ShortFloodSeconds : FloodSeconds;
+        _holdSeconds = isShort ? ShortHoldSeconds : HoldSeconds;
+        _isRelease = isRelease;
     }
 
     public List<Row> Rows()
     {
         List<Row> controls =
         [
-            Try("control 1: the iPad's page request and pairing", () => IfOk("control.page", "control.pairing")),
+            Try("control 1: the iPad opens /pen and pairs", () => IfOk("control.pen", "control.pairing")),
             Try("control 2: outside, its subnet given as the own one", () => IfOk("control.outside")),
+            Try("control 3: which build it is", RightBuild),
         ];
         List<Row> rows =
         [
@@ -62,8 +66,13 @@ internal sealed class Judge
             Try("outside: 200 at once", Crowd),
             Try("stranger: 200 at once", Occupied),
             .. Floods.Select(kind => Try("flood: " + kind, () => Flooded(kind))),
+            Try("flood: own-one", () => Held("own-one", "stranger")),
+            Try("flood: own-several", () => Held("own-several", "stranger", "stranger2", "stranger3")),
             Try("hidden behind the router", Hidden),
             Try("the accept itself fails", AcceptFails),
+            Try("a look takes too long", LookTooLong),
+            Try("Stop waiting closes the port", StopCloses),
+            Try("the 10 minutes close the port", TimeCloses),
         ];
         if (controls.TrueForAll(control => control.Verdict == Verdict.Passed))
             return [.. controls, .. rows];
@@ -181,13 +190,7 @@ internal sealed class Judge
         var answers = Number(flood, "expected") / seconds;
 
         var (medianUs, isQuietEnough) = Quiet();
-        var arrived = _notes[Known("frames." + kind)];
-        var delays = arrived.DueUs.Zip(arrived.DelayUs).ToDictionary(frame => frame.First, frame => frame.Second);
-        // One that never came is later than any limit.
-        var during = _notes[Known("draw." + kind)].DueUs.Where(due => due >= from && due <= to)
-            .Select(due => delays.GetValueOrDefault(due, long.MaxValue)).Order().ToList();
-        var late = during.Count(delay => delay > medianUs + LaterByUs);
-        var lost = during.Count(delay => delay == long.MaxValue);
+        var (during, late, lost) = Frames(kind, from, to, medianUs);
 
         var (slowest, failed) = (Number("join." + kind, "slowestMs"), Number("join." + kind, "failed"));
         var isLimitMissed = late * 100 > during.Count || Number("draw." + kind, "stayed") != 1 || failed > 0
@@ -215,10 +218,22 @@ internal sealed class Judge
             + $"{strongSeconds} strong seconds, at least {whileJoining}/s while the new iPads came, "
             + $"queue full in {fullSeconds} s; {during.Count} frames, {late} too "
             + $"late ({lost} lost), median {Ms(during, 50)}, 99 of 100 below {Ms(during, 99)}, without the flood "
-            + $"{medianUs / 1000.0:F1} ms; {Number("join." + kind, "joins")} new iPads in, slowest {slowest:F0} ms");
+            + $"{medianUs / 1000.0:F1} ms; {Number("join." + kind, "joins")} new iPads in, slowest {slowest:F0} ms; "
+            + $"{Peaks(kind)}");
         if (isLimitMissed)
             return (Verdict.Missed, seen);
         return (isStrong && isCovered ? Verdict.Passed : Verdict.NotTested, seen);
+    }
+
+    /// <summary>The delays of what was drawn in this time, sorted, and how many of them were too late or never came.</summary>
+    private (List<long> Delays, int Late, int Lost) Frames(string kind, double from, double to, long medianUs)
+    {
+        var arrived = _notes[Known("frames." + kind)];
+        var delays = arrived.DueUs.Zip(arrived.DelayUs).ToDictionary(frame => frame.First, frame => frame.Second);
+        // One that never came is later than any limit.
+        var during = _notes[Known("draw." + kind)].DueUs.Where(due => due >= from && due <= to)
+            .Select(due => delays.GetValueOrDefault(due, long.MaxValue)).Order().ToList();
+        return (during, during.Count(delay => delay > medianUs + LaterByUs), during.Count(delay => delay == long.MaxValue));
     }
 
     private (long MedianUs, bool IsEnough) Quiet()

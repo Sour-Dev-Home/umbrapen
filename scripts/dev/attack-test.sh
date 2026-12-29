@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # attack-test.sh: part A of the attack test (docs/own-network-check.md), between throwaway containers on this PC.
-#   attack-test.sh                 the whole round, about 7 minutes
-#   attack-test.sh --short         short floods, about 3 minutes. For trying things out, NEVER A RESULT
+#   attack-test.sh                 the whole round on a release, about 9 minutes
+#   attack-test.sh --short         short floods, about 4 minutes. For trying things out, NEVER A RESULT
 #   attack-test.sh --breaks        takes one protection at a time out of a copy, and shows which row notices
 #   attack-test.sh --break NAME    one of them
-#   attack-test.sh --no-floods     only what comes before the floods, under a minute. NEVER A RESULT either
+#   attack-test.sh --no-floods     only what comes without the floods, about a minute. NEVER A RESULT either
+#   --development                  attacks a development build with its page. With any of the above
 #   --keep                         leaves the three networks there, and uses them again the next time
 #
 # Needs Docker, the .NET SDK and the image below, which it never downloads. Nothing on this PC is changed: the networks
@@ -14,18 +15,28 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 usage() {
-  sed -n '2,8s/^# \{0,1\}//p' "scripts/dev/attack-test.sh" >&2
+  sed -n '2,9s/^# \{0,1\}//p' "scripts/dev/attack-test.sh" >&2
   exit 2
 }
 
 # The SDK image that scripts/fuzz.sh uses (DEPENDENCIES.md).
 image="mcr.microsoft.com/dotnet/sdk@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60"
-length=long keep=no breaks=() kinds=(outside-stay outside-reset stranger-missing stranger-pen)
+length=long keep=no build=release breaks=()
+kinds=(outside-stay outside-reset stranger-missing stranger-pen own-one own-several)
+# Those of agent/tests/Attack/Break.cs. A name becomes a folder's, so no other is taken.
+all_breaks=(let-outside-in no-reset no-limit-per-address refuse-slowly close-after-an-error silent-may-stay
+  no-look-needed stop-does-nothing wait-has-no-end)
+is_break() {
+  local one
+  for one in "${all_breaks[@]}"; do [ "$one" != "$1" ] || return 0; done
+  return 1
+}
 while [ $# -gt 0 ]; do
   case "$1" in
     --short) length=short; shift ;;
-    --breaks) breaks=(let-outside-in no-reset no-limit-per-address refuse-slowly close-after-an-error); shift ;;
-    --break) [ $# -ge 2 ] || usage; breaks=("$2"); shift 2 ;;
+    --breaks) breaks=("${all_breaks[@]}"); shift ;;
+    --break) { [ $# -ge 2 ] && is_break "$2"; } || usage; breaks+=("$2"); shift 2 ;;
+    --development) build=development; shift ;;
     --keep) keep=yes; shift ;;
     --no-floods) length=short kinds=(); shift ;;
     *) usage ;;
@@ -44,7 +55,7 @@ name="umbrapen-attack-$id" networks="umbrapen-attack-$id"
 out=".build/attack/$(date +%Y%m%d-%H%M%S)-$id"
 mkdir -p "$out"
 declare -A subnets=([home]=198.18.1.0/24 [outside]=198.18.2.0/24 [second]=198.18.3.0/24)
-roles=(pc router ipad stranger outside second)
+roles=(pc router ipad stranger stranger2 stranger3 outside second)
 
 # --- the networks and containers
 
@@ -69,7 +80,7 @@ say() {
   echo "clean-up: $*"
 }
 
-# Which of this round's six containers are there, running or not. Fails when Docker doesn't answer, so that no answer
+# Which of this round's eight containers are there, running or not. Fails when Docker doesn't answer, so that no answer
 # is never taken for "none".
 containers_left() {
   local all role
@@ -100,11 +111,11 @@ end_containers() {
     say "still there, and --keep removes nothing: $left"
     return 1
   fi
-  # One that Docker made but couldn't start never ends by itself. Six exact names, each with this run's random part.
+  # One that Docker made but couldn't start never ends by itself. Eight exact names, each with this run's random part.
   for role in "${roles[@]}"; do
     container="$name-$role"
-    [[ "$container" =~ ^umbrapen-attack-[0-9a-f]{8}-(pc|router|ipad|stranger|outside|second)$ ]] || continue
-    [[ "$left" == *"$container"* || "$left" == unknown* ]] || continue
+    [[ "$container" =~ ^umbrapen-attack-[0-9a-f]{8}-(pc|router|ipad|stranger[23]?|outside|second)$ ]] || continue
+    grep -qxF "$container" <<<"$left" || [[ "$left" == unknown* ]] || continue
     code=0
     soon rm --force "$container" >/dev/null 2>&1 || code=$?
     [ "$code" -ne 0 ] || say "container $container didn't end, removed"
@@ -221,7 +232,7 @@ make_networks() {
 }
 
 # start ROLE CPU_PERCENT MEMORY OPTION...: a container that waits. Short periods, so that a container at its limit
-# stands still for a few milliseconds and not for 50. All together: 4 CPUs and 4 GB.
+# stands still for a few milliseconds and not for 50. All together: 5 CPUs and 5 GB.
 start() {
   local role="$1" cpu="$2" memory="$3"
   shift 3
@@ -243,6 +254,8 @@ start_all() {
       --network "$outside,ip=198.18.2.2" &&
     start ipad 50 512m --network "$home,ip=198.18.1.20" &&
     start stranger 75 512m --network "$home,ip=198.18.1.40" &&
+    start stranger2 50 512m --network "$home,ip=198.18.1.41" &&
+    start stranger3 50 512m --network "$home,ip=198.18.1.42" &&
     start outside 75 512m --cap-add NET_ADMIN --network "$outside,ip=198.18.2.30" &&
     start second 25 512m --cap-add NET_ADMIN --network "$second,ip=198.18.3.50" || return 1
   for role in "${roles[@]}"; do
@@ -279,36 +292,108 @@ pc_runs() {
   if jobs -rp | grep -qx "$pc_run"; then echo 1; else echo 0; fi
 }
 
-one_flood() {
-  local kind="$1" draw=66 flood=80 join=8 drawing before
-  [ "$length" = long ] || { draw=10 flood=19 join=3; }
+# Around each flood. The click on "Connect iPad" gives the port another 10 minutes, as its user would.
+before_flood() {
+  local kind="$1"
   before="$(pc_runs)"
+  step "click.$kind" pc ask click "click.$kind"
   step "discard.$kind" pc ask frames discard
+  step "discard-peaks.$kind" pc ask peaks discard
   step "pc.$kind.before" pc ask status "pc.$kind.before"
-  step "draw.$kind" ipad ipad draw "draw.$kind" "$draw" &
-  drawing=$!
-  sleep 3
-  step "flood.$kind" "${kind%%-*}" flood "$kind" "$flood" &
-  local flooding=$!
-  wait "$drawing"
-  step "join.$kind" ipad ipad join "join.$kind" "$join"
-  wait "$flooding"
+}
+
+after_flood() {
+  local kind="$1"
+  step "peaks.$kind" pc ask peaks "peaks.$kind"
   step "frames.$kind" pc ask frames "frames.$kind"
-  step "open.$kind" ipad ipad page "open.$kind"
+  step "open.$kind" ipad as ipad pen "open.$kind"
   step "pc.$kind.after" pc ask status "pc.$kind.after"
   # From here and not from the PC, which can't tell that it is gone.
   echo "{\"What\":\"pc.$kind.process\",\"Numbers\":{\"before\":$before,\"after\":$(pc_runs)}}" \
     >"$steps/pc.$kind.process.jsonl"
 }
 
+one_flood() {
+  local kind="$1" draw=64 flood=76 join=7 drawing before
+  [ "$length" = long ] || { draw=10 flood=19 join=3; }
+  before_flood "$kind"
+  step "draw.$kind" ipad as ipad draw "draw.$kind" "$draw" &
+  drawing=$!
+  sleep 3
+  step "flood.$kind" "${kind%%-*}" flood "$kind" "$flood" &
+  local flooding=$!
+  wait "$drawing"
+  step "join.$kind" ipad as ipad join "join.$kind" "$join"
+  wait "$flooding"
+  after_flood "$kind"
+}
+
+# A flood that wants every place and gives none back. It goes on after the iPad has drawn, while new iPads come, and
+# they go on coming after its end. From several addresses it then leaves what it has open and says nothing more.
+hold_flood() {
+  local kind="$1" draw=26 flood=36 back=20 stay=0 before pids=() senders=(stranger) sender
+  [ "$length" = long ] || { draw=10 flood=13 back=13; }
+  [ "$kind" != own-several ] || { senders=(stranger stranger2 stranger3) stay=15 back=$((back + 8)); }
+  before_flood "$kind"
+  step "draw.$kind" ipad as ipad draw "draw.$kind" "$draw" &
+  local drawing=$!
+  sleep 3
+  for sender in "${senders[@]}"; do
+    step "hold.$kind.$sender" "$sender" hold "$kind" "$sender" "$flood" "$stay" &
+    pids+=($!)
+  done
+  wait "$drawing"
+  step "back.$kind" ipad as ipad back "back.$kind" "$back"
+  wait "${pids[@]}"
+  after_flood "$kind"
+}
+
+# "Stop waiting" while somebody holds places, and "Connect iPad" again to see that the way there still works.
+stop_waiting() {
+  step click.closing pc ask click click.closing
+  step hold.closing stranger hold closing stranger 13 0 &
+  local holding=$!
+  step watch.closing ipad as ipad watch watch.closing 13 &
+  local watching=$!
+  sleep 5
+  step pc.closing.stop pc ask stop pc.closing.stop
+  sleep 3
+  step pc.closing.left pc ask status pc.closing.left
+  step pc.closing.click pc ask click pc.closing.click
+  wait "$holding" "$watching"
+}
+
+# Two rows that take half a minute each, on ports of their own beside everything else.
+rows_beside() {
+  step hold.timed stranger2 hold timed stranger2 42 0 &
+  local holding=$!
+  step watch.timed stranger3 as stranger3 watch watch.timed 42 &
+  local watching=$!
+  # From two addresses, because each may have only 4 WebSockets.
+  step slow.new stranger3 as stranger3 slow-new slow.new 28 &
+  local slow=($!)
+  step slow.early stranger as stranger slow-early slow.early 28 &
+  slow+=($!)
+  step start-timed pc ask start-timed now
+  sleep 7
+  step slow-look pc ask slow-look now
+  wait "${slow[@]}"
+  step pc.held pc ask held pc.held
+  wait "$holding" "$watching"
+  step pc.timed pc ask timed pc.timed
+}
+
 small_rows() {
-  step control.page ipad ipad page control.page
+  step control.pen ipad as ipad pen control.pen
+  step control.build ipad as ipad build control.build
   step control.outside outside control
   local code
   code="$(inside pc dotnet /app/Umbrapen.Attack.dll ask code pairing)"
   # Made up for this round. Word by word on purpose: the key's id and the secret.
   # shellcheck disable=SC2086
-  step control.pairing ipad ipad pair control.pairing $code
+  step control.pairing ipad as ipad pair control.pairing $code
+  # The code took the place of the first click, and only the iPad that it paired is still expected.
+  step click.small pc ask click click.small
 
   # None of these takes long or gets in, so they may run together. The count is compared for all of them.
   step pc.small.before pc ask status pc.small.before
@@ -321,7 +406,7 @@ small_rows() {
   step pc.small.after pc ask status pc.small.after
 
   step pc.crowd.before pc ask status pc.crowd.before
-  step ipad.places ipad ipad places ipad.places 6 &
+  step ipad.places ipad as ipad places ipad.places 6 &
   local places=$!
   sleep 1.5
   step outside.crowd outside crowd
@@ -332,7 +417,7 @@ small_rows() {
   step stranger.crowd stranger occupy 9 &
   local crowd=$!
   sleep 2
-  step join.crowd ipad ipad join join.crowd 3
+  step join.crowd ipad as ipad join join.crowd 3
   wait "$crowd"
 
   step relay router relay 15 &
@@ -344,12 +429,12 @@ small_rows() {
   wait "$relay"
 
   step pc.no-files.before pc ask status pc.no-files.before
-  step knock ipad ipad knock knock 5 &
+  step knock ipad as ipad knock knock 5 &
   local knock=$!
   sleep 1
   step no-files pc ask no-files now
   wait "$knock"
-  step join.no-files ipad ipad join join.no-files 1
+  step join.no-files ipad as ipad join join.no-files 1
   step pc.no-files.after pc ask status pc.no-files.after
 }
 
@@ -367,21 +452,28 @@ round() {
     sleep 0.1
   done
   step pc.start pc ask status pc.start
+  rows_beside &
+  local beside=$!
   small_rows
+  wait "$beside"
   if [ $# -gt 0 ]; then
     step discard.quiet pc ask frames discard
-    step draw.quiet ipad ipad draw draw.quiet 10
+    step draw.quiet ipad as ipad draw draw.quiet 10
     step frames.quiet pc ask frames frames.quiet
   fi
   for kind in "$@"; do
-    one_flood "$kind"
+    case "$kind" in
+      own-*) hold_flood "$kind" ;;
+      *) one_flood "$kind" ;;
+    esac
   done
   step pc.end pc ask status pc.end
+  stop_waiting
   end_containers || true # The clean-up at the end says what is left, and the notes are there
   cat "$steps"/*.jsonl >"$folder/notes.jsonl"
   echo "round: $((SECONDS - started)) s"
   echo "tested: $tested"
-  dotnet "$out/plain/app/Umbrapen.Attack.dll" judge "$folder/notes.jsonl" "$length" "$broken" | tee "$folder/judge.txt"
+  dotnet "$out/plain/app/Umbrapen.Attack.dll" judge "$folder/notes.jsonl" "$length" "$broken" "$build" | tee "$folder/judge.txt"
 }
 
 # copy_and_build FOLDER BREAK: the product and the program in a folder of their own.
@@ -389,12 +481,15 @@ copy_and_build() {
   local folder="$1" broken="$2"
   mkdir "$folder"
   tar --create --exclude=bin --exclude=obj agent/.editorconfig agent/global.json agent/nuget.config agent/Directory.* \
-    agent/src/Core agent/src/Session agent/src/Network agent/tests/Attack agent/tests/Fuzz \
+    agent/src/App agent/src/Platform agent/src/Core agent/src/Session agent/src/Network agent/tests/Attack agent/tests/Fuzz \
     agent/tests/Session.Tests/Sessions/TestClient.cs | tar --extract --directory "$folder"
   # The one difference from the code that ships: without it no handshake works on Linux. The file says why.
   cp "$folder/agent/tests/Fuzz/LinuxOnly/HKDF.cs" "$folder/agent/src/Session/Noise/"
   [ "$broken" = nothing ] || dotnet "$out/plain/app/Umbrapen.Attack.dll" break "$broken" "$folder/agent"
-  (cd "$folder/agent" && dotnet build tests/Attack/Umbrapen.Attack.csproj -p:Optimize=true -m:2 -nodeReuse:false \
+  local options=(-c Release)
+  # With the compiler's optimizations too, or its figures would say nothing.
+  [ "$build" = release ] || options=(-c Debug -p:Optimize=true)
+  (cd "$folder/agent" && dotnet build tests/Attack/Umbrapen.Attack.csproj "${options[@]}" -m:2 -nodeReuse:false \
     -p:RestoreLockedMode=true -p:NuGetAudit=false -v quiet -nologo -o ../app) || { echo "The copy doesn't build" >&2; return 1; }
   (cd "$folder/app" && tar --create --file ../app.tar --exclude='runtimes/win*' --exclude='runtimes/osx*' \
     --exclude='*.pdb' -- *)
@@ -408,6 +503,7 @@ if [ -z "$changes" ]; then
 else
   tested+=", agent/ WITH CHANGES in $(wc -l <<<"$changes") files or folders"
 fi
+tested+=", a $build build"
 printf '%s\n' "$tested" "$changes" >"$out/tested.txt"
 echo "this run: $name, $tested"
 
@@ -421,8 +517,12 @@ else
   length=short
   for broken in "${breaks[@]}"; do
     copy_and_build "$out/$broken" "$broken"
-    floods=()
-    [ "$broken" != refuse-slowly ] || floods=(outside-stay outside-reset)
+    case "$broken" in
+      refuse-slowly) floods=(outside-stay outside-reset) ;;
+      no-limit-per-address) floods=(own-one) ;;
+      silent-may-stay) floods=(own-several) ;;
+      *) floods=() ;;
+    esac
     round "$out/$broken" "$broken" "${floods[@]}" || failed=1
   done
 fi
