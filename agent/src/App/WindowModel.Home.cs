@@ -52,9 +52,9 @@ internal sealed partial class WindowModel
 
     private static bool IsOnPaper(WindowPage page) => page is WindowPage.Devices
 #if DEBUG
-        or WindowPage.Measurements or WindowPage.MirrorQuestion
+        or WindowPage.Measurements
 #endif
-        or WindowPage.Report;
+        or WindowPage.Report or WindowPage.MirrorQuestion;
 
     /// <param name="connectedName">The connected iPad's name as the list shows it, or null.</param>
     /// <param name="isHeldUp">Whether the open port lets nobody new in, because Windows is too slow.</param>

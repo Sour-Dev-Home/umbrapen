@@ -1,8 +1,8 @@
 # 0023. The PC sends its screen in tiles: only the squares that changed
 
 - Status: **Proposed** (2026-12-26). Built so far: step 2, the format and both codecs (2026-12-27), and step 3 without full colour: the PC
-  sends tiles to a client that says it takes them ("Step 3 as built"). Step 4, the iPad's half, is written and hasn't run on an iPad
-  ("Step 4 as written").
+  sends tiles to a client that says it takes them ("Step 3 as built"). Step 4, the iPad's half, is written: the pieces ran
+  on the maintainer's iPad with two test builds on 2026-12-28 ("Step 4 as written"). Its checks by hand were fine on 2026-12-29, with a development build.
   Step 1 is built too: its shrinking was measured with made-up pictures (row 1 of the steps) and it was reviewed for security, both on
   2026-12-27. It hasn't run on a real screen or graphics card yet. Nothing was tried for this record itself
 - **Decided by the maintainer:** tiles are the main goal for the picture (2026-12-26). Marked **M** below, yes to both on 2026-12-27: packet
@@ -215,7 +215,8 @@ the eye sees falls by the same milliseconds, not by the same share.
 
 ## Steps
 
-Each is one pull request with its own security review, and in development builds only until 0020's conditions for a release are met.
+Each is one pull request with its own security review. Since 2026-12-29 a release's code has steps 1 to 3 too, because `/mirror` joined it
+([the plan](../release-listener-plan.md), step 16). It is given to nobody before 0020's conditions and the checks below are met.
 
 | # | Step | Files | Test that fails without it | What decides | Works with |
 |---|---|---|---|---|---|
@@ -266,7 +267,13 @@ changed rectangle, shrunk on the graphics card in 1.3, which this ADR doesn't do
   rule; licences for the patents; other graphics cards. `[NEEDS VERIFICATION]`
 
 **Before any release has tiles,** all tests of steps 1 to 4 pass, those of 5b, 6 and 7 for what of them is in it, and step 4's checks
-by hand are done on an iPad.
+by hand are done on an iPad. **What holds since 2026-12-29:** the tiles are in a release's code, and no release is given to anyone before these
+checks.
+- Step 4, checked by hand: **all fine, on 2026-12-29,** by the maintainer on an iPad, with the development build of commit
+  `16ed979` and the app's Build 11: drawing in Krita and scrolling in a browser and a dark window without seams or old
+  squares; the app switcher's preview without the PC's screen; no old picture after unlocking; the picture gone after the
+  pause on the PC, and within seconds after the iPad's Wi-Fi was switched off in the middle of a stroke. That was not a
+  release, so step 20 of [the plan](../release-listener-plan.md) still repeats it with one.
 
 ## What the measurements must answer
 

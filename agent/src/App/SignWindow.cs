@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Runtime.InteropServices;
 using Umbrapen.Core.Pen;
 
@@ -153,4 +152,3 @@ internal static partial class SignWindow
         public uint Flags;
     }
 }
-#endif

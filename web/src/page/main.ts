@@ -65,7 +65,7 @@ let showsOwnStrokes = false;
 // PointerEvent.timeStamp and performance.now() have the same zero [NEEDS VERIFICATION: in Safari].
 const nowUs = () => BigInt(Math.round(performance.now() * 1000));
 
-// Under the ink: the pictures of a mirroring, which only a development build of the agent offers (ADR 0016).
+// Under the ink: the pictures of a mirroring, which the agent offers after a yes on the PC (ADR 0016).
 const mirror = createMirrorView(
   element<HTMLCanvasElement>("#mirror"),
   element<HTMLCanvasElement>("#mirror-backdrop"),

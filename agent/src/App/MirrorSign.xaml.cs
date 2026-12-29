@@ -1,4 +1,3 @@
-#if DEBUG
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -288,4 +287,3 @@ internal sealed partial class MirrorSign : Window
             _model.SignLooked((_read(Handle) with { Asked = _asked }).Fault);
     }
 }
-#endif

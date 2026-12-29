@@ -10,7 +10,8 @@ namespace Umbrapen.App;
 /// Pictures of the real screen, cut to the agreed area and then to the view that fingers moved inside it (ADR 0016,
 /// steps 4 and 5), and made smaller where that is larger than a picture may be. The agreed area is kept whole: Windows
 /// gives nothing while the screen stands still, and a moved view shows another part of it. Nothing goes to a file, a log
-/// or an error. A release holds this too, but nothing in it makes one yet (docs/release-listener-plan.md, step 14).
+/// or an error. Only <see cref="AgentWiring.OfferTheScreen"/> says how one is made, and only the iPad's request for pictures
+/// makes one, once it has proven the offer's key.
 /// </summary>
 internal sealed partial class ScreenPictures : INamedPictureSource
 {
@@ -60,9 +61,8 @@ internal sealed partial class ScreenPictures : INamedPictureSource
     private bool _isWhole;
 
     public static string WhatItShows =>
-        "This is your real screen, live. The iPad can see all that shows on it: other programs' windows, "
-        + "messages, and passwords wherever they can be read. Windows is asked to keep Umbrapen's own window out, but "
-        + "promises nothing.";
+        "Whoever holds it sees your main monitor live: other programs, messages, and passwords wherever they can be read. "
+        + "They can also control this PC, click and type.";
 
     public static void EndThread() => WpfThread.End();
 

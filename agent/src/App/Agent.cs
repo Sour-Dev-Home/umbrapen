@@ -6,10 +6,8 @@ using Umbrapen.Core.Delay;
 using Umbrapen.Core.Pen;
 using Umbrapen.Injection;
 using Umbrapen.Platform;
-using Umbrapen.Session.Sessions;
-#if DEBUG
 using Umbrapen.Platform.Capture;
-#endif
+using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App;
 
@@ -76,24 +74,21 @@ internal sealed class Agent : IDisposable
         if (isScreen || MirrorOption.IsAsked(arguments))
         {
             _server.MirrorTimings = timings = new MirrorTimings();
-            var tell = AgentWiring.Notices(post, () => Window!);
-            AgentWiring.TurnOnMirroring(
-                crashReports,
-                () =>
-                {
-                    if (isScreen)
-                        Enable(agreed => new ScreenPictures(agreed, DuplicatedMonitor.Open, () => pen.View));
-                    else
-                        Enable(agreed => new MadeUpPictures(agreed, () => pen.View));
-                },
-                tell);
-
-            // 1 ms turns: a picture is due every 16.7 ms.
-            void Enable<TSource>(Func<MirrorScope, TSource> pictures)
-                where TSource : class, INamedPictureSource => _server.EnableMirroring(
-                    pictures, AgentWiring.PenReach(MainMonitor.Read, monitor), () => Window!.SignSaysSeen(post),
-                    AgentWiring.MirrorFailures(tell), () => new WaitableTimer(1), AgentWiring.MirrorLosses(tell));
+            if (isScreen)
+            {
+                AgentWiring.OfferTheScreen(
+                    crashReports, _server, DuplicatedMonitor.Open, () => pen.View, monitor, post, () => Window!);
+            }
+            else
+            {
+                AgentWiring.TurnOnMirroring(
+                    crashReports, _server, agreed => new MadeUpPictures(agreed, () => pen.View),
+                    AgentWiring.PenReach(MainMonitor.Read, monitor), post, () => Window!);
+            }
         }
+#else
+        AgentWiring.OfferTheScreen(
+            crashReports, _server, DuplicatedMonitor.Open, () => pen.View, monitor, post, () => Window!);
 #endif
         pen.Watch = _server.Watch = watch ?? new StrokeWatch(addLost, _ => { });
         // Everything goes on after an error, and the user hears about the first one.

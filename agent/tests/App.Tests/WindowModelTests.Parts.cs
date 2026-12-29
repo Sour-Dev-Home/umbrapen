@@ -16,6 +16,9 @@ public sealed partial class WindowModelTests
 {
     private const double LargestText = 2.25;
 
+    // 63 letters and spaces. In the largest text each word takes a line of its own.
+    private const string LongNameWithSpaces = "WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW WWWWWWW";
+
     /// <summary>All of them, also after one has failed.</summary>
     private static void ThePartsOfThePages()
     {
@@ -40,12 +43,24 @@ public sealed partial class WindowModelTests
             ("moving pencil", t => t.ThePencilMovesWithTheConnection()),
             ("tray", t => t.TheTraySaysWhatTheWindowSays()),
             ("pairing question", t => t.ThePairingQuestionKeepsTheNameApart()),
-#if DEBUG
             ("danger", t => t.TheMirrorQuestionShowsTheDangerInTheLargestText("Studio")),
             ("danger, long name", t => t.TheMirrorQuestionShowsTheDangerInTheLargestText(new string('W', 64))),
+            ("danger, long name with spaces", t => t.TheMirrorQuestionShowsTheDangerInTheLargestText(LongNameWithSpaces)),
+            ("pairing question, long name", t => t.ThePairingQuestionKeepsALongNameShort(new string('W', 64))),
+            ("pairing question, spaces", t => t.ThePairingQuestionKeepsALongNameShort(LongNameWithSpaces)),
             ("growing", t => t.TheWindowGrowsForTheQuestionAndBack()),
-#endif
-        })
+            ("two seconds", t => t.TheTwoSecondsStay()),
+            ("hint, screen", t => t.TheHintCanBeReadAndHeard(isPairing: false)),
+            ("hint, pairing", t => t.TheHintCanBeReadAndHeard(isPairing: true)),
+            ("warning passed",t => t.WhoeverPassedTheWarningIsSentBack()),
+            ("next question", t => t.TheNextQuestionStartsAgain()),
+            ("not stuck, screen", t => t.NobodyIsStuckAtTheWarning(isPairing: false)),
+            ("not stuck, pairing", t => t.NobodyIsStuckAtTheWarning(isPairing: true)),
+            ("number", t => t.TheNumberStandsBesideTheName("Studio")),
+            ("number, long name", t => t.TheNumberStandsBesideTheName(new string('W', 64))),
+            ("number, spaces", t => t.TheNumberStandsBesideTheName(LongNameWithSpaces)),
+            ("number, imitated", t => t.ANameCannotImitateTheNumber()),
+        }.Concat(NamesAndRooms()))
         {
             using var fresh = new WindowModelTests();
             var problem = Record.Exception(() => check(fresh));
@@ -262,9 +277,7 @@ public sealed partial class WindowModelTests
         Assert.Contains(TrayIcon.PauseText(isPaused: false), new PageRenderer(_window).Render("home-tray"));
         _window.SetPaused(true);
         Assert.Contains(TrayIcon.PauseText(isPaused: true), new PageRenderer(_window).Render("home-tray"));
-#if DEBUG
         Assert.Equal("Show my screen on the iPad", TrayIcon.ShowMyScreen);
-#endif
     }
 
     private void ThePairingQuestionKeepsTheNameApart()
@@ -283,11 +296,14 @@ public sealed partial class WindowModelTests
     }
 
     /// <summary>The question in our own words, then the name on a bold line, and both for a screen reader.</summary>
-    private static void HasTheNameApart(PageRenderer page, string question, string name)
+    /// <param name="number">What tells it from another one with the same name, as a text of its own.</param>
+    private static void HasTheNameApart(PageRenderer page, string question, string name, string number = "")
     {
         var headline = page.All<Headline>().Single();
         Assert.Equal(question, headline.Text);
-        Assert.Equal($"{question} Its name: {name}", new TextBlockAutomationPeer(headline).GetName());
+        Assert.Equal(
+            $"{question} Its name: {name} {number}".TrimEnd(), new TextBlockAutomationPeer(headline).GetName());
+        Assert.Equal(number.Length > 0 ? 1 : 0, page.All<TextBlock>().Count(t => t.Text.StartsWith('(')));
         var line = Assert.Single(page.All<TextBlock>(), t => t.Text.Contains(name, StringComparison.Ordinal));
         Assert.Equal((name, FontWeights.Bold), (line.Text, line.FontWeight));
         // Our words right before it say whose words follow.
@@ -296,9 +312,11 @@ public sealed partial class WindowModelTests
         Assert.True(page.RectOf(line).Top >= page.BottomOf(whose));
     }
 
-    private static void WithLargestText(Action draw)
+    private static void WithLargestText(Action draw) => WithText(LargestText, draw);
+
+    private static void WithText(double scale, Action draw)
     {
-        Look.ReadTextScale = () => LargestText;
+        Look.ReadTextScale = () => scale;
         Look.Refresh();
         try
         {
@@ -311,24 +329,56 @@ public sealed partial class WindowModelTests
         }
     }
 
-#if DEBUG
     /// <summary>In the smallest window, which opens as much taller as this needs.</summary>
     private void TheMirrorQuestionShowsTheDangerInTheLargestText(string name) => WithLargestText(() =>
     {
         AsksAbout(name);
         var needed = Small("mirror-question-before-growing").All<MirrorQuestionPage>().Single().HeightNeeded;
-        // No taller than a usual monitor, whatever the device calls itself.
-        Assert.InRange(needed, 1, 1000);
+        // Where a monitor has less room, the yes waits (AYesWaitsForTheWarning).
         var page = new PageRenderer(_window, SmallWidth, (int)Math.Ceiling(Math.Max(needed, SmallHeight)));
+        for (var i = 0; i < 20; i++)
+            Later();
         _ = page.Render($"mirror-question-grown-{name.Length}");
 
+        // In view while the yes can be pressed.
+        Assert.True(page.Named("Show my screen").IsEnabled);
         var danger = Assert.Single(
             page.All<TextBlock>(), t => t.Text.Contains("click and type", StringComparison.Ordinal));
         var words = page.All<ScrollViewer>().First(danger.IsDescendantOf);
         Assert.Equal(0, words.VerticalOffset);
         Assert.InRange(page.BottomOf(danger), 1, page.BottomOf(words) + 0.5);
         Assert.InRange(page.BottomOf(page.Named("Cancel")), 1, needed);
+        TakesTwoLinesAtMost(page, name, isCut: name.Length > 60);
     });
+
+    /// <summary>The device chose its name, so it mustn't push the warning below it away.</summary>
+    private void ThePairingQuestionKeepsALongNameShort(string name) => WithLargestText(() =>
+    {
+        _window.AddDevice();
+        Scan().Send(_server, seq => new Message.DeviceName(seq, name));
+        Refresh();
+        Assert.Equal(WindowPage.Question, _window.Page);
+
+        var page = Small($"question-large-text-{name.Length}");
+
+        TakesTwoLinesAtMost(page, name, isCut: true);
+        var line = page.All<TextBlock>().Single(t => t.Text == name);
+        var warning = page.All<TextBlock>().Single(t => t.Text.StartsWith("Only choose Allow", StringComparison.Ordinal));
+        Assert.InRange(page.RectOf(warning).Top - page.BottomOf(line), 0, 24);
+    });
+
+    /// <summary>A longer one ends in "…". A screen reader hears all of it.</summary>
+    private static void TakesTwoLinesAtMost(PageRenderer page, string name, bool isCut)
+    {
+        var line = page.All<TextBlock>().Single(t => t.Text == name);
+        Assert.InRange(line.ActualHeight, 1, 2.8 * line.FontSize);
+        var drawn = Drawn(line);
+        Assert.Equal(isCut, drawn.EndsWith('\u2026'));
+        // In part when it is cut, and otherwise all of it.
+        Assert.StartsWith(drawn.TrimEnd('\u2026', ' '), name, StringComparison.Ordinal);
+        Assert.Equal(isCut, drawn.TrimEnd('\u2026', ' ').Length < name.Length);
+        Assert.Equal(name, new TextBlockAutomationPeer(line).GetName());
+    }
 
     private void TheWindowGrowsForTheQuestionAndBack()
     {
@@ -359,5 +409,4 @@ public sealed partial class WindowModelTests
         window.IsQuitting = true;
         window.Close();
     }
-#endif
 }

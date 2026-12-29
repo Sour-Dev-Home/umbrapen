@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.App;
@@ -49,4 +48,3 @@ internal readonly record struct SignPlace(bool IsAtBottom, double Along)
         Math.Clamp(corner.X, room.Left, Math.Max(room.Left, room.Left + room.Width - size.Width)),
         Math.Clamp(corner.Y, room.Top, Math.Max(room.Top, room.Top + room.Height - size.Height)));
 }
-#endif

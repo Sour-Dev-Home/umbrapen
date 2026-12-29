@@ -24,9 +24,10 @@ internal sealed class LoopbackPort : IDisposable
     /// <summary>Not on the PC's network, 127.0.0.0/16.</summary>
     public static readonly IPAddress Outsider = IPAddress.Parse("127.1.0.1");
 
-    private const long Ms = World.Ms;
+    /// <summary>Where the iPad's sockets come from. A pen session without a socket must say the same, or it gets no pictures.</summary>
+    public static readonly IPAddress IPad = IPAddress.Parse("127.0.0.2");
 
-    private static readonly IPAddress IPad = IPAddress.Parse("127.0.0.2");
+    private const long Ms = World.Ms;
 
     private readonly string _folder = Directory.CreateTempSubdirectory("umbrapen-leaks-").FullName;
     private readonly CancellationToken _deadline;

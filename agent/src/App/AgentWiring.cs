@@ -1,5 +1,6 @@
 using Umbrapen.Core.Pen;
 using Umbrapen.Platform;
+using Umbrapen.Platform.Capture;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App;
@@ -58,9 +59,57 @@ internal static class AgentWiring
                 add(loss, part);
         };
 
-#if DEBUG
     public const string NoMirroring =
         "Mirroring is off, because Windows wouldn't keep pictures out of its crash reports. The pen works.";
+
+    /// <summary>
+    /// Offers to show the real screen. A release does so at every start, whatever its start options say: nothing is
+    /// captured before somebody at the PC has said yes. The only place that makes pictures of a monitor
+    /// (<c>NobodyCapturesTests</c>).
+    /// </summary>
+    /// <param name="answer">Whether crash reports leave the memory out. Without that, no mirroring.</param>
+    /// <param name="server">Asks and offers.</param>
+    /// <param name="open">
+    /// Opens the agreed monitor. Handed in, so that no test gets the real one by calling this: only <see cref="Agent"/> has it.
+    /// </param>
+    /// <param name="view">What the iPad covers now, or null when nobody knows. It must not wait.</param>
+    /// <param name="penMonitor">The monitor that the pen was made for, when Umbrapen started.</param>
+    /// <param name="post">Runs an action on the window's thread later.</param>
+    /// <param name="window">The window, which may not be there yet.</param>
+    public static void OfferTheScreen(
+        CrashReports answer, SessionServer server, Func<MonitorPlace, IDesktopFrames?> open, Func<PenView?> view,
+        PenRegion penMonitor, Action<Action> post, Func<WindowModel> window) =>
+        TurnOnMirroring(
+            answer, server, agreed => new ScreenPictures(agreed, open, view), PenReach(MainMonitor.Read, penMonitor), post,
+            window);
+
+    /// <summary>
+    /// Turns mirroring on, with its sign, the pen's reach and the reports of what ends it, but not when Windows might put
+    /// pictures into a crash report. The only call of <see cref="SessionServer.EnableMirroring"/>.
+    /// </summary>
+    /// <param name="answer">Whether crash reports leave the memory out.</param>
+    /// <param name="server">Asks and offers.</param>
+    /// <param name="pictures">Makes a source for the agreed monitor, on the thread that sends the pictures.</param>
+    /// <param name="reach">What the pen can reach now, or null when that can't be shown. From any thread.</param>
+    /// <param name="post">Runs an action on the window's thread later.</param>
+    /// <param name="window">The window, which may not be there yet.</param>
+    public static void TurnOnMirroring<TSource>(
+        CrashReports answer, SessionServer server, Func<MirrorScope, TSource> pictures, Func<MirrorScope?> reach,
+        Action<Action> post, Func<WindowModel> window)
+        where TSource : class, INamedPictureSource
+    {
+        var tell = Notices(post, window);
+        if (!answer.IsHeapLeftOut)
+        {
+            tell(NoMirroring);
+            return;
+        }
+
+        // 1 ms turns: a picture is due every 16.7 ms.
+        server.EnableMirroring(
+            pictures, reach, () => window().SignSaysSeen(post), MirrorFailures(tell), () => new WaitableTimer(1),
+            MirrorLosses(tell));
+    }
 
     /// <summary>
     /// A notice for a failure of mirroring, which leaves the pen working: apart from the one report of the pen's own.
@@ -89,16 +138,6 @@ internal static class AgentWiring
     /// <param name="penMonitor">The monitor that the pen was made for, when Umbrapen started.</param>
     public static Func<MirrorScope?> PenReach(Func<MonitorPlace?> monitor, PenRegion penMonitor) =>
         () => monitor() is { } now ? MirrorScope.Of(now, penMonitor) : null;
-
-    /// <summary>Turns mirroring on, but not when Windows might put pictures into a crash report.</summary>
-    public static void TurnOnMirroring(CrashReports answer, Action enable, Action<string> tell)
-    {
-        if (answer.IsHeapLeftOut)
-            enable();
-        else
-            tell(NoMirroring);
-    }
-#endif
 
     /// <summary>
     /// The end of the agent. The store, which also keeps a second copy from starting, is let go last and whatever happens

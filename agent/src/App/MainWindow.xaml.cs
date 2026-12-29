@@ -20,6 +20,7 @@ internal sealed partial class MainWindow : Window
         DataContext = model;
         model.PropertyChanged += OnModelChanged;
         model.Captures.Apply = KeepOut;
+        model.Captures.FramesWanted = AwaitFrames;
         IsVisibleChanged += (_, _) => AwaitFrames();
         StateChanged += (_, _) => AwaitFrames();
         // The text size may have changed in Windows' settings meanwhile.
@@ -116,13 +117,6 @@ internal sealed partial class MainWindow : Window
         FocusCancel();
     }
 
-    // The delay table (MainWindow.Measurements.cs) and mirroring (MainWindow.Mirroring.cs) exist in development builds
-    // only. In a release these calls are gone.
+    // The delay table (MainWindow.Measurements.cs) exists in development builds only. In a release this call is gone.
     partial void AddMeasurements();
-
-    partial void AddMirroring();
-
-    partial void FocusCancel();
-
-    partial void FitQuestion();
 }

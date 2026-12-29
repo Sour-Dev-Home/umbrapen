@@ -172,7 +172,7 @@ prints which row began in which way. Moving the mouse stops it too.
 `dotnet run --project tools/PenTest -- timer` measures the watchdog's timer for 20 seconds. It draws nothing.
 `timer minimised` does the same while a window of its own is minimised, as Umbrapen's may be.
 
-**Checking that the code can't be captured** (by hand, any build, without `--mirror-test`, with an iPad). While a
+**Checking that the code can't be captured** (by hand, any build, while the screen isn't shown on it, with an iPad). While a
 pairing code or the "Allow" question shows, Windows is asked to leave Umbrapen's window out of screenshots, recordings
 and screen shares. No test takes a capture, so only these steps show that it works. **Not done yet.**
 
@@ -196,8 +196,9 @@ page says that others may see the code.
 
 **Trying mirroring** (ADR 0016, steps 2 and 3 and what must hold before step 4, by hand, with a paired iPad). A development build can send
 made-up, moving pictures to the page: a page of fake writing with a grey square that moves for 20 s and stands still
-for 5 s. **Nothing looks at your screen.** It is behind a start option that is off by default, and a release has none of
-it.
+for 5 s. **Nothing looks at your screen.** It is behind a start option that is off by default. A
+release has neither the option nor the made-up pictures: it always offers the real screen, by the same question, and after a yes the iPad
+sees it.
 
 **Start.** Quit Umbrapen first (tray icon, Quit), because a second start only shows the running one's window. Build the
 page (`pnpm build` in `web/`), then in this folder:
@@ -215,7 +216,9 @@ stroke over it goes to it.
    asks "Show your screen on this iPad?", with the iPad's name below. The button for it in the window is "Show my screen on
    it". The question says that whoever holds the iPad can control this PC and see everything on the main monitor. "More about
    this" opens the rest, with the monitor's size in pixels: check it. With Windows' text size at 225 % and the window at its
-   smallest, it opens taller, so that you see "can control this PC" at once, and is small again after "Cancel".
+   smallest, it opens taller, as far as the screen goes, and is small again after "Cancel". If you don't see "control this
+   PC, click and type" then, "Show my screen" stays grey and the window says "Scroll down to read the warning first." Scroll
+   with the wheel, a finger, or Page Down: it goes on once the end of that text was in view.
 2. "Show my screen" is grey for the first 2 s. "Cancel" has the focus, so Enter, Space and Esc all say no.
 3. While it asks, the pen does nothing on the PC. So neither can it press "Show my screen".
 4. Switch to another window and back: the 2 s start again. Left alone, the question goes away after a minute.
@@ -258,10 +261,10 @@ stroke over it goes to it.
     within 2 s of the pen's last input anyway. That stays open, and does no harm, because the 2 s are enough alone.
 11. Switch Windows' "Animation effects" off: it is at the edge at once. With Narrator on, each change of its words is read once.
 
-**Our window stays out of pictures.** With the start option, open Umbrapen's window and take a screenshot (Win+Shift+S), also
-while the QR code or the question shows: the window isn't in it, and you see what is behind it. Do the same once in the program
-you share your screen with. Press "Remove" while the pictures run: they end as the confirmation opens, also if you say no.
-Without the start option, the window is left out only while a code or the "Allow" question shows: see "Checking that the
+**Our window stays out of pictures.** From the question on, while the pictures run and while they are paused, open Umbrapen's
+window and take a screenshot (Win+Shift+S): the window isn't in it, and you see what is behind it. A second after "Stop" it is
+in a screenshot again. Do the same once in the program you share your screen with. Press "Remove" while the pictures run: they end as the confirmation opens, also if you say no.
+Otherwise the window is left out only while a code or the "Allow" question shows: see "Checking that the
 code can't be captured".
 
 **The pictures:**
@@ -299,7 +302,7 @@ minutes: when its screen goes off, the page is hidden, and after a minute of tha
    otherwise take the Wi-Fi away at the router. The sign says "iPad lost." Bring it back within half a minute: the pictures
    go on without a question. On a second try wait for over a minute: the sign goes, and nothing comes back.
 5. **Stop while it is away.** Take the Wi-Fi away again, press "Stop" in the sign, and bring the Wi-Fi back: nothing comes back.
-6. **The hour.** Leave the iPad alone for 70 minutes: the sign goes, and a touch brings nothing back.
+6. **The end of the pause.** Leave the iPad alone for a little over 20 minutes: the sign goes, and a touch brings nothing back.
 7. **No fixed end.** Draw now and then for over 30 minutes: the pictures go on.
 8. **A short lock.** Lock the iPad while the pictures run. The sign says "iPad lost." within about 3 s. Unlock it after about
    5 s, on another try after 30 s: the pictures come back by themselves, without a question. Write down how long that takes.
@@ -352,7 +355,7 @@ dotnet run --project src/App -- --mirror-screen
 
 **The first picture.** In Krita, fill the document with one colour. **The iPad can reach all of the main monitor,** so
 everything on it counts as shown. Then "Show my screen on the iPad".
-1. **Read the question.** It must say "This is your real screen, live." If it says "made-up", stop: it is the wrong option. Check
+1. **Read the question.** It must say "Whoever holds it sees your main monitor live". If it says "made-up", stop: it is the wrong option. Check
    the monitor's size in pixels ("More about this"). Say yes with the mouse. Then minimise Umbrapen's window and click Krita once.
 2. The sign appears first, then a picture. If none comes, move something on the screen once: a still screen may send nothing.
    **If it ends by itself,** write down the words and stop for today, also when they say that you can try again.

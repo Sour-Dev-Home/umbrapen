@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.App;
@@ -51,4 +50,3 @@ internal readonly record struct SignFacts(
         _ => SignFault.None,
     };
 }
-#endif

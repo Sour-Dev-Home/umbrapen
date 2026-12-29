@@ -46,7 +46,9 @@ internal sealed class MadeUpPictures : INamedPictureSource
     private ChangedTiles _changes;
     private ViewTiles _tiles;
 
-    public static string WhatItShows => "This test version sends only made-up pictures, not your screen.";
+    public static string WhatItShows =>
+        "This test version sends only made-up pictures, not your screen. "
+        + "Whoever holds it can control this PC, click and type.";
 
     public static void EndThread() => WpfThread.End();
 

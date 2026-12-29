@@ -7,9 +7,9 @@ using Umbrapen.Session.Sessions;
 namespace Umbrapen.Session.Tests.Sessions;
 
 /// <summary>
-/// A release holds mirroring but never turns it on (docs/release-listener-plan.md, step 14). These run on the DLL of
-/// either kind of build. That no other DLL of a release turns it on is <c>check_release.py</c>'s to say: there the name is
-/// enough, but the server's own DLL always has it.
+/// The server never turns mirroring on by itself (docs/release-listener-plan.md, steps 14 and 15). These run on the DLL of
+/// either kind of build. That one place of the program does it, and no other DLL, is for
+/// <c>App.Tests/Capture/NobodyCapturesTests.cs</c> and <c>check_release.py</c> to say.
 /// </summary>
 public sealed class NotTurnedOnTests
 {

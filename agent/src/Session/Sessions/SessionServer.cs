@@ -833,8 +833,7 @@ internal sealed partial class SessionServer(
 
     partial void NoteNotFresh(Active active, Message.PenFrame frame, long ageUs, long nowUs);
 
-    // Mirroring (SessionServer.Mirroring.cs). While nothing turned it on, as in a release, there is no yes, and these change
-    // nothing.
+    // Mirroring (SessionServer.Mirroring.cs). While nothing turned it on there is no yes, and these change nothing.
     partial void HoldForMirrorQuestion(ref bool isHeld);
 
     partial void TouchMirroring(Message.PenFrame frame, long nowUs);
@@ -890,8 +889,14 @@ internal sealed partial class SessionServer(
         /// <summary>Set before the session is the open one.</summary>
         public SessionStart Start { get; set; }
 
-        /// <summary>Where the last valid packet came from.</summary>
-        public IPeer Peer { get; set; } = peer;
+        private volatile IPeer _peer = peer;
+
+        /// <summary>Where the last valid packet came from. Written under the lock, and read without it too.</summary>
+        public IPeer Peer
+        {
+            get => _peer;
+            set => _peer = value;
+        }
 
         /// <summary>Whether the device said how large its surface is.</summary>
         public bool SaidHello { get; set; }

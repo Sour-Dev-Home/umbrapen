@@ -1,9 +1,9 @@
-#if DEBUG
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.WebSockets;
-using System.Text.RegularExpressions;
+#if DEBUG
 using Umbrapen.Core.Delay;
+#endif
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Envelope;
@@ -21,39 +21,7 @@ public sealed partial class MirrorSocketTests
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(200);
 
     [Fact]
-    public async Task With_the_option_off_there_is_no_mirror_path()
-    {
-        using var listening = new Listening();
-
-        var (_, head) = await listening.UpgradeAsync(path: "/mirror");
-
-        Assert.StartsWith("HTTP/1.1 404", head);
-    }
-
-    [Fact]
-    public async Task With_no_offer_open_the_upgrade_is_refused()
-    {
-        using var listening = new Listening();
-        listening.Server.EnableMirroring(
-            _ => new FakePictures(), () => listening.World.Reach, signSaysSeen: null);
-
-        var (_, head) = await listening.UpgradeAsync(path: "/mirror");
-
-        Assert.StartsWith("HTTP/1.1 404", head);
-    }
-
-    [Fact]
-    public async Task Another_origin_is_refused()
-    {
-        using var mirror = await Mirror.StartAsync();
-
-        var (_, head) = await mirror.Listening.UpgradeAsync(origin: "http://other.example", path: "/mirror");
-
-        Assert.StartsWith("HTTP/1.1 404", head);
-    }
-
-    [Fact]
-    public async Task Pictures_arrive_and_their_stages_are_timed()
+    public async Task Pictures_arrive()
     {
         using var mirror = await Mirror.StartAsync();
         await mirror.OpenAsync();
@@ -66,11 +34,7 @@ public sealed partial class MirrorSocketTests
         await mirror.AnswerAsync();
         mirror.Later(20);
         await mirror.ReceiveAsync();
-        // The answer and the second picture cross: the agent may still be handling it.
-        await Listening.Eventually(() => mirror.Timings.CountOf(MirrorStage.Answered) > 0);
-        var text = mirror.Timings.Text();
-        foreach (var stage in new[] { "Make", "Compress", "Seal", "Send" })
-            Assert.Contains(stage, text, StringComparison.Ordinal);
+        Assert.Equal(2, mirror.Pictures.Made);
     }
 
     [Fact]
@@ -100,56 +64,6 @@ public sealed partial class MirrorSocketTests
         }
 
         Assert.Equal(3, mirror.Pictures.Made);
-    }
-
-    [Fact]
-    public async Task A_picture_is_described_and_each_turn_without_one_says_why()
-    {
-        using var mirror = await Mirror.StartAsync();
-        mirror.Pictures.Facts = new PictureFacts(PresentedUs: mirror.Listening.World.NowMicros - (5 * Ms), Frames: 2);
-        await mirror.OpenAsync();
-        await mirror.ReceiveAsync();
-
-        // The clock stands still.
-        await Listening.Eventually(() => Shows("not due yet 1, no room 0, nothing new 0 "));
-        Assert.True(Shows("\nWaited since the last change: p50 5.0, p95 5.0 ms, 1\n"));
-        Assert.True(Shows("\nScreen frames in one picture: one 0 %, two 100 %, more 0 %, 1\n"));
-        mirror.Later(17);
-        await mirror.ReceiveAsync();
-        await Listening.Eventually(() => Shows("not due yet 2, "));
-        mirror.Later(17);
-        await Listening.Eventually(() => Shows("not due yet 2, no room 1, nothing new 0 "));
-        // Asked to draw, it finds nothing new, and later Windows says so at once.
-        mirror.Pictures.IsStill = true;
-        await mirror.AnswerAsync();
-        await Listening.Eventually(() => Shows("not due yet 3, no room 1, nothing new 1 "));
-        mirror.Pictures.HasNothingNew = true;
-        mirror.Later(17);
-        await Listening.Eventually(() => Shows("nothing new 2 "));
-        // The thread goes on turning, and that adds nothing.
-        await Task.Delay(Settle, Listening.Patience());
-        Assert.True(Shows("not due yet 3, no room 1, nothing new 2 "));
-        Assert.True(Shows("\nMake: [^\n]* 2\n"));
-
-        bool Shows(string pattern) => Regex.IsMatch(mirror.Timings.Text(), pattern);
-    }
-
-    [Theory]
-    [InlineData(true)] // Asked to draw.
-    [InlineData(false)] // While it waits for a change.
-    public async Task Without_a_known_view_no_turn_says_that_there_is_nothing_new(bool isAsked)
-    {
-        using var mirror = await Mirror.StartAsync();
-        (mirror.Pictures.KnowsView, mirror.Pictures.IsStill) = (false, true);
-        var waits = 0;
-        mirror.Pictures.WhileWaiting = () => Interlocked.Increment(ref waits);
-        mirror.Pictures.HasNothingNew = !isAsked;
-
-        await mirror.OpenAsync();
-        await Listening.Eventually(() => isAsked ? mirror.Pictures.Asked == 1 : Volatile.Read(ref waits) > 3);
-        await Task.Delay(Settle, Listening.Patience());
-
-        Assert.DoesNotMatch("nothing new [1-9]", mirror.Timings.Text());
     }
 
     [Fact]
@@ -352,8 +266,10 @@ public sealed partial class MirrorSocketTests
         mirror.Later(20);
         await Listening.Eventually(() => mirror.Pictures.Made == 2);
         await Task.Delay(Settle, Listening.Patience());
+#if DEBUG
         // Windows took the first one whole. The second is still being sent.
         Assert.Matches("\nMake: [^\n]* 2\n(.*\n)*Send: [^\n]* 1(\n|$)", mirror.Timings.Text());
+#endif
 
         mirror.Listening.World.NowMicros += 1_001 * Ms;
 
@@ -898,10 +814,12 @@ public sealed partial class MirrorSocketTests
         // Two answers are open, so no picture is made.
         await Listening.Eventually(() => mirror.Pictures.CaughtUp > before + 2);
 
+#if DEBUG
         Assert.DoesNotContain("Full reads", mirror.Timings.Text(), StringComparison.Ordinal);
         mirror.Pictures.Finds = true;
         await Listening.Eventually(
             () => mirror.Timings.Text().Contains("had not named: 100 %", StringComparison.Ordinal));
+#endif
         Assert.Equal(2, mirror.Pictures.Made);
     }
 
@@ -914,8 +832,7 @@ public sealed partial class MirrorSocketTests
 
         await mirror.OpenAsync();
 
-        // The packet that was ready goes first.
-        await mirror.ReceiveAsync();
+        // The one picture may still arrive, but nothing promises it: the connection is cut at once, not closed politely.
         await mirror.ClosedAsync();
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
         Assert.Equal([PictureLoss.Unknown], lost);
@@ -965,9 +882,11 @@ public sealed partial class MirrorSocketTests
         await mirror.OpenAsync();
 
         await mirror.ReceiveAsync();
+#if DEBUG
         await Listening.Eventually(() => mirror.Timings.Text().Contains("Send", StringComparison.Ordinal));
         var make = mirror.Timings.Text().Split('\n').Single(line => line.StartsWith("Make", StringComparison.Ordinal));
         Assert.Contains("p95 0.", make, StringComparison.Ordinal);
+#endif
         // And 60 a second counts from when it was there, not from when the waiting began. The clock stands still since.
         await Task.Delay(Settle, Listening.Patience());
         Assert.Equal(1, mirror.Pictures.Asked);
@@ -994,10 +913,12 @@ public sealed partial class MirrorSocketTests
         Assert.Equal(View, await mirror.PictureAsync());
         await mirror.AnswerAsync();
         await mirror.AnswerAsync();
+        await Listening.Eventually(mirror.IsAnswered);
+#if DEBUG
         // The iPad's answer to a backdrop is no answer to a picture.
-        await Listening.Eventually(() => mirror.Timings.CountOf(MirrorStage.Answered) > 0);
         await Task.Delay(Settle, Listening.Patience());
         Assert.Equal(2, mirror.Timings.CountOf(MirrorStage.Answered));
+#endif
     }
 
     [Theory]
@@ -1025,8 +946,9 @@ public sealed partial class MirrorSocketTests
         Assert.Equal(0, mirror.Pictures.Backdrops);
 
         await mirror.AnswerAsync();
-        // Else the look at 20 ms can come before the answer, and this clock never brings another.
-        await Listening.Eventually(() => mirror.Timings.CountOf(MirrorStage.Answered) == 16);
+        // Else the look at 20 ms can come before the answer, and this clock never brings another. A backdrop that is due at
+        // once is on its way already.
+        await Listening.Eventually(() => mirror.IsAnswered() || mirror.Pictures.Backdrops > 0);
         // The last look took a turn only if there was something to look at. Without one the backdrop is due at once.
         if (isAsked)
             mirror.Later(20);
@@ -1160,7 +1082,7 @@ public sealed partial class MirrorSocketTests
         Assert.Equal(Whole, await mirror.PictureAsync());
         mirror.Pictures.Need = BackdropNeed.None;
         await mirror.AnswerAsync();
-        await Listening.Eventually(IsAnswered);
+        await Listening.Eventually(mirror.IsAnswered);
 
         Assert.True(agreement.HoldsInput(world.NowMicros));
         mirror.Pictures.HasNothingNew = false;
@@ -1168,9 +1090,6 @@ public sealed partial class MirrorSocketTests
         Assert.Equal(View, await mirror.PictureAsync());
         await mirror.AnswerAsync();
         await Listening.Eventually(() => !agreement.HoldsInput(world.NowMicros));
-
-        // Whatever is due by time is due by then, so only an open answer keeps a newer backdrop back.
-        bool IsAnswered() => mirror.Mirroring.BackdropDue(world.NowMicros + (1_000 * Ms), BackdropNeed.Stale);
     }
 
     private static readonly PictureHeader View = new(3, 64, 48, 0.25f, 0.25f, 0.75f, 0.75f);
@@ -1183,9 +1102,11 @@ public sealed partial class MirrorSocketTests
 
         public bool HasNothingNew { get; set; }
 
+#if DEBUG
         public PictureFacts Facts { get; set; }
 
         public bool KnowsView { get; set; } = true;
+#endif
 
         public Action? WhileWaiting { get; set; }
 
@@ -1335,7 +1256,7 @@ public sealed partial class MirrorSocketTests
     private sealed class Mirror : IDisposable
     {
         private readonly PictureChannel _channel;
-        private readonly ClientWebSocket _pen;
+        private ClientWebSocket _pen;
         private readonly TestClient _client;
         private readonly byte[] _buffer = new byte[PictureChannel.MaxFromAgentBytes];
         private ulong _received;
@@ -1343,9 +1264,9 @@ public sealed partial class MirrorSocketTests
 
         private Mirror(
             Listening listening, ClientWebSocket pen, TestClient client, Message.MirrorOffer offer,
-            FakePictures pictures, MirrorTimings timings)
+            FakePictures pictures)
         {
-            (Listening, _pen, _client, Pictures, Timings) = (listening, pen, client, pictures, timings);
+            (Listening, _pen, _client, Pictures) = (listening, pen, client, pictures);
             _channel = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
             Mirroring = listening.Server.CurrentMirroring!;
         }
@@ -1354,7 +1275,9 @@ public sealed partial class MirrorSocketTests
 
         public FakePictures Pictures { get; }
 
-        public MirrorTimings Timings { get; }
+#if DEBUG
+        public MirrorTimings Timings => Listening.Server.MirrorTimings!;
+#endif
 
         public Mirroring Mirroring { get; }
 
@@ -1363,12 +1286,14 @@ public sealed partial class MirrorSocketTests
         public static async Task<Mirror> StartAsync(
             ListenerLimits? limits = null, Action<Exception>? onError = null, Action<Exception>? failed = null,
             Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null, MirrorScope? agreed = null,
-            Func<bool>? signSaysSeen = null, TiledPictures? tiled = null, bool takesTiles = true)
+            Func<bool>? signSaysSeen = null, TiledPictures? tiled = null, bool takesTiles = true,
+            Func<bool>? isWatched = null)
         {
-            var listening = new Listening(limits, onError: onError);
+            var listening = new Listening(limits, onError: onError, isWatched: isWatched);
             var pictures = new FakePictures();
-            var timings = new MirrorTimings();
-            listening.Server.MirrorTimings = timings;
+#if DEBUG
+            listening.Server.MirrorTimings = new MirrorTimings();
+#endif
             listening.World.Reach = agreed ?? listening.World.Reach;
             listening.Server.EnableMirroring(
                 scope =>
@@ -1402,7 +1327,7 @@ public sealed partial class MirrorSocketTests
             _ = await MessageAsync<Message.HelloAck>();
             Assert.True(listening.Server.AnswerMirroring(listening.Server.AskToMirror()!, show: true));
             var offer = await MessageAsync<Message.MirrorOffer>();
-            return new Mirror(listening, pen, client, offer, pictures, timings);
+            return new Mirror(listening, pen, client, offer, pictures);
 
             async Task<T> MessageAsync<T>()
                 where T : Message
@@ -1416,8 +1341,25 @@ public sealed partial class MirrorSocketTests
             }
         }
 
-        public async Task OpenSocketAsync(int? receiveBytes = null) =>
-            Socket = await Listening.OpenAsync(path: "/mirror", receiveBytes: receiveBytes);
+        public async Task OpenSocketAsync(int? receiveBytes = null, IPAddress? from = null) =>
+            Socket = await Listening.OpenAsync(from, "/mirror", receiveBytes);
+
+        /// <summary>The pen's session goes on over another connection. Returns once the server has heard it there.</summary>
+        /// <returns>The packet that said so.</returns>
+        public async Task<byte[]> MoveAsync(IPAddress to)
+        {
+            _pen = await Listening.OpenAsync(to);
+            var now = (ulong)Listening.World.NowMicros;
+            var ping = _client.Seal(seq => new Message.Ping(seq, now));
+            await Listening.SendAsync(_pen, ping);
+            Assert.IsType<Message.Pong>(_client.Open((await Listening.ReceiveAsync(_pen))!));
+            return ping;
+        }
+
+        /// <summary>The iPad says something over the pen's connection.</summary>
+        public Task SayAsync(Func<uint, Message> create) => Listening.SendAsync(_pen, _client.Seal(create));
+
+        public void LosePen() => _pen.Abort();
 
         public async Task OpenAsync()
         {
@@ -1566,6 +1508,13 @@ public sealed partial class MirrorSocketTests
 
         public Task DrawAsync() => Listening.DrawAsync(_pen, _client);
 
+        /// <summary>
+        /// Whether no packet waits for its answer. Whatever is due by time is due by then, so only an open answer keeps a
+        /// newer backdrop back.
+        /// </summary>
+        public bool IsAnswered() =>
+            Mirroring.BackdropDue(Listening.World.NowMicros + (1_000 * Ms), BackdropNeed.Stale);
+
         public void Dispose()
         {
             _channel.Dispose();
@@ -1573,4 +1522,3 @@ public sealed partial class MirrorSocketTests
         }
     }
 }
-#endif

@@ -138,9 +138,7 @@ internal sealed partial class CoreAndAgent : IDisposable
             // The iPad first, so that both clocks say the same when the agent's pings arrive.
             await CommandAsync($"tick {World.NowMicros}");
             Server.Tick();
-#if DEBUG
             Server.SignSeen();
-#endif
             _pen!.Tick();
             await SettleAsync();
         }

@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pictures;
 using Umbrapen.Core.Protocol;
 
@@ -6,7 +5,7 @@ namespace Umbrapen.Fuzz;
 
 /// <summary>
 /// What is inside the packets of pictures, one after another, as a client that takes tiles reads them (spec-v0 §5, "Tiles"):
-/// whole pictures that begin a canvas, and tiles that are painted on it. A release has none of it.
+/// whole pictures that begin a canvas, and tiles that are painted on it.
 /// </summary>
 internal static class TilesTarget
 {
@@ -117,4 +116,3 @@ internal static class TilesTarget
         }
     }
 }
-#endif

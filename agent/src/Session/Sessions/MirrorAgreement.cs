@@ -16,9 +16,9 @@ namespace Umbrapen.Session.Sessions;
 internal sealed class MirrorAgreement(
     byte[] keyId, MirrorScope agreed, int stops, long nowUs, Action<LogEvent>? ended = null)
 {
-    // The limits, all decided by the maintainer (ADR 0016, "Chosen").
+    // The limits, all decided by the maintainer (ADR 0016, "Chosen"; the second one in ADR 0020).
     public const long PauseAfterUs = 10 * 60_000_000L;
-    public const long EndAfterPausedUs = 60 * 60_000_000L;
+    public const long EndAfterPausedUs = 10 * 60_000_000L;
     public const long MaxAwayUs = 60_000_000;
 
     // As for an answer. Long enough for a window that is held by its title bar, and shorter than the 5 s after which

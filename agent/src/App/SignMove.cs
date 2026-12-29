@@ -1,4 +1,3 @@
-#if DEBUG
 using Umbrapen.Core.Pen;
 
 namespace Umbrapen.App;
@@ -87,4 +86,3 @@ internal sealed class SignMove(SignPlace place)
     // As WPF's CubicEase in and out, which the windows use.
     private static double Eased(double part) => part < 0.5 ? 4 * part * part * part : 1 - (4 * Math.Pow(1 - part, 3));
 }
-#endif

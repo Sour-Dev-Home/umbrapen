@@ -1,13 +1,67 @@
-#if DEBUG
+using System.Net;
+using System.Net.WebSockets;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.Network.Tests.SwiftCore;
 
-/// <summary>The pen session's part in mirroring (ADR 0016). Only development builds of the agent have it.</summary>
+/// <summary>Mirroring (ADR 0016) with the Swift core on the iPad's side. The code of a release runs these too.</summary>
 public sealed partial class SwiftCoreTests
 {
+    /// <summary>The whole way: the yes, the offer, <c>/mirror</c> on the agent's real listener, and the pictures.</summary>
+    [Theory(Explicit = true)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pictures_come_through_the_listener_until_an_end_closes_the_connection(bool endsOnIPad)
+    {
+        using var both = await CoreAndAgent.StartAsync(core);
+        await both.PairAsync(ofRelease: true);
+        await both.IsRefusedAsync("before the yes");
+        await both.AgreeToMirrorAsync(Jpeg);
+        await both.IsRefusedAsync("for somebody else", from: IPAddress.Parse("127.0.0.3"));
+
+        using var pictures = await both.ConnectPicturesAsync();
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal("picture 1 64 48 26", await both.SeePictureAsync(pictures));
+            await both.PassAsync(50);
+        }
+
+        Assert.True(both.Server.CurrentMirroring!.Agreement.HasShown);
+        await DrawStrokeAsync(both);
+        Assert.Equal(WholeStroke, Assert.Single(both.Pen.Strokes));
+
+        if (endsOnIPad)
+            Assert.Equal("signalled true", (await both.TellAsync("stopMirroring")).Single());
+        else
+            both.Server.StopPictures();
+
+        await ReadToTheEndAsync(pictures);
+        await both.PassAsync(3_000);
+        Assert.False(both.Server.IsMirroring);
+        // The closed connection is what tells the app. No new offer follows.
+        Assert.Single(both.MirrorNotices);
+        await both.IsRefusedAsync("after the end");
+    }
+
+    /// <summary>Whatever was on its way, and then the close.</summary>
+    private static async Task ReadToTheEndAsync(ClientWebSocket socket)
+    {
+        var buffer = new byte[2_000];
+        try
+        {
+            while ((await socket.ReceiveAsync(buffer.AsMemory(), Listening.Patience())).MessageType
+                != WebSocketMessageType.Close)
+            {
+            }
+        }
+        catch (WebSocketException)
+        {
+            // Closed without a goodbye.
+        }
+    }
+
     [Fact(Explicit = true)]
     public async Task A_touch_ends_the_pause_of_mirroring()
     {
@@ -154,14 +208,15 @@ public sealed partial class SwiftCoreTests
     /// The markers of a baseline JPEG of 64 by 48 pixels, as in <c>MadeUpJpeg</c> of the Swift tests: the reader compares
     /// that size with the header's.
     /// </summary>
+    private static byte[] Jpeg =>
+    [
+        0xFF, 0xD8, 0xFF, 0xE0, 0, 7, .. "JFIF"u8, 0, 0xFF, 0xC0, 0, 11, 8, 0, 48, 0, 64, 1, 1, 0x11, 0, 0xFF, 0xD9,
+    ];
+
     private static byte[] Picture(byte view)
     {
-        byte[] jpeg =
-        [
-            0xFF, 0xD8, 0xFF, 0xE0, 0, 7, .. "JFIF"u8, 0, 0xFF, 0xC0, 0, 11, 8, 0, 48, 0, 64, 1, 1, 0x11, 0, 0xFF, 0xD9,
-        ];
-        var picture = new byte[PictureCodec.HeaderBytes + jpeg.Length];
-        _ = PictureCodec.Encode(new PictureHeader(view, 64, 48, 0, 0, 1, 1), jpeg, picture);
+        var picture = new byte[PictureCodec.HeaderBytes + Jpeg.Length];
+        _ = PictureCodec.Encode(new PictureHeader(view, 64, 48, 0, 0, 1, 1), Jpeg, picture);
         return picture;
     }
 
@@ -178,4 +233,3 @@ public sealed partial class SwiftCoreTests
         Assert.Equal(WholeStroke, both.Pen.Strokes[^1]);
     }
 }
-#endif

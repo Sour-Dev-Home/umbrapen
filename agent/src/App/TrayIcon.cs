@@ -6,9 +6,7 @@ namespace Umbrapen.App;
 /// <summary>The icon near the clock. It shows at a glance whether someone controls the pen (threat 12).</summary>
 internal sealed class TrayIcon : IDisposable
 {
-#if DEBUG
     internal const string ShowMyScreen = "Show my screen on the iPad";
-#endif
     private const int MaxTipLength = 63; // What NotifyIcon.Text takes in every version of Windows.
 
     private readonly WindowModel _model;
@@ -28,14 +26,13 @@ internal sealed class TrayIcon : IDisposable
         var menu = new ContextMenuStrip();
         menu.Items.Add("Open Umbrapen", null, (_, _) => open());
         menu.Items.Add(_pause);
-#if DEBUG
         if (model.OffersMirroring)
         {
             var show = new ToolStripMenuItem(ShowMyScreen, null, (_, _) => model.AskToMirror());
             menu.Items.Add(show);
             menu.Opening += (_, _) => show.Enabled = model.CanAskToMirror;
         }
-#endif
+
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit", null, (_, _) => quit());
         _icon = new NotifyIcon { ContextMenuStrip = menu, Visible = true };

@@ -18,9 +18,7 @@ internal static class Seeds
         Save(folder, "message", messages);
         Save(folder, "envelope", [.. packets.Select(OneStranger), .. messages.Select(OneSealed), ManySealed()]);
         Save(folder, "picture", [.. messages.Select(message => Pictures(message))]);
-#if DEBUG
         Save(folder, "tiles", Tiles());
-#endif
         Save(folder, "handshake", [.. packets.Select(OneStranger), .. Handshakes(noise)]);
         Save(folder, "pairing", [.. messages.Select(Paired), WholePairing()]);
         Save(folder, "session", [.. messages.Select(InSession), .. packets.Select(StrangerInSession), OrdinaryUse()]);
@@ -48,7 +46,6 @@ internal static class Seeds
     private static byte[] Pictures(byte[] message) =>
         new ScriptWriter().Raw(0, 0, 0).Bytes(message).Raw(0).Raw(0, 0, 0).Bytes(message).Raw(0).ToArray();
 
-#if DEBUG
     /// <summary>Each packet alone, and the sequences whose tiles lie on a canvas.</summary>
     private static byte[][] Tiles()
     {
@@ -67,7 +64,6 @@ internal static class Seeds
             return script.ToArray();
         }
     }
-#endif
 
     private static IEnumerable<byte[]> Handshakes(JsonNode noise)
     {

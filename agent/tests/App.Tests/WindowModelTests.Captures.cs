@@ -107,29 +107,6 @@ public sealed partial class WindowModelTests
         main.Close();
     }
 
-#if DEBUG
-    /// <summary>With the start option for mirroring, as before: out for the whole run.</summary>
-    private void AMirroringRunNeverLetsTheWindowBackIn()
-    {
-        _window.GoHome();
-        var main = new MainWindow(_window);
-        var handle = new WindowInteropHelper(main).EnsureHandle();
-        _world.NowMicros += 5_000 * World.Ms;
-
-        _window.AddDevice();
-        Assert.Equal(WindowPage.Code, _window.Page);
-        _window.GoHome();
-        _window.Captures.Frame(isOnScreen: true);
-        _window.Captures.Frame(isOnScreen: true);
-        _world.NowMicros += 500 * World.Ms;
-        Refresh();
-
-        Assert.Equal(0x11u, AffinityOf(handle));
-        main.IsQuitting = true;
-        main.Close();
-    }
-#endif
-
     private void SaysThatOthersMaySeeTheCode()
     {
         _window.GoHome();

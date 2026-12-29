@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Globalization;
 using System.Windows;
 using Umbrapen.Core.Pen;
@@ -182,4 +181,3 @@ public sealed class MadeUpScreensTests
         Assert.Equal(pixels.Top + pixels.Height, units.Bottom * scale, 0.01);
     }
 }
-#endif

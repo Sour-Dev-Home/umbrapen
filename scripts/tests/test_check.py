@@ -217,13 +217,13 @@ class CheckCommand(unittest.TestCase):
                         f'exit {code}\n', encoding="utf-8", newline="\n")
         stub.chmod(0o755)
 
-    def set_dotnet(self, failing: str = "none", core_tests: int = 8) -> None:
+    def set_dotnet(self, failing: str = "none", core_tests: int = 19, left_out: str = "Skipped: 0, Not Run: 0") -> None:
         """A stub dotnet that logs its folder and arguments, and fails for one subcommand."""
         stub = self.bin / "dotnet"
         stub.write_text('#!/usr/bin/env bash\n'
                         'echo "${PWD##*/}|$*" >> "${0%/*}/dotnet.txt"\n'
                         '[ -z "${UMBRAPEN_CORE_CLIENT-}" ] || cp "$UMBRAPEN_CORE_CLIENT" "${0%/*}/core.txt"\n'
-                        f'[ "$1" != exec ] || echo "   Umbrapen.Network.Tests  Total: {core_tests}"\n'
+                        f'[ "$1" != exec ] || echo "   Umbrapen.Network.Tests  Total: {core_tests}, Errors: 0, Failed: 0, {left_out}, Time: 1s"\n'
                         f'[ "$1" != {failing} ]\n', encoding="utf-8", newline="\n")
         stub.chmod(0o755)
 
@@ -457,7 +457,7 @@ class CheckCommand(unittest.TestCase):
         self.make_passing_repo()
         self.write("scripts/guards/check_sources.py", "raise SystemExit(1)\n")
         self.assert_failed_step("full", "source headers")
-        self.assertEqual(len(self.dotnet_calls()), 14)
+        self.assertEqual(len(self.dotnet_calls()), 16)
 
     def test_a_failing_test_of_a_release_fails_the_agent_stage(self):
         self.make_passing_repo()
@@ -782,7 +782,7 @@ class CheckCommand(unittest.TestCase):
         self.assertTrue((self.tmp / ".build").is_dir())
         self.assertEqual(self.pnpm_calls(), [])
 
-    CORE_TESTS = ("exec tests/Network.Tests/bin/Debug/net10.0/Umbrapen.Network.Tests.dll -explicit only"
+    CORE_TESTS = ("exec tests/Network.Tests/bin/{}/net10.0/Umbrapen.Network.Tests.dll -explicit only"
                   " -class Umbrapen.Network.Tests.SwiftCore.SwiftCoreTests")
 
     def subcommands(self) -> list[str]:
@@ -793,17 +793,27 @@ class CheckCommand(unittest.TestCase):
         code, out = self.run_check("swift")
         self.assertEqual(code, 0, out)
         self.assertIn("ok    swift: the core against the agent", out)
+        self.assertIn("ok    swift: the core against a release's agent", out)
         calls = self.dotnet_calls()
-        self.assertEqual(self.subcommands(), ["restore", "build", "exec"])
+        self.assertEqual(self.subcommands(), ["restore", "build", "exec", "build", "exec"])
         self.assertIn("--locked-mode", calls[0])
-        self.assertIn(" tests/Network.Tests/", calls[1])
-        self.assertTrue(calls[2].startswith(f"agent|{self.CORE_TESTS}"), calls[2])
+        self.assertEqual(["-c Release" in call for call in calls[1::2]], [False, True])
+        for build, run, kind in zip(calls[1::2], calls[2::2], ("Debug", "Release"), strict=True):
+            self.assertIn(" tests/Network.Tests/", build)
+            self.assertTrue(run.startswith(f"agent|{self.CORE_TESTS.format(kind)}"), run)
 
     def test_a_full_run_builds_the_agent_once(self):
         self.make_passing_repo()
         self.assertEqual(self.run_check("full")[0], 0)
-        self.assertEqual(self.subcommands(),
-                         ["restore", "format", "build", "test", "build", *["build", "test"] * 4, "exec"])
+        # The last build has nothing left to do, unless the one before it failed.
+        self.assertEqual(self.subcommands(), ["restore", "format", "build", "test", "build", *["build", "test"] * 4,
+                                              "exec", "build", "exec"])
+
+    def test_the_core_never_meets_an_older_release(self):
+        self.make_passing_repo()
+        self.first_in("dotnet", '[[ "$*" != build*Release* ]] || { echo "|build" >> "${0%/*}/dotnet.txt"; exit 1; }')
+        self.assert_failed_step("swift", "agent: a release's build for the core")
+        self.assertEqual(self.subcommands(), ["restore", "build", "exec", "build"])
 
     def test_the_core_runs_in_a_container_that_can_change_nothing(self):
         self.make_passing_repo()
@@ -840,8 +850,17 @@ class CheckCommand(unittest.TestCase):
 
     def test_a_renamed_core_test_is_not_a_pass(self):
         self.make_passing_repo()
-        self.set_dotnet(core_tests=0)
-        self.assert_failed_step("swift", "swift: the core against the agent")
+        # None at all, and one fewer than there are.
+        for left in (0, 18):
+            self.set_dotnet(core_tests=left)
+            with self.subTest(left):
+                for step in ("swift: the core against the agent", "swift: the core against a release's agent"):
+                    self.assert_failed_step("swift", step)
+        # xunit's total counts those that didn't run too.
+        for left_out in ("Skipped: 1, Not Run: 0", "Skipped: 0, Not Run: 1", "Skipped: 0"):
+            self.set_dotnet(left_out=left_out)
+            with self.subTest(left_out):
+                self.assert_failed_step("swift", "swift: the core against the agent")
 
     def test_after_a_failed_agent_build_the_core_never_meets_the_old_one(self):
         self.make_passing_repo()
@@ -870,7 +889,9 @@ class CheckCommand(unittest.TestCase):
                         encoding="utf-8", newline="\n")
         self.assert_failed_step("swift", "swift: the core against the agent")
         name = self.core_container()
-        self.assertEqual([c for c in self.docker_calls() if c.startswith("rm ")], [f"rm --force {name}"])
+        # One for each kind of the agent's build, the last one for a release's.
+        removed = [c for c in self.docker_calls() if c.startswith("rm ")]
+        self.assertEqual((len(set(removed)), removed[1:]), (2, [f"rm --force {name}"]))
         # By chance and not by the shell's number, which another shell on the same Docker can have too.
         for each in (first, name):
             self.assertRegex(each, r"^umbrapen-core-client-[0-9a-f]{32}$")
@@ -1146,7 +1167,7 @@ class CheckCommand(unittest.TestCase):
         self.assertEqual(self.run_check("full")[0], 0)
         calls = self.subcommands()
         self.assertIn("swift-tested", calls)
-        self.assertEqual((calls[-1], calls.count("exec")), ("exec", 1))
+        self.assertEqual((calls[-3:], calls.count("exec")), (["exec", "build", "exec"], 2))
 
     def test_no_test_of_the_agent_runs_in_a_full_check_when_one_names_the_capture(self):
         self.make_passing_repo()
@@ -1469,13 +1490,13 @@ class Fuzzer(unittest.TestCase):
             self.assertEqual(len(mounts), 1)
             self.assertRegex(mounts[0], r"/\.build/fuzz/[0-9-]+/\w+:/out$")
 
-    def test_a_release_has_no_tiles_to_run(self):
+    def test_a_release_runs_the_same_targets(self):
         self.make_project()
         code, out = self.run_script("scripts/fuzz.sh", "--release")
         self.assertEqual(code, 0, out)
         runs = [call for call in self.docker_calls() if call.startswith("run ")]
         self.assertEqual([re.search(r"run\.sh fuzz (\w+) ", run)[1] for run in runs],
-                         ["message", "envelope", "picture", "handshake", "pairing", "session"])
+                         ["message", "envelope", "picture", "handshake", "pairing", "session", "tiles"])
 
     def test_one_failing_target_fails_the_run_and_the_others_still_run(self):
         self.make_project(failing="fuzz envelope 60")
@@ -1492,7 +1513,7 @@ class Fuzzer(unittest.TestCase):
     def test_a_wrong_argument_builds_nothing(self):
         self.make_project()
         for args in (("everything",), ("--seconds", "0"), ("--seconds",), ("--replay", "message"),
-                     ("--reduce", "message", "missing"), ("--fast",), ("--release", "tiles")):
+                     ("--reduce", "message", "missing"), ("--fast",)):
             with self.subTest(args=args):
                 self.assertEqual(self.run_script("scripts/fuzz.sh", *args)[0], 2)
         self.assertEqual(self.docker_calls(), [])

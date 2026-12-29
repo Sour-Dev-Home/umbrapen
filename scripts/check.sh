@@ -214,7 +214,7 @@ agent_steps() {
   fi
   agent_built=1
   step "agent: tests" agent_dotnet test --solution Umbrapen.slnx --no-build
-  # A release is built and searched: it holds mirroring's inner parts, and nothing may start them (ADR 0016).
+  # A release is built and searched: it may offer mirroring only with the question, the sign and the rest of it (ADR 0016).
   step "agent: release build" agent_dotnet build src/App/Umbrapen.App.csproj -c Release --no-restore -m:4 -nodeReuse:false
   if [ "$last_failed" -eq 0 ]; then
     step "agent: what a release holds" "$py" scripts/guards/check_release.py
@@ -229,7 +229,7 @@ agent_steps() {
 release_tests() {
   local name project least
   for name in Core Session Network App; do
-    case "$name" in Core) least=940 ;; Session) least=950 ;; Network) least=340 ;; App) least=780 ;; esac
+    case "$name" in Core) least=940 ;; Session) least=950 ;; Network) least=480 ;; App) least=920 ;; esac
     project="tests/$name.Tests/Umbrapen.$name.Tests.csproj"
     step "agent: a release's tests built, $name" agent_dotnet build "$project" -c Release --no-restore -m:4 -nodeReuse:false
     if [ "$last_failed" -eq 0 ]; then
@@ -500,18 +500,23 @@ core_client_command() {
     "$swift_image" timeout --signal=KILL 180 /build/debug/CoreClient
 }
 
+# The argument is the kind of build of the agent: Debug or Release. Both have the same tests, and each must run them all:
+# raise the number with the tests, and lower it only for tests that were removed on purpose.
 core_tests() {
-  local said left code=0
+  local said left ran least=19 code=0
   core_client="$(random_name umbrapen-core-client)" || return 1
   core_client_command > "$core_command" || return 1
   # Without `dotnet test`, whose child processes would outlive the time limit.
   said="$(UMBRAPEN_CORE_CLIENT="$core_command" agent_in_time exec \
-    tests/Network.Tests/bin/Debug/net10.0/Umbrapen.Network.Tests.dll \
+    "tests/Network.Tests/bin/$1/net10.0/Umbrapen.Network.Tests.dll" \
     -explicit only -class Umbrapen.Network.Tests.SwiftCore.SwiftCoreTests -noLogo)" || code=1
   printf '%s\n' "$said"
   # Without a test of that name it says "Total: 0" and exits with 0.
-  if ! grep -q 'Total: [1-9]' <<< "$said"; then
-    echo "no test ran"
+  ran=0
+  # The total also counts those that were skipped or didn't run, so none may be.
+  if [[ $said =~ Total:\ ([0-9]+),.*Skipped:\ 0,\ Not\ Run:\ 0, ]]; then ran="${BASH_REMATCH[1]}"; fi
+  if [ "$ran" -lt "$least" ]; then
+    echo "too few tests ran, or one was left out: $ran of $least"
     code=1
   fi
   left="$(docker ps --all --quiet --filter "name=$core_client")" || return 1
@@ -527,15 +532,16 @@ core_tests() {
 # The variable is for this script's own tests.
 agent_in_time() { (cd agent && timeout --kill-after=10 "${UMBRAPEN_CORE_SECONDS:-240}" dotnet "$@"); }
 
-# The Swift core against the agent (docs/native-app-plan.md, step 4). In a full run the agent is built already.
+# The Swift core against the agent (docs/native-app-plan.md, step 4), and against what a release has of it
+# (docs/release-listener-plan.md, step 17). In a full run the agent is built already.
 core_steps() {
+  local project=tests/Network.Tests/Umbrapen.Network.Tests.csproj
   # Without a build of the core there is nothing to run, and its failed or skipped step has said so.
   if [ "$swift_built" -eq 0 ]; then return; fi
   if [ "$agent_built" -eq 0 ] && [ "$stage" = swift ]; then
     agent_restore
     if [ "$last_failed" -eq 0 ]; then
-      step "agent: build for the core" agent_dotnet build tests/Network.Tests/Umbrapen.Network.Tests.csproj \
-        --no-restore -m:4 -nodeReuse:false
+      step "agent: build for the core" agent_dotnet build "$project" --no-restore -m:4 -nodeReuse:false
     fi
     if [ "$last_failed" -eq 0 ]; then agent_built=1; fi
   fi
@@ -543,7 +549,10 @@ core_steps() {
     echo "skip  swift: the core against the agent (the agent wasn't built)"
     return
   fi
-  step "swift: the core against the agent" core_tests
+  step "swift: the core against the agent" core_tests Debug
+  # After a full run's own build there is nothing left to do here. It makes sure that no older build is met.
+  step "agent: a release's build for the core" agent_dotnet build "$project" -c Release --no-restore -m:4 -nodeReuse:false
+  if [ "$last_failed" -eq 0 ]; then step "swift: the core against a release's agent" core_tests Release; fi
 }
 
 hooks_installed() {

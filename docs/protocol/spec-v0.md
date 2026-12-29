@@ -78,7 +78,7 @@ altitude f32, azimuth f32, hover_z f32, phase u8, flags u8, update_index u32`.
 
 **Values:**
 - `caps` bits, from bit 0: hover, angles, coalesced, predicted, estimates, squeeze, double-tap, own pen feel, takes tiles.
-  No client sets bit 8 yet (§5, "Tiles").
+  Only the maintainer's test builds of the app set bit 8 so far (§5, "Tiles").
 - **`caps` bit 7, own pen feel:** the client changes the pressure itself before it sends it, and a pressure of 0 is its
   word for "too light to draw" (§4 rule 9, [ADR 0017](../adr/0017-adjustable-pressure-curve.md)). The first `Hello` of a
   session decides it for all of the session. The web page never sets it. No agent puts anything on the pressure any more;
@@ -545,10 +545,10 @@ The view is the part of the main monitor that the iPad covers
 
 ### Mirroring
 
-The wire format of [ADR 0016](../adr/0016-live-mirroring.md). **Built so far (step 4): development builds only, behind
+The wire format of [ADR 0016](../adr/0016-live-mirroring.md). **Built so far (step 4): in development builds, behind
 a start option of the agent: `--mirror-test` for made-up pictures, `--mirror-screen` for the real screen, run by the
 maintainer once on 2026-12-23, who reports that mirroring works; the steps by hand have no other answer yet.** A release
-has no `/mirror`.
+asks the question without an option, and has the same `/mirror` for the real screen (since 2026-12-29).
 A `PictureShown` that arrives in a pen session, and a `MirrorOffer`
 that reaches the agent, are dropped, like a message that can't be read. The agreement, the limits in time and every end
 of a mirroring are in the ADR.
@@ -560,7 +560,9 @@ of a mirroring are in the ADR.
   is open, for a minute at most, the pen is lifted and its input dropped. For the offers after a lost connection see
   "Going on" below.
 - `/mirror` on the listener's own port, with the checks of `/pen`, answers 404 unless an offer waits for its
-  connection. A connection's first packet is charged to the budgets of the unproven; one that isn't accepted, or none
+  connection, the request comes from the address that the pen session's last valid packet came from, and the last
+  finished check of the port (§6) is at most 5 s old. So a client opens it over the same network as the pen's
+  connection. The last of the three also holds when the first packet arrives. A connection's first packet is charged to the budgets of the unproven; one that isn't accepted, or none
   within the proof time (§6), closes it. An offer that nobody takes ends after 10 s.
 - **At most 2 packets are on their way,** keep-alives included; pictures at most 60 a second; a keep-alive after 1 s
   without a packet. `shown` must be 0 and then exactly one higher each time, never above what was sent; anything else
@@ -575,7 +577,7 @@ of a mirroring are in the ADR.
   the view. Without a view the client doesn't show it.
 - **Pause:** after 10 minutes without a touch the agent captures nothing, sends "paused" (below) at once and then every
   second, and neither pictures nor keep-alives. The client wipes the last picture, doesn't only cover it, and only
-  then answers. **A touch in the next hour goes on** on the same connection; after that hour it ends. A touch is a fresh
+  then answers. **A touch in the next 10 minutes goes on** on the same connection; after them it ends. A touch is a fresh
   `MirrorSignal` of kind 1, which the client sends for each finger or Pencil that goes down on its surface or bar, or a
   fresh `PenFrame` with a real sample that is `Down`, that the agent followed and that Windows took. Hovering, a contact
   that rests, a `ToolEvent`, pongs and answers aren't. The agent alone counts the time.
@@ -665,10 +667,10 @@ keep-alive or "paused", each one higher.
 
 ### Tiles
 
-**No client in use takes it yet.** A development build of the agent sends this to a client that says it takes tiles
-([ADR 0023](../adr/0023-pictures-in-tiles.md), step 3). The iPad app's code for it is written (step 4), but hasn't run on an iPad. A
-release's agent has none of it, but for reading the longer header and for the name of `caps` bit 8 (`Hello.TakesTiles` and
-`CanTakeTiles`), which nothing there asks for. Until an app with it is in use, it may change.
+**Only the maintainer's test builds of the app take it so far.** The agent sends this to a client that says it takes tiles, by `caps` bit 8
+([ADR 0023](../adr/0023-pictures-in-tiles.md), steps 3 and 4), in a development build and, since 2026-12-29, in a release too. Step 4's
+checks by hand were fine on 2026-12-29 with a development build, and are repeated with a release before anyone gets one (0023,
+"Before any release has tiles"). Until an app with it is in use by others, it may change.
 
 The *canvas* is the lasting picture that the client keeps of a view. A *tile* is a square of its grid. A *piece* is a rectangle of
 whole tiles, compressed by itself. A *whole picture* is a type 1 with a `view` that isn't 0.

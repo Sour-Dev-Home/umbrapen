@@ -7,7 +7,7 @@ namespace Umbrapen.Session.Sessions;
 
 /// <summary>
 /// Where a mirroring's pictures come from: made up, or the screen (ADR 0016). Made for one agreed monitor and used
-/// by one thread, but for <see cref="Clear"/>. Only the screen in a release, where nothing makes one yet.
+/// by one thread, but for <see cref="Clear"/>. Only the screen in a release.
 /// </summary>
 internal interface IPictureSource : IDisposable
 {
@@ -117,7 +117,10 @@ internal interface IPictureSource : IDisposable
 /// </summary>
 internal interface INamedPictureSource : IPictureSource
 {
-    /// <summary>A sentence for the question on the PC.</summary>
+    /// <summary>
+    /// The first text of the question on the PC. It also has to say that whoever holds the iPad can control this PC:
+    /// the question says that nowhere else.
+    /// </summary>
     static abstract string WhatItShows { get; }
 
     /// <summary>

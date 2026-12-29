@@ -1,14 +1,10 @@
-#if DEBUG
 using Umbrapen.Core;
 using Umbrapen.Core.Pen;
 using Umbrapen.Session.Sessions;
 
 namespace Umbrapen.App;
 
-/// <summary>
-/// The window's part in mirroring (ADR 0016, step 3), in development builds only: the question, and what the sign
-/// needs.
-/// </summary>
+/// <summary>The window's part in mirroring (ADR 0016, step 3): the question, and what the sign needs.</summary>
 internal sealed partial class WindowModel
 {
     // ADR 0015, "The question on the PC": longer than for a pairing, because this gives more away.
@@ -49,16 +45,12 @@ internal sealed partial class WindowModel
     // Since when the sign has had a fault that may pass, or null.
     private long? _signFaultUs;
 
-    /// <summary>
-    /// Keeps the window out of pictures of the screen; false when Windows refused. The window sets it. Without it
-    /// mirroring doesn't start, because the window shows the pairing code and the questions.
-    /// </summary>
-    public Func<bool> KeepsOutOfCaptures { private get; set; } = () => false;
-
     /// <summary>The question must be seen: the window comes to the front, wherever it was.</summary>
     public event Action? NeedsAttention;
 
-    /// <summary>Whether the start option was given.</summary>
+    /// <summary>
+    /// Whether mirroring was turned on at the start (<see cref="AgentWiring.TurnOnMirroring"/>). It doesn't change after that.
+    /// </summary>
     public bool OffersMirroring => _server.Pictures is not null;
 
     /// <summary>Whether the question could be asked now.</summary>
@@ -76,11 +68,19 @@ internal sealed partial class WindowModel
     /// <summary>What the pictures show, in the words of their source.</summary>
     public string WhatPicturesShow => _server.WhatPicturesShow;
 
-    /// <summary>Whether the question was on the screen long enough for a yes to be meant.</summary>
+    /// <summary>
+    /// Whether the question was on the screen long enough for a yes to be meant, and the end of its warning in view.
+    /// </summary>
     public bool MayShowMonitor { get; private set => Set(ref field, value); }
 
-    /// <summary>The name of the iPad that the question is about, which the device chose.</summary>
+    /// <summary>The iPad that the question is about: <see cref="MirrorOwnName"/> and <see cref="MirrorNumber"/>.</summary>
     public string MirrorName { get; private set => Set(ref field, value); } = "";
+
+    /// <summary>The name that the iPad chose.</summary>
+    public string MirrorOwnName { get; private set => Set(ref field, value); } = "";
+
+    /// <summary>Our own "(2)", which tells it from another iPad with the same name, or nothing.</summary>
+    public string MirrorNumber { get; private set => Set(ref field, value); } = "";
 
     /// <summary>The monitor that a yes agrees to show, in words.</summary>
     public string MirrorArea { get; private set => Set(ref field, value); } = "";
@@ -101,9 +101,11 @@ internal sealed partial class WindowModel
         var fromUs = _clock.NowMicros;
         if (!CanAskToMirror || !MayChangeAccess(PenGuard.PutItDown))
             return;
+        // The window goes out last, so that no other refusal has to let it back in. It holds the code and the questions, so
+        // without that nobody is asked.
         Notice = PauseShortcut is null ? NeedsShortcut
-            : !KeepsOutOfCaptures() ? NotKeptOut
             : _server.Reach is null ? NoReach
+            : !Captures.TryKeepOutForMirroring() ? NotKeptOut
             : null;
         if (Notice is not null)
             return;
@@ -111,12 +113,16 @@ internal sealed partial class WindowModel
         Guard.WasBusy(fromUs);
         if (_mirrorQuestion is null)
         {
+            // Now, so that the frames that show the notice already count.
+            Captures.MirroringIsOver();
             Notice ??= CannotMirror;
             return;
         }
 
-        MirrorName = Devices.FirstOrDefault(IsConnectedNow)?.Name ?? "";
+        var row = Devices.FirstOrDefault(IsConnectedNow);
+        (MirrorName, MirrorOwnName, MirrorNumber) = (row?.Name ?? "", row?.OwnName ?? "", row?.Number ?? "");
         MirrorArea = InWords(_mirrorQuestion.Agreed);
+        WarningIsNew();
         Reappeared();
         Page = WindowPage.MirrorQuestion;
     }
@@ -181,6 +187,16 @@ internal sealed partial class WindowModel
         if (_mirrorQuestion is not { } question)
             return;
         var fromUs = _clock.NowMicros;
+        // Up to a minute after the first time, and the last moment before the iPad may see anything.
+        if (!Captures.TryKeepOutForMirroring())
+        {
+            // Which answers no.
+            GoHome();
+            FollowMirroring();
+            Notice = NotKeptOut;
+            return;
+        }
+
         (_yesUs, _mirrorQuestion) = (null, null);
         var isOffered = false;
         EndSession(() => isOffered = _server.AnswerMirroring(question, show: true));
@@ -254,7 +270,7 @@ internal sealed partial class WindowModel
 
     private bool IsConnectedNow(DeviceRow device) => device.KeyId.Span.SequenceEqual(_server.Status.ConnectedKeyId);
 
-    partial void FollowMirroring()
+    private void FollowMirroring()
     {
         // The server closed it: a minute went by, or something came that would have ended mirroring.
         if (Page == WindowPage.MirrorQuestion && !_server.IsAskingToMirror)
@@ -274,11 +290,13 @@ internal sealed partial class WindowModel
         _signSaysSeen = saysSeen;
         IsMirroring = _yesUs is not null || _server.IsMirroring;
         CanAskToMirror = OffersMirroring && IsConnected && !IsPaused && !IsMirroring;
-        MayShowMonitor = Page == WindowPage.MirrorQuestion && _yesUs is null
-            && _clock.NowMicros - _askedUs >= ReadFirstUs;
+        FollowWarning();
+        // The question can be there before its page is, and a yes after that page is gone.
+        if (_mirrorQuestion is null && Page != WindowPage.MirrorQuestion && !IsMirroring)
+            Captures.MirroringIsOver();
     }
 
-    partial void CancelMirrorQuestion()
+    private void CancelMirrorQuestion()
     {
         _yesUs = null;
         if (_mirrorQuestion is not { } question)
@@ -287,4 +305,3 @@ internal sealed partial class WindowModel
         _server.AnswerMirroring(question, show: false);
     }
 }
-#endif

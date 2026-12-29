@@ -18,7 +18,7 @@ public abstract record Message(uint Seq)
 
         public bool HasOwnPenFeel => (Capabilities & OwnPenFeel) != 0;
 
-        /// <summary>No client sets it yet. One without it must never get tiles: it would answer them and show nothing.</summary>
+        /// <summary>A client without it must never get tiles: it would answer them and show nothing.</summary>
         public bool CanTakeTiles => (Capabilities & TakesTiles) != 0;
     }
 
@@ -92,7 +92,7 @@ public abstract record Message(uint Seq)
 
     /// <summary>
     /// The keys of one mirroring, one per direction (spec-v0 §5, "Mirroring"). <c>ToString</c> doesn't show the bytes,
-    /// so it is safe in a log by mistake. Only a development build sends it (ADR 0016, step 2).
+    /// so it is safe in a log by mistake. Sent only after a yes on the PC (ADR 0016).
     /// </summary>
     public sealed record MirrorOffer(uint Seq, uint Mirroring, ReadOnlyMemory<byte> AgentKey, ReadOnlyMemory<byte> ClientKey)
         : Message(Seq);
@@ -102,7 +102,7 @@ public abstract record Message(uint Seq)
 
     /// <summary>
     /// In the pen session: a touch on the iPad while a mirroring runs or is paused, or its end by the iPad. It starts
-    /// nothing. Only a development build acts on it.
+    /// nothing.
     /// </summary>
     public sealed record MirrorSignal(uint Seq, ulong TimeUs, MirrorSignalKind Kind) : Message(Seq);
 

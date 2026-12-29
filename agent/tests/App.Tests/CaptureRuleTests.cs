@@ -129,16 +129,76 @@ public sealed class CaptureRuleTests
     }
 
     [Fact]
-    public void With_mirroring_the_window_never_comes_back()
+    public void Mirroring_keeps_the_window_out_on_every_page_until_it_is_over()
     {
-        _rule.Always = true;
+        Assert.True(_rule.TryKeepOutForMirroring());
+        foreach (var page in Enum.GetValues<WindowPage>())
+        {
+            _rule.Shows(page);
+            DrawnAndAWhileLater();
+            Assert.False(_rule.AwaitsFrames);
+        }
 
+        Assert.DoesNotContain(false, _asked);
+        _asked.Clear();
+        var wanted = 0;
+        _rule.FramesWanted = () => wanted++;
+
+        _rule.MirroringIsOver();
+        _rule.MirroringIsOver();
+
+        // The page stays the same, so nothing else would tell the window to say when it has drawn.
+        Assert.Equal((1, true), (wanted, _rule.AwaitsFrames));
+        Later(10_000);
+        Assert.Empty(_asked);
+        DrawnAndAWhileLater();
+        Assert.Equal([false], _asked);
+    }
+
+    [Fact]
+    public void Mirroring_that_begins_in_the_half_second_after_a_code_keeps_the_window_out()
+    {
         _rule.Shows(WindowPage.Code);
         _rule.Shows(WindowPage.Home);
+        DrawFrames();
+        Later(499);
+
+        Assert.True(_rule.TryKeepOutForMirroring());
+        Later(1);
         DrawnAndAWhileLater();
 
-        Assert.False(_rule.AwaitsFrames);
-        Assert.Equal([true], _asked);
+        Assert.Equal([true, true], _asked);
+    }
+
+    [Fact]
+    public void The_window_comes_back_only_when_neither_reason_holds()
+    {
+        _rule.FramesWanted = () => Assert.Fail("The code still shows.");
+        Assert.True(_rule.TryKeepOutForMirroring());
+        _rule.Shows(WindowPage.Code);
+
+        _rule.MirroringIsOver();
+        DrawnAndAWhileLater();
+        Assert.DoesNotContain(false, _asked);
+
+        _rule.Shows(WindowPage.Home);
+        DrawnAndAWhileLater();
+        Assert.False(_asked[^1]);
+    }
+
+    [Fact]
+    public void A_refusal_to_keep_it_out_is_told_and_what_was_coming_back_comes_back()
+    {
+        _rule.Shows(WindowPage.Code);
+        _rule.Shows(WindowPage.Home);
+        DrawFrames();
+        _windowsAgrees = false;
+
+        Assert.False(_rule.TryKeepOutForMirroring());
+
+        _windowsAgrees = true;
+        Later(500);
+        Assert.Equal([true, true, false], _asked);
     }
 
     private void DrawFrames()

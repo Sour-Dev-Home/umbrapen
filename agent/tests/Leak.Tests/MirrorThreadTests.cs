@@ -28,7 +28,7 @@ public sealed class MirrorThreadTests : IDisposable
     private readonly byte[] _packet = new byte[PictureChannel.MaxFromAgentBytes];
     private readonly byte[] _inside = new byte[PictureCodec.MaxBytes];
     private readonly LoopbackPort _port;
-    private readonly TestClient _pen = new(LoopbackPort.Id, LoopbackPort.Key);
+    private readonly TestClient _pen = new(LoopbackPort.Id, LoopbackPort.Key) { RemoteAddress = LoopbackPort.IPad };
     private FakeDesktop? _desktop;
     private ScreenPictures? _pictures;
     private uint _shown;
