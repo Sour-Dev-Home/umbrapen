@@ -102,8 +102,16 @@ internal sealed class MirroredIPad : IDisposable
         _connection = new object();
         _answered = 0;
         Assert.True(Mirroring.TryReceive(Shown(0), _connection));
+        if (!KeepsPlace)
+            Mirroring.PlaceIsBack(_connection);
         return offer;
     }
+
+    /// <summary>The picture connections opened from now on keep their place at the listener, until the test gives it back.</summary>
+    public bool KeepsPlace { get; set; }
+
+    /// <summary>The connection that took the newest offer.</summary>
+    public object Connection => _connection;
 
     /// <summary>Whether the PC sends this content and the iPad has answered it.</summary>
     public bool Sends(byte content, bool answers = true)

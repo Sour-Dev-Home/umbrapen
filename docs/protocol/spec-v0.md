@@ -587,7 +587,9 @@ of a mirroring are in the ADR.
   its stroke counts. The client also keeps contacts that begin while it is dark for itself.
 - **Going on:** when the pen session is lost (silent for 3 s, or replaced by a new one of the same `key_id`), or the picture
   connection alone, the agent goes on for a minute. As soon as the same `key_id` has a session that said `Hello`, it
-  sends a **new offer,** with a new number and new keys, at most one a second. The minute ends when the client has answered
+  sends a **new offer,** with a new number and new keys, at most one a second. It first waits until the lost picture
+  connection no longer counts among those of its address (§6), for 3 s at most, so that the client's next one isn't
+  refused for lack of a place. Only a connection that took an offer is waited for. The minute ends when the client has answered
   a picture or "paused"; a new session or an accepted offer alone doesn't stop it or start it again, and no connection
   counts as a touch. Until that answer, or the end, the agent also drops all pen input, taps, `ToolEvent`s and
   `WantedView`s. A mirroring that never showed a picture doesn't go on. **A page that is hidden** wipes the picture and

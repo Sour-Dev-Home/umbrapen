@@ -1,9 +1,7 @@
-using System.Collections;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.WebSockets;
-using System.Reflection;
 using Umbrapen.Core;
 using Umbrapen.Core.Pen;
 using Umbrapen.Core.Protocol;
@@ -114,6 +112,76 @@ public sealed partial class MirrorSocketTests
     }
 
     /// <summary>
+    /// Then the pictures alone are lost, while dead pens hold the other places and the old pictures' thread takes its time.
+    /// An offer before that has ended would be refused, and the iPad doesn't ask twice.
+    /// </summary>
+    [Fact]
+    public async Task A_third_drop_of_the_pictures_alone_is_offered_only_when_the_lost_ones_have_given_their_place_back()
+    {
+        using var desk = new Desk();
+        using var mayEnd = new ManualResetEventSlim();
+        await desk.ConnectAsync();
+        desk.SayYes();
+        await desk.TakeOfferAsync();
+        await desk.SeePictureAsync();
+        var agreement = desk.Mirroring.Agreement;
+        var sinceSilent = Stopwatch.StartNew();
+        for (var drop = 1; drop <= 2; drop++)
+        {
+            await desk.LoseAllAsync(isSilent: true);
+            await desk.ConnectAsync();
+            await desk.TakeOfferAsync();
+            await desk.SeePictureAsync();
+        }
+
+        desk.AtThreadsEnd = () => mayEnd.Wait(TimeSpan.FromSeconds(30));
+        await desk.LosePicturesAsync(isSilent: false);
+        // With the 1.2 s that taking an offer may pass, still under the 3 s after which the PC no longer waits.
+        await desk.StayAsync(1_500);
+        // The mirroring is over, and its connection still counts.
+        var answer = await desk.AskForPlaceAsync();
+        Assert.True(sinceSilent.Elapsed < new ListenerLimits().IdleTimeout, "This PC is too slow to try this.");
+        Assert.StartsWith(NoPlace, answer);
+        Assert.Null(desk.Server.CurrentMirroring);
+        Assert.False(await desk.DrawsAsync());
+
+        mayEnd.Set();
+        await desk.TakeOfferAsync();
+        await desk.SeePictureAsync();
+
+        Assert.True(await desk.DrawsAsync());
+        Assert.Same(agreement, desk.Mirroring.Agreement);
+        Assert.Equal([LogEvent.ScreenStarted], desk.ScreenEvents);
+    }
+
+    /// <summary>A thread that hangs keeps its place for good. The PC waits 3 s for it, and then offers all the same.</summary>
+    [Fact]
+    public async Task Lost_pictures_that_hang_keep_the_next_ones_away_for_three_seconds()
+    {
+        using var desk = new Desk();
+        using var mayEnd = new ManualResetEventSlim();
+        await desk.ConnectAsync();
+        desk.SayYes();
+        await desk.TakeOfferAsync();
+        await desk.SeePictureAsync();
+        await desk.StayAsync(2_000);
+        desk.AtThreadsEnd = () => mayEnd.Wait(TimeSpan.FromSeconds(30));
+        await desk.LosePicturesAsync(isSilent: false);
+        desk.Server.Tick();
+
+        await desk.StayAsync(2_900);
+        Assert.Null(desk.Server.CurrentMirroring);
+        await desk.StayAsync(100);
+        Assert.NotNull(desk.Server.CurrentMirroring);
+
+        await desk.TakeOfferAsync();
+        await desk.SeePictureAsync();
+        Assert.True(await desk.DrawsAsync());
+        Assert.False(mayEnd.IsSet);
+        mayEnd.Set();
+    }
+
+    /// <summary>
     /// The minute begins with the first drop, and only a picture that the iPad has shown ends it. Taking an offer doesn't.
     /// </summary>
     [Theory]
@@ -166,9 +234,6 @@ public sealed partial class MirrorSocketTests
         private PictureChannel _channel = null!;
         private uint _answers;
 
-        // Dead ones that the PC doesn't know of yet.
-        private int _silentPens;
-
         // The newest one that nobody has taken yet.
         private Message.MirrorOffer? _offer;
 
@@ -176,10 +241,20 @@ public sealed partial class MirrorSocketTests
         {
             Server.Happened = _happened.Enqueue;
             Server.EnableMirroring(
-                _ => new FakePictures(), () => _listening.World.Reach, signSaysSeen: null);
+                _ =>
+                {
+                    var pictures = new FakePictures { AtThreadsEnd = () => AtThreadsEnd?.Invoke() };
+                    pictures.OpenHere();
+                    return pictures;
+                },
+                () => _listening.World.Reach,
+                signSaysSeen: null);
             // Past the first second, during which nothing is offered.
             Later(2_000);
         }
+
+        /// <summary>The last call of every pictures' thread, while its connection still has its place.</summary>
+        public Action? AtThreadsEnd { get; set; }
 
         public SessionServer Server => _listening.Server;
 
@@ -201,6 +276,16 @@ public sealed partial class MirrorSocketTests
             }
         }
 
+        /// <summary>As <see cref="Later"/>, with a pen that is still there.</summary>
+        public async Task StayAsync(long ms)
+        {
+            for (var left = ms; left > 0; left -= 100)
+            {
+                Later(Math.Min(left, 100));
+                await SayAliveAsync();
+            }
+        }
+
         public async Task ConnectAsync()
         {
             _offer = null;
@@ -218,14 +303,18 @@ public sealed partial class MirrorSocketTests
             // An offer comes at most once a second, and a second after a session that may still be there.
             for (var i = 0; i < 12 && Server.CurrentMirroring is not { CanBind: true }; i++)
                 Later(100);
+            // Nor before the lost pictures have given their place back, on other threads and in real time. The made-up clock
+            // waits for that.
+            await Listening.Eventually(() =>
+            {
+                Server.Tick();
+                return Server.CurrentMirroring is { CanBind: true };
+            });
             var offer = _offer ?? await PenSaysAsync<Message.MirrorOffer>();
             _offer = null;
             _channel = PictureChannel.ForClient(offer.Mirroring, offer.AgentKey.Span, offer.ClientKey.Span);
             _channels.Add(_channel);
             _answers = 0;
-            // The lost pictures' place is given back on other threads. After a new pen session the PC offers nothing for a
-            // second, which is time enough. Here that second is made up and passes at once, so this waits for the place.
-            await Listening.Eventually(() => PlacesTaken <= 1 + _silentPens);
             _pictures = await _listening.OpenAsync(path: "/mirror");
             await AnswerAsync();
             await Listening.Eventually(() => Mirroring.IsConnected);
@@ -269,7 +358,6 @@ public sealed partial class MirrorSocketTests
         {
             if (isSilent)
             {
-                _silentPens++;
                 Later(500);
                 return;
             }
@@ -343,23 +431,6 @@ public sealed partial class MirrorSocketTests
         {
             _listening.Dispose();
             _channels.ForEach(channel => channel.Dispose());
-        }
-
-        /// <summary>How many WebSockets the listener counts for the iPad's address.</summary>
-        private int PlacesTaken
-        {
-            get
-            {
-                const BindingFlags Inside = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-                var budgets = _listening.Listener.Remotes;
-                var turn = (Lock)typeof(RemoteBudgets).GetField("_turn", Inside)!.GetValue(budgets)!;
-                var remotes = (IDictionary)typeof(RemoteBudgets).GetField("_remotes", Inside)!.GetValue(budgets)!;
-                lock (turn)
-                {
-                    var iPad = remotes[RemoteBudgets.Group(Listening.IPad)]!;
-                    return (int)iPad.GetType().GetProperty("Sockets", Inside)!.GetValue(iPad)!;
-                }
-            }
         }
 
         /// <summary>Returns once the PC has handled all that the pen's connection sent.</summary>

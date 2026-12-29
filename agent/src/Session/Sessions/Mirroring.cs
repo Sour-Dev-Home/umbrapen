@@ -39,6 +39,7 @@ internal sealed partial class Mirroring
     private readonly AutoResetEvent _wake = new(false);
     private volatile bool _ended;
     private volatile bool _wiped;
+    private volatile bool _isPlaceBack;
     private int _isMarked;
     private int _isAborted;
     private object? _connection;
@@ -121,7 +122,20 @@ internal sealed partial class Mirroring
     /// <summary>Whether it has its connection: from then until the end, pictures may go out.</summary>
     public bool IsConnected => !_ended && IsBound;
 
+    /// <summary>
+    /// Whether the connection that took the offer still counts among those of its address, also after the end. One that
+    /// proved nothing never holds a place here, so a stranger's can't delay the next offer.
+    /// </summary>
+    public bool HoldsPlace => IsBound && !_isPlaceBack;
+
     private bool IsBound => Volatile.Read(ref _connection) is not null;
+
+    /// <summary>The listener no longer counts this connection. Another one than the one that took the offer changes nothing.</summary>
+    public void PlaceIsBack(object from)
+    {
+        if (Volatile.Read(ref _connection) == from)
+            _isPlaceBack = true;
+    }
 
     /// <summary>A new number and two new keys. The caller clears the keys once they are in the offer.</summary>
     /// <param name="clock">The server's clock.</param>
