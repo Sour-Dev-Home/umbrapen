@@ -20,6 +20,12 @@
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
   </PropertyGroup>
+  <!-- The build for the attack test (F6 in docs/own-network-check.md) too, so that its switch never gets into the DLLs of
+       the daily build or of the release. -->
+  <PropertyGroup Condition="'$(UmbrapenAttackTest)' == 'true'">
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts/attack-test</ArtifactsPath>
+  </PropertyGroup>
   <!-- A release has no .pdb and holds no path of the PC that built it, which can name the account
        (scripts/guards/check_release.py). A development build keeps both. An empty Configuration is the default, a
        development build. -->

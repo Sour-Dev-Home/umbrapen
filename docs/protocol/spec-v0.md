@@ -825,7 +825,8 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   in [`own-network-check.md`](../own-network-check.md)).
 - **When the port is open** (built: `Connection`, checked once a second; ADR 0012): "Add iPad" opens TCP port 47810 when
   there is one private network and Windows Firewall has no other inbound rule for the program than one as narrow as the
-  script's (`Firewall`). The network is read again after the port opened and at each check. The port closes when the
+  script's (`Firewall`; the attack test's package, never released, also takes one for any sender: F6 in
+  [`own-network-check.md`](../own-network-check.md)). The network is read again after the port opened and at each check. The port closes when the
   pen is paused, when the network is another one, and when no pairing is open, no device was connected in the last 10
   minutes (2, when a lock, another user, a sleep, a gap in the ticks or an administrator prompt came since) and none was
   newly paired in the last 2. Resuming opens it again for up to 2 minutes, on the same address and after the same
@@ -956,7 +957,7 @@ invalid ones. Every codec implementation runs all of them. Every bug found by fu
   after another: whether each is `taken` by whoever keeps the canvas, and where its `pieces` then lie (left, top, width, height in
   pixels). `of_jpeg` marks those that are refused for what the JPEG says of itself, which the agent never reads.
 - `pairing-codes.json` holds texts of QR codes (§5, "Pairing"): `{ "name", "text", "code" }`, with a `code` of null when
-  the text must be refused. The app's reader runs it.
+  the text must be refused. The app's reader runs it, and the agent's writer runs the release's valid ones.
 - `views.json` holds views and where things lie in them (§5, "The view"): the sizes of the `monitor` and the `surface`,
   the view at the `start`, the part that was `wanted` (left, top, size), the `view` that comes of it, and an older
   `picture`.

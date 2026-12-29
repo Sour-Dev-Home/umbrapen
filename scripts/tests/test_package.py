@@ -250,6 +250,13 @@ class MadeUpPackage(unittest.TestCase):
         self.map: bytes | None = None
         self.content_types = CONTENT_TYPES
         self.packed_files = dict(self.release)  # What the package holds of the release.
+        # The control, as the attack test's package has it: a type's name is UTF-8 in a DLL, a text is UTF-16.
+        self.attack = {check_package.ATTACK_DLL: ours + b"\0AttackTestSwitch\0" + "UmbrapenPackageTest".encode("utf-16-le"),
+                       check_package.MANIFEST: check_package.ATTACK_MANIFEST.read_bytes()}
+
+    def wanted(self, version: str = VERSION) -> check_package.Wanted:
+        logos = {name: b"\x89PNG made up " + name.encode() for name in check_package.LOGOS}
+        return check_package.Wanted(self.identity, version, NET, self.listed, logos, self.attack)
 
     @staticmethod
     def put(path: pathlib.Path, content: bytes) -> None:
@@ -276,10 +283,8 @@ class MadeUpPackage(unittest.TestCase):
         profile = "C:\\" + r"Users\zebulonq"
         search = building_pc.Search({building_pc.REPOSITORY: {r"C:\quix\feather"}, building_pc.PC: {"QUIXPC-77"},
                                      building_pc.PROFILE: {profile}, building_pc.ACCOUNT: {"zebulonq"}})
-        logos = {name: b"\x89PNG made up " + name.encode() for name in check_package.LOGOS}
-        wanted = check_package.Wanted(self.identity, VERSION, NET, self.listed, logos)
         with mock.patch.object(check_package, "SIZES", (1, 10**6)):
-            return check_package.check(self.package(), self.list(), wanted, search)
+            return check_package.check(self.package(), self.list(), self.wanted(), search)
 
     def list(self) -> dict[str, str]:
         return {name: hashlib.sha256(content).hexdigest() for name, content in self.searched.items()}
@@ -362,7 +367,45 @@ class PackageGuardCase(MadeUpPackage):
                     text = path.read_text("utf-8")
                     self.manifest = (text if with_comments else re.sub("<!--.*?-->", "", text, flags=re.DOTALL)).encode()
                     self.assertTrue([line for line in self.check() if line.startswith("manifest: ")])
-        self.assertEqual(len(list(STORE_TEST.glob("*/AppxManifest.xml"))), 3)
+        self.assertEqual(len(list(STORE_TEST.glob("*/AppxManifest.xml"))), 4)
+
+    def test_the_mark_or_the_identity_of_the_attack_test_fails_in_any_file(self):
+        """Rule F6 of docs/own-network-check.md, on a release whose own list says that all is well."""
+        for name in ("Umbrapen.Platform.dll", "Umbrapen.dll", "Umbrapen.exe", "Umbrapen.deps.json", "Other.dll",
+                     "notices/overview.txt"):
+            right = self.release[name]
+            for text, what in (("AttackTestSwitch", check_package.SWITCH), ("UmbrapenPackageTest", check_package.IDENTITY),
+                               ("umbrapenPACKAGEtest", check_package.IDENTITY)):
+                for encoding in ("utf-8", "utf-16-le"):
+                    with self.subTest(name, text=text, encoding=encoding):
+                        self.change_ours(name, right + text.encode(encoding))
+                        self.assertEqual(self.check(), [f"the package holds {what}, in {name}"])
+            self.change_ours(name, right)
+        self.assertEqual(self.check(), [])
+
+    def test_the_attack_tests_own_package_fails_for_both_reasons(self):
+        self.change_ours(check_package.ATTACK_DLL, self.attack[check_package.ATTACK_DLL])
+        self.manifest = self.attack[check_package.MANIFEST]
+        found = self.check()
+        for what, file in ((check_package.SWITCH, check_package.ATTACK_DLL),
+                           (check_package.IDENTITY, check_package.ATTACK_DLL), (check_package.IDENTITY, "AppxManifest.xml")):
+            self.assertIn(f"the package holds {what}, in {file}", found)
+
+    def test_the_identity_of_the_attack_test_fails_also_when_it_is_the_one_asked_for(self):
+        self.identity = check_package.Identity("UmbrapenPackageTest", "CN=UmbrapenPackageTest", "Made up for a test")
+        self.manifest = self.filled(self.identity)
+        self.assertEqual(self.check(), [f"the package holds {check_package.IDENTITY}, in AppxManifest.xml"])
+
+    def test_a_control_without_the_mark_or_the_identity_fails(self):
+        """Then finding none in the package would mean nothing."""
+        dll, manifest = self.attack[check_package.ATTACK_DLL], self.attack[check_package.MANIFEST]
+        switch, identity = b"AttackTestSwitch", "UmbrapenPackageTest".encode("utf-16-le")
+        for file, content, missing in (
+                (check_package.ATTACK_DLL, dll.replace(switch, b"x"), check_package.SWITCH),
+                (check_package.ATTACK_DLL, dll.replace(identity, b"x"), check_package.IDENTITY),
+                (check_package.MANIFEST, manifest.replace(b"UmbrapenPackageTest", b"x"), check_package.IDENTITY)):
+            with self.subTest(file, missing=missing), mock.patch.dict(self.attack, {file: content}):
+                self.assertEqual(self.check(), [f"the search misses {missing} in {file} of the attack test's package"])
 
     def test_each_change_of_the_manifest_is_named(self):
         rule = 'LocalPortMin="47810" LocalPortMax="47810"'
@@ -472,23 +515,20 @@ class PackageGuardCase(MadeUpPackage):
         for sizes in ((10**6, 10**7), (1, 100)):
             with (self.subTest(sizes), mock.patch.object(check_package, "SIZES", sizes)):
                 search = building_pc.Search({})
-                wanted = check_package.Wanted(self.identity, VERSION, NET, self.listed, self.logos)
                 self.assertTrue(any("in size" in line for line in
-                                    check_package.check(self.package(), self.list(), wanted, search)))
+                                    check_package.check(self.package(), self.list(), self.wanted(), search)))
 
     def test_a_search_that_cannot_be_trusted_fails(self):
         search = building_pc.Search({})
         self.assertTrue(search.problems)
-        wanted = check_package.Wanted(self.identity, VERSION, NET, self.listed, self.logos)
         with mock.patch.object(check_package, "SIZES", (1, 10**6)):
-            self.assertEqual(check_package.check(self.package(), self.list(), wanted, search), search.problems)
+            self.assertEqual(check_package.check(self.package(), self.list(), self.wanted(), search), search.problems)
 
     def test_a_version_that_the_store_refuses_fails(self):
         for version in ("0.9.0", "1.2", "1.2.3.4", "1.2.3-beta"):
             with self.subTest(version), mock.patch.object(check_package, "SIZES", (1, 10**6)):
-                wanted = check_package.Wanted(self.identity, version, NET, self.listed, self.logos)
                 self.assertIn("the version isn't three numbers, the first of them not 0",
-                              check_package.check(self.package(), self.list(), wanted, building_pc.Search({})))
+                              check_package.check(self.package(), self.list(), self.wanted(version), building_pc.Search({})))
 
     def test_a_broken_package_is_one_finding(self):
         with mock.patch.object(self, "package", lambda: b"PK made up"):
@@ -644,6 +684,8 @@ class MainCase(MadeUpPackage):
         self.local.write_text(json.dumps({"name": REAL.name, "publisher": REAL.publisher,
                                           "publisherDisplayName": REAL.shown}), encoding="utf-8")
         self.file, self.file_list = self.tmp / "made.msix", self.tmp / "list.json"
+        self.control = self.tmp / "control.dll"
+        self.control.write_bytes(self.attack[check_package.ATTACK_DLL])
         self.ready = True
 
     def main(self, *args: str) -> tuple[int, str]:
@@ -667,7 +709,7 @@ class MainCase(MadeUpPackage):
 
     def run_kind(self, kind: str) -> tuple[int, str]:
         self.manifest = self.filled(REAL if kind == "--store" else check_package.TEST)
-        return self.main(str(self.file), str(self.file_list), kind)
+        return self.main(str(self.file), str(self.file_list), str(self.control), kind)
 
     def test_a_right_package_of_each_kind_passes_with_its_hash(self):
         for kind, note in (("--test", "can't be uploaded"), ("--store", "not on the packaged Umbrapen DLLs")):
@@ -712,9 +754,12 @@ class MainCase(MadeUpPackage):
 
     def test_a_package_with_the_other_identity_fails(self):
         self.manifest = self.filled(check_package.TEST)
-        self.assertEqual(self.main(str(self.file), str(self.file_list), "--store")[0], 1)
+        code, out = self.main(str(self.file), str(self.file_list), str(self.control), "--store")
+        self.assertEqual(code, 1)
+        self.assertIn("manifest: ", out)
         self.manifest = self.filled(REAL)
-        code, out = self.main(str(self.file), str(self.file_list), "--test")
+        code, out = self.main(str(self.file), str(self.file_list), str(self.control), "--test")
+        self.assertIn("manifest: ", out)
         self.assertEqual(code, 1)
         self.assertNotIn("Quix", out)
 
@@ -726,9 +771,11 @@ class MainCase(MadeUpPackage):
 
     def test_an_error_shows_neither_its_text_nor_a_path(self):
         missing = str(self.tmp / "zebulonq" / "gone.msix")
-        self.assertEqual(self.main(missing, str(self.file_list), "--test"),
-                         (1, "the guard stopped on an error: FileNotFoundError\n"))
-        for args in ((), ("--store",), (missing, missing, "--test", "more")):
+        for package, control in ((missing, self.control), (self.file, missing)):
+            with self.subTest(package == missing):
+                self.assertEqual(self.main(str(package), str(self.file_list), str(control), "--test"),
+                                 (1, "the guard stopped on an error: FileNotFoundError\n"))
+        for args in ((), ("--store",), (missing, missing, "--test"), (missing, missing, missing, "--test", "more")):
             with self.subTest(args):
                 self.assertEqual(self.main(*args), (1, "the guard stopped on an error: ValueError\n"))
 
@@ -851,6 +898,19 @@ class RepositoryCase(unittest.TestCase):
     def test_the_port_is_the_programs(self):
         source = (ROOT / "agent/src/App/ConnectionParts.cs").read_text("utf-8")
         self.assertEqual(re.findall(r"const int Port = (\d+);", source), [check_package.PORT])
+
+    def test_the_marks_of_the_attack_test_are_the_programs_and_its_manifests(self):
+        switch, identity = (check_package.ATTACK_MARKS[kind] for kind in (check_package.SWITCH, check_package.IDENTITY))
+        sources = {path.name: path.read_text("utf-8-sig") for path in (ROOT / "agent/src").rglob("*.cs")
+                   if not {"bin", "obj"} & set(path.parts)}
+        source = sources.pop("AttackTestSwitch.cs")
+        self.assertRegex(source, rf"\A#if ATTACK_TEST\n(?s:.*)class {switch}\n(?s:.*)const string Identity = \"{identity}\";"
+                                 r"(?s:.*)\n#endif\n\Z")
+        self.assertIn(f'<Identity Name="{identity}"', check_package.ATTACK_MANIFEST.read_text("utf-8"))
+        # Anywhere else they would be in an ordinary build too. The one use is where the switch is.
+        self.assertEqual([name for name, text in sources.items() if identity in text], [])
+        self.assertEqual([name for name, text in sources.items() if switch in text], ["Firewall.cs"])
+        self.assertRegex(sources["Firewall.cs"], rf"#if ATTACK_TEST\n.* = {switch}\.Identity;\n#else\n.* = null;\n#endif\n")
 
     def test_the_logos_are_there_in_their_sizes(self):
         for (name, source), size in zip(check_package.LOGOS.items(), (100, 300, 88), strict=True):

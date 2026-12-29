@@ -346,6 +346,7 @@ internal sealed partial class Connection(
             {
                 FirewallAccess.Allowed => null,
                 FirewallAccess.OtherRules => ConnectionProblem.FirewallOther,
+                FirewallAccess.MissingInStore => ConnectionProblem.FirewallMissingInStore,
                 _ => ConnectionProblem.FirewallMissing,
             };
         }

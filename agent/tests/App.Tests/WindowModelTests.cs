@@ -940,7 +940,8 @@ public sealed partial class WindowModelTests : IDisposable
         ShowsTheMeasurements(Shows);
         foreach (var problem in new[]
         {
-            ConnectionProblem.FirewallMissing, ConnectionProblem.FirewallOther, ConnectionProblem.NoPage,
+            ConnectionProblem.FirewallMissing, ConnectionProblem.FirewallMissingInStore,
+            ConnectionProblem.FirewallOther, ConnectionProblem.NoPage,
             ConnectionProblem.OtherNetworkInTheWay, ConnectionProblem.NotHomeNetwork, ConnectionProblem.NetworkUnclear,
         })
         {

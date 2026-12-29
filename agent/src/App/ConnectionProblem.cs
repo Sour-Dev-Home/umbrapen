@@ -24,6 +24,9 @@ internal enum ConnectionProblem
     /// <summary>The firewall has no rule for the agent, or couldn't be asked.</summary>
     FirewallMissing,
 
+    /// <summary>The firewall has no rule for the agent, which was installed from the Microsoft Store.</summary>
+    FirewallMissingInStore,
+
     /// <summary>The firewall has a rule for the agent that the script didn't make.</summary>
     FirewallOther,
 

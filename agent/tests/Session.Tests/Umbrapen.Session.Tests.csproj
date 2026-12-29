@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../../../docs/protocol/vectors/noise/*.json" LinkBase="noise" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../docs/protocol/vectors/pairing-codes.json" LinkBase="vectors" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Allocations.cs" Link="Allocations.cs" />

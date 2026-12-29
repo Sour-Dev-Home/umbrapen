@@ -16,8 +16,7 @@ It builds the release with its own .NET, searches it, packs it and searches the 
 ## The package for the Store
 
 **Not yet: no package may be uploaded before all six conditions of [ADR 0012](../../../docs/adr/0012-when-and-where-the-agent-listens.md),
-"The firewall rule of a Store install", are met and the guard refuses the attack test's switch
-([rule F6](../../../docs/own-network-check.md)).** Until then `package store` refuses: `READY_FOR_STORE` in `scripts/guards/check_package.py` is off.
+"The firewall rule of a Store install", are met.** Until then `package store` refuses: `READY_FOR_STORE` in `scripts/guards/check_package.py` is off.
 
 Only the maintainer, on their own PC.
 
@@ -54,6 +53,9 @@ Only the maintainer, on their own PC.
   **So Umbrapen itself has to turn away every sender from outside the own network,** as
   [ADR 0012](../../../docs/adr/0012-when-and-where-the-agent-listens.md), "The firewall rule of a Store install", decided. That ADR
   also says what must be built first. Until then a packaged Umbrapen refuses to listen behind this rule.
+- **Nothing of the attack test.** Its package (`agent/packaging/store-test/attack/`) takes that rule, by a build switch and only under its own
+  identity ([rule F6](../../../docs/own-network-check.md)). The guard refuses a package that holds the switch or that identity in any file. As
+  its control, `check.sh package` builds the one DLL with the switch into `agent/artifacts/attack-test`, where the guard must find both.
 - **Windows 11 or later** (ADR 0011): `MinVersion` 10.0.22000.0, the first build of Windows 11
   ([source](../../../docs/raw-sources/ms-msix-store-package-rules.md)).
 - **Three logos** from `agent/packaging/logos/`, each in one size (200%) under its plain name. The icons without a plate behind them, for the

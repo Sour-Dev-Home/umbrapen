@@ -73,10 +73,10 @@ says `[NEEDS VERIFICATION]`. Not known either: whether Windows makes the rule wh
 installs the package `[NEEDS VERIFICATION]`.
 
 **What the program does itself, in a development build.** A release has no listener yet: the code that starts it is inside
-`#if DEBUG` (`agent/src/App/ConnectionParts.cs:54-63`). The listener closes every connection whose sender isn't on the local subnet
+`#if DEBUG` (`agent/src/App/ConnectionParts.cs:55-64`). The listener closes every connection whose sender isn't on the local subnet
 (`agent/src/Network/OwnNetworkTransport.cs:205`, with `agent/src/Network/LocalSubnet.cs:46`), before it handles anything it sent. The
-subnet is that of the one adapter it listens on (`agent/src/App/ConnectionParts.cs:60`). But Umbrapen also refuses to listen behind a
-rule that is wider than the local subnet (`agent/src/Platform/Firewall.cs:47-50`), so **as it is, it would not open its port with the
+subnet is that of the one adapter it listens on (`agent/src/App/ConnectionParts.cs:61`). But Umbrapen also refuses to listen behind a
+rule that is wider than the local subnet (`agent/src/Platform/Firewall.cs:74-77` and `109-114`), so **as it is, it would not open its port with the
 manifest's rule.**
 
 | Option | What it costs |

@@ -21,6 +21,11 @@ based on the uniquely identifiable properties of that network." The property `NA
 is running from layout (F5)." Developer = 1, for example "signed by an ISV for distrubution outside of the Microsoft Store" (sic).
 Enterprise = 2. Store = 3, "The package is signed by the Windows Store." System = 4.
 
+**Tried,** 2026-12-28, on one PC with Windows 11, without administrator rights: `GetStagedPackageOrigin` (`appmodel.h`, Windows SDK
+10.0.26100.0, where `PackageOrigin_Store` is 3), which only takes a package's full name. For every package of the account its answer
+fitted `SignatureKind` of `Get-AppxPackage`: Store gave 3, System 2, Developer 5. A made-up name gave error 4400. `kernel32.dll` didn't
+have the function; `api-ms-win-appmodel-runtime-l1-1-1.dll` did.
+
 **Edge traversal has four values.** DENY = 0, "always blocked". ALLOW, "always allowed". DEFER_TO_APP, "allowed when the
 application sets the IPV6_PROTECTION_LEVEL socket option to PROTECTION_LEVEL_UNRESTRICTED". DEFER_TO_USER, "The user is prompted".
 
