@@ -12,7 +12,6 @@
   <Thickness x:Key="CardPadding">16,12</Thickness>
   <Thickness x:Key="GapBelowSmall">0,0,0,4</Thickness>
   <Thickness x:Key="GapBelow">0,0,0,12</Thickness>
-  <Thickness x:Key="GapBelowLarge">0,0,0,20</Thickness>
   <Thickness x:Key="GapAboveSmall">0,4,0,0</Thickness>
   <Thickness x:Key="GapAbove">0,12,0,0</Thickness>
   <Thickness x:Key="GapLeft">12,0,0,0</Thickness>
@@ -20,7 +19,6 @@
   <Thickness x:Key="GapLeftHalf">4,0,0,0</Thickness>
   <!-- Between round buttons, which may need a second line. -->
   <Thickness x:Key="ButtonGap">0,0,10,10</Thickness>
-  <Thickness x:Key="ButtonsAbove">0,12,-10,-10</Thickness>
   <!-- What a part of a page keeps before it scrolls, when there is little room (FitPanel). -->
   <sys:Double x:Key="WordsLeast">96</sys:Double>
   <sys:Double x:Key="RowsLeast">64</sys:Double>
@@ -35,8 +33,6 @@
   <CornerRadius x:Key="ButtonInside">19.5</CornerRadius>
   <sys:Double x:Key="ButtonHeight">42</sys:Double>
   <Thickness x:Key="ButtonPadding">18.5,8</Thickness>
-  <!-- Narrower, so that the four feels stand in one row. -->
-  <Thickness x:Key="ChoicePadding">16,8</Thickness>
   <Thickness x:Key="HeadlineGap">0,0,0,8</Thickness>
   <Thickness x:Key="ButtonEdge">1.5</Thickness>
   <sys:Double x:Key="RowHeight">46</sys:Double>
@@ -59,22 +55,6 @@
   <sys:Double x:Key="CodeSize">248</sys:Double>
   <CornerRadius x:Key="CodeRadius">18</CornerRadius>
   <Thickness x:Key="CodePadding">6</Thickness>
-
-  <!-- The pen page's picture of the pressure curve. Its edge keeps the points and the dot inside. -->
-  <sys:Double x:Key="CurveWidth">288</sys:Double>
-  <sys:Double x:Key="CurveHeight">144</sys:Double>
-  <sys:Double x:Key="CurveLine">4</sys:Double>
-  <sys:Double x:Key="CurveDotSize">12</sys:Double>
-  <Thickness x:Key="CurveEdge">8</Thickness>
-  <Thickness x:Key="CurveCard">0,8</Thickness>
-  <Duration x:Key="CurveGlide">0:0:0.2</Duration>
-  <!-- A point is drawn as large as HandleSize. This much of it takes the mouse, and as near the line does. -->
-  <sys:Double x:Key="HandleSize">16</sys:Double>
-  <sys:Double x:Key="HaloOpacity">0.35</sys:Double>
-  <sys:Double x:Key="CurvePointRoom">24</sys:Double>
-  <sys:Double x:Key="CurveLineReach">12</sys:Double>
-  <sys:Double x:Key="CurvePointEdge">2</sys:Double>
-  <Duration x:Key="CurvePointFade">0:0:0.2</Duration>
 
   <!-- Three lines for the person's own words about a problem. -->
   <sys:Double x:Key="WordsHeight">72</sys:Double>
@@ -135,20 +115,12 @@
     <SolidColorBrush x:Key="PaperLitBrush" Color="#F3DDEA" />
     <SolidColorBrush x:Key="OnPaperLitBrush" Color="#1C1B1A" />
     <SolidColorBrush x:Key="OffPaperBrush" Color="#A39E97" />
-    <SolidColorBrush x:Key="CurveCardBrush" Color="#F3DDEA" />
     <SolidColorBrush x:Key="ApplicationBackgroundBrush" Color="#FBFAF7" />
     <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#1C1B1A" />
     <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#8C2F6B" />
-    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#8C2F6B" />
-    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#5F1D48" />
-    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#8C2F6B" />
-    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#5F1D48" />
-    <SolidColorBrush x:Key="CheckBoxCheckGlyphForeground" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="SliderThumbBackground" Color="#8C2F6B" />
     <!-- One for plum and paper. -->
     <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#908B85" />
     <SolidColorBrush x:Key="ScrollBarButtonArrowForeground" Color="#908B85" />
-    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#5F1D48" />
     <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundThemeBrush" Color="#F3DDEA" />
     <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundPointerOverThemeBrush" Color="#F3DDEA" />
     <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundPressedThemeBrush" Color="#F3DDEA" />
@@ -187,19 +159,11 @@
     <SolidColorBrush x:Key="PaperLitBrush" Color="#3B3835" />
     <SolidColorBrush x:Key="OnPaperLitBrush" Color="#F2EFEA" />
     <SolidColorBrush x:Key="OffPaperBrush" Color="#6B6762" />
-    <SolidColorBrush x:Key="CurveCardBrush" Color="#2C2A28" />
     <SolidColorBrush x:Key="ApplicationBackgroundBrush" Color="#1D1B1A" />
     <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="#F2EFEA" />
     <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#E79AC8" />
-    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#E79AC8" />
-    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="#D9A9C6" />
-    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#E79AC8" />
-    <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeCheckedPointerOver" Color="#D9A9C6" />
-    <SolidColorBrush x:Key="CheckBoxCheckGlyphForeground" Color="#161514" />
-    <SolidColorBrush x:Key="SliderThumbBackground" Color="#E79AC8" />
     <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#B5AFA8" />
     <SolidColorBrush x:Key="ScrollBarButtonArrowForeground" Color="#B5AFA8" />
-    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#D9A9C6" />
     <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundThemeBrush" Color="#3B3835" />
     <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundPointerOverThemeBrush" Color="#3B3835" />
     <SolidColorBrush x:Key="ListBoxItemSelectedBackgroundPressedThemeBrush" Color="#3B3835" />
@@ -243,10 +207,8 @@
     <SolidColorBrush x:Key="PaperLitBrush" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="OnPaperLitBrush" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
     <SolidColorBrush x:Key="OffPaperBrush" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
-    <SolidColorBrush x:Key="CurveCardBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="AccentFillColorDefaultBrush"
                      Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
-    <SolidColorBrush x:Key="SliderThumbBackground" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="ScrollBarThumbFill" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="ScrollBarButtonArrowForeground"
                      Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />

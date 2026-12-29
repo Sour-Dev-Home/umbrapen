@@ -33,7 +33,7 @@ nor whether uninstalling removes them.
 | File | What is in it | Never in it | How to delete it |
 |---|---|---|---|
 | `devices.dat` | Each paired iPad: name, pairing date, pairing number and secret key, encrypted for your Windows account | What you draw | Removing an iPad in the "iPads" list deletes its entry |
-| `settings.json` | Pen feel, pressure curve and switches | Names, drawings | "Reset pen settings", or delete the file |
+| `settings.json` | Only if an older version left it: its switches and perhaps a pressure curve. Umbrapen no longer reads, changes or deletes it | Names, drawings | Delete the file |
 | `events.log` | Times and fixed events, such as "Connected". The last 7 days, at most 256 KB; older ones are deleted while Umbrapen runs | Names, addresses, drawings, typing | "Delete log" on the report page |
 
 Helper files ending in `.lock`, `.new` or `.unreadable` can stand beside them. `.unreadable` ones keep old keys or

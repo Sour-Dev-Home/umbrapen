@@ -34,7 +34,7 @@ internal sealed partial class CodePage : UserControl
     }
 
     /// <summary>Tells a screen reader. A test sets it.</summary>
-    internal Action<TextBlock> Announce { get; set; } = PenMessages.Raise;
+    internal Action<TextBlock> Announce { get; set; } = NewsText.Raise;
 
     // Ends the code, and never the connection.
     private void OnLeave(object sender, RoutedEventArgs e) => ((WindowModel)DataContext).GoHome();

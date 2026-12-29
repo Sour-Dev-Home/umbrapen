@@ -50,8 +50,20 @@ decides it, and nothing adds up. It goes in two steps, because the app that is o
    - The PC tells such an app the curve in use, with its points. **The app doesn't use it** (below). A curve that arrives
      damaged is none, and never costs the session.
    - Without the bit nothing changes, and that includes the Safari page.
-2. **Later, when the app that has Pen feel is out: the PC's page and its curve go,** and with them what tells the app of it. From then
-   on a client without the bit, the Safari page, draws with the raw pressure.
+2. **Done on 2026-12-28, after the app that has Pen feel was out: the PC's page and its curve go,** and with them what tells the
+   app of it. A client without the bit, the Safari page, draws with the raw pressure. The decisions above about the curve,
+   its points and the PC's page are history.
+
+**Settled while doing step 2** (by the implementation; the maintainer has not decided these):
+
+- The PC sends no curve. The bytes after `range_timeout_ms` in `HelloAck` are reserved (`spec-v0.md` §3), because apps and
+  older PCs still know them. The Swift core still reads them.
+- Without the bit the pressure goes through as "Normal" did: every touch draws, also with a pressure of 0.
+- "Reset pen settings" is gone with the page.
+
+**The other switches follow the same day** (decided by the maintainer on 2026-12-28): the PC has no drawing settings any more,
+and it neither reads nor writes its settings file. An old one stays as it is, with its curve
+([0014](0014-tools-on-the-ipad.md), "The switches leave the PC").
 
 **The iPad begins with Normal** (decided on 2026-12-27). Before, the plan was that it takes the PC's curve over, once. No released
 build had that. In a try with a real drawing, the PC's own curve made 41 % out of 6 % of the force, and no thin line was possible.
@@ -67,7 +79,5 @@ What we gave up:
 
 - The PC keeps no copy of what is chosen on the iPad.
 - A curve that somebody made on the PC has to be drawn again on the iPad.
-- Until step 2, the page on the PC still shows a curve while an iPad with the bit is connected, and changing it does nothing
-  there. Its dot then shows the pressure that the app sent.
 - With an older PC, the new app's feel and the PC's curve still add up. The app does nothing special then, because
   both are released together.

@@ -41,18 +41,6 @@ internal sealed partial class WindowModel
     /// <summary>Shows the paired iPads.</summary>
     public void OpenDevices() => Page = WindowPage.Devices;
 
-    /// <summary>Shows the pen's feel.</summary>
-    public void OpenPen() => LeavePenFor(WindowPage.Pen);
-
-    /// <summary>Shows how light and how hard a press counts.</summary>
-    public void OpenPenPress() => LeavePenFor(WindowPage.PenPress);
-
-    /// <summary>Shows the finger taps and the iPad's buttons.</summary>
-    public void OpenPenButtons() => LeavePenFor(WindowPage.PenButtons);
-
-    /// <summary>Shows how fingers move the part of the screen that the iPad covers.</summary>
-    public void OpenPenView() => LeavePenFor(WindowPage.PenView);
-
 #if DEBUG
     /// <summary>Shows the delay table, in development builds.</summary>
     public void OpenMeasurements()
@@ -62,15 +50,7 @@ internal sealed partial class WindowModel
     }
 #endif
 
-    // As when the pen's pages are left altogether: a drag under way is given up, and anything else is kept.
-    private void LeavePenFor(WindowPage page)
-    {
-        Pen.Leave();
-        Page = page;
-    }
-
-    private static bool IsOnPaper(WindowPage page) => page is WindowPage.Devices or WindowPage.Pen
-        or WindowPage.PenPress or WindowPage.PenButtons or WindowPage.PenView
+    private static bool IsOnPaper(WindowPage page) => page is WindowPage.Devices
 #if DEBUG
         or WindowPage.Measurements or WindowPage.MirrorQuestion
 #endif

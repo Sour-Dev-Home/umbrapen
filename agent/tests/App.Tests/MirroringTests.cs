@@ -17,7 +17,7 @@ public sealed class MirroringTests
     private static readonly PenRegion Monitor = new(0, 0, 2560, 1440);
     private static readonly MirrorScope Whole = new(new MonitorPlace("one", Monitor, 0), Monitor);
 
-    private static readonly PenView AllOfIt = new(1, Monitor, Monitor, ViewFingers.Two);
+    private static readonly PenView AllOfIt = new(1, Monitor, Monitor);
 
     [Fact]
     public void A_made_up_picture_says_that_it_is_of_the_agreed_area()
@@ -56,7 +56,7 @@ public sealed class MirroringTests
         Assert.True(pictures.Draw(0, out _));
         Assert.False(pictures.Draw(21 * Second, out _));
 
-        view = new PenView(4, Monitor, new PenRegion(640, 360, 1280, 720), ViewFingers.Two);
+        view = new PenView(4, Monitor, new PenRegion(640, 360, 1280, 720));
 
         Assert.True(pictures.Draw(21 * Second, out _));
         Assert.True(pictures.TryCompress(out var header, out var jpeg));
@@ -70,7 +70,7 @@ public sealed class MirroringTests
     [Fact]
     public void A_made_up_backdrop_is_the_whole_page_made_smaller()
     {
-        PenView? view = new(4, Monitor, new PenRegion(640, 360, 1280, 720), ViewFingers.Two);
+        PenView? view = new(4, Monitor, new PenRegion(640, 360, 1280, 720));
         using var pictures = new MadeUpPictures(Whole, () => view);
         IPictureSource source = pictures;
         Assert.True(pictures.Draw(0, out _));

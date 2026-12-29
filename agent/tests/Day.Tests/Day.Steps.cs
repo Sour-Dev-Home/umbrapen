@@ -42,7 +42,6 @@ internal sealed partial class Day
             day => day.ConnectAnIpad()),
         new(8, "clicks Stop waiting", day => day.IsUserFree && day.Pc.Umbrapen.Window.WaitingText is not null,
             day => day.StopWaiting()),
-        new(6, "changes a setting", day => day.IsUserHere, day => day.ChangeASetting()),
         new(5, "pauses", day => day.IsUserFree, day => day.Pause()),
         new(30, "goes on", day => day.IsUserHere && day.Pc.Truth.IsPaused, day => day.GoOn()),
         // Only the first page has the button.
@@ -106,7 +105,6 @@ internal sealed partial class Day
         PutPencilsDown();
         while (HasDevices)
             Remove(Window.Devices[0]);
-        Umbrapen.Click(Window.Pen.Reset);
         foreach (var ipad in pc.Ipads)
             ipad.Forget();
         pc.Pass(3 * DayClock.Minute);

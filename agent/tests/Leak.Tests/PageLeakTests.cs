@@ -98,8 +98,7 @@ public sealed class PageLeakTests
         var model = desk.Window;
         var pages = new Action[]
         {
-            model.OpenPen, model.OpenPenPress, model.OpenPenButtons, model.OpenPenView, model.OpenMeasurements,
-            model.OpenDevices, model.OpenReport, model.GoHome,
+            model.OpenMeasurements, model.OpenDevices, model.OpenReport, model.GoHome,
         };
         // The pencil and the plum move, whatever Windows' own setting is, and in less than their 0.35 s.
         content.Resources[SystemParameters.ClientAreaAnimationKey] = true;
@@ -243,8 +242,7 @@ public sealed class PageLeakTests
         desk.Later(3_000, client);
         foreach (var open in new Action[]
         {
-            model.GoHome, model.OpenDevices, model.OpenPen, model.OpenPenPress, model.OpenPenButtons, model.OpenPenView,
-            model.OpenMeasurements, model.OpenReport,
+            model.GoHome, model.OpenDevices, model.OpenMeasurements, model.OpenReport,
         })
         {
             open();
@@ -254,10 +252,6 @@ public sealed class PageLeakTests
         model.ProblemReport!.Words = "It stopped.";
         Assert.True(model.CopyReport());
         model.CloseReport();
-        model.OpenPen();
-        model.Pen.ChooseFeel(model.Pen.Feel == PenFeel.Firm ? PenFeel.Normal : PenFeel.Firm);
-        draw();
-        model.GoHome();
 
         model.AskToMirror();
         Shows(WindowPage.MirrorQuestion);
@@ -308,8 +302,7 @@ public sealed class PageLeakTests
     private static Growth Watching(Desk desk, double bytesEach, double nativeBytesEach) =>
         new(bytesEach, nativeBytesEach)
         {
-            Links = () => Subscribers.Of(
-                    desk.Window, desk.Window.Pen, desk.Window.Delay!, desk.Window.ProblemReport!)
+            Links = () => Subscribers.Of(desk.Window, desk.Window.Delay!, desk.Window.ProblemReport!)
                 // An iPad that is gone, but that the server was never told of, stays with all its keys.
                 + desk.Server.Proofs
                 + Application.Current.Resources.MergedDictionaries.Count + Application.Current.Windows.Count + Timers(),

@@ -265,13 +265,4 @@ internal sealed partial class RunningUmbrapen
         // The wait for them begins with what is on the disk.
         truth.Started(_pc.IsOpen);
     }
-
-    private void JudgeSettings()
-    {
-        var found = SettingsFile.Read(_pc.Disk.Settings, out _);
-        var isAsSaved = found == _pc.SavedSettings || found == _pc.SettingsBeingSaved;
-        _pc.Judge.Require(
-            Rule.NothingSavedIsLost, !Window.Pen.WasUnreadable && isAsSaved, "The pen settings aren't the saved ones");
-        (_pc.SavedSettings, _pc.SettingsBeingSaved) = (found, null);
-    }
 }

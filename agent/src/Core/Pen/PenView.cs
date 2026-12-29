@@ -9,9 +9,11 @@ namespace Umbrapen.Core.Pen;
 /// <param name="Number">1 to 255. Another view has another number, and a pen frame names the one it was drawn on.</param>
 /// <param name="Monitor">The monitor, in pixels of the virtual screen, like the next one.</param>
 /// <param name="Shown">What the iPad covers of it.</param>
-/// <param name="Fingers">Which fingers may move it, for the page.</param>
-public sealed record PenView(byte Number, PenRegion Monitor, PenRegion Shown, ViewFingers Fingers)
+public sealed record PenView(byte Number, PenRegion Monitor, PenRegion Shown)
 {
+    // Nothing on the PC forbids any since its switches are gone (ADR 0014). The iPad has its own.
+    private const ViewFingers Allowed = ViewFingers.One | ViewFingers.Two;
+
     /// <summary>A tenth of the monitor's width and of its height.</summary>
     public const double MinSize = 0.1;
 
@@ -67,7 +69,7 @@ public sealed record PenView(byte Number, PenRegion Monitor, PenRegion Shown, Vi
     /// <param name="seq">The message's own number.</param>
     /// <param name="answers">The number of the last wish that was looked at, 0 for none.</param>
     public Message.ShownView ToMessage(uint seq, uint answers) => new(
-        seq, Number, answers, (ushort)Monitor.Width, (ushort)Monitor.Height, Edges(Monitor), Edges(Shown), Fingers);
+        seq, Number, answers, (ushort)Monitor.Width, (ushort)Monitor.Height, Edges(Monitor), Edges(Shown), Allowed);
 
     private PixelEdges Edges(PenRegion part)
     {

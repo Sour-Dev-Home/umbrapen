@@ -36,7 +36,6 @@ public sealed class CaptureRuleTests
     [InlineData(nameof(WindowPage.Saving))]
     [InlineData(nameof(WindowPage.Paired))]
     [InlineData(nameof(WindowPage.Failed))]
-    [InlineData(nameof(WindowPage.Pen))]
     public void Other_pages_leave_the_window_as_it_is(string page)
     {
         _rule.Shows(Enum.Parse<WindowPage>(page));

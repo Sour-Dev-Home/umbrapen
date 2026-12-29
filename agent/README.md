@@ -26,15 +26,9 @@ starts a second copy that shows only the message (`--after-problem`), and ends. 
 Some errors can't be caught: after a stack overflow, a fail-fast or an access violation in native code, Windows ends
 Umbrapen at once, without a message, an entry or a lift of its own.
 
-**Pen feel** (in the window, once an iPad is paired): the feel (Soft, Normal, Firm or your own pressure curve, "Custom").
-"Lightest and hardest press" has a page of its own. A change counts from the next stroke, without
-reconnecting. Under "Undo and buttons", two switches, "Undo and redo by finger taps" and "Tools from the iPad" (the Undo and
-Redo buttons on its bar), count at once. Under "Part of the screen", two more, "Move with one finger" and "Zoom and move
-with two fingers", count between strokes. All
-four are on until you turn them off. The choices are saved, but never the part of the screen that the fingers chose. They are
-saved in `settings.json` in `%LOCALAPPDATA%\Umbrapen`. The Soft and Firm curves are first
-guesses that nobody has tuned by drawing. A click with the iPad's own pen doesn't change them: put it down and wait two
-seconds.
+**Everything about drawing is set on the iPad:** how hard to press (ADR 0017), what fingers do ("Fingers") and what is on the
+bar (ADR 0014). The PC passes the pressure on as it gets it and has no switches of its own. A `settings.json` that an earlier
+version left in `%LOCALAPPDATA%\Umbrapen` counts no more, also not a switch that was off in it. Umbrapen leaves it as it is.
 
 **The part of the screen that the iPad covers** is chosen on the iPad alone. It starts as the largest part in the middle
 with the iPad's shape and can move to any part of the main monitor: "Checking the view" below.
@@ -66,25 +60,6 @@ build and pair the iPad with "Add iPad" once. The page keeps its key only while 
 5. **Ten minutes.** Leave it alone: it ends at 0:00, and the window says "No iPad is connected".
 6. **Without an iPad.** Remove every iPad (under "iPads"): the window says "Add your iPad", without "Connect iPad", also
    after a restart.
-
-**Trying the pressure curve** (ADR 0017, by hand, with a paired iPad and a drawing program that shows pressure as line
-width). Press "Pen feel" and keep the window beside the drawing:
-1. **The dot.** Draw with "Normal". A dot moves along the line, further right the harder you press, and goes when you
-   lift the Pencil. Drawing feels the same with the page open as with it closed.
-2. **The points.** Put the Pencil down and wait two seconds. Drag the line up with the mouse: a point appears where you
-   pressed, the feel becomes "Custom", and your next stroke is stronger for the same press. Escape during a drag puts
-   the line back. Press the line further along for a second point, and drag one down and one up: soft at first and
-   strong later. A point stops at its neighbours. Add six; then pressing the line moves the nearest one. Right-click a
-   point to remove it. Start again from "Soft" and from "Firm": the line must not jump when you press it.
-3. **The keyboard.** Press Tab until the picture has a border. Enter adds a point, and a ring shows that it has the
-   keyboard: the arrow keys move it, Delete removes it and Tab goes to the next. The sliders take the arrow keys too.
-4. **The lightest press.** Choose "Lightest and hardest press". Move the upper slider to about 10%. A lighter touch only moves the pointer; pressing harder
-   draws. Look for lines that break up while you press lightly: that is the known weak spot.
-5. **Full pressure.** Move the lower slider left until a comfortable firm press gives the widest line. The points move
-   along with both sliders.
-6. **Keeping it.** Choose "Soft", then "Custom": your curve and its points are back. Quit and start Umbrapen: it is still there. "Reset
-   pen settings" removes it.
-7. **The iPad's pen.** Try to drag the line or a point with the Pencil: nothing changes, and the page says why. The dot still moves.
 
 **Finding out why a stroke was lost** (development builds only, off unless you ask for it). Quit Umbrapen (tray icon, Quit), because
 a second start only shows the running one's window. Then start it in this folder with the switch:
@@ -392,16 +367,16 @@ program was opened, clicked or moved, and no text was typed. Watch the screen, o
    first one of the lock screen to the last one in which the pen's pointer moves. More than 100 ms is a fault.
 
 **Checking finger taps** (threat 21, by hand, with a paired iPad). This is the first time Umbrapen sends real keys: the
-tests only write them down. Do it only when you are ready for that. Stop at the first surprise, switch the taps off and
+tests only write them down. Do it only when you are ready for that. Stop at the first surprise, press Pause and
 note what happened.
 
 **Setup.** Save your work in every other program. Build the current page (`pnpm build` in `web/`), then start a
-development build in this folder (`dotnet run --project src/App`) and connect the iPad. The count of taps is under
-"Measurements", below the table. Open an empty Notepad.
+development build in this folder (`dotnet run --project src/App`) and connect the iPad. Open an empty Notepad.
+Step 1 needs the app, which has the switches.
 
-1. **Switched off.** Type `one two` in Notepad and leave it in front. Under "Pen feel", "Undo and buttons", switch "Undo and redo by finger
-   taps" off. Tap the iPad with two fingers: the text stays. The count under "Measurements" goes up by one.
-2. **Switch it on** (with the mouse). Click into Notepad. Tap with two fingers: the last typing is undone. Tap with three:
+1. **Switched off on the iPad.** Type `one two` in Notepad and leave it in front. Under "Fingers" in the app, switch undo and
+   redo by finger taps off. Tap the iPad with two fingers: the text stays.
+2. **Switch it on again.** Click into Notepad. Tap with two fingers: the last typing is undone. Tap with three:
    it comes back. Notepad decides how much one undo takes.
 3. **No key stays down.** Type `z`: a small `z` appears and nothing else happens. A capital would mean that Shift
    stayed down, an undo that Ctrl did.
@@ -415,24 +390,22 @@ development build in this folder (`dotnet run --project src/App`) and connect th
 7. **German and French keyboards.** Add the layout in Windows' settings, choose it, and repeat step 2.
 8. **An administrator window in front.** Open Notepad with "Run as administrator" and type `one two` in it first. Tap: it
    is expected to do nothing, and the text stays. Afterwards, type in a normal window: no key is stuck.
-9. **False taps.** Switch the taps off and draw as usual for a while, then read the count.
+9. **False taps.** Draw as usual for a while, with your palm on the glass: nothing is undone.
 10. **Clean up.** Remove the keyboard layouts you added in step 7.
 
-**Checking the buttons on the iPad** (threat 21, by hand, with the setup above; these send real keys too). Switch the
-taps off for all of it, so that only the buttons can act.
+**Checking the buttons on the iPad** (threat 21, by hand, with the setup above; these send real keys too). In the app,
+switch the taps off for all of it ("Fingers"), so that only the buttons can act.
 
-1. **Switched off.** Switch "Tools from the iPad" off (with the mouse). Type `one two` in Notepad and press **Undo** on
-   the iPad's bar: the button lights up, and the text stays.
-2. **Switch it on again** (with the mouse). **Undo** undoes, **Redo** brings it back, with a finger and with
+1. **Undo and redo.** Type `one two` in Notepad. **Undo** undoes and lights up, **Redo** brings it back, with a finger and with
    the Pencil. Type `z` afterwards: a small `z` and nothing else.
-3. **One press, one undo.** Hold a finger on **Undo**: nothing happens until it lifts, and then only one undo.
-4. **A held key blocks it.** Hold Shift on the PC's keyboard and press **Undo** on the iPad: nothing happens, also not
+2. **One press, one undo.** Hold a finger on **Undo**: nothing happens until it lifts, and then only one undo.
+3. **A held key blocks it.** Hold Shift on the PC's keyboard and press **Undo** on the iPad: nothing happens, also not
    later.
-5. **Palm.** While drawing, touch **Undo** with a finger of the other hand: nothing happens.
-6. **Folded.** Fold the bar: Eraser, Undo and Redo stay, at each of the four edges.
+4. **Palm.** While drawing, touch **Undo** with a finger of the other hand: nothing happens.
+5. **Folded.** Fold the bar: Eraser, Undo and Redo stay, at each of the four edges.
 
 **Checking the view** (threat 23, by hand, with a paired iPad and a new drawing in Krita). First without mirroring,
-then steps 1 to 9 again with `--mirror-screen`. Switch the taps on. **Confirmed on 2026-12-23 with the version before,**
+then steps 1 to 9 again with `--mirror-screen`. In the app, switch everything under "Fingers" on. **Confirmed on 2026-12-23 with the version before,**
 which moved with two fingers inside a drawing area: pinch to zoom, the palm, and no accidental undo. Everything about one
 finger, the start and "Recenter" is new.
 
@@ -475,7 +448,8 @@ finger, the start and "Recenter" is new.
    shows. This is the step that matters most for one finger.** Put the Pencil down while one finger moves, then while two
    do: the part stands still, and the line is whole. Then slide your palm over the glass for a moment before the Pencil
    lands, ten times: that can move the part (a known gap, ADR 0014). Do the same right after the Pencil lifts, which counts
-   since 2026-12-23. Note how often it does, and again with "Move with one finger" off.
+   since 2026-12-23. Note how often it does, and in the app
+   again with "Move with one finger" off, under "Fingers".
 8. **Go back.** Press **Recenter**, once with a finger, once with the Pencil and once with the bar folded: the iPad covers
    the part of step 1 and the button goes. Move the part again and drop the Wi-Fi for five seconds: when the iPad is back,
    it covers the part of step 1.
@@ -484,11 +458,11 @@ finger, the start and "Recenter" is new.
     draw across it with the Pencil: the program below gets everything and keeps the focus, and the taskbar stays.
     A notification that arrives while the outline shows appears as always. With mirroring, the iPad doesn't show the
     outline.
-11. **The switches** (with the mouse, under "Pen feel", "Part of the screen"). Move the part, then switch "Move with one finger" off: the part
-    stays, one finger does nothing and two still move it. Switch "Zoom and move with two fingers" off too: the iPad covers
-    the part of step 1 again and no finger moves it, but a tap still undoes. Switch only one finger on, then both.
-12. **Old settings.** The first start after the update keeps your feel, your curve and your switches, and says nothing
-    about an unreadable file.
+11. **The iPad's switches** (in the app, under "Fingers"). Move the part, then switch moving with one finger off: the part
+    stays, one finger does nothing and two still move it. Switch zooming and moving with two off too: the part still stays, no
+    finger moves it, and a tap still undoes. Switch only one finger on, then both.
+12. **Old settings.** On a PC where something was switched off in an earlier version, the first start after the update says
+    nothing about a file, and taps, buttons and both ways to move work.
 13. **A long zoom, with mirroring only.** With the monitor at its full resolution, zoom in and out for a minute: the picture keeps following, and lines drawn right after come without a delay. Then
     zoom so that the outline runs across the sign on the monitor, and press its Stop under the outline with the mouse
     while it shows: mirroring ends at the first click.

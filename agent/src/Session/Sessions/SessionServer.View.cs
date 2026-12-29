@@ -32,7 +32,10 @@ internal sealed partial class SessionServer
         TellView(active);
     }
 
-    /// <summary>Tells the view when it is another one than the page knows.</summary>
+    /// <summary>
+    /// Tells the view when it is another one than the page knows: the pen failed while it changed, so the answer never
+    /// went out.
+    /// </summary>
     private void TellChangedView(Active active)
     {
         if (!ReferenceEquals(pen.View, active.ToldView))

@@ -235,7 +235,7 @@ public sealed class CrashTests : IDisposable
     [InlineData("Umbrapen.App", "Connection", LogEvent.CrashedNetwork)]
     [InlineData("Umbrapen.Network", "MirrorSocket", LogEvent.CrashedPicture)]
     [InlineData("Umbrapen.Platform.Capture", "ScreenCapture", LogEvent.CrashedPicture)]
-    [InlineData("Umbrapen.App", "SettingsSaver", LogEvent.CrashedOther)]
+    [InlineData("Umbrapen.App", "DeviceStore", LogEvent.CrashedOther)]
     public void The_place_of_an_error_is_one_of_five(string space, string name, LogEvent entry) =>
         Assert.Equal(entry, CrashPlace.Of(space, name));
 

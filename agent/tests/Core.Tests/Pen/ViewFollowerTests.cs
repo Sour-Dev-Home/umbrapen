@@ -11,8 +11,6 @@ public sealed class ViewFollowerTests : IDisposable
 
     private static readonly PenRegion Screen = new(0, 0, 1000, 1000);
 
-    private static readonly PenSettings Still = PenSettings.Default with { ViewFromIPad = false, ViewByOneFinger = false };
-
     private readonly RecordingSink _pen = new();
     private readonly StrokeFollower _follower;
     private uint _seq = 100;
@@ -224,86 +222,49 @@ public sealed class ViewFollowerTests : IDisposable
     }
 
     [Fact]
-    public void Switches_that_leave_one_way_to_move_keep_the_view_and_its_number_and_the_iPad_is_told()
+    public void Up_and_a_hover_in_one_frame_are_both_on_the_view()
     {
         Want(0.5f, 0.5f, 0.5f);
-        var view = _follower.View!;
-        Assert.Equal(ViewFingers.One | ViewFingers.Two, view.Fingers);
-        Frame(1, PenPhase.Down, 0.5f);
-        Frame(1, PenPhase.Up, 0.5f);
-        var moves = _pen.Log.Count;
-
-        _follower.Choose(PenSettings.Default with { ViewFromIPad = false });
-        _follower.Tick(Now);
-        Assert.Equal(view with { Fingers = ViewFingers.One }, _follower.View);
-
-        _follower.Choose(PenSettings.Default with { ViewByOneFinger = false });
-        _follower.Tick(Now);
-        Assert.Equal(view with { Fingers = ViewFingers.Two }, _follower.View);
-
-        Want(0, 0, 0.5f);
-        Assert.Equal(new PenRegion(0, 0, 500, 500), _follower.View!.Shown);
-        Assert.Equal(moves, _pen.Log.Count);
-    }
-
-    [Fact]
-    public void Moving_switched_off_during_a_stroke_waits_for_its_end()
-    {
-        Want(0.5f, 0.5f, 0.5f);
-        Frame(1, PenPhase.Down, 0.5f);
-        var before = _follower.View;
-        _follower.Choose(Still);
-
-        _follower.Tick(Now);
-        Frame(1, PenPhase.Move, 0.6f);
-        Assert.Same(before, _follower.View);
-
-        Frame(1, PenPhase.Up, 0.6f);
-        _follower.Tick(Now);
-        Assert.Equal((Screen, ViewFingers.None), (_follower.View!.Shown, _follower.View.Fingers));
-    }
-
-    [Fact]
-    public void The_stroke_that_brings_another_view_is_not_drawn_with_the_old_ones_places()
-    {
-        Want(0.5f, 0.5f, 0.5f);
-        _follower.Choose(Still);
-
-        // No tick in between: the page still believed the old view when it sent this.
         Frame(1, PenPhase.Down, 0.2f);
-        Assert.Empty(_pen.Log);
-        // The Pencil is on the glass all the same, so a finger's tap must not press anything.
-        Assert.True(_follower.IsStrokeOpen(Now));
 
-        Frame(1, PenPhase.Move, 0.2f);
-        Assert.Equal(["touch 200 512"], _pen.Log);
+        var up = new PenSample(
+            0, 0.2f, 0.5f, 0, float.NaN, float.NaN, float.NaN, PenPhase.Up, SampleTraits.None, 0);
+        _follower.Apply(
+            new Message.PenFrame(
+                _seq++, 1, 0, new[] { up, up with { Phase = PenPhase.Hover, X = 0.4f } },
+                ReadOnlyMemory<PenSample>.Empty, _follower.View!.Number),
+            Now);
+        _follower.Tick(Now);
+        Frame(1, PenPhase.Hover, 0.4f);
+
+        Assert.Equal(["touch 600 512", "hover 600", "hover 700", "hover 700"], _pen.Log);
     }
 
     [Fact]
-    public void Another_feel_keeps_the_view_and_its_number()
+    public void A_stroke_that_the_watchdog_raised_goes_on_in_its_view()
     {
         Want(0.5f, 0.5f, 0.5f);
-        var view = _follower.View;
+        Frame(1, PenPhase.Down, 0.2f);
 
-        _follower.Choose(PenSettings.Default with { Feel = PenFeel.Firm });
-        _follower.Tick(Now);
+        _follower.Tick(Now + 100_000);
+        Frame(1, PenPhase.Move, 0.4f, nowUs: Now + 100_000);
 
-        Assert.Same(view, _follower.View);
+        Assert.Equal(["touch 600 512", "hover 600", "touch 700 512"], _pen.Log);
     }
 
     [Fact]
-    public void With_both_switches_off_on_the_PC_the_view_is_the_start_and_stays_so()
+    public void The_rest_of_an_interrupted_stroke_draws_nothing()
     {
-        _follower.SetSurface(2, 50, 100);
-        Want(0.5f, 0.5f, 0.25f);
+        Want(0.5f, 0.5f, 0.5f);
+        Frame(1, PenPhase.Down, 0.2f);
+        _follower.Interrupt();
 
-        _follower.Choose(Still);
         _follower.Tick(Now);
-        var start = new PenRegion(250, 0, 500, 1000);
-        Assert.Equal((start, ViewFingers.None), (_follower.View!.Shown, _follower.View.Fingers));
-        Want(0.5f, 0.5f, 0.25f);
+        Frame(1, PenPhase.Move, 0.4f);
+        Frame(1, PenPhase.Hover, 0.4f);
+        Frame(2, PenPhase.Down, 0.4f);
 
-        Assert.Equal(start, _follower.View!.Shown);
+        Assert.Equal(["touch 600 512", "away", "hover 700", "touch 700 512"], _pen.Log);
     }
 
     [Fact]
@@ -320,8 +281,7 @@ public sealed class ViewFollowerTests : IDisposable
         Assert.Equal("hover 500", _pen.Log[^1]);
     }
 
-    private static PenView View(byte number, PenRegion shown) =>
-        new(number, Screen, shown, ViewFingers.One | ViewFingers.Two);
+    private static PenView View(byte number, PenRegion shown) => new(number, Screen, shown);
 
     private void Want(float left, float top, float size) =>
         _follower.ShowView(new Message.WantedView(1, 0, left, top, size), Now);

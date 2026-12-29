@@ -26,8 +26,6 @@ public sealed partial class WindowModelTests
             ("filling part", _ => ThePartThatFillsAsksForNothing()),
             ("lit state", _ => TheLitStateNeedsNoMovement()),
             ("next button", t => t.TheKeyboardGoesOnWithTheNextButton()),
-            ("switches", t => t.EachPageOfSwitchesBeginsAtItsStart()),
-            ("messages", t => t.OnlyTheVisiblePageSpeaks()),
             ("code gap", t => t.TheTimeLeftStandsApartFromTheWarning()),
             ("iPad back", t => t.TheCodePageSaysThatAnIPadIsBack()),
             ("iPad back, said", t => t.AnIPadThatIsBackIsSaidOnceAndTheKeyboardStays()),
@@ -92,20 +90,16 @@ public sealed partial class WindowModelTests
     private static void TheLitStateNeedsNoMovement()
     {
         var resources = Application.Current.Resources;
-        var (paper, row, point) = (
+        var (paper, row) = (
             new Button { Content = "Paper", Style = (Style)resources["PaperButton"] },
-            new Button { Content = "Row", Style = (Style)resources["Row"] },
-            new Thumb { Style = (Style)new PenPage().Resources["CurvePoint"] });
+            new Button { Content = "Row", Style = (Style)resources["Row"] });
         var all = new StackPanel();
         // What Windows says, which the pages look up by this key.
         all.Resources[SystemParameters.ClientAreaAnimationKey] = false;
-        foreach (var control in new Control[] { paper, row, point })
+        foreach (var control in new Control[] { paper, row })
             all.Children.Add(control);
         _ = new PageRenderer(all).Render("lit");
-        foreach (var (control, name, lit) in new (Control, string, double)[]
-        {
-            (paper, "Lit", 1), (row, "Lit", 1), (point, "Halo", (double)resources["HaloOpacity"]),
-        })
+        foreach (var (control, name, lit) in new (Control, string, double)[] { (paper, "Lit", 1), (row, "Lit", 1) })
         {
             var light = (UIElement)control.Template.FindName(name, control);
             Mouse(control, isOver: true);
@@ -155,45 +149,6 @@ public sealed partial class WindowModelTests
         Assert.Equal("Go on", home.NextButton()?.Content);
     }
 
-    private void EachPageOfSwitchesBeginsAtItsStart()
-    {
-        WithLargestText(() =>
-        {
-            _window.OpenPenButtons();
-            var page = Small("pen-buttons-start");
-            var words = page.All<ScrollViewer>().First();
-            words.ScrollToEnd();
-            words.UpdateLayout();
-            Assert.True(words.VerticalOffset > 40);
-
-            _window.OpenPenView();
-            _ = page.Render("pen-view-start");
-
-            Assert.True(words.ScrollableHeight > 0);
-            Assert.Equal(0, words.VerticalOffset);
-        });
-    }
-
-    private void OnlyTheVisiblePageSpeaks()
-    {
-        var page = new PageRenderer(_window);
-        using var root = page.InHiddenWindow();
-        var said = new List<string>();
-        foreach (var open in new Action[] { _window.OpenPenPress, _window.OpenPenButtons, _window.OpenPen })
-        {
-            open();
-            _ = page.Render("pen-says");
-            Assert.Single(page.All<PenMessages>()).Announce = text => said.Add(text.Text);
-        }
-
-        _world.LastInputUs = _world.NowMicros;
-        _window.Pen.Reset();
-        Drain();
-
-        Assert.NotNull(_window.Pen.PenHint);
-        Assert.Equal([_window.Pen.PenHint], said);
-    }
-
     private void TheTimeLeftStandsApartFromTheWarning()
     {
         _window.AddDevice();
@@ -216,6 +171,9 @@ public sealed partial class WindowModelTests
         Refresh();
         Assert.NotNull(_window.PenOffText);
         var page = new PageRenderer(_window);
+        _ = page.Render("home-waiting-pencil");
+        // As people get it: a development build's row of measurements leaves a pencil no room here.
+        ((Button)page.Named("Measurements")).Visibility = Visibility.Collapsed;
         _ = page.Render("home-waiting-pencil");
 
         var pencil = page.All<PencilView>().Single();
@@ -264,7 +222,7 @@ public sealed partial class WindowModelTests
         Assert.Same(ground.Colour, ground.Background);
 
         // On another page nothing is seen, and the paper is there at once. Back again it moves on from what was seen.
-        _window.OpenPen();
+        _window.OpenDevices();
         Assert.Same(ground.Colour, ground.Background);
         _window.SetPaused(false);
         ButtonsSettle();

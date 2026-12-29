@@ -34,9 +34,7 @@ public sealed class MirrorWindowTests : IDisposable
         _connection = new Connection(_server, _store, _world, new TestNetwork().Parts(_server), _ => { });
         _window = new WindowModel(
             _server, _store, _world, _connection,
-            new PenModel(
-                Path.Combine(_folder, "settings.json"), _ => { },
-                new PenGuard(_world, () => _server.Status.LastPenInputUs), runSave: save => save()));
+            new PenGuard(_world, () => _server.Status.LastPenInputUs));
         _window.SetPauseShortcut(works: true);
         _window.KeepsOutOfCaptures = () => true;
         _window.NeedsAttention += () => _events.Add($"front on {_window.Page}");

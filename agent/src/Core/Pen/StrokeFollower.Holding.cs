@@ -64,7 +64,7 @@ public sealed partial class StrokeFollower
 
         _awaitsDown = false;
         _isOpenForTaps = true;
-        var hover = WithTool(At(next.Sample, PenContact.Hover, mapper, Curve));
+        var hover = WithTool(At(next.Sample, PenContact.Hover, mapper));
         // The other tool gets a pen of its own, which hasn't hovered yet.
         if (((hover.Buttons ^ _pen.Buttons) & PenButtons.Eraser) != 0)
             hoversSinceUs = null;

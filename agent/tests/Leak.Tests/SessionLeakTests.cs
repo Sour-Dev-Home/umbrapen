@@ -19,7 +19,7 @@ public sealed class SessionLeakTests
         // A stroke has ten samples. Keeping even one of them would be over the first limit.
         using var growth = new Growth(bytesEach: 30, nativeBytesEach: 1_500)
         {
-            Links = () => Subscribers.Of(desk.Window, desk.Window.Pen),
+            Links = () => Subscribers.Of(desk.Window),
         };
         var strokes = 0;
 
@@ -45,7 +45,7 @@ public sealed class SessionLeakTests
         // Less than one key, name and session would take.
         using var growth = new Growth(bytesEach: 300, nativeBytesEach: 100_000)
         {
-            Links = () => Subscribers.Of(desk.Window, desk.Window.Pen, desk.Server),
+            Links = () => Subscribers.Of(desk.Window, desk.Server),
         };
 
         growth.AssertNone(few: 9, _ =>

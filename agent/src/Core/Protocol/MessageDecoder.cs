@@ -51,7 +51,7 @@ internal static class MessageDecoder
             WireFormat.Hello => new Message.Hello(
                 seq, reader.U8(), reader.U8(), (ClientKind)reader.U8(), reader.U16(), reader.F32(), reader.F32()),
             WireFormat.HelloAck => new Message.HelloAck(
-                seq, reader.U8(), reader.U16(), reader.U16(), reader.U16(), Curve(ref reader)),
+                seq, reader.U8(), reader.U16(), reader.U16(), reader.U16()),
             WireFormat.PairingKey => new Message.PairingKey(
                 seq, reader.Take(WireFormat.KeyIdBytes).ToArray(), reader.Take(WireFormat.KeyBytes).ToArray()),
             WireFormat.PairingKeyAck => new Message.PairingKeyAck(seq, reader.Take(WireFormat.KeyIdBytes).ToArray()),
@@ -143,23 +143,6 @@ internal static class MessageDecoder
             && message.MaxLateUs <= StageCounts.MaxTimeUs && IsInRange(message.Event) && IsInRange(message.Build)
             && IsInRange(message.Encrypt) && IsInRange(message.Wait);
         return (message, Require(valid));
-    }
-
-    /// <summary>The appended curve, or null: a curve that is cut short or out of range is none, never an error.</summary>
-    private static PressureCurve? Curve(ref BodyReader reader)
-    {
-        if (reader.Remaining < WireFormat.CurveFixedBytes)
-            return null;
-        var curve = new PressureCurve(reader.F32(), reader.F32(), reader.F32());
-        // Before the points, so that a claimed count never decides how much memory is reserved.
-        int count = reader.U8();
-        if (count > PressureCurve.MaxPoints || reader.Remaining < count * WireFormat.CurvePointBytes)
-            return null;
-        Span<CurvePoint> points = stackalloc CurvePoint[PressureCurve.MaxPoints];
-        for (var i = 0; i < count; i++)
-            points[i] = new CurvePoint(reader.F32(), reader.F32());
-        curve = curve.WithPoints(points[..count]);
-        return curve.IsValid ? curve : null;
     }
 
     private static PixelEdges Edges(ref BodyReader reader) =>

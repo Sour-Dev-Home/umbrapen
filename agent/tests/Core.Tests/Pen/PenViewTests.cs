@@ -144,13 +144,12 @@ public sealed class PenViewTests
     [Fact]
     public void The_message_counts_from_the_corner_of_the_monitor()
     {
-        var view = new PenView(
-            7, new PenRegion(-1920, 100, 1920, 1080), new PenRegion(-1720, 260, 500, 300), ViewFingers.One);
+        var view = new PenView(7, new PenRegion(-1920, 100, 1920, 1080), new PenRegion(-1720, 260, 500, 300));
 
         Assert.Equal(
             new Message.ShownView(
                 3, 7, 9, 1920, 1080, new PixelEdges(0, 0, 1920, 1080), new PixelEdges(200, 160, 700, 460),
-                ViewFingers.One),
+                ViewFingers.One | ViewFingers.Two),
             view.ToMessage(3, 9));
     }
 

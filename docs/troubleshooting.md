@@ -62,7 +62,9 @@ awake and unlocked.
 1. The pen only reaches the main monitor. Put your drawing program there.
 2. Press "Recenter" on the iPad's bar. If you don't see it, look under "More tools".
 3. Move or zoom with your fingers to the part you want. The PC shows its edge for a moment.
-4. After a change of monitor, scaling or rotation, close Umbrapen and open it again.
+4. If fingers do nothing, look under "Fingers" in the app's menu. "Turned off on your PC." means that the PC has an older
+   Umbrapen with switches of its own: update it, or switch it on there.
+5. After a change of monitor, scaling or rotation, close Umbrapen and open it again.
 
 ## A program shows no pressure
 

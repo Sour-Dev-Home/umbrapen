@@ -14,10 +14,13 @@ internal sealed class HeldTouchDesk : IDisposable
     private static readonly byte[] KeyId = new byte[16];
 
     private readonly List<TestClient> _others = [];
+    private readonly ushort _caps;
     private long _serverTickUs;
 
-    public HeldTouchDesk()
+    /// <param name="hasOwnFeel">Whether the iPad changes the pressure itself, so that 0 is too light to draw.</param>
+    public HeldTouchDesk(bool hasOwnFeel = false)
     {
+        _caps = hasOwnFeel ? Message.Hello.OwnPenFeel : (ushort)0;
         Pen = new PenLog(World);
         Assert.True(World.TryAdd(KeyId, new byte[32], "iPad"));
         var watch = new StrokeWatch(
@@ -77,7 +80,7 @@ internal sealed class HeldTouchDesk : IDisposable
     }
 
     public void SayHello(float width) =>
-        Client.Send(Server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, width, 100));
+        Client.Send(Server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, _caps, width, 100));
 
     /// <summary>From here on the log counts the time from 0.</summary>
     public void TapOnThePanel(int thenMs = 400)

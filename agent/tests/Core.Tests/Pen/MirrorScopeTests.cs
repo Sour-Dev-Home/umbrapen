@@ -70,12 +70,12 @@ public sealed class MirrorScopeTests
         var area = Agreed.Area;
         var inside = new PenRegion(area.Left + 1, area.Top + 1, area.Width - 1, area.Height - 1);
 
-        Assert.Equal(((byte)5, inside), Agreed.Shown(new PenView(5, Place.Edges, inside, ViewFingers.Two)));
+        Assert.Equal(((byte)5, inside), Agreed.Shown(new PenView(5, Place.Edges, inside)));
         Assert.Equal(((byte)0, area), Agreed.Shown(null));
         foreach (var (x, y) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
         {
             var outside = new PenRegion(area.Left + x, area.Top + y, area.Width, area.Height);
-            Assert.Equal(((byte)0, area), Agreed.Shown(new PenView(5, Place.Edges, outside, ViewFingers.Two)));
+            Assert.Equal(((byte)0, area), Agreed.Shown(new PenView(5, Place.Edges, outside)));
         }
     }
 

@@ -695,7 +695,7 @@ internal sealed partial class SessionServer(
                 // Nothing may come between this and the answer.
                 TellOwnAddress(active, hello);
                 var ack = active.Link.Send(seq =>
-                    new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs, pen.CurveForClient));
+                    new Message.HelloAck(seq, 0, MaxRateHz, ContactTimeoutMs, RangeTimeoutMs));
                 if (ack is not null)
                     active.Peer.Send(ack);
                 NoteTiles(active, hello);
@@ -711,7 +711,6 @@ internal sealed partial class SessionServer(
 
                 pen.Handle(message, nowUs, ageUs, _arrival with { ClockErrorUs = active.Link.ClockErrorUs });
                 TouchMirroring(frame, nowUs);
-                TellChangedView(active);
                 TellViewAgain(active, frame);
                 break;
             case Message.WantedView wanted:

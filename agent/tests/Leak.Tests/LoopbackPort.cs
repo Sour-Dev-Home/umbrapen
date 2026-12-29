@@ -40,7 +40,6 @@ internal sealed class LoopbackPort : IDisposable
         File.WriteAllText(Path.Combine(_folder, "index.html"), "<!doctype html>the page");
         Assert.True(World.TryAdd(Id, Key, "iPad"));
         Pen = new PenInput(new SyntheticPointerSink(monitor, () => new NoDevice()), monitor, World);
-        Pen.Choose(PenSettings.Default);
         Server = new SessionServer(World, Pen, World, World, World);
         Listener = Open();
         // The first second, in which the pen is withheld.

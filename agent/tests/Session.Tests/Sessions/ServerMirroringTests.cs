@@ -21,7 +21,7 @@ public sealed class ServerMirroringTests : IDisposable
     public ServerMirroringTests()
     {
         Assert.True(_world.TryAdd(Id, Key, "iPad"));
-        var taps = new TapKeys(_keyboard, _world) { IsOn = true, AreToolsOn = true };
+        var taps = new TapKeys(_keyboard, _world);
         _server = new SessionServer(_world, _world, _world, _world, _world, taps: taps);
         for (var i = 0; i < 20; i++)
             _server.Tick();

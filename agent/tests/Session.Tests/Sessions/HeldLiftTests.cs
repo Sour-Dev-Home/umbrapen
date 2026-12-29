@@ -69,18 +69,17 @@ public sealed class HeldLiftTests : IDisposable
     [Fact]
     public void A_tap_that_gets_too_light_before_it_ends_lasts_as_long_too()
     {
-        _desk.Input.Choose(new PenSettings(PenFeel.Custom, Custom: new PressureCurve(0.2f, 1, 1)));
-        _desk.Pressure01 = 1;
-        _desk.TouchTheCanvas();
-        _desk.PassTo(6);
-        _desk.Pressure01 = 0.1f;
-        _desk.Send(PenPhase.Move, Canvas, stroke: 2);
-        _desk.PassTo(8);
-        _desk.Send(PenPhase.Up, Canvas, stroke: 2);
-        _desk.PassTo(16);
-        _desk.PassTo(22);
+        using var desk = new HeldTouchDesk(hasOwnFeel: true) { Pressure01 = 1 };
+        desk.TouchTheCanvas();
+        desk.PassTo(6);
+        desk.Pressure01 = 0;
+        desk.Send(PenPhase.Move, Canvas, stroke: 2);
+        desk.PassTo(8);
+        desk.Send(PenPhase.Up, Canvas, stroke: 2);
+        desk.PassTo(16);
+        desk.PassTo(22);
 
-        Assert.Equal(["0 hover 500", "16 touch 500 1024", "22 hover 500"], _desk.Log);
+        Assert.Equal(["0 hover 500", "16 touch 500 1024", "22 hover 500"], desk.Log);
     }
 
     [Fact]

@@ -43,7 +43,7 @@ public sealed partial class WindowModelTests
         // Until something else happens.
         _world.NowMicros += Connection.WaitingUs;
         _connection.Tick();
-        _window.OpenPen();
+        _window.OpenDevices();
         _window.GoHome();
         Refresh();
         Assert.Equal((HomeState.Idle, "Stopped waiting", StoppedWords), Says());

@@ -26,7 +26,6 @@ internal sealed partial class RunningUmbrapen : IDisposable
 
     private readonly Pc _pc;
     private readonly Queue<Action> _posted = new();
-    private readonly Queue<Action> _saves = new();
     private readonly List<Line> _lines = [];
     private readonly DeviceStore _store;
     private readonly PenInput _pen;
@@ -63,15 +62,11 @@ internal sealed partial class RunningUmbrapen : IDisposable
             HearLost);
         Window = new WindowModel(
             Server, _store, pc.Clock, _connection,
-            new PenModel(
-                pc.Disk.Settings, ChosenSettings.For(_pen.Choose, taps),
-                new PenGuard(pc.Clock, () => Server.Status.LastPenInputUs), Write, _saves.Enqueue,
-                () => _pen.Pressing01),
+            new PenGuard(pc.Clock, () => Server.Status.LastPenInputUs),
             new DelayModel(delay, new DelayFiles(pc.Disk.Delay, pc.Clock, _ => { })),
             new ReportModel(
                 _log.Read, _log.TryDelete, () => [new MonitorSize(1920, 1080, 100)], _ => { }, () => "", pc.Clock,
                 () => _connection.Refused.All));
-        JudgeSettings();
         ReadEveryText();
         ButtonsSinceUs = nowUs;
         Window.PropertyChanged += (_, changed) =>
@@ -111,10 +106,8 @@ internal sealed partial class RunningUmbrapen : IDisposable
     /// <summary>What the pen shows now.</summary>
     public byte? View => _pen.View?.Number;
 
-    public bool IsTapsOn => Window.Pen.IsTapsOn;
-
     /// <summary>How many listen to the events of what lives as long as the program.</summary>
-    public int Subscribers => Leak.Tests.Subscribers.Of(Window, Window.Pen, Server, _connection, _store, _pen, _log);
+    public int Subscribers => Leak.Tests.Subscribers.Of(Window, Server, _connection, _store, _pen, _log);
 
     /// <summary>All timers and the window's thread, when they are due.</summary>
     public void Step()
@@ -142,8 +135,6 @@ internal sealed partial class RunningUmbrapen : IDisposable
 
         if (nowUs >= WindowBusyUntilUs)
             RunWindow(nowUs);
-        while (!IsDying && _saves.TryDequeue(out var save))
-            save();
         JudgePen();
     }
 
@@ -211,8 +202,6 @@ internal sealed partial class RunningUmbrapen : IDisposable
     /// <summary>The user quits: everything is taken apart in the program's own order.</summary>
     public void Quit()
     {
-        while (_saves.TryDequeue(out var save))
-            save();
         if (IsDying)
             return;
         AgentWiring.TakeApart(
@@ -224,7 +213,7 @@ internal sealed partial class RunningUmbrapen : IDisposable
                 _log.Add(LogEvent.Closed);
                 _log.Dispose();
             },
-            () => Window.Pen.FinishSaving(TimeSpan.FromSeconds(2)), _store.Dispose, _ => { });
+            _store.Dispose);
         IsGone = true;
         _pc.Judge.Require(Rule.UpWhenAlone, !_pc.Pen.IsDown, "It is down after Umbrapen has quit");
         _pc.Truth.EndCurrent();
@@ -283,18 +272,6 @@ internal sealed partial class RunningUmbrapen : IDisposable
         Drain();
         Window.Refresh();
         JudgeWindow();
-    }
-
-    private bool Write(string path, PenSettings settings)
-    {
-        var isSaved = false;
-        _pc.SettingsBeingSaved = settings;
-        Save(path, () => isSaved = SettingsFile.TryWrite(path, settings));
-        if (isSaved && !IsDying)
-            _pc.SavedSettings = settings;
-        if (!IsDying)
-            _pc.SettingsBeingSaved = null;
-        return isSaved;
     }
 
     /// <summary>Saves a file, with whatever the day has in store for the next save.</summary>

@@ -50,8 +50,6 @@ internal sealed partial class HomePage : UserControl
 
     private void OnStopWaiting(object sender, RoutedEventArgs e) => Model.StopWaiting();
 
-    private void OnPen(object sender, RoutedEventArgs e) => Model.OpenPen();
-
     private void OnDevices(object sender, RoutedEventArgs e) => Model.OpenDevices();
 
     private void OnReport(object sender, RoutedEventArgs e) => Model.OpenReport();

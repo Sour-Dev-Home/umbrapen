@@ -5,16 +5,16 @@ using RecordingSink = Umbrapen.Core.Tests.Pen.StrokeFollowerTests.RecordingSink;
 
 namespace Umbrapen.Core.Tests.Pen;
 
-/// <summary>An iPad that applies its own pen feel: the PC's curve isn't put on top (ADR 0017).</summary>
+/// <summary>
+/// How hard the Pencil presses, as it reaches the pen. The PC changes nothing about it. An iPad that applies its own pen
+/// feel says "too light to draw" with 0 (ADR 0017).
+/// </summary>
 public sealed class OwnFeelFollowerTests : IDisposable
 {
     private const long Now = 50_000_000;
 
     // The least that the app sends for a touch that draws.
     private const float Lightest = 1f / 8192;
-
-    // Hovers up to a fifth of the pressure, so it would show in every test here.
-    private static readonly PenSettings FromAFifth = new(PenFeel.Custom, Custom: new PressureCurve(0.2f, 0.9f, 3));
 
     private readonly RecordingSink _pen = new();
     private readonly StrokeFollower _follower;
@@ -23,7 +23,6 @@ public sealed class OwnFeelFollowerTests : IDisposable
     public OwnFeelFollowerTests()
     {
         _follower = new StrokeFollower(_pen, new PenRegion(0, 0, 1000, 1000));
-        _follower.Choose(FromAFifth);
         _follower.SetSurface(1, 100, 100, hasOwnFeel: true);
     }
 
@@ -57,9 +56,24 @@ public sealed class OwnFeelFollowerTests : IDisposable
         Assert.True(_follower.IsStrokeOpen(Now));
         Frame(1, PenPhase.Up, 0.5f, 0);
 
-        // As below the curve's start: the contact ends where it last drew.
+        // The contact ends where it last drew.
         Assert.Equal(["hover 100", "touch 200 512", "hover 200", "hover 400", "touch 500 1", "hover 500"], _pen.Log);
         Assert.False(_follower.IsStrokeOpen(Now));
+    }
+
+    [Theory]
+    [InlineData(PenPhase.Up)]
+    [InlineData(PenPhase.Cancel)]
+    public void A_stroke_that_never_pressed_hard_enough_ends_without_a_touch(PenPhase end)
+    {
+        Frame(1, PenPhase.Down, 0.1f, 0);
+        Assert.True(_follower.IsStrokeOpen(Now));
+        Frame(1, end, 0.1f, 0);
+
+        Assert.False(_follower.IsStrokeOpen(Now));
+        // Ended for good: what comes late for it doesn't draw.
+        Frame(1, PenPhase.Move, 0.2f, 0.9f);
+        Assert.Equal(["hover 100"], _pen.Log);
     }
 
     [Fact]
@@ -92,6 +106,41 @@ public sealed class OwnFeelFollowerTests : IDisposable
     }
 
     [Fact]
+    public void The_sample_that_becomes_too_light_to_draw_is_still_a_touch()
+    {
+        Frame(1, PenPhase.Down, 0.1f, 0.6f);
+        var before = _follower.LastContactUs;
+
+        _follower.Apply(Make(1, Sample(PenPhase.Move, 0.1f, 0)), Now + 1_000);
+
+        Assert.Equal(before + 1_000, _follower.LastContactUs);
+    }
+
+    [Fact]
+    public void An_interrupted_light_touch_does_not_draw_when_it_is_pressed_harder()
+    {
+        Frame(1, PenPhase.Down, 0.1f, 0);
+
+        _follower.Interrupt();
+        Frame(1, PenPhase.Move, 0.2f, 0.9f);
+
+        Assert.Equal(["hover 100", "away"], _pen.Log);
+    }
+
+    [Fact]
+    public void A_raise_for_a_light_touch_that_fails_is_made_good_and_no_contact_stays()
+    {
+        Frame(1, PenPhase.Down, 0.1f, 0.5f);
+        _pen.FailsToHover = true;
+        Assert.Throws<InvalidOperationException>(() => Frame(1, PenPhase.Move, 0.1f, 0));
+        _pen.FailsToHover = false;
+
+        _follower.Tick(Now + 10_000);
+
+        Assert.Equal(["touch 100 512", "hover 100"], _pen.Log);
+    }
+
+    [Fact]
     public void Too_light_to_draw_is_no_lost_stroke()
     {
         var lost = new List<StrokeLoss>();
@@ -109,28 +158,16 @@ public sealed class OwnFeelFollowerTests : IDisposable
     }
 
     [Fact]
-    public void A_touch_that_Windows_refused_is_lost_also_where_the_curve_would_hover()
+    public void The_next_session_without_its_own_feel_touches_also_without_pressure()
     {
-        var lost = new List<StrokeLoss>();
-        _follower.Watch = new StrokeWatch((why, _) => lost.Add(why), _ => { });
-        _pen.Refuses = true;
-
-        Frame(1, PenPhase.Down, 0.1f, 0.1f);
-        Frame(1, PenPhase.Up, 0.1f, 0);
-
-        Assert.Equal([StrokeLoss.WindowsRefused], lost);
-    }
-
-    [Fact]
-    public void The_next_session_without_its_own_feel_gets_the_curve_again()
-    {
-        Frame(1, PenPhase.Down, 0.1f, 0.2f);
+        Frame(1, PenPhase.Down, 0.1f, 0);
         _follower.End();
         _follower.SetSurface(1, 100, 100);
-        Frame(1, PenPhase.Down, 0.1f, 0.2f);
-        Frame(1, PenPhase.Move, 0.2f, 0.9f);
+        Frame(1, PenPhase.Down, 0.1f, 0);
+        Frame(1, PenPhase.Move, 0.2f, float.Epsilon);
+        Frame(1, PenPhase.Move, 0.3f, 0.5f);
 
-        Assert.Equal(["touch 100 205", "away", "hover 100", "touch 200 1024"], _pen.Log);
+        Assert.Equal(["hover 100", "away", "touch 100 0", "touch 200 1", "touch 300 512"], _pen.Log);
     }
 
     [Theory]
@@ -142,23 +179,66 @@ public sealed class OwnFeelFollowerTests : IDisposable
         _follower.SetSurface(5, 100, 100, hasOwnFeel);
         _follower.SetSurface(6, 50, 50, !hasOwnFeel);
 
-        Frame(1, PenPhase.Down, 0.1f, 0.2f);
+        Frame(1, PenPhase.Down, 0.1f, 0);
 
-        Assert.Equal([hasOwnFeel ? "touch 100 205" : "hover 100"], _pen.Log);
+        Assert.Equal([hasOwnFeel ? "hover 100" : "touch 100 0"], _pen.Log);
     }
 
     [Fact]
-    public void The_users_curve_is_there_for_such_an_iPad_only()
+    public void How_hard_the_Pencil_presses_can_be_read_while_it_touches_only()
     {
-        Assert.Equal(FromAFifth.Curve, _follower.CurveForClient);
-        // Also one that no stroke has taken up yet.
-        _follower.Choose(new PenSettings(PenFeel.Firm));
-        Assert.Equal(PressureCurve.Firm, _follower.CurveForClient);
+        Assert.Null(_follower.Pressing01);
 
-        _follower.End();
-        Assert.Null(_follower.CurveForClient);
-        _follower.SetSurface(1, 100, 100);
-        Assert.Null(_follower.CurveForClient);
+        // Also where it doesn't draw.
+        Frame(1, PenPhase.Down, 0.1f, 0);
+        Assert.Equal(0f, _follower.Pressing01);
+        Frame(1, PenPhase.Move, 0.1f, 0.6f);
+        Assert.Equal(0.6f, _follower.Pressing01);
+        Frame(1, PenPhase.Move, 0.1f, 0.05f);
+        Assert.Equal(0.05f, _follower.Pressing01);
+    }
+
+    [Theory]
+    [InlineData("up", 0.6f)]
+    [InlineData("up", 0f)]
+    [InlineData("hover", 0.6f)]
+    [InlineData("leave", 0.6f)]
+    [InlineData("silence", 0.6f)]
+    [InlineData("silence", 0f)]
+    [InlineData("interrupt", 0.6f)]
+    [InlineData("interrupted move", 0.6f)]
+    [InlineData("end", 0.6f)]
+    [InlineData("end", 0f)]
+    public void Once_the_Pencil_is_gone_nothing_can_be_read(string how, float pressure)
+    {
+        Frame(1, PenPhase.Down, 0.1f, pressure);
+        Assert.NotNull(_follower.Pressing01);
+
+        switch (how)
+        {
+            case "up":
+                Frame(1, PenPhase.Up, 0.1f, 0);
+                break;
+            case "hover":
+                Frame(1, PenPhase.Hover, 0.1f, 0);
+                break;
+            case "leave":
+                Frame(1, PenPhase.Leave, 0.1f, 0);
+                break;
+            case "silence":
+                _follower.Tick(Now + 100_000);
+                break;
+            case "end":
+                _follower.End();
+                break;
+            default:
+                _follower.Interrupt();
+                if (how == "interrupted move")
+                    Frame(1, PenPhase.Move, 0.1f, pressure);
+                break;
+        }
+
+        Assert.Null(_follower.Pressing01);
     }
 
     [Fact]
@@ -183,6 +263,7 @@ public sealed class OwnFeelFollowerTests : IDisposable
             };
         });
 
+        // The frames were followed, so it is their way that allocates nothing.
         Assert.Equal(At(rounds - 1), quiet.LastContactUs);
     }
 
@@ -203,6 +284,7 @@ public sealed class OwnFeelFollowerTests : IDisposable
     private Message.PenFrame Make(ushort stroke, params PenSample[] samples) =>
         new(_seq++, stroke, 0, samples, ReadOnlyMemory<PenSample>.Empty, _follower.View?.Number ?? 0);
 
+    // The agent ticks far more often than frames arrive, so the page knows the view by then.
     private void Frame(ushort stroke, PenPhase phase, float x, float pressure)
     {
         _follower.Tick(Now);

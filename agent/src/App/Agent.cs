@@ -20,9 +20,6 @@ internal sealed class Agent : IDisposable
     private const int ServerPeriodMs = 100;
     private const int ConnectionPeriodMs = 1000;
 
-    // Far more than a write of a few hundred bytes takes, and short enough that Quit doesn't seem to hang.
-    private static readonly TimeSpan LastSaveLimit = TimeSpan.FromSeconds(2);
-
     private readonly DeviceStore _store;
     private readonly SyntheticPointerSink _sink;
     private readonly PenInput _pen;
@@ -44,12 +41,12 @@ internal sealed class Agent : IDisposable
 
     /// <param name="store">The paired devices. The agent disposes it.</param>
     /// <param name="events">The event log. The agent disposes it.</param>
-    /// <param name="settingsPath">The file with what the user chose about the pen.</param>
+    /// <param name="folder">Umbrapen's own folder. Only a development build writes there, the delay table.</param>
     /// <param name="post">Runs an action on the window's thread later.</param>
     /// <param name="crash">For what nobody catches on the thread for messages.</param>
     /// <param name="crashReports">Whether crash reports leave the memory out. Without that, no mirroring.</param>
     public Agent(
-        DeviceStore store, EventLog events, string settingsPath, Action<Action> post, CrashHandler crash,
+        DeviceStore store, EventLog events, string folder, Action<Action> post, CrashHandler crash,
         CrashReports crashReports)
     {
         (_store, _events, _post, _messages) = (store, events, post, new MessageThread(crash));
@@ -113,12 +110,9 @@ internal sealed class Agent : IDisposable
             _server, store, clock, ConnectionParts.Real(_server, clock, OnError),
             problem => post(() => Window!.Explain(problem)));
         Window = new WindowModel(
-            _server, store, clock, _connection,
-            new PenModel(
-                settingsPath, ChosenSettings.For(pen.Choose, taps),
-                new PenGuard(clock, () => _server.Status.LastPenInputUs), pressing: () => pen.Pressing01),
+            _server, store, clock, _connection, new PenGuard(clock, () => _server.Status.LastPenInputUs),
 #if DEBUG
-            new DelayModel(delay, DelayFolderBeside(settingsPath), () => taps.CountedWhileOff, timings),
+            new DelayModel(delay, DelayFolderIn(folder), timings),
 #endif
             new ReportModel(
                 events.Read, events.TryDelete, MonitorSize.ReadAll, System.Windows.Clipboard.SetText,
@@ -167,9 +161,7 @@ internal sealed class Agent : IDisposable
         if (_disposed)
             return;
         _disposed = true;
-        // A disk that hangs keeps the old file, whole.
-        AgentWiring.TakeApart(
-            ReleasePen, () => Window.Pen.FinishSaving(LastSaveLimit), _store.Dispose, ExitNotice.Show);
+        AgentWiring.TakeApart(ReleasePen, _store.Dispose);
     }
 
     private void ReleasePen()
@@ -209,9 +201,9 @@ internal sealed class Agent : IDisposable
     }
 
 #if DEBUG
-    private static DelayFiles DelayFolderBeside(string settingsPath) => new(
-        Path.Combine(Path.GetDirectoryName(settingsPath)!, "delay"), TimeProvider.System,
-        folder => Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose());
+    private static DelayFiles DelayFolderIn(string folder) => new(
+        Path.Combine(folder, "delay"), TimeProvider.System,
+        delays => Process.Start(new ProcessStartInfo(delays) { UseShellExecute = true })?.Dispose());
 #endif
 
     // [NEEDS VERIFICATION] On a PC with a screen to the left of or above the main one: injection counts from the

@@ -28,26 +28,20 @@ internal sealed class DelayModel : INotifyPropertyChanged
     private readonly DelayRow[] _rows = [.. Names.Select(_ => new DelayRow())];
 
     private readonly DelayFiles _files;
-    private readonly Func<int>? _tapsWhileOff;
 
     private readonly MirrorTimings? _mirror;
 
     /// <param name="stats">The delay figures.</param>
     /// <param name="files">Where the table is saved.</param>
-    /// <param name="tapsWhileOff">How many finger taps were only counted so far.</param>
     /// <param name="mirror">Mirroring's figures, or null when it wasn't switched on.</param>
-    public DelayModel(
-        DelayStats stats, DelayFiles files, Func<int>? tapsWhileOff = null, MirrorTimings? mirror = null)
+    public DelayModel(DelayStats stats, DelayFiles files, MirrorTimings? mirror = null)
     {
-        (_stats, _files, _tapsWhileOff, _mirror) = (stats, files, tapsWhileOff, mirror);
+        (_stats, _files, _mirror) = (stats, files, mirror);
         Refresh();
     }
 
     /// <summary>Mirroring's figures, or null without any. A saved file holds them too (ADR 0016).</summary>
     public string? MirrorText { get; private set; }
-
-    /// <summary>The count of those taps. Only shown: it is in no saved file.</summary>
-    public string TapsText { get; private set; } = "";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -97,16 +91,6 @@ internal sealed class DelayModel : INotifyPropertyChanged
 
     public void Refresh()
     {
-        var taps = _tapsWhileOff is { } counted
-            ? string.Create(
-                CultureInfo.InvariantCulture, $"Finger taps that were only counted, while switched off: {counted()}")
-            : "";
-        if (taps != TapsText)
-        {
-            TapsText = taps;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TapsText)));
-        }
-
         var mirror = _mirror?.Text() is { Length: > 0 } text ? text : null;
         if (mirror != MirrorText)
         {

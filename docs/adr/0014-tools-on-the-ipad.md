@@ -8,7 +8,7 @@
 - Amended on 2026-12-24 and 25, decided by the maintainer: the native app's bar and its help for hands, see "In the native
   app" and "Zoom and Move by buttons"
 - Amended on 2026-12-28, decided by the maintainer: the native app has switches of its own for fingers, see "The iPad's
-  own switches"
+  own switches". The PC's four switches are gone, see "The switches leave the PC"
 - Amended on 2026-12-28, Proposed: some strokes hover 16 ms before they touch, see "The hover before a touch"
 - Deciders: the maintainer
 - Changes: [0009](0009-v1-scope-and-native-app-before-feel-work.md), "Finger touches" and "Screen mapping", and
@@ -36,7 +36,7 @@
 | What the iPad sends | **A tool id, never a key.** The agent maps it to a fixed list in its own code | As in ADR 0013 |
 | Eraser | **The pen's own eraser flag,** not a key | A key differs per program, and the PC can't tell which tool is on |
 | Undo and redo buttons | **The same commands and limits as the taps** | A misused iPad gains nothing |
-| What a setup holds | **It is set on the PC only.** The iPad may pick one of the three (decided by the maintainer) | A setup can hide tools. It can never add a key, or turn on a switch that is off on the PC |
+| What a setup holds | **It is set on the PC only.** The iPad may pick one of the three (decided by the maintainer) | A setup can hide tools. It can never add a key |
 | Quiet mode | **The tray icon still shows a connection,** and pairing still asks | ADR 0011 requires the icon (threat 12). Decided by the maintainer |
 
 ## The bar
@@ -159,20 +159,16 @@ in the event log. The delay figures have the wait in them: in the total, not in 
 
 **Every rule in ADR 0013, "When the agent ignores a tap" and "How the agent sends the keys", applies to a button,** its
 rule on owed releases included, with these differences:
-- A second switch on the PC, "Tools from the iPad", covers the buttons. The existing one covers only taps.
 - **The two rate limits are shared** by taps and buttons, whatever the tool.
 - "Newer than the last tap" becomes "newer than the last tap or tool". A button that is held doesn't repeat.
 
 **Built: undo and redo** (`spec-v0.md` §3 and §4). `TapKeys.cs` holds the rules for taps and buttons, so the limits
-and the order are one. The button sends when it is lifted, and a key held on it doesn't click again. "Tools from the
-iPad" is in "Pen settings" (since 2026-12-25 "Pen feel", "Undo and buttons"). A press while it is off counts towards the 40, as a tap does, but not in the
-development build's count of taps. The program id isn't on the wire yet: `spec-v0.md` §3 says how it will be added.
+and the order are one. The button sends when it is lifted, and a key held on it doesn't click again.
+The program id isn't on the wire yet: `spec-v0.md` §3 says how it will be added.
 
-**The switch is on until the user turns it off** (decided by the maintainer, 2026-12-22). The first build had it off, and
-the buttons then did nothing when the maintainer first tried them. A saved choice stays, a settings file without the
-field means on, and one that can't be used means off. **A button lights up while it is pressed,** and Undo and Redo for
-a moment longer: before, a press showed nothing. The light shows that the iPad took the press, not that the PC acted:
-the iPad isn't told whether the switch is off.
+**The buttons had a switch on the PC,** "Tools from the iPad", until 2026-12-28 ("The switches leave the PC"). Whoever wants
+no such button takes it off the app's bar. **A button lights up while it is pressed,** and Undo and Redo for a moment
+longer: before, a press showed nothing. The light shows that the iPad took the press, not that the PC acted.
 
 The maintainer tried both buttons in Krita on 2026-12-22 and found that they work well. The rest of the hand test is
 open: [`agent/README.md`](../../agent/README.md), "Checking the buttons on the iPad".
@@ -203,8 +199,8 @@ place or size changes, the pen keeps to the old rectangle until a restart. Mirro
 - It does nothing during a stroke. A change raises the pen, as a new surface size does (`StrokeFollower.SetSurface`).
 - The PC shows the view's outline while it changes, except in quiet mode. "Recenter" on the bar goes back to the start,
   and so does the end of the session: the view is never saved from a gesture.
-- **It breaks the aim that the user has learned,** so the bar shows when the view isn't at the start, and the PC has a
-  switch for each gesture.
+- **It breaks the aim that the user has learned,** so the bar shows when the view isn't at the start, and the native
+  app has a switch for each gesture (until 2026-12-28 the PC had them).
 
 **Built on 2026-12-23** (`spec-v0.md` §5, "The view"), except quiet mode, which doesn't exist yet. **One finger, the new
 start and "Recenter" weren't tried on an iPad.** The numbers are first guesses
@@ -226,12 +222,11 @@ iPad", the shape that the view now starts with, left no strip empty; and Umbrape
 | The PC | `PenView` works out the start and puts a wish on the monitor; `StrokeFollower` holds the view and its number. One within a pixel of the start is the start |
 | The outline | A thin line at the view's edge for a second after it moved. It is kept out of captures and lets clicks through `[NEEDS VERIFICATION: by hand, also for the pen]`. **Since 2026-12-23 it eases to each new view,** once per frame while it moves, because the PC hears of a drag 30 times a second and of a glide only where it ends: 1/e of the way is left after 80 ms. That is a first guess `[NEEDS VERIFICATION: by hand]`: the glide's own 180 ms would keep it further behind a finger. It jumps when it wasn't showing, on another monitor, and when Windows' animations are off. **Its window covers the whole monitor while it shows,** and only the line in it moves: a window that changed its size with the outline was a frame ahead of its drawing, and the maintainer saw the right and bottom edges cut off. The price is a transparent picture as large as the monitor, 14.7 MB at 2560 × 1440. If WPF copies all of it for each frame, that is 0.9 GB a second at 60 Hz, only while the outline moves or fades `[NEEDS VERIFICATION: not measured]`. **The risk:** Windows may take a topmost window of the monitor's size for a full-screen program, and then hide the taskbar or hold notifications back `[NEEDS VERIFICATION: by hand]`. So the window is one pixel lower than the monitor, and at the monitor's bottom the line is one pixel thinner. It never reaches past the main monitor as it is now. The jump for another monitor can't happen today, because the agent reads the monitor only when it starts |
 | The way back | **"Recenter"** on the bar, there only while the view isn't at the start, also when the bar is folded |
-| The switches | "Move with one finger" and "Zoom and move with two fingers" on the pen's page, both on by default. **The page is told, and keeps the two apart; the PC can't tell from a wish how many fingers asked.** A changed page gains nothing by that: with either switch it may ask for any view. With both off the PC refuses every wish, and the view is back at the start at once, or after the open stroke. They are off when the settings file can't be read, like the other two |
-| Old settings files | The drawing area in them is ignored, whatever it holds, and nothing else is lost. The whole monitor is written in its place, because the version before refuses a file without one. A file from before the switch for one finger gives it the choice made for two: who had switched that off keeps the view still |
+| The switches | **Since 2026-12-28 on the iPad only** ("The switches leave the PC"). `ShownView` still says which fingers may move the view, and this PC always says both. An older PC can forbid one or both, and the client keeps the two apart: the PC can't tell from a wish how many fingers asked |
 | The iPad's own lines | They are cleared when the PC's view shows another part: they lie where the pen was on the glass |
 
-**Settings** live in the file of `spec-v0.md` §8. Only the Umbrapen window writes it, and no message
-changes it. The pen can click in that window too: [0015](0015-remote-control.md), "The pen and our own window".
+**The PC has no settings for drawing** (`spec-v0.md` §8), so no message can change one. The pen can click in Umbrapen's
+window too: [0015](0015-remote-control.md), "The pen and our own window".
 
 ## Later: held keys need their own record
 
@@ -280,13 +275,13 @@ core (`DrawingInput`), and the values marked so are first guesses `[NEEDS VERIFI
 - **Towards the last line:** the place where the Pencil drew or erased last stays where it is on the glass, if it shows now.
   Otherwise the middle stays. At the monitor's edge the view is moved back inside, as after a pinch. The place outlasts a
   lost connection, as the lines on the iPad do, and is forgotten when the monitor or the PC is another. A PC that is paired
-  anew counts as another. When the app has its own pen feel, a touch too light to draw sets no place. With the PC's curve
-  every touch sets one, because there a pressure of 0 can draw too (`spec-v0.md` §4, rule 9).
+  anew counts as another. When the app has its own pen feel, a touch too light to draw sets no place. Without it
+  every touch sets one, because there a pressure of 0 draws too (`spec-v0.md` §4, rule 9).
 - **Steps in and out don't add up errors:** the PC rounds each view to whole pixels, and the next step goes on from what was
   asked for, not from the rounded view.
 - The PC hears of a press at once, as of "Recenter", with the same rules: it ends a gesture and a glide, a stroke under way
   takes it back, and without an answer the PC's view shows again after a second.
-- They need the PC's switch "Zoom and move with two fingers".
+- With an older PC they need its switch "Zoom and move with two fingers".
 
 **Move**
 
@@ -303,7 +298,7 @@ core (`DrawingInput`), and the values marked so are first guesses `[NEEDS VERIFI
 - **A touch of the Pencil keeps the tool that it began with.** "Move" turned on in the middle of a stroke, by a screen
   reader, leaves that stroke to its end; turned off in the middle of a drag, it lets no line begin before the next touch.
   So the pen can't stay down on the PC.
-- It needs one of the PC's two switches, whichever, and one finger then drags even if only the one for two is on: the tool
+- With an older PC it needs one of its two switches, whichever, and one finger then drags even if only the one for two is on: the tool
   was chosen on purpose. It turns itself off when both go off and when the session ends. Then the Pencil draws again, from
   its next touch on.
 
@@ -331,14 +326,35 @@ send; the PC and the protocol don't change, and the PC isn't told. The rest is t
   other two doesn't touch it.
 - They outlast a lost connection. The app stores them.
 
+## The switches leave the PC (2026-12-28)
+
+**Decided by the maintainer on 2026-12-28:** drawing settings live on the iPad. The app has "Fingers" for the taps, for one
+finger and for two, and its bar is arranged there, so the PC's pages "Undo and buttons" and "Part of the screen" go. The first
+page of the PC's window lists only "iPads" and "Report a problem", and "Measurements" in development builds.
+
+- **The PC allows all four things, always:** taps, buttons, one finger, two fingers. Every other rule stays: nothing
+  counts while Umbrapen is paused, while the PC is locked or while a question is open, during a stroke, too late or too often.
+- **A saved "off" counts no more.** Nobody could switch it on again on the PC. The old `settings.json` isn't read, changed or
+  deleted, so whatever it holds, a start says nothing about it (`OldSettingsTests`).
+- **The app comes first.** Without "Fingers" in it, nobody could turn off taps that a resting palm causes. So this goes to
+  others only after the app that has "Fingers", which the maintainer tried on 2026-12-28.
+- **The protocol stays:** `ShownView` still carries `fingers`, always with both bits set. An app keeps its words "Turned off
+  on your PC." for an older PC.
+
+| What we gave up | |
+|---|---|
+| The Safari page has no switches | It is in development builds only (ADR 0020). There, taps and moves are always on |
+| Whoever switched something off on the PC has it on again after the update | They switch it off on the iPad, once |
+| **The PC can no longer refuse taps, buttons or moves alone** | These switches held even against a changed or stolen iPad. Now the PC's own means are "Pause" and removing the iPad, which stop its pen too (threats 21 and 23) |
+
 ## The PC window's look (2026-12-25)
 
 The maintainer approved mock-ups on 2026-12-25, so that the PC's window and the iPad app look alike: plum, paper and ink,
 one bold headline in Gabarito (`CREDITS.md`) at the lower left, one filled button, and a pencil whose shadow touches its
 tip when an iPad is connected.
 
-- **One thing at a time.** The first page says whether the pen draws. "iPads", "Pen feel" (with "Lightest and hardest
-  press", "Undo and buttons" and "Part of the screen") and, in development builds, "Measurements" are pages of their own. Before the
+- **One thing at a time.** The first page says whether the pen draws. "iPads", "Report a problem" and, in
+  development builds, "Measurements" are pages of their own. The pen's pages went on 2026-12-28. Before the
   first iPad is paired there is only "Show the code" and "Report a problem".
 - **Contrast themes keep Windows' own colours,** in their documented pairs, and have no pencil. Every text has a contrast of
   at least 4.5:1, large text 3:1, and the tests measure it on every page.
@@ -354,7 +370,7 @@ tip when an iPad is connected.
 
 ## Consequences
 
-- A stolen iPad that is still paired can undo and redo in the program in front, as with finger taps, since both switches
-  are on by default. It gains brush size in the second step.
+- A stolen iPad that is still paired can undo and redo in the program in front, as with finger taps, until it is
+  removed or Umbrapen is paused. It gains brush size in the second step.
 - The protocol gets new messages, each with test vectors. Each step is its own pull request and security review.
 - The first test that sends real keys needs the maintainer's OK, as in ADR 0013.

@@ -27,7 +27,7 @@ public sealed class TapKeysTests : IDisposable
     public TapKeysTests()
     {
         Assert.True(_world.TryAdd(KeyId, new byte[32], "iPad"));
-        _taps = new TapKeys(_keys, _world) { IsOn = true };
+        _taps = new TapKeys(_keys, _world);
         _server = new SessionServer(_world, _world, _world, _world, _world, taps: _taps);
         _client = Connect();
     }
@@ -57,24 +57,6 @@ public sealed class TapKeysTests : IDisposable
         Tap(kind);
 
         Assert.Empty(_keys.Calls);
-    }
-
-    [Fact]
-    public void Switched_off_from_the_start_a_tap_is_only_counted()
-    {
-        var taps = new TapKeys(_keys, _world);
-        Assert.False(taps.IsOn);
-        _taps.IsOn = false;
-
-        Tap();
-        _world.IsStrokeOpen = true;
-        Later(100);
-        Tap();
-
-        Assert.Empty(_keys.Calls);
-        // The second one wouldn't have counted switched on either.
-        Assert.Equal(1, _taps.CountedWhileOff);
-        Assert.Null(_server.Status.LastPenInputUs);
     }
 
     [Fact]
@@ -213,7 +195,7 @@ public sealed class TapKeysTests : IDisposable
         Tap();
 
         Assert.Empty(_keys.Calls);
-        Assert.Equal(0, _taps.CountedWhileOff);
+        Assert.Null(_server.Status.LastPenInputUs);
     }
 
     [Theory]
@@ -250,16 +232,10 @@ public sealed class TapKeysTests : IDisposable
                 break;
         }
 
-        _taps.IsOn = false;
-        Tap();
-        (_taps.IsOn, _taps.AreToolsOn) = (true, true);
-        Later(100);
         Tap();
         Later(100);
         Tool();
 
-        // Not even counted, and not kept for after it.
-        Assert.Equal(0, _taps.CountedWhileOff);
         Assert.Empty(_keys.Calls);
     }
 
@@ -447,8 +423,6 @@ public sealed class TapKeysTests : IDisposable
     [InlineData(ToolId.Redo, Redo)]
     public void A_button_on_the_iPad_sends_its_keys_once(ToolId tool, string keys)
     {
-        _taps.AreToolsOn = true;
-
         Tool(tool);
         _server.Tick();
 
@@ -457,28 +431,10 @@ public sealed class TapKeysTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public void Taps_and_buttons_each_have_their_own_switch(bool taps, bool tools)
-    {
-        Assert.False(new TapKeys(_keys, _world).AreToolsOn);
-        (_taps.IsOn, _taps.AreToolsOn) = (taps, tools);
-
-        Tap(ButtonKind.TwoFingerTap);
-        Later(100);
-        Tool(ToolId.Redo);
-
-        Assert.Equal([taps ? Undo : Redo], _keys.Calls);
-        // Only taps are counted for the development build's table.
-        Assert.Equal(taps ? 0 : 1, _taps.CountedWhileOff);
-    }
-
-    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Taps_and_buttons_share_the_100_ms_gap(bool tapFirst)
     {
-        _taps.AreToolsOn = true;
         Action tap = () => Tap(), tool = () => Tool();
 
         (tapFirst ? tap : tool)();
@@ -491,13 +447,9 @@ public sealed class TapKeysTests : IDisposable
         Assert.Equal(2, _keys.Calls.Count);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Taps_and_buttons_share_the_40_in_10_s(bool toolsOn)
+    [Fact]
+    public void Taps_and_buttons_share_the_40_in_10_s()
     {
-        // A press that is only counted, because the buttons are switched off, counts too.
-        _taps.AreToolsOn = toolsOn;
         for (var i = 0; i < 40; i++)
         {
             if (i % 2 == 0)
@@ -508,12 +460,11 @@ public sealed class TapKeysTests : IDisposable
             _server.Tick();
         }
 
-        _taps.AreToolsOn = true;
         Tap();
         Later(100);
         Tool();
 
-        Assert.Equal(toolsOn ? 40 : 20, _keys.Calls.Count);
+        Assert.Equal(40, _keys.Calls.Count);
     }
 
     [Theory]
@@ -523,8 +474,6 @@ public sealed class TapKeysTests : IDisposable
     [InlineData(false, 11u, 2)]
     public void Only_what_is_newer_than_the_last_tap_or_button_counts(bool tapFirst, uint second, int calls)
     {
-        _taps.AreToolsOn = true;
-
         if (tapFirst)
             Tap(seq: 10);
         else
@@ -547,7 +496,6 @@ public sealed class TapKeysTests : IDisposable
     [InlineData("paused")]
     public void A_button_is_dropped_as_a_tap_is_and_never_kept(string why)
     {
-        _taps.AreToolsOn = true;
         var ageMs = 0;
         switch (why)
         {
@@ -582,7 +530,6 @@ public sealed class TapKeysTests : IDisposable
     [Fact]
     public void A_release_that_a_button_owes_is_tried_again_and_blocks_the_next_tap()
     {
-        _taps.AreToolsOn = true;
         _keys.Takes.Enqueue(2);
         _keys.Takes.Enqueue(0);
         Tool();

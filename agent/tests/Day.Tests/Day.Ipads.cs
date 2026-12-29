@@ -3,7 +3,7 @@ namespace Umbrapen.Day.Tests;
 /// <summary>What happens on the iPads.</summary>
 internal sealed partial class Day
 {
-    // Long enough for a view or a setting to reach the iPad before it draws on.
+    // Long enough for a view to reach the iPad before it draws on.
     private const long SettleUs = 300 * DayClock.Ms;
 
     /// <summary>The iPad that has the pen, or null.</summary>
@@ -67,9 +67,8 @@ internal sealed partial class Day
         if (OneIn(8))
             Umbrapen.Keyboard.TakesOnly = _random.Next(4);
         var isReady = Umbrapen.IsReadyFor(ipad);
-        var isExpected = isReady && Umbrapen.IsTapsOn && !ipad.Pencil.IsBusy;
-        var isUnseen = isReady && Umbrapen.IsTapsOn && ipad.Pencil.IsBusy
-            && ipad.Visit!.TakenStroke != ipad.Pencil.Stroke;
+        var isExpected = isReady && !ipad.Pencil.IsBusy;
+        var isUnseen = isReady && ipad.Pencil.IsBusy && ipad.Visit!.TakenStroke != ipad.Pencil.Stroke;
         var before = Umbrapen.Keyboard.Presses;
         ipad.Tap();
         var pressed = Umbrapen.Keyboard.Presses - before;

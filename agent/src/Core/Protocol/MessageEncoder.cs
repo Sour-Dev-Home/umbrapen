@@ -29,12 +29,8 @@ internal static class MessageEncoder
         {
             case Message.Hello:
                 return (WireFormat.Hello, 13);
-            case Message.HelloAck m:
-                if (m.Curve is not { } curve)
-                    return (WireFormat.HelloAck, 7);
-                var points = curve.Points?.Count ?? 0;
-                Require(points <= PressureCurve.MaxPoints, "A curve has 0 to 6 points.");
-                return (WireFormat.HelloAck, 7 + WireFormat.CurveFixedBytes + (points * WireFormat.CurvePointBytes));
+            case Message.HelloAck:
+                return (WireFormat.HelloAck, 7);
             case Message.PairingKey m:
                 Require(m.KeyId.Length == WireFormat.KeyIdBytes && m.Key.Length == WireFormat.KeyBytes, "Wrong key size.");
                 return (WireFormat.PairingKey, WireFormat.KeyIdBytes + WireFormat.KeyBytes);
@@ -91,20 +87,6 @@ internal static class MessageEncoder
         }
     }
 
-    private static void Curve(in PressureCurve curve, ref BodyWriter writer)
-    {
-        writer.F32(curve.Start);
-        writer.F32(curve.End);
-        writer.F32(curve.Power);
-        ReadOnlySpan<CurvePoint> points = curve.Points is null ? [] : curve.Points.AsSpan();
-        writer.U8((byte)points.Length);
-        foreach (var point in points)
-        {
-            writer.F32(point.Along);
-            writer.F32(point.Up);
-        }
-    }
-
     private static void Body(Message message, ref BodyWriter writer)
     {
         switch (message)
@@ -122,8 +104,6 @@ internal static class MessageEncoder
                 writer.U16(m.MaxRateHz);
                 writer.U16(m.ContactTimeoutMs);
                 writer.U16(m.RangeTimeoutMs);
-                if (m.Curve is { } curve)
-                    Curve(curve, ref writer);
                 break;
             case Message.PairingKey m:
                 writer.Bytes(m.KeyId.Span);

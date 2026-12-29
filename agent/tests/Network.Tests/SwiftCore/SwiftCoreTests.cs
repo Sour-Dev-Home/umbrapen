@@ -67,16 +67,16 @@ public sealed partial class SwiftCoreTests(CoreProcess core) : IClassFixture<Cor
     }
 
     [Fact(Explicit = true)]
-    public async Task An_app_with_its_own_feel_is_told_the_curve_and_draws_without_it()
+    public async Task An_app_with_its_own_feel_is_told_no_curve_and_hovers_without_pressure()
     {
         using var both = await CoreAndAgent.StartAsync(core);
-        both.Choose(new PenSettings(PenFeel.Custom, Custom: new PressureCurve(0.125f, 0.875f, 2)
-            .WithPoints([new(0.06f, 0.41f), new(0.65f, 0.79f)])));
         await both.PairAsync();
         Assert.Empty(both.Curves);
         Assert.True(await both.DrawAsync(PenPhase.Down, 0.25, 0.25, 0.1));
         Assert.True(await both.DrawAsync(PenPhase.Up, 0.25, 0.25, 0));
-        Assert.Empty(both.Pen.Strokes);
+        // Without its own feel the pressure arrives as it is: a light touch draws.
+        Assert.Equal([(480, 270, 102u)], Assert.Single(both.Pen.Strokes));
+        both.Pen.Strokes.Clear();
 
         await both.TellAsync("stop");
         both.Statuses.Clear();
@@ -84,7 +84,7 @@ public sealed partial class SwiftCoreTests(CoreProcess core) : IClassFixture<Cor
         await both.TellAsync("connect");
         await both.PassUntilAsync(() => both.Status == "connected", 5_000);
 
-        Assert.Equal("0.125 0.875 2.0 0.06 0.41 0.65 0.79", Assert.Single(both.Curves));
+        Assert.Empty(both.Curves);
         Assert.True(await both.DrawAsync(PenPhase.Down, 0.25, 0.25, 0));
         Assert.Empty(both.Pen.Strokes);
         Assert.False(both.Pen.IsLifted);

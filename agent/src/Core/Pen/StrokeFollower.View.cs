@@ -21,7 +21,7 @@ public sealed partial class StrokeFollower
     public void ShowView(Message.WantedView wanted, long nowUs)
     {
         Settle();
-        if (_surface is { } surface && _inUse.Fingers != ViewFingers.None && !IsStrokeOpen(nowUs))
+        if (_surface is { } surface && !IsStrokeOpen(nowUs))
             Show(PenView.Nearest(screen, (surface.Width, surface.Height), wanted));
     }
 
@@ -65,7 +65,7 @@ public sealed partial class StrokeFollower
         // 0 means none on the wire.
         _lastViewNumber = _lastViewNumber == byte.MaxValue ? (byte)1 : (byte)(_lastViewNumber + 1);
         _mapper = new AreaMapper(part, surface.Width, surface.Height);
-        _view = new PenView(_lastViewNumber, screen, part, _inUse.Fingers);
+        _view = new PenView(_lastViewNumber, screen, part);
         try
         {
             // The same place on the surface is another pixel now, so a contact would draw a jump.

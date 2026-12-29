@@ -93,7 +93,7 @@ def as_f32(value: float) -> float:
     return struct.unpack("<f", struct.pack("<f", value))[0]
 
 
-# A HelloAck without the curve that the PC appends for an app with its own pen feel.
+# A HelloAck without the curve that an older PC appends for an app with its own pen feel.
 ACK = struct.pack("<BHHH", 0, 240, 100, 250)
 SIX_POINTS = ((0.125, 0.0625), (0.25, 0.125), (0.375, 0.25), (0.5, 0.5), (0.75, 0.875), (0.875, 0.9375))
 

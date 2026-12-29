@@ -6,7 +6,7 @@
     <ResourceDictionary Source="/Umbrapen;component/Tokens.xaml" />
   </ResourceDictionary.MergedDictionaries>
 
-  <!-- For the text of a button or a check box, which would be cut off otherwise. -->
+  <!-- For the text of a button, which would be cut off otherwise. -->
   <DataTemplate x:Key="WrappedText">
     <TextBlock Text="{Binding}" TextWrapping="Wrap" />
   </DataTemplate>
@@ -145,15 +145,6 @@
         <Setter Property="Background" Value="{DynamicResource FieldButtonBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource OffFieldBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource OffFieldBrush}" />
-      </Trigger>
-    </Style.Triggers>
-  </Style>
-  <!-- One of a few, of which the chosen one is filled. -->
-  <Style x:Key="PaperChoice" TargetType="RadioButton" BasedOn="{StaticResource PaperButton}">
-    <Setter Property="Padding" Value="{StaticResource ChoicePadding}" />
-    <Style.Triggers>
-      <Trigger Property="IsChecked" Value="True">
-        <Setter Property="app:Round.IsMain" Value="True" />
       </Trigger>
     </Style.Triggers>
   </Style>

@@ -27,18 +27,6 @@ internal enum WindowPage
     /// <summary>The device went away, or couldn't be saved.</summary>
     Failed,
 
-    /// <summary>The pen's feel: the pressure curve.</summary>
-    Pen,
-
-    /// <summary>The lightest press that draws, and the press that gives full pressure.</summary>
-    PenPress,
-
-    /// <summary>Finger taps and the iPad's buttons.</summary>
-    PenButtons,
-
-    /// <summary>How fingers move the part of the screen that the iPad covers.</summary>
-    PenView,
-
 #if DEBUG
     /// <summary>The delay table of a development build.</summary>
     Measurements,

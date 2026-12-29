@@ -285,7 +285,7 @@ public sealed partial class WindowModelTests
         Waited();
         Assert.Equal(("A 2nd began too late.", 6, 0), (report.Words, words.CaretIndex, words.SelectionLength));
         ApplicationCommands.Paste.Execute(null, text);
-        Assert.False(_window.Pen.Guard.IsPenInUse());
+        Assert.False(_window.Guard.IsPenInUse());
         // No more than there is room for, and no half of a character.
         _toPaste = new string('x', 1_978) + "\U0001F58A";
         ApplicationCommands.Paste.Execute(null, words);
@@ -328,9 +328,9 @@ public sealed partial class WindowModelTests
 
         void Waited()
         {
-            Assert.True(_window.Pen.Guard.IsPenInUse());
+            Assert.True(_window.Guard.IsPenInUse());
             _world.NowMicros += 10_000 * World.Ms;
-            Assert.False(_window.Pen.Guard.IsPenInUse());
+            Assert.False(_window.Guard.IsPenInUse());
         }
 
         static IEnumerable<string> KeysOf(RoutedUICommand command) => command.InputGestures.OfType<KeyGesture>()

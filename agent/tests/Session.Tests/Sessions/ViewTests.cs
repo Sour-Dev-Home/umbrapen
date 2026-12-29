@@ -13,13 +13,14 @@ public sealed class ViewTests : IDisposable
     private static readonly byte[] KeyId = [.. Enumerable.Repeat((byte)1, 16)];
 
     private readonly World _world = new();
+    private readonly Sink _sink = new();
     private readonly PenInput _pen;
     private readonly SessionServer _server;
     private readonly TestClient _client = new(KeyId, new byte[32]);
 
     public ViewTests()
     {
-        _pen = new PenInput(new Sink(), Screen, _world);
+        _pen = new PenInput(_sink, Screen, _world);
         _server = new SessionServer(_world, _pen, _world, _world, _world);
         _world.Devices.Add((KeyId, new byte[32], "iPad"));
         _world.Activate(_server, _client);
@@ -121,20 +122,14 @@ public sealed class ViewTests : IDisposable
     }
 
     [Fact]
-    public void The_switches_on_the_PC_are_told_with_the_view_and_within_a_tick_of_a_change()
+    public void Every_view_says_that_one_finger_and_two_may_move_it()
     {
         SayHello();
         Want(0.5f, 0.5f, 0.5f);
-        var before = _client.Messages().OfType<Message.ShownView>().Last();
-        Assert.Equal(ViewFingers.One | ViewFingers.Two, before.Fingers);
 
-        _pen.Choose(PenSettings.Default with { ViewByOneFinger = false });
-        _pen.Tick();
-        _server.Tick();
-        _server.Tick();
-
-        var shown = Assert.Single(_client.Messages().OfType<Message.ShownView>());
-        Assert.Equal((before.Number, before.View, ViewFingers.Two), (shown.Number, shown.View, shown.Fingers));
+        var shown = _client.Messages().OfType<Message.ShownView>().ToList();
+        Assert.Equal(2, shown.Count);
+        Assert.All(shown, view => Assert.Equal(ViewFingers.One | ViewFingers.Two, view.Fingers));
     }
 
     [Fact]
@@ -150,19 +145,21 @@ public sealed class ViewTests : IDisposable
     }
 
     [Fact]
-    public void A_view_that_a_frame_changed_is_told_at_once()
+    public void A_view_that_changed_while_the_pen_failed_is_told_at_the_next_tick()
     {
         SayHello();
-        Want(0.5f, 0.5f, 0.5f);
+        _client.Send(_server, seq => _world.PenFrame(seq, PenPhase.Down));
         _client.Messages();
-        // No finger may move it any more, so it goes back to the start.
-        _pen.Choose(PenSettings.Default with { ViewFromIPad = false, ViewByOneFinger = false });
+        _sink.Fails = true;
+        Assert.Throws<InvalidOperationException>(() => _client.Send(
+            _server, seq => new Message.Hello(seq, 0, 0, ClientKind.Web, 0, 100, 50)));
+        _sink.Fails = false;
+        Assert.Empty(_client.Messages());
 
-        _client.Send(
-            _server, seq => (Message.PenFrame)_world.PenFrame(seq, PenPhase.Down) with { View = 2 });
+        _server.Tick();
 
-        var shown = Assert.IsType<Message.ShownView>(Assert.Single(_client.Messages()));
-        Assert.Equal((3, new PixelEdges(0, 0, 1000, 1000)), (shown.Number, shown.View));
+        var shown = Assert.Single(_client.Messages().OfType<Message.ShownView>());
+        Assert.Equal((2, new PixelEdges(0, 250, 1000, 750)), (shown.Number, shown.View));
     }
 
     // The page draws on the old view for ever when the message that told it of the new one got lost.
@@ -186,19 +183,39 @@ public sealed class ViewTests : IDisposable
         Assert.Empty(_client.Messages());
     }
 
-    [Fact]
-    public void A_wish_does_nothing_while_the_PC_is_locked()
+    [Theory]
+    [InlineData("locked")]
+    [InlineData("paused")]
+    [InlineData("pairing")]
+    public void A_wish_does_nothing_while_nothing_from_the_iPad_counts(string why)
     {
         SayHello();
-        _client.Messages();
-        _world.IsOpen = false;
-        _server.Tick();
+        TestClient? another = null;
+        switch (why)
+        {
+            case "locked":
+                _world.IsOpen = false;
+                _server.Tick();
+                break;
+            case "paused":
+                _server.Pause();
+                break;
+            default:
+                var code = _server.ShowPairingCode();
+                another = new TestClient(code.KeyId, code.Secret);
+                another.Shake(_server);
+                another.Send(_server, seq => new Message.DeviceName(seq, "new"));
+                Assert.NotNull(_world.Question);
+                break;
+        }
         _client.Messages();
 
         Want(0.5f, 0.5f, 0.5f);
+        another?.Dispose();
 
         Assert.Empty(_client.Messages());
-        Assert.Equal(Screen, _pen.View!.Shown);
+        // A pause ends the session, and its view with it.
+        Assert.Equal(why == "paused" ? null : Screen, _pen.View?.Shown);
     }
 
     [Fact]
@@ -233,7 +250,9 @@ public sealed class ViewTests : IDisposable
 
     private sealed class Sink : IPenSink
     {
-        public bool Apply(in PenState state) => true;
+        public bool Fails { get; set; }
+
+        public bool Apply(in PenState state) => Fails ? throw new InvalidOperationException("The pen broke") : true;
 
         public bool Lift() => true;
 
