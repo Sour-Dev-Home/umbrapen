@@ -60,7 +60,7 @@ $switchedBuild = Join-Path $artifacts 'attack-test' # What only the attack test 
 $package = Join-Path $bin $Which
 $manifest = Join-Path $package 'AppxManifest.xml'
 $packagesData = Join-Path $env:LOCALAPPDATA 'Packages'
-$ownData = Join-Path $env:LOCALAPPDATA 'Umbrapen' # App.xaml.cs, Folder
+$ownData = Join-Path $env:LOCALAPPDATA 'Umbrapen' # OwnFolder.cs, without a package
 $keptData = 'Umbrapen-before-test'
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -160,11 +160,17 @@ function Invoke-Register {
     else { Write-Host 'Done. Type: umbrapen-pen-test self' }
 }
 
-# A result of the app's test: Microsoft's pages don't agree on where a packaged program's files go.
+# A result of the app's test: Umbrapen puts its files into LocalCache\Umbrapen (OwnFolder.cs), but Microsoft's pages don't agree
+# on what Windows does with a packaged program's files. Redirected ones would be in another folder Umbrapen, under LocalCache\Local.
 function Show-WhereFilesWent($data) {
-    $private = @($data | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -Recurse -Filter 'Umbrapen' })
+    $chosen = @($data | Where-Object {
+            $place = Join-Path $_.FullName 'LocalCache\Umbrapen'
+            (Test-Path -LiteralPath (Join-Path $place 'devices.dat')) -or (Test-Path -LiteralPath (Join-Path $place 'events.log'))
+        })
+    $any = @($data | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Directory -Recurse -Filter 'Umbrapen' })
     Write-Host 'Please write down where the test kept its files:'
-    Write-Host "  in the package's own folder: $(if ($private.Count -gt 0) { 'yes' } else { 'no' })"
+    Write-Host "  in the package's own folder: $(if ($any.Count -gt 0) { 'yes' } else { 'no' })"
+    Write-Host "  exactly where Umbrapen puts them, in LocalCache\Umbrapen: $(if ($chosen.Count -gt 0) { 'yes' } else { 'no' })"
     Write-Host "  in the usual folder ($ownData): $(if (Test-Path -LiteralPath $ownData) { 'yes' } else { 'no' })"
     Write-Host ''
 }

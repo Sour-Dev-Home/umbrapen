@@ -20,11 +20,6 @@ internal sealed partial class App : Application
     // The process that crashed ends itself right after it started the message.
     private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(10);
 
-    private static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Umbrapen");
-
-    private static readonly CrashLog AfterCrash = new(Path.Combine(Folder, EventLog.FileName), TimeProvider.System);
-
     private Agent? _agent;
     private TrayIcon? _tray;
     private ShowSignal? _signal;
@@ -47,42 +42,52 @@ internal sealed partial class App : Application
     /// <summary>For a copy that was started as administrator.</summary>
     public void Refuse() => Stop("Umbrapen doesn't run as administrator. Please start it normally.");
 
+    /// <summary>For a copy that doesn't know which folder is its own. It writes nothing.</summary>
+    public void RefuseWithoutFolder() => Stop(
+        "Umbrapen didn't start, because Windows didn't say clearly where Umbrapen keeps its files. Nothing was changed. "
+        + "Please try again. If that doesn't help, restart Windows.");
+
+    /// <param name="folder">Where this copy keeps everything.</param>
     /// <param name="crash">For what nobody catches.</param>
     /// <param name="crashReports">What Windows said about leaving the memory out of crash reports.</param>
-    public void StartAgent(CrashHandler crash, CrashReports crashReports)
+    public void StartAgent(OwnFolder folder, CrashHandler crash, CrashReports crashReports)
     {
         DeviceStore store;
         try
         {
-            store = DeviceStore.Open(Path.Combine(Folder, "devices.dat"), TimeProvider.System);
+            store = DeviceStore.Open(Path.Combine(folder.Place, "devices.dat"), TimeProvider.System);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            if (ShowSignal.TryAsk(SignalName))
+            if (ShowSignal.TryAsk(SignalFor(folder)))
                 Shutdown();
             else
                 Stop("Umbrapen's list of iPads can't be opened. Another program may be using it. Please try again.");
             return;
         }
 
-        Events = new EventLog(Path.Combine(Folder, EventLog.FileName), TimeProvider.System);
+        Events = new EventLog(Path.Combine(folder.Place, EventLog.FileName), TimeProvider.System);
         _agent = new Agent(
-            store, Events, Folder, action => Dispatcher.BeginInvoke(action), crash, crashReports);
-        Show(_agent, _agent.Window);
+            store, Events, folder.Place, action => Dispatcher.BeginInvoke(action), crash, crashReports);
+        Show(_agent, _agent.Window, folder);
     }
 
     /// <summary>
     /// Shows the message after a crash and nothing else: no pen, no port, no tray icon, and the list of iPads stays
     /// free for the copy that "Start again" starts.
     /// </summary>
-    public void ShowCrash(AfterProblem after)
+    /// <param name="after">What the copy that crashed said.</param>
+    /// <param name="own">This copy's own folder, or null when it isn't clear.</param>
+    /// <param name="crashed">The folder of the copy that crashed, or null when it isn't clear.</param>
+    public void ShowCrash(AfterProblem after, OwnFolder? own, OwnFolder? crashed)
     {
+        var log = LogIn(crashed);
         var report = new ReportModel(
-            AfterCrash.Read, AfterCrash.TryDelete, MonitorSize.ReadAll, Clipboard.SetText, Clipboard.GetText,
-            TimeProvider.System, refused: null);
+            () => log?.Read(), () => log?.TryDelete() ?? false, MonitorSize.ReadAll, Clipboard.SetText,
+            Clipboard.GetText, TimeProvider.System, refused: null);
         var window = new CrashWindow(new CrashModel(
-            after.IsPenUp, () => Task.Run(() => after.Crashed?.WaitForEnd(EndLimit) ?? true), CrashMessage.StartAgain,
-            report));
+            after.IsPenUp, () => Task.Run(() => after.Crashed?.WaitForEnd(EndLimit) ?? true),
+            () => CrashMessage.StartAgain(own, crashed), report));
         window.Closed += (_, _) => Shutdown();
         window.Open();
     }
@@ -100,26 +105,36 @@ internal sealed partial class App : Application
         _tray?.Dispose();
     });
 
-    /// <summary>Writes the entry about a crash, through the event log when there is one. It may throw.</summary>
-    public static void Record(EventLog? events, LogEvent what)
+    /// <summary>
+    /// Writes the entry about a crash, through the event log when there is one. Nothing without a folder. It may throw.
+    /// </summary>
+    public static void Record(EventLog? events, OwnFolder? folder, LogEvent what)
     {
         if (events is null)
-            AfterCrash.Add(what);
+            LogIn(folder)?.Add(what);
         else
             events.TryAddLast(what, RecordLimit);
     }
 
-    private void Show(Agent agent, WindowModel model)
+    /// <summary>The event log's file in this folder, for a crash. Nothing without a folder.</summary>
+    internal static CrashLog? LogIn(OwnFolder? folder) =>
+        folder is null ? null : new CrashLog(Path.Combine(folder.Place, EventLog.FileName), TimeProvider.System);
+
+    /// <summary>A name for each kind of copy, so that starting one never shows the other's window.</summary>
+    internal static string SignalFor(OwnFolder folder) =>
+        folder.Family is null ? SignalName : $"{SignalName}.{folder.Family}";
+
+    private void Show(Agent agent, WindowModel model, OwnFolder folder)
     {
         _window = new MainWindow(model);
         _tray = new TrayIcon(model, _window.Open, Quit);
         _window.Hidden += _tray.ExplainHiding;
-        _signal = ShowSignal.TryCreate(SignalName, OnAsked);
+        _signal = ShowSignal.TryCreate(SignalFor(folder), OnAsked);
         model.SetPauseShortcut(agent.RegisterPauseKey());
 #if DEBUG
         // Both here and not in the windows themselves: a test that makes one must never open it.
         model.NeedsAttention += _window.Open;
-        MirrorSign.Follow(model, new SignFile(Path.Combine(Folder, "sign.json")));
+        MirrorSign.Follow(model, new SignFile(Path.Combine(folder.Place, "sign.json")));
 #endif
         _window.Open();
 

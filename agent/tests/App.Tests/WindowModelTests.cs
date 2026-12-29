@@ -1101,6 +1101,8 @@ public sealed partial class WindowModelTests : IDisposable
         _ = MoveAway(new WindowInteropHelper(sign).Handle);
         DrainUntil(() => !_window.IsMirroring);
         Assert.Contains("wasn't on the main monitor", _window.Notice, StringComparison.Ordinal);
+        // As the program does at the end of mirroring. Otherwise its timer goes on looking in all that follows.
+        typeof(MirrorSign).GetMethod("Leave", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(sign, null);
 
         MirrorAgain();
         SignStopsIt();

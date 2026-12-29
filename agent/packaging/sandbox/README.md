@@ -43,6 +43,9 @@ folder: don't paste them anywhere public.
   the Sandbox again before somebody has found out why. For `graphics` it can also be a harmless adapter that the kit doesn't know yet.
 - **`install.unsigned` or `install.untrusted` failed:** Windows gave another reason than expected. The black window shows it.
 - **`start.kind` or `start.same` failed:** Umbrapen crashed at its first start. The window that you saw may be its message about that.
+- **`present.pairings-place`, `present.plain-data` or a line `left.*` about data or pairings failed:** Umbrapen's files weren't in the package's own
+  `LocalCache\Umbrapen`, or uninstalling left them. Then the pairings and keys may outlive the program, which must not be
+  ([ADR 0020](../../../docs/adr/0020-what-a-release-listens-for.md)), and `PRIVACY.md` is wrong.
 - **PASSED, but names are left:** compare the names that you noted with what a clean uninstall may leave.
 - **`vcruntime` or `dotnet` failed:** this Windows has the file already, so the test can't show that Umbrapen works without it. The
   line `inside.vcruntime-file` still says whether Umbrapen used its own.

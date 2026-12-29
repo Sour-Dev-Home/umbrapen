@@ -17,6 +17,7 @@ namespace Umbrapen.App.Tests;
 public sealed class CrashTests : IDisposable
 {
     private const string Secret = "secret detail";
+    private const string Family = "UmbrapenTestOnly_0123456789abc";
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
     private static readonly byte[] KeyId = new byte[16];
 
@@ -299,15 +300,98 @@ public sealed class CrashTests : IDisposable
     [InlineData(true, true, "refuse")]
     [InlineData(false, true, "message")]
     [InlineData(false, false, "agent")]
-    public void An_administrators_copy_does_nothing_not_even_the_message(bool isPrivileged, bool afterProblem, string does)
+    public void An_administrators_copy_does_nothing_not_even_the_message(bool isPrivileged, bool afterProblem, string does) =>
+        Assert.Equal([does], Begin(isPrivileged, new OwnFolder(_folder, null), afterProblem));
+
+    /// <summary>The agent is given the folder, so without one there is nothing that could write.</summary>
+    [Theory]
+    [InlineData(true, false, "refuse")]
+    [InlineData(true, true, "refuse")]
+    [InlineData(false, true, "message")]
+    [InlineData(false, false, "refuse without folder")]
+    public void Without_a_folder_the_agent_never_starts(bool isPrivileged, bool afterProblem, string does) =>
+        Assert.Equal([does], Begin(isPrivileged, null, afterProblem));
+
+    private static List<string> Begin(bool isPrivileged, OwnFolder? folder, bool afterProblem)
     {
         List<string> done = [];
-
         Program.Begin(
-            isPrivileged, afterProblem ? new AfterProblem(true, null) : null, () => done.Add("refuse"),
-            _ => done.Add("message"), () => done.Add("agent"));
+            isPrivileged, folder, afterProblem ? new AfterProblem(true, null) : null, () => done.Add("refuse"),
+            () => done.Add("refuse without folder"), _ => done.Add("message"), given =>
+            {
+                Assert.Same(folder, given);
+                done.Add("agent");
+            });
+        return done;
+    }
 
-        Assert.Equal([does], done);
+    [Theory]
+    [InlineData(null)]
+    [InlineData(Family)]
+    public void The_message_is_told_whose_log_it_shows(string? family)
+    {
+        var crashed = new EndingProcess(12, 34);
+
+        var options = CrashMessage.Options(isPenUp: true, crashed, new OwnFolder(_folder, family));
+
+        Assert.Equal(new AfterProblem(true, crashed, family), AfterProblem.From(options));
+        // Never the folder itself: a path could be any.
+        Assert.DoesNotContain(options, option => option.Contains(_folder, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("..\\Umbrapen_0123456789abc")]
+    [InlineData("X:\\somewhere")]
+    [InlineData("Umbrapen")]
+    [InlineData(Family, "more")]
+    public void Nothing_but_a_family_name_counts_as_one(params string[] more)
+    {
+        // The control.
+        Assert.NotNull(AfterProblem.From([AfterProblem.Option, "12", "34", Family]));
+
+        Assert.Null(AfterProblem.From([AfterProblem.Option, "12", "34", .. more]));
+        Assert.Null(AfterProblem.From([AfterProblem.PenDownOption, "12", "34", .. more]));
+        Assert.Null(AfterProblem.From([AfterProblem.Option, .. more]));
+    }
+
+    [Fact]
+    public void The_entry_of_a_crash_goes_to_the_folder_where_the_message_looks()
+    {
+        var crashed = new OwnFolder(Path.Combine(_folder, "package"), Family);
+
+        App.Record(null, crashed, LogEvent.CrashedOther);
+
+        Assert.True(File.Exists(Path.Combine(crashed.Place, "events.log")));
+        Assert.False(File.Exists(LogPath));
+        Assert.Equal([LogEvent.CrashedOther], App.LogIn(crashed)!.Read()!.Select(line => line.What));
+    }
+
+    [Fact]
+    public void Without_a_folder_a_crash_writes_nothing_and_has_no_log()
+    {
+        App.Record(null, null, LogEvent.CrashedOther);
+
+        Assert.Null(App.LogIn(null));
+        // And no second copy, which would have to guess. The plain box is shown instead.
+        Assert.Throws<InvalidOperationException>(() => CrashMessage.Show(isPenUp: true, null));
+    }
+
+    /// <summary>Outside the package the program would take the usual folder, and pair and write there.</summary>
+    [Fact]
+    public void A_message_outside_the_package_doesnt_start_the_program_there()
+    {
+        var starts = 0;
+        var ordinary = new OwnFolder(_folder, null);
+        var packaged = new OwnFolder(Path.Combine(_folder, "package"), Family);
+
+        CrashMessage.StartAgain(ordinary, ordinary, () => starts++);
+        CrashMessage.StartAgain(packaged, packaged with { }, () => starts++);
+        Assert.Equal(2, starts);
+
+        Assert.Throws<Win32Exception>(() => CrashMessage.StartAgain(ordinary, packaged, () => starts++));
+        Assert.Throws<Win32Exception>(() => CrashMessage.StartAgain(null, null, () => starts++));
+        Assert.Equal(2, starts);
     }
 
     [Fact]
