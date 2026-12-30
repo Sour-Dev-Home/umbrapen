@@ -36,6 +36,7 @@ public sealed partial class WindowModelTests
         var client = MirrorsAnew();
         ShrinksAndOpens(client);
         MovesByTheMouseOnly(client);
+        OneTapOfThePenStops(client);
         StandsWhereItWasPut(client);
         IsMissedInEachForm(client);
         IsAsNarrowAsItAsks(client);

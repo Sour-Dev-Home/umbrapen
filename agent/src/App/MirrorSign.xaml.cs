@@ -197,11 +197,14 @@ internal sealed partial class MirrorSign : Window
 
     /// <summary>
     /// Takes the form that it should have now. The size changes at once and together with the place: a slower change would
-    /// need another size of the window for each picture.
+    /// need another size of the window for each picture. The iPad's pen keeps an open sign open, but doesn't open a small
+    /// one: a pen hovers right before it touches, and WPF keeps the pointer's place inside the window, not on the screen.
+    /// After the left edge moved, the press went beside "Stop", and only a second tap stopped the picture (ADR 0016).
     /// </summary>
     private void OpenOrShrink()
     {
-        var isOpen = _opening.IsOpen(NowUs, IsPointedAt() || _move.IsHeld || Stop.IsPressed);
+        var isInUse = IsPointedAt() || _move.IsHeld || Stop.IsPressed;
+        var isOpen = _opening.IsOpen(NowUs, isInUse && (_isOpen || !_model.Guard.IsPenInUse()));
         if (isOpen == _isOpen)
             return;
         Arrange(isOpen);

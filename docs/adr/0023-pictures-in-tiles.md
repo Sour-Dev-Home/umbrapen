@@ -273,7 +273,9 @@ checks.
   `16ed979` and the app's Build 11: drawing in Krita and scrolling in a browser and a dark window without seams or old
   squares; the app switcher's preview without the PC's screen; no old picture after unlocking; the picture gone after the
   pause on the PC, and within seconds after the iPad's Wi-Fi was switched off in the middle of a stroke. That was not a
-  release, so step 20 of [the plan](../release-listener-plan.md) still repeats it with one.
+  release. **With a release build of `9ee788b` and Build 11, on 2026-12-30:** drawing was smooth, fast scrolling of dark text was sharp
+  after it stopped, and after the iPad's Wi-Fi was off and on the picture came back
+  ([all of it](../release-listener-plan.md#what-step-20-showed)). Nothing is reported about the app switcher and the locked iPad with it.
 
 ## What the measurements must answer
 

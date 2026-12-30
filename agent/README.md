@@ -54,16 +54,21 @@ build and pair the iPad with "Add iPad" once. The page keeps its key only while 
    - Quit, start it, and remove the iPad in the window before it connects: it doesn't come back.
    - Restart Windows with the iPad connected. Write down what the page says while the PC goes down: "closed on your PC"
      means that the goodbye got out. Sign in and start Umbrapen within 10 minutes: it connects without a code.
-4. **Every end.** Start the wait again for each: "Stop waiting"; Ctrl+Alt+P, then again to resume; Win+L and unlock; an
+4. **Every end.** Start the wait again for each: "Stop waiting"; Ctrl+Alt+P, then again to resume; an
    administrator prompt, answered with No; "Add iPad", then "Cancel". Within about a second the window no longer waits, and
-   it doesn't start again by itself.
+   it doesn't start again by itself. *Optional, never to be asked of the maintainer:* the same with Win+L and unlock.
 5. **Ten minutes.** Leave it alone: it ends at 0:00, and the window says "No iPad is connected".
 6. **Without an iPad.** Remove every iPad (under "iPads"): the window says "Add your iPad", without "Connect iPad", also
    after a restart.
 
-**Trying a release** (ADR 0020, by hand, on the maintainer's own PC with the app; **not done yet**). Do steps 1 to 6 of
+**Trying a release** (ADR 0020, by hand, on the maintainer's own PC with the app). Do steps 1 to 6 of
 ["Trying a release"](../docs/release-listener-plan.md#trying-a-release-on-the-maintainers-pc) first, then the ones here, and then
-its step 7, which removes the iPad and brings the usual Umbrapen back.
+its step 7, which removes the iPad and brings the usual Umbrapen back. **Done in part on 2026-12-30** by the maintainer, with a
+release build of `9ee788b` and the app's Build 11 ([what came out](../docs/release-listener-plan.md#what-step-20-showed)).
+
+**Nobody asks the maintainer to lock the PC for a test, here or in any list below** (decided on 2026-12-30). Automatic
+tests show only how Umbrapen reacts to a made-up lock. How Windows behaves at a real one stays unverified, and the maintainer accepts
+that risk ([threat 30](../docs/threat-model.md)). Steps that need a lock are marked as optional, for whoever wants to do them.
 
 **Build it** (step 2 there) from the repository root. This also runs the guards, and never starts the program:
 
@@ -88,8 +93,9 @@ What a release does otherwise:
    `Get-NetTCPConnection -LocalPort 47810 -State Listen` finds nothing.
 2. **Open after the click.** Press "Connect iPad": the command finds the port on one address, and the app connects without a code.
    Quit: it finds nothing again.
-3. **Closed again.** "Stop waiting", Ctrl+Alt+P, Win+L and 10 minutes without an iPad each close it, as in "Every end" above. After
+3. **Closed again.** "Stop waiting", Ctrl+Alt+P and 10 minutes without an iPad each close it, as in "Every end" above. After
    each of them it takes a new click, but for the 2 minutes after a pause that sent an iPad away.
+   *Optional, never to be asked of the maintainer:* Win+L closes it too.
 4. **The code.** "Add iPad": the words don't name the Camera app or a test page. The app reads the code, and "Allow" pairs it.
 5. **A browser gets nothing.** While the code shows, open `http://`, the PC's address and `:47810/` on another device: an empty page
    or the browser's own error.
@@ -232,8 +238,10 @@ stroke over it goes to it.
    program without a click.
 3. It stays on top of other windows, and is in no capture: take a screenshot (Win+Shift+S) and look at the iPad. The sign
    is in neither, and both show what is behind it. People you share your screen with don't see it either, so tell them that
-   an iPad sees your screen. **Not tried yet.** Then tap with the Pencil at the place where "Stop" stands unseen: the
-   pictures end, the pen still draws, and no button stays pressed. Also look at the sign through Windows' Magnifier.
+   an iPad sees your screen. On 2026-12-30 it wasn't on the iPad; nothing is reported about screenshots and screen shares. Then tap with
+   the Pencil at the place where "Stop" stands unseen: **one tap** ends the pictures, the pen still draws, and no button stays
+   pressed. Do it with the open and the small sign, in each corner. On 2026-12-30 the small one at the top right needed two
+   taps; **the fix wasn't tried by hand yet.** The Magnifier doesn't hide the sign (tried on that day).
 4. **No false alarm.** While it shows, press Win+D twice; go to another virtual desktop and back (Win+Ctrl+Right, Win+Ctrl+Left),
    slowly and several times fast; play a video on the full screen; start a full-screen program; open the Start menu and
    Win+Tab. The sign stays visible and **the pictures go on.** If they stop, the window says why ("because its sign ..."):
@@ -246,8 +254,9 @@ stroke over it goes to it.
    and the sign go within a second. To start again, set the screen back or restart Umbrapen: otherwise the window says that
    the main monitor has changed.
 7. **A moved view doesn't end it.** Move and zoom the part on the iPad to every edge of the monitor: the pictures go on.
-8. **It gives way** (since 2026-12-28, not tried yet). Leave it alone for 5 s: only the icon and "Stop" stay. Point at it: the
-   words are back at once, and go 1 s after the mouse has left. Click the small "Stop" quickly: it doesn't jump away from the
+8. **It gives way** (since 2026-12-28; on 2026-12-30 it shrank and was dragged to the top right, the rest is open). Leave it alone for 5 s: only
+   the icon and "Stop" stay. Point at it with the mouse: the words are back at once, and go 1 s after the mouse has left. Under
+   the Pencil the small one stays small. Click the small "Stop" quickly: it doesn't jump away from the
    mouse. Let the pictures pause, or take the Wi-Fi away: it opens with the new words by itself.
 9. **Move it with the mouse,** slowly and very fast, while another program is in front: it stays under the pointer, and
    goes to the nearer of the top and the bottom edge when you let go. At the bottom it stands above the taskbar. It lies over
@@ -281,8 +290,9 @@ nothing comes back by itself:
 1. "Stop" in the sign, and "Stop mirroring" on the iPad. The pen goes on.
 2. Ctrl+Alt+P. The pen is off too; press it again to resume. Then once more while Umbrapen's window is busy: hold its
    title bar with the mouse, as if to move it, and press Ctrl+Alt+P. The picture still goes at once.
-3. Win+L, on another try sleep, and on another an administrator prompt (start a program with "Run as administrator", then
-   say no): the pictures don't come back after it.
+3. An administrator prompt (start a program with "Run as administrator", then say no): the pictures don't come back after it.
+   *Optional, never to be asked of the maintainer:* the same with Win+L, and on another try with sleep, after which Windows
+   may ask for the password.
 4. "Add iPad" in the window: the pictures are gone before the code shows.
 5. "Remove" and yes.
 6. Quit in the tray menu.
@@ -296,8 +306,9 @@ minutes: when its screen goes off, the page is hidden, and after a minute of tha
    nothing was drawn or clicked.** The next stroke draws. Do the same with one finger, and with a tap of two fingers, which must
    not undo. Do it once with nothing at all moving on the PC: **the first picture must show the screen, not
    black.** A black one would also release the pen, although you can't see where it lands.
-3. **A lock while it is paused.** Press Win+L during the pause, unlock and touch the iPad: no picture, and the sign is gone.
-   The same with Ctrl+Alt+P, and with "Stop mirroring" on the dark iPad.
+3. **An end while it is paused.** Press Ctrl+Alt+P during the pause and touch the iPad: no picture, and the sign is gone.
+   The same with "Stop mirroring" on the dark iPad. *Optional, never to be asked of the maintainer:* the same with a lock:
+   press Win+L during the pause, unlock and touch the iPad.
 4. **A short drop.** Switch the iPad's Wi-Fi off in its settings app only if the page stays in front, as with Split View;
    otherwise take the Wi-Fi away at the router. The sign says "iPad lost." Bring it back within half a minute: the pictures
    go on without a question. On a second try wait for over a minute: the sign goes, and nothing comes back.
@@ -336,7 +347,8 @@ changed rectangle come first):
 
 **The first capture of the real screen** (ADR 0016, step 4, by hand). **This sends your real screen to the iPad. Nobody but the
 maintainer starts it, and not before saying yes to it on that day.** The maintainer ran it once on 2026-12-23 and reports
-that mirroring works; the steps here have no other answer yet. The pictures are encrypted, but the page itself travels
+that mirroring works, and went through part of the steps on 2026-12-30 with a release and the app
+([what came out](../docs/release-listener-plan.md#what-step-20-showed)). The pictures are encrypted, but the page itself travels
 over plain http, so do it only on your own network at home.
 
 **Before you start:**
@@ -373,11 +385,14 @@ everything on it counts as shown. Then "Show my screen on the iPad".
 **Stop for good and write down what you saw** if the iPad shows anything from another monitor, anything readable of
 Umbrapen's window, a code, the lock screen or an administrator prompt; or if a picture still comes after an end.
 
-**Each end, with the question each time.** Write down the words in Umbrapen's window, because no one has seen them yet:
-1. Win+L while you draw. Unlock: nothing comes back by itself, and the iPad never showed the lock screen.
-2. An administrator prompt (Win+R, `regedit`, then say no).
-3. Another resolution, then back. After that a full-screen program, such as a video.
-4. "Add iPad": the pictures are gone before the code shows.
+**Each end, with the question each time.** Write down the words in Umbrapen's window:
+1. An administrator prompt (Win+R, `regedit`, then say no). On 2026-12-30 the picture went and didn't come back by itself.
+2. Another resolution, then back. On 2026-12-30 the picture ended and the window asked for a restart; with the first resolution
+   back it worked without one.
+3. A full-screen program, such as a video. **Not tried yet.**
+4. "Add iPad": the pictures are gone before the code shows. So it was on 2026-12-30.
+5. *Optional, never to be asked of the maintainer:* Win+L while you draw. Unlock: nothing comes back by itself, and the iPad
+   never showed the lock screen.
 
 **The figures,** zoomed out to the whole monitor, after a minute of drawing: under "Measurements" make, compress, seal, send,
 answered and pictures a second; "Open ms" on the iPad; and the pen's Network p95 with and without, as above. Then film the
@@ -389,7 +404,8 @@ monitor and the iPad together in slow motion: **over 100 ms from the PC's light 
 3. Once the figures are written down, delete the film, and every screenshot on the iPad that shows the screen. Also from
    "Recently Deleted" in Photos.
 
-**Checking the lock** (threat 30, by hand, with a paired iPad and a new empty drawing in Krita). The tests only simulate
+**Checking the lock** (threat 30, by hand, with a paired iPad and a new empty drawing in Krita). **Optional, never to be asked of the
+maintainer,** who doesn't lock the PC for a test and accepts the risk (2026-12-30); only step 2 needs no lock. The tests only simulate
 Windows. In steps 1, 2 and 4, **while the PC is locked or shows the other screen, keep making new strokes for 10 s:** put
 the Pencil down, drag, lift it, again and again, also upwards from the bottom edge and across the middle, where the
 buttons are. A single stroke held through the lock proves nothing, because a broken check would send only its
@@ -436,7 +452,7 @@ Step 1 needs the app, which has the switches.
    inside Notepad's empty text area, and nowhere else, and tap with two fingers: nothing happens. The iPad also holds
    taps back then, so this step doesn't test the agent's own rule.
 6. **Off means off.** Pause, tap: nothing. Then choose "Go on" (in the window or the tray menu), and wait until the iPad is connected again.
-   *Optional, if you can lock the PC:* lock it, tap, unlock: nothing happens, also not late.
+   *Optional, never to be asked of the maintainer:* lock it, tap, unlock: nothing happens, also not late.
 7. **German and French keyboards.** Add the layout in Windows' settings, choose it, and repeat step 2.
 8. **An administrator window in front.** Open Notepad with "Run as administrator" and type `one two` in it first. Tap: it
    is expected to do nothing, and the text stays. Afterwards, type in a normal window: no key is stuck.

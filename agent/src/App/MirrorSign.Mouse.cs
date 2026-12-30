@@ -72,7 +72,12 @@ internal sealed partial class MirrorSign
             CompositionTarget.Rendering -= OnFrame;
     }
 
-    private void OnMouseEnter(object sender, MouseEventArgs e) => OpenOrShrink();
+    // Not for a pen (OpenOrShrink says why).
+    private void OnMouseEnter(object sender, MouseEventArgs e)
+    {
+        if (Pointer(e).IsMouse)
+            OpenOrShrink();
+    }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
