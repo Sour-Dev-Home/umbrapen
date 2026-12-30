@@ -89,6 +89,8 @@ public sealed class OldSettingsTests : IDisposable
 
         public bool Lift() => true;
 
+        public void Follow(PenRegion monitor) => throw new NotSupportedException("No monitor changes here.");
+
         public void Dispose()
         {
         }

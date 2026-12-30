@@ -412,7 +412,7 @@ Tried by the maintainer on 2026-12-30, with a release build of `9ee788b` and the
 | "Stop" in the sign | One click of the mouse stopped the picture. **With the Pencil it took two taps** on the small sign at the top right. Fixed since ([why](adr/0016-live-mirroring.md#chosen)); one tap with the fix is still to be tried |
 | The Magnifier | It doesn't hide the sign, which shows when the enlarged part contains it |
 | An administrator prompt | The picture went away and didn't come back by itself |
-| Another resolution | The picture ended, and the window asked for a restart before showing the screen again. With the first resolution back it worked without one. **Known, to be improved** |
+| Another resolution | The picture ended, and the window asked for a restart before showing the screen again. With the first resolution back it worked without one. Fixed since ([why](adr/0014-tools-on-the-ipad.md#the-view-any-part-of-the-screen)); not yet tried by hand |
 | "Add iPad" | The picture was gone before the code showed |
 | Ctrl+Alt+P | Picture and pen stopped at once. Pressed again, only the pen came back |
 | The iPad's Wi-Fi off and on | Connected again after 11 s, and the picture came back without a question |
@@ -527,7 +527,8 @@ and [the tiles](adr/0023-pictures-in-tiles.md) (step 4) were fine by hand on an 
 - **Step 20, by hand:** most of it was fine on a release on 2026-12-30 ([what came out](#what-step-20-showed)). Left: one tap of the pen on
   "Stop" with the fix, a full-screen video, the pause of 10 minutes, the app switcher and the locked iPad (ADR 0023, step 4), and the rest
   that is named there. The maintainer is never asked to lock the PC; the risk is accepted, not tested.
-- **Another resolution** asks for a restart of Umbrapen before the screen can be shown again. Known, to be improved.
+- **Another resolution** asked for a restart of Umbrapen on 2026-12-30 before the screen could be shown again. Fixed since; the steps by hand
+  are open ([`agent/README.md`](../agent/README.md), "Another screen ends it").
 - **Three measurements,** with a development build: opening a picture takes at most 4 ms (median), the pen's network time (p95) rises by at most
   5 ms, also on weak Wi-Fi, and at most 100 ms from the PC's light to the iPad's, on film. If the pen's time rises by more on weak Wi-Fi,
   lower picture quality is built first.

@@ -22,15 +22,24 @@ internal sealed class MirroredIPad : IDisposable
     private ulong _answered;
     private ushort _stroke;
 
-    public MirroredIPad()
+    /// <param name="followsMonitor">
+    /// Whether the server follows <see cref="Monitor"/>, as in the program, and the pen's reach comes from it. Otherwise the
+    /// test says what the pen reaches (<see cref="World.Reach"/>).
+    /// </param>
+    public MirroredIPad(bool followsMonitor = false)
     {
         Assert.True(World.TryAdd(Id, Key, "iPad"));
         Assert.True(World.TryAdd(OtherId, Key, "Other iPad"));
         Pen = new PenInput(Sink, new PenRegion(0, 0, 1920, 1080), World);
         var taps = new TapKeys(Keyboard, World);
-        Server = new SessionServer(World, Pen, World, World, World, taps: taps);
+        Server = new SessionServer(World, Pen, World, World, World, taps: taps)
+        {
+            Monitor = followsMonitor ? penMonitor => MonitorLook.Of(Monitor, penMonitor) : null,
+        };
         Server.EnableMirroring<NoPictures>(
-            _ => throw new InvalidOperationException("No pictures here."), () => World.Reach, signSaysSeen: null);
+            _ => throw new InvalidOperationException("No pictures here."),
+            () => followsMonitor ? MonitorLook.Of(Monitor, Pen.Monitor) : World.Reach,
+            signSaysSeen: null, lost: Losses.Add, monitorChanged: MonitorEnds.Add);
         for (var i = 0; i < 20; i++)
             Server.Tick();
         Client = Connect(Id);
@@ -41,6 +50,15 @@ internal sealed class MirroredIPad : IDisposable
     }
 
     public World World { get; } = new();
+
+    /// <summary>The main monitor, or null when Windows doesn't say.</summary>
+    public MonitorPlace? Monitor { get; set; } = new MonitorPlace("one", new PenRegion(0, 0, 1920, 1080), 0);
+
+    /// <summary>What was told when another monitor ended the pictures: whether the iPad had shown one.</summary>
+    public List<bool> MonitorEnds { get; } = [];
+
+    /// <summary>What was told when the pictures were lost for another reason.</summary>
+    public List<PictureLoss> Losses { get; } = [];
 
     public Recorder Sink { get; } = new();
 
@@ -226,11 +244,24 @@ internal sealed class MirroredIPad : IDisposable
 
         public int Lifts { get; private set; }
 
+        public bool FailsToLift { get; set; }
+
+        /// <summary>Runs when the pen is lifted.</summary>
+        public Action? OnLift { get; set; }
+
+        /// <summary>The monitors it was given.</summary>
+        public List<PenRegion> Followed { get; } = [];
+
         public bool Lift()
         {
+            OnLift?.Invoke();
+            if (FailsToLift)
+                throw new InvalidOperationException("The pen broke");
             Lifts++;
             return true;
         }
+
+        public void Follow(PenRegion monitor) => Followed.Add(monitor);
 
         public void Dispose()
         {

@@ -363,6 +363,34 @@ public sealed class SyntheticPointerSinkTests : IDisposable
         Assert.Equal(tools, taken.Skip(before).Select(f => f.PenFlags));
     }
 
+    [Fact]
+    public void Another_monitor_gets_a_new_device_and_the_limit_moves_with_it()
+    {
+        _sink.Apply(Contact);
+        _sink.Lift();
+
+        _sink.Follow(new PenRegion(200, 100, 300, 50));
+
+        // The new one opens only when the pen is used.
+        Assert.True(Assert.Single(_devices).Disposed);
+        Assert.True(_sink.Apply(Contact with { X = 9_000, Y = 9_000 }));
+        Assert.Equal(2, _devices.Count);
+        Assert.Equal((499, 149), (_devices[1].Accepted[^1].X, _devices[1].Accepted[^1].Y));
+        Assert.True(_sink.Apply(Contact with { X = 0, Y = 0 }));
+        Assert.Equal((200, 100), (_devices[1].Accepted[^1].X, _devices[1].Accepted[^1].Y));
+    }
+
+    [Fact]
+    public void A_sink_that_is_gone_follows_nothing_and_opens_nothing()
+    {
+        _sink.Dispose();
+
+        _sink.Follow(new PenRegion(200, 100, 300, 50));
+
+        Assert.True(_sink.Lift());
+        Assert.Single(_devices);
+    }
+
     private sealed class HandClock : IClock
     {
         public long NowMicros { get; set; } = 1_000_000;

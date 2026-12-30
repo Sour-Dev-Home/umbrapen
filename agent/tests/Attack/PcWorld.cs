@@ -65,6 +65,12 @@ internal sealed class PcWorld(Func<long>? now = null)
 
     public PenView? View => null;
 
+    public PenRegion Monitor => MadeUpPictures.Monitor.Area;
+
+    public void Follow(PenRegion monitor)
+    {
+    }
+
     public long? LastInputUs => null;
 
     public float? Pressing01 => null;

@@ -7,7 +7,7 @@ namespace Umbrapen.Core.Pen;
 /// raised when they stop. Not safe to use from several threads, except where a member says so: its owner takes turns.
 /// </summary>
 /// <param name="sink">Where the pen's states go.</param>
-/// <param name="screen">The monitor that the pen has.</param>
+/// <param name="screen">The monitor that the pen has at first (<see cref="Follow"/>).</param>
 /// <param name="clock">
 /// For the hover before a touch (StrokeFollower.Holding.cs), or null: then every touch goes out at once.
 /// </param>

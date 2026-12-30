@@ -139,6 +139,8 @@ public sealed class LostStrokeTests : IDisposable
 
         public bool Lift() => Apply(default);
 
+        public void Follow(PenRegion monitor) => throw new NotSupportedException("No monitor changes here.");
+
         public void Dispose()
         {
         }

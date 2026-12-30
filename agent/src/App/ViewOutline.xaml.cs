@@ -88,7 +88,7 @@ internal sealed partial class ViewOutline : Window
     }
 
     /// <summary>How large the window is, in pixels.</summary>
-    /// <param name="agreed">The monitor that the pen has, as it was when Umbrapen started.</param>
+    /// <param name="agreed">The monitor that the pen has. It follows a change a moment later.</param>
     /// <param name="now">The main monitor's size now. 0 when Windows doesn't say.</param>
     // One pixel lower than the monitor, so that Windows doesn't take it for a full-screen program [NEEDS VERIFICATION].
     // At the monitor's bottom the line is one pixel thinner for it.

@@ -6,8 +6,8 @@ namespace Umbrapen.Injection;
 /// <summary>Sends pen states to Windows as a pen. Not thread-safe: one caller at a time.</summary>
 public sealed class SyntheticPointerSink : IPenSink
 {
-    private readonly PenSequence _sequence;
     private readonly Func<IPenDevice> _open;
+    private PenSequence _sequence;
     private IPenDevice? _device;
 
     /// <summary>The tool this device was last used as, or null for a new one.</summary>
@@ -58,6 +58,18 @@ public sealed class SyntheticPointerSink : IPenSink
     }
 
     public bool Lift() => _disposed || Apply(default);
+
+    /// <summary>
+    /// The last limit before Windows moves with the monitor. The old device goes, and the next use opens a new one:
+    /// whether Windows needs that after a change of its monitors is unknown [NEEDS VERIFICATION].
+    /// </summary>
+    public void Follow(PenRegion monitor)
+    {
+        if (_disposed)
+            return;
+        RemoveDevice();
+        _sequence = new PenSequence(monitor);
+    }
 
     public void Dispose()
     {

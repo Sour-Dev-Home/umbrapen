@@ -14,15 +14,38 @@ public sealed partial class StrokeFollower
 
     private (uint Seq, float Width, float Height)? _surface;
 
+    // Volatile too, and a class, so that a reader without the lock never gets half of two monitors.
+    private volatile MonitorEdges _monitor = new(screen);
+
     /// <summary>What the iPad covers now, or null before its surface is known. From any thread.</summary>
     public PenView? View => _view;
+
+    /// <summary>The monitor that the pen has now. From any thread.</summary>
+    public PenRegion Monitor => _monitor.Region;
+
+    /// <summary>
+    /// The monitor has other edges: the pen leaves where it is, only a new Down touches again, and the view goes back to
+    /// its start. When the lift fails it throws and the pen keeps the old edges, so that the caller can try again.
+    /// Nothing happens after <see cref="LetGo"/>.
+    /// </summary>
+    public void Follow(PenRegion monitor)
+    {
+        if (_isLetGo || monitor == Monitor)
+            return;
+        // First: Windows ends a contact only where it last was, and a lift that throws leaves all as it is.
+        Interrupt();
+        sink.Follow(monitor);
+        _monitor = new MonitorEdges(monitor);
+        if (_surface is { } surface)
+            Show(PenView.Start(monitor, (surface.Width, surface.Height)), isNewSurface: true);
+    }
 
     /// <summary>Moves the view, as near to the wish as the monitor allows.</summary>
     public void ShowView(Message.WantedView wanted, long nowUs)
     {
         Settle();
         if (_surface is { } surface && !IsStrokeOpen(nowUs))
-            Show(PenView.Nearest(screen, (surface.Width, surface.Height), wanted));
+            Show(PenView.Nearest(Monitor, (surface.Width, surface.Height), wanted));
     }
 
     /// <summary>
@@ -47,11 +70,11 @@ public sealed partial class StrokeFollower
         if (before is { } old && _view is { } view)
         {
             if (old.Width != width || old.Height != height)
-                Show(PenView.Turned(view.Shown, screen, (old.Width, old.Height), (width, height)), isNewSurface: true);
+                Show(PenView.Turned(view.Shown, Monitor, (old.Width, old.Height), (width, height)), isNewSurface: true);
         }
         else
         {
-            Show(PenView.Start(screen, (width, height)), isNewSurface: true);
+            Show(PenView.Start(Monitor, (width, height)), isNewSurface: true);
         }
     }
 
@@ -65,7 +88,7 @@ public sealed partial class StrokeFollower
         // 0 means none on the wire.
         _lastViewNumber = _lastViewNumber == byte.MaxValue ? (byte)1 : (byte)(_lastViewNumber + 1);
         _mapper = new AreaMapper(part, surface.Width, surface.Height);
-        _view = new PenView(_lastViewNumber, screen, part);
+        _view = new PenView(_lastViewNumber, Monitor, part);
         try
         {
             // The same place on the surface is another pixel now, so a contact would draw a jump.
@@ -76,4 +99,6 @@ public sealed partial class StrokeFollower
             NoteDropped(dropped, StrokeLoss.OlderView);
         }
     }
+
+    private sealed record MonitorEdges(PenRegion Region);
 }

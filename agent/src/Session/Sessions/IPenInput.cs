@@ -26,6 +26,9 @@ internal interface IPenInput
     /// <summary>What the iPad covers now, or null before its surface is known. It never waits for the pen's lock.</summary>
     PenView? View { get; }
 
+    /// <summary>The monitor that the pen has now, as Windows counts for the pen. It never waits for the pen's lock.</summary>
+    PenRegion Monitor { get; }
+
     /// <summary>
     /// When the pen last did anything in Windows, or null: a touch, a move, hovering, and being raised or taken away,
     /// because a click counts when the pen rises.
@@ -52,6 +55,12 @@ internal interface IPenInput
     /// <see cref="End"/>, an implementation that can't lift the pen throws and keeps trying by itself.
     /// </summary>
     void Interrupt();
+
+    /// <summary>
+    /// The pen's monitor has other edges. Takes the pen away where it is, as <see cref="Interrupt"/> does, and only then
+    /// moves on. When the pen can't be lifted it throws and has changed nothing: call it again. It opens no device.
+    /// </summary>
+    void Follow(PenRegion monitor);
 
     /// <summary>
     /// The session is over: lifts the pen first, then forgets everything about it. It is called once, so an

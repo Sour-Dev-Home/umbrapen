@@ -139,7 +139,7 @@ public sealed class MadeUpScreensTests
 
     /// <summary>What the pen reaches, by the app's own rule, when the monitors are now like this.</summary>
     private static MirrorScope? Reach(MadeUpScreens now, PenRegion penMonitor) => AgentWiring.PenReach(
-        () => new MonitorPlace(Name(0), now.Pen, now.Main.RotationDeg), penMonitor)();
+        () => new MonitorPlace(Name(0), now.Pen, now.Main.RotationDeg), () => penMonitor)().Reach;
 
     // As a graphics card says it: in desktop pixels, with 1 for not turned and 2 to 4 for the quarter turns.
     private static OutputPlace Output(MadeUpScreens screens, int index)

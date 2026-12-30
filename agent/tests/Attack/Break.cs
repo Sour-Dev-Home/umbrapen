@@ -71,8 +71,8 @@ internal sealed record Break(string Name, string File, string Text, string By, s
             "mirror-has-no-end", "src/Session/Sessions/MirrorAgreement.cs", "EndAfterPausedUs = 10 * 60_000_000L",
             "EndAfterPausedUs = 1_000 * 60_000_000L", ["mirror: an iPad left alone"]),
         new(
-            "mirror-goes-on", "src/Session/Sessions/SessionServer.Mirroring.cs", "if (!isAgreed)",
-            "if (!isAgreed && Reach is not null)", ["mirror: every end closes it"]),
+            "mirror-goes-on", "src/Session/Sessions/SessionServer.Mirroring.cs", "EndUnlessCovered(now);",
+            "if (now.IsRead) EndUnlessCovered(now);", ["mirror: every end closes it"]),
     ];
 
     /// <summary>Whether only the rows about <c>/mirror</c> can notice it, so the others needn't be run.</summary>

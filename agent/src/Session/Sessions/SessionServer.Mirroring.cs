@@ -53,13 +53,15 @@ internal sealed partial class SessionServer
     private byte[]? _removed;
 
     // What the pen can reach now. Asked without the server's lock.
-    private Func<MirrorScope?> _reach = () => null;
+    private Func<MonitorLook> _look = () => default;
+
+    private Action<bool>? _monitorChanged;
 
     /// <summary>Makes the source of pictures for an agreed monitor, or null while mirroring is off.</summary>
     public Func<MirrorScope, IPictureSource>? Pictures { get; private set; }
 
     /// <summary>The monitor that the pen reaches now, or null when that can't be shown.</summary>
-    public MirrorScope? Reach => _reach();
+    public MirrorScope? Reach => _look().Reach;
 
     /// <summary>The newest offer or picture connection. Read without the server's lock.</summary>
     public Mirroring? CurrentMirroring => _mirroring;
@@ -82,7 +84,10 @@ internal sealed partial class SessionServer
     /// <summary>Told when mirroring stopped because of a failure, or null. Called on mirroring's own thread.</summary>
     public Action<Exception>? MirrorFailed { get; private set; }
 
-    /// <summary>Told when a source of pictures lost its access, or null. Called on mirroring's own thread.</summary>
+    /// <summary>
+    /// Told when a source of pictures lost its access, or when the monitor couldn't be read, or null. From any thread, so it
+    /// must neither wait nor throw.
+    /// </summary>
     public Action<PictureLoss>? PicturesLost { get; private set; }
 
     /// <summary>Makes what paces the sending of pictures, one for each connection; null waits in milliseconds.</summary>
@@ -108,7 +113,7 @@ internal sealed partial class SessionServer
     public Action? EndPictureThread { get; private set; }
 
     /// <param name="pictures">Makes a source for the agreed monitor.</param>
-    /// <param name="reach">What the pen can reach now, or null when that can't be shown. From any thread.</param>
+    /// <param name="look">Looks at the monitor that the pen can reach now. From any thread, and it may wait for Windows.</param>
     /// <param name="signSaysSeen">
     /// Whether the sign says that the iPad sees the screen. Null doesn't wait for one, so it has no default: only a test
     /// may leave the sign out.
@@ -116,14 +121,19 @@ internal sealed partial class SessionServer
     /// <param name="failed">Told when a failure stopped mirroring, or null.</param>
     /// <param name="turns">Paces the sending; null waits in milliseconds.</param>
     /// <param name="lost">Told when a source lost its access, or null.</param>
+    /// <param name="monitorChanged">
+    /// Told when another monitor ended the pictures while the iPad was connected, or null. Whether the iPad had shown one.
+    /// From any thread, perhaps under the server's lock, so it must neither wait nor throw.
+    /// </param>
     public void EnableMirroring<TSource>(
-        Func<MirrorScope, TSource> pictures, Func<MirrorScope?> reach, Func<bool>? signSaysSeen,
-        Action<Exception>? failed = null, Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null)
+        Func<MirrorScope, TSource> pictures, Func<MonitorLook> look, Func<bool>? signSaysSeen,
+        Action<Exception>? failed = null, Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null,
+        Action<bool>? monitorChanged = null)
         where TSource : class, INamedPictureSource
     {
         lock (_turn)
         {
-            (Pictures, _reach) = (pictures, reach);
+            (Pictures, _look, _monitorChanged) = (pictures, look, monitorChanged);
             (MirrorFailed, MirrorTurns, PicturesLost, SignSaysSeen) = (failed, turns, lost, signSaysSeen);
             (WhatPicturesShow, EndPictureThread) = (TSource.WhatItShows, TSource.EndThread);
         }
@@ -186,8 +196,10 @@ internal sealed partial class SessionServer
             EndIfOver(nowUs);
             if (nowUs >= question.UntilUs || !MayMirror(nowUs) || _active!.Link.SessionId != question.SessionId)
                 return false;
-            var agreement = new MirrorAgreement(
-                _active.KeyId, question.Agreed, question.Stops, nowUs, SayScreenEnd);
+            MirrorAgreement agreement = null!;
+            agreement = new MirrorAgreement(
+                _active.KeyId, question.Agreed, question.Stops, nowUs,
+                why => SayScreenEnd(why, agreement.HasShown));
             // Before anything can end it.
             Happened?.Invoke(LogEvent.ScreenStarted);
             _agreement = agreement;
@@ -224,14 +236,17 @@ internal sealed partial class SessionServer
     // A yes outlives a lost connection by up to a minute. What the PC does then, such as being locked, isn't said: the
     // lost connection already tells why the pictures went. Nor is an end that is found only when the PC wakes. From any
     // thread, perhaps without the lock.
-    private void SayScreenEnd(LogEvent why)
+    private void SayScreenEnd(LogEvent why, bool hasShown)
     {
         var isAboutThePC = why is LogEvent.ScreenLocked or LogEvent.ScreenSleep or LogEvent.ScreenMonitorChanged
             or LogEvent.ScreenSignGone;
         var active = Volatile.Read(ref _active);
         var isSaid = active is null ? !isAboutThePC && !_isAsleep : !IsOver(active);
-        if (isSaid)
-            Happened?.Invoke(why);
+        if (!isSaid)
+            return;
+        Happened?.Invoke(why);
+        if (why == LogEvent.ScreenMonitorChanged)
+            _monitorChanged?.Invoke(hasShown);
     }
 
     // To the open pen session only, after its Hello, and only while the pen may draw. A used code is no code any more:
@@ -383,18 +398,18 @@ internal sealed partial class SessionServer
 
     partial void LookAtScreen()
     {
-        if ((_agreement?.Agreed ?? _mirrorQuestion?.Agreed) is not { } agreed)
+        // Nobody has agreed to anything, so Windows isn't asked.
+        if (_agreement is null && _mirrorQuestion is null)
             return;
-        // A screen that can't be read counts as another one.
-        var isAgreed = false;
+        // A screen that can't be read is no agreed one either.
+        MonitorLook now = default;
         try
         {
-            isAgreed = agreed.Covers(Reach);
+            now = _look();
         }
         finally
         {
-            if (!isAgreed)
-                EndPicturesNow(LogEvent.ScreenMonitorChanged);
+            EndUnlessCovered(now);
         }
     }
 

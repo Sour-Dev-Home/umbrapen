@@ -24,6 +24,8 @@ public sealed partial class StrokeFollower
     // The touch that waited and is still down: when it began on the client's clock, and when it went out on ours.
     private (ulong SampleUs, long OutUs)? _sentTouch;
 
+    private bool _isLetGo;
+
     /// <summary>
     /// When the touch that waits, or its lift, may go out, on the agent's clock, or null when nothing waits.
     /// </summary>
@@ -33,7 +35,7 @@ public sealed partial class StrokeFollower
     public void LetGo()
     {
         var dropped = TakeHeld();
-        _awaitsDown = true;
+        (_awaitsDown, _isLetGo) = (true, true);
         try
         {
             sink.Dispose();

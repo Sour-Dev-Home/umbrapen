@@ -66,7 +66,8 @@ awake and unlocked.
 3. Move or zoom with your fingers to the part you want. The PC shows its edge for a moment.
 4. If fingers do nothing, look under "Fingers" in the app's menu. "Turned off on your PC." means that the PC has an older
    Umbrapen with switches of its own: update it, or switch it on there.
-5. After a change of monitor, scaling or rotation, close Umbrapen and open it again.
+5. After another resolution, rotation or main monitor the pen follows by itself, and the part on the iPad starts anew. If it
+   still draws at the wrong place, close Umbrapen and open it again, and [report it](#report-a-problem).
 
 ## A program shows no pressure
 

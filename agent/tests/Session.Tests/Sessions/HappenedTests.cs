@@ -346,6 +346,7 @@ public sealed class HappenedTests : IDisposable
     [InlineData("sleep", LogEvent.ScreenSleep)]
     [InlineData("missed ticks", LogEvent.ScreenSleep)]
     [InlineData("monitor", LogEvent.ScreenMonitorChanged)]
+    [InlineData("unread monitor", LogEvent.ScreenTaken)]
     [InlineData("goodbye", LogEvent.ScreenDisconnected)]
     [InlineData("away", LogEvent.ScreenNotBack)]
     [InlineData("no sign", LogEvent.ScreenSignGone)]
@@ -386,6 +387,10 @@ public sealed class HappenedTests : IDisposable
                 server.Tick();
                 break;
             case "monitor":
+                iPad.World.Reach = Another(iPad.World);
+                server.ScreenChanged();
+                break;
+            case "unread monitor":
                 iPad.World.Reach = null;
                 server.ScreenChanged();
                 break;
@@ -459,7 +464,7 @@ public sealed class HappenedTests : IDisposable
                 iPad.World.NowMicros += 1_100 * Ms;
                 break;
             case "monitor":
-                iPad.World.Reach = null;
+                iPad.World.Reach = Another(iPad.World);
                 server.ScreenChanged();
                 break;
             default:
@@ -516,6 +521,9 @@ public sealed class HappenedTests : IDisposable
 
         Assert.Equal([LogEvent.Connected, LogEvent.ScreenStarted], _told);
     }
+
+    private static Core.Pen.MirrorScope Another(World world) =>
+        world.Reach!.Value with { Monitor = world.Reach.Value.Monitor with { Device = "two" } };
 
     private static bool IsScreenEnd(LogEvent what) => what is >= LogEvent.ScreenPaused and <= LogEvent.ScreenClosed;
 

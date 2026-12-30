@@ -72,6 +72,14 @@ internal sealed class World : IClock, IDeviceKeys, IPenInput, IPairingPrompt, ID
     /// <summary>Null by default, so the server tells nothing of a view. <c>PenInputTests</c> has the real pen's.</summary>
     public PenView? View { get; set; }
 
+    public PenRegion Monitor { get; private set; } = new(0, 0, 1920, 1080);
+
+    public void Follow(PenRegion monitor)
+    {
+        Interrupt();
+        Monitor = monitor;
+    }
+
     public long? LastInputUs { get; set; }
 
     public float? Pressing01 { get; set; }

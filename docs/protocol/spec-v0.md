@@ -527,7 +527,8 @@ The view is the part of the main monitor that the iPad covers
   the two apart: **a wish doesn't say how many fingers asked, so the agent can't.** With neither bit set, such an agent
   takes no wish, and its view goes back to the start, after an open stroke.
 - **The agent also sends a `ShownView`** after each `Hello`, before the `HelloAck`, and when the view changed for
-  another reason. Older agents also send one when a switch changed. When a fresh frame names another view, the agent
+  another reason. Older agents also send one when a switch changed. When the PC's main monitor changes its size or place, the
+  view goes back to the start on it, with a new number and the new `monitor_width` and `monitor_height`. When a fresh frame names another view, the agent
   sends the present one again, at most every 100 ms: the message before may be lost, and the pen would stay silent.
 - **Each view has a number,** 1 to 255, then 1 again. It changes with the part and the surface, not with `fingers` alone,
   and goes on counting in the next session. On a new surface the start becomes that surface's start, the whole monitor

@@ -97,48 +97,58 @@ internal sealed partial class SessionServer(
     }
 
     /// <summary>
-    /// Looks at the desktop, sends pings and ends a session that is over. Called at least every 100 ms.
+    /// Looks at the main monitor and the desktop, sends pings and ends a session that is over. Called at least every
+    /// 100 ms.
     /// </summary>
     public void Tick()
     {
+        PenRegion? monitor = null;
         try
         {
-            LookAtScreen();
+            monitor = ReadMonitor();
         }
         finally
         {
             // Whatever failed above: the pen still needs its look at the desktop.
-            TickInTurn();
+            using (TakeTurn())
+            {
+                try
+                {
+                    // Before anything is sent, so that this tick already tells the iPad its new view.
+                    FollowMonitor(monitor);
+                }
+                finally
+                {
+                    TickInTurn();
+                }
+            }
         }
     }
 
     private void TickInTurn()
     {
-        using (TakeTurn())
+        try
+        {
+            FollowClock();
+            FollowDesktop();
+        }
+        finally
         {
             try
             {
-                FollowClock();
-                FollowDesktop();
+                var nowUs = clock.NowMicros;
+                EndIfOver(nowUs);
+                LookAtMirroring(nowUs);
+                SendDue(nowUs);
+                // An expired code goes, so that its secret doesn't stay in memory. A device that used it may still
+                // wait.
+                if (_pairing is null && _code?.StateOf(_code.KeyId, nowUs) == PairingCodeState.None)
+                    DropCode();
             }
             finally
             {
-                try
-                {
-                    var nowUs = clock.NowMicros;
-                    EndIfOver(nowUs);
-                    LookAtMirroring(nowUs);
-                    SendDue(nowUs);
-                    // An expired code goes, so that its secret doesn't stay in memory. A device that used it may still
-                    // wait.
-                    if (_pairing is null && _code?.StateOf(_code.KeyId, nowUs) == PairingCodeState.None)
-                        DropCode();
-                }
-                finally
-                {
-                    // Whatever failed above, also while paused and without a session.
-                    taps?.Retry();
-                }
+                // Whatever failed above, also while paused and without a session.
+                taps?.Retry();
             }
         }
     }

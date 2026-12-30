@@ -10,6 +10,17 @@ internal static class AgentWiring
 {
     public const string PenProblem = "The pen had a problem. If it doesn't draw, restart Umbrapen.";
 
+    /// <summary>
+    /// Lets the server's ticks follow the main monitor (ADR 0014, "The view"), and starts the look at it.
+    /// </summary>
+    /// <param name="server">Before its first tick.</param>
+    /// <param name="monitor">Not started yet. The caller disposes it.</param>
+    public static void FollowTheMonitor(SessionServer server, MonitorWatch monitor)
+    {
+        server.Monitor = penMonitor => MonitorLook.Of(monitor.Newest, penMonitor);
+        monitor.Start();
+    }
+
     /// <summary>Lets go of the pen after a crash: the session ends, and then the pen's device goes, whatever it did.</summary>
     public static void LetGo(SessionServer server, PenInput pen)
     {
@@ -73,12 +84,12 @@ internal static class AgentWiring
     /// Opens the agreed monitor. Handed in, so that no test gets the real one by calling this: only <see cref="Agent"/> has it.
     /// </param>
     /// <param name="view">What the iPad covers now, or null when nobody knows. It must not wait.</param>
-    /// <param name="penMonitor">The monitor that the pen was made for, when Umbrapen started.</param>
+    /// <param name="penMonitor">The monitor that the pen has now. It must not wait.</param>
     /// <param name="post">Runs an action on the window's thread later.</param>
     /// <param name="window">The window, which may not be there yet.</param>
     public static void OfferTheScreen(
         CrashReports answer, SessionServer server, Func<MonitorPlace, IDesktopFrames?> open, Func<PenView?> view,
-        PenRegion penMonitor, Action<Action> post, Func<WindowModel> window) =>
+        Func<PenRegion> penMonitor, Action<Action> post, Func<WindowModel> window) =>
         TurnOnMirroring(
             answer, server, agreed => new ScreenPictures(agreed, open, view), PenReach(MainMonitor.Read, penMonitor), post,
             window);
@@ -90,11 +101,11 @@ internal static class AgentWiring
     /// <param name="answer">Whether crash reports leave the memory out.</param>
     /// <param name="server">Asks and offers.</param>
     /// <param name="pictures">Makes a source for the agreed monitor, on the thread that sends the pictures.</param>
-    /// <param name="reach">What the pen can reach now, or null when that can't be shown. From any thread.</param>
+    /// <param name="look">Looks at the monitor that the pen can reach now. From any thread.</param>
     /// <param name="post">Runs an action on the window's thread later.</param>
     /// <param name="window">The window, which may not be there yet.</param>
     public static void TurnOnMirroring<TSource>(
-        CrashReports answer, SessionServer server, Func<MirrorScope, TSource> pictures, Func<MirrorScope?> reach,
+        CrashReports answer, SessionServer server, Func<MirrorScope, TSource> pictures, Func<MonitorLook> look,
         Action<Action> post, Func<WindowModel> window)
         where TSource : class, INamedPictureSource
     {
@@ -107,8 +118,8 @@ internal static class AgentWiring
 
         // 1 ms turns: a picture is due every 16.7 ms.
         server.EnableMirroring(
-            pictures, reach, () => window().SignSaysSeen(post), MirrorFailures(tell), () => new WaitableTimer(1),
-            MirrorLosses(tell));
+            pictures, look, () => window().SignSaysSeen(post), MirrorFailures(tell), () => new WaitableTimer(1),
+            MirrorLosses(tell), hasShown => post(() => window().MonitorEndedPictures(hasShown)));
     }
 
     /// <summary>
@@ -135,9 +146,11 @@ internal static class AgentWiring
     /// can't be shown. Any thread may ask.
     /// </summary>
     /// <param name="monitor">The main monitor as Windows has it now, or null when it doesn't say.</param>
-    /// <param name="penMonitor">The monitor that the pen was made for, when Umbrapen started.</param>
-    public static Func<MirrorScope?> PenReach(Func<MonitorPlace?> monitor, PenRegion penMonitor) =>
-        () => monitor() is { } now ? MirrorScope.Of(now, penMonitor) : null;
+    /// <param name="penMonitor">
+    /// The monitor that the pen has now. Until it has followed a change, nothing can be shown.
+    /// </param>
+    public static Func<MonitorLook> PenReach(Func<MonitorPlace?> monitor, Func<PenRegion> penMonitor) =>
+        () => MonitorLook.Of(monitor(), penMonitor());
 
     /// <summary>
     /// The end of the agent. The store, which also keeps a second copy from starting, is let go last and whatever happens

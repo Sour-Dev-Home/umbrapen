@@ -687,6 +687,15 @@ public sealed class StrokeFollowerTests : IDisposable
 
         public bool Lift() => Apply(default);
 
+        /// <summary>The monitors it was given. The pen must be away by then.</summary>
+        public List<PenRegion> Followed { get; } = [];
+
+        public void Follow(PenRegion monitor)
+        {
+            Assert.Equal(PenContact.OutOfRange, Last.Contact);
+            Followed.Add(monitor);
+        }
+
         public void Dispose() => Lift();
     }
 }
