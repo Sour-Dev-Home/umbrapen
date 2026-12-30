@@ -77,6 +77,7 @@ internal sealed class PenRequests(
                         Turns = server.MirrorTurns,
                         EndThread = server.EndPictureThread,
                         Lost = server.PicturesLost,
+                        HasMonitorChanged = server.IsAnother,
                         Look = server.LookBeforePicture,
                         SignSaysSeen = server.SignSaysSeen,
                         IsPenBusy = () => server.IsPenBusy,

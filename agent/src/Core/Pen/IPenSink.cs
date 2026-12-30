@@ -10,4 +10,10 @@ public interface IPenSink : IDisposable
     /// <summary>Takes the pen away from the screen. Safe to call at any time, and more than once.</summary>
     /// <returns>Whether Windows took it.</returns>
     bool Lift();
+
+    /// <summary>
+    /// The pen's monitor has other edges now. Called while the pen is away. After <see cref="IDisposable.Dispose"/> it
+    /// does nothing.
+    /// </summary>
+    void Follow(PenRegion monitor);
 }

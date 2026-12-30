@@ -251,8 +251,12 @@ stroke over it goes to it.
    sharp, within a second. The same when the taskbar hides itself or comes back.
 6. **Another screen ends it.** Start again for each: change the resolution; rotate the monitor; with a second monitor
    unplug the main one, make the other one the main monitor, or move the second one to the left of the main one. The pictures
-   and the sign go within a second. To start again, set the screen back or restart Umbrapen: otherwise the window says that
-   the main monitor has changed.
+   and the sign go within a second, and the window says why. **Then, without a restart** (since 2026-12-30, not yet tried by hand):
+   - Draw a line to each corner of the main monitor: it lands under the Pencil's place, and never on the other monitor.
+   - Choose "Show my screen" again: the question names the new size, and the pictures come. On a rotated monitor the window
+     says to turn it back first, and the pen draws all the same.
+   - Once, change the resolution while you draw a long line: it ends, and the next one lands right. Undo what went astray.
+   - Do the resolution once more without showing the screen: the pen lands right too.
 7. **A moved view doesn't end it.** Move and zoom the part on the iPad to every edge of the monitor: the pictures go on.
 8. **It gives way** (since 2026-12-28; on 2026-12-30 it shrank and was dragged to the top right, the rest is open). Leave it alone for 5 s: only
    the icon and "Stop" stay. Point at it with the mouse: the words are back at once, and go 1 s after the mouse has left. Under
@@ -388,7 +392,8 @@ Umbrapen's window, a code, the lock screen or an administrator prompt; or if a p
 **Each end, with the question each time.** Write down the words in Umbrapen's window:
 1. An administrator prompt (Win+R, `regedit`, then say no). On 2026-12-30 the picture went and didn't come back by itself.
 2. Another resolution, then back. On 2026-12-30 the picture ended and the window asked for a restart; with the first resolution
-   back it worked without one.
+   back it worked without one. Fixed since, not yet tried by hand: now the window says that the monitor changed, and the screen can be
+   shown again at once, in the other resolution and in the first one.
 3. A full-screen program, such as a video. **Not tried yet.**
 4. "Add iPad": the pictures are gone before the code shows. So it was on 2026-12-30.
 5. *Optional, never to be asked of the maintainer:* Win+L while you draw. Unlock: nothing comes back by itself, and the iPad

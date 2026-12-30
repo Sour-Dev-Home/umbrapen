@@ -27,6 +27,7 @@ internal sealed class Agent : IDisposable
     private readonly MessageThread _messages;
     private readonly DesktopWatch _desktopWatch;
     private readonly RepeatingTimer _penTimer;
+    private readonly MonitorWatch _monitor;
     private readonly RepeatingTimer _serverTimer;
     private readonly RepeatingTimer _connectionTimer;
     private readonly EventLog _events;
@@ -63,6 +64,8 @@ internal sealed class Agent : IDisposable
         var taps = new TapKeys(new SyntheticKeyboard(), clock);
         events.Add(LogEvent.Started);
         _server = new SessionServer(store, pen, prompt, clock, desktop, delay, taps) { Happened = events.Add };
+        _monitor = new MonitorWatch(MainMonitor.Read, clock, OnError);
+        AgentWiring.FollowTheMonitor(_server, _monitor);
         var addLost = AgentWiring.LostStrokes(_server, events.AddLost);
         StrokeWatch? watch = null;
 #if DEBUG
@@ -77,18 +80,18 @@ internal sealed class Agent : IDisposable
             if (isScreen)
             {
                 AgentWiring.OfferTheScreen(
-                    crashReports, _server, DuplicatedMonitor.Open, () => pen.View, monitor, post, () => Window!);
+                    crashReports, _server, DuplicatedMonitor.Open, () => pen.View, () => pen.Monitor, post, () => Window!);
             }
             else
             {
                 AgentWiring.TurnOnMirroring(
                     crashReports, _server, agreed => new MadeUpPictures(agreed, () => pen.View),
-                    AgentWiring.PenReach(MainMonitor.Read, monitor), post, () => Window!);
+                    AgentWiring.PenReach(MainMonitor.Read, () => pen.Monitor), post, () => Window!);
             }
         }
 #else
         AgentWiring.OfferTheScreen(
-            crashReports, _server, DuplicatedMonitor.Open, () => pen.View, monitor, post, () => Window!);
+            crashReports, _server, DuplicatedMonitor.Open, () => pen.View, () => pen.Monitor, post, () => Window!);
 #endif
         pen.Watch = _server.Watch = watch ?? new StrokeWatch(addLost, _ => { });
         // Everything goes on after an error, and the user hears about the first one.
@@ -110,7 +113,10 @@ internal sealed class Agent : IDisposable
 #endif
             new ReportModel(
                 events.Read, events.TryDelete, MonitorSize.ReadAll, System.Windows.Clipboard.SetText,
-                System.Windows.Clipboard.GetText, TimeProvider.System, () => _connection.Refused.All));
+                System.Windows.Clipboard.GetText, TimeProvider.System, () => _connection.Refused.All))
+        {
+            ReadMonitor = MainMonitor.Read,
+        };
         prompt.Window = Window;
         // A notice of its own, so that it doesn't use up the one report of a later error.
         _desktopWatch = _messages.Run(
@@ -178,6 +184,8 @@ internal sealed class Agent : IDisposable
                 _penTimer.Dispose();
                 // Removing the pen's device ends a contact even when no lift worked.
                 _sink.Dispose();
+                // After the pen is gone, because it may wait for Windows.
+                _monitor.Dispose();
                 _messages.Run(() =>
                 {
                     _desktopWatch.Dispose();

@@ -31,6 +31,9 @@ internal sealed partial class MirrorSocket(
     private readonly Lock _memory = new();
     private IPictureSource? _source;
 
+    // A loss that ended the pictures and whose reason isn't said yet. For the sending thread only.
+    private (PictureLoss Why, bool IsNews)? _owed;
+
     // Under the same lock.
     private readonly PictureWriter _writer = new(mirroring.Agreed, mirroring.TakesTiles, mirroring.Buffers.Inside);
 
@@ -50,6 +53,12 @@ internal sealed partial class MirrorSocket(
 
     /// <summary>Told that the source lost its access and that this ended the pictures.</summary>
     public Action<PictureLoss>? Lost { get; init; }
+
+    /// <summary>
+    /// Whether Windows shows another monitor than the agreed one, or a change of it; no when it doesn't say. Asked after a
+    /// loss, once the pictures have ended, because it may wait for Windows.
+    /// </summary>
+    public Func<MirrorScope, bool>? HasMonitorChanged { get; init; }
 
     /// <summary>Paces the waiting instead of <see cref="IdleWaitMs"/>, which Windows rounds up to its own tick.</summary>
     public Func<WaitHandle>? Turns { get; init; }
@@ -146,6 +155,16 @@ internal sealed partial class MirrorSocket(
             {
                 // First, so that the user's yes and the sign never wait for the thread's last call.
                 mirroring.End();
+                try
+                {
+                    SayLoss();
+                }
+                catch (Exception failure)
+                {
+                    // The pictures have ended all the same, and the log has a reason.
+                    (Failed ?? listener.Report)(failure);
+                }
+
                 try
                 {
                     EndThread?.Invoke();
@@ -330,10 +349,33 @@ internal sealed partial class MirrorSocket(
             return false;
         // Whatever the reason (ADR 0016, "When unsure, it ends"). After another end, such as a lock, it is no news.
         var isNews = !mirroring.IsEnded;
-        mirroring.Stop(LogEvent.ScreenTaken);
-        if (isNews)
-            Lost?.Invoke(reason);
+        if (mirroring.Agreement.TryEnd())
+            _owed = (reason, isNews);
+        mirroring.End();
         return true;
+    }
+
+    /// <summary>
+    /// Says why the source lost the screen: when the monitor changed, that is the reason, whoever noticed it first. Only
+    /// once the source and what was read of the screen are gone, because Windows may be slow to say how its monitors are.
+    /// </summary>
+    private void SayLoss()
+    {
+        if (_owed is not { } owed)
+            return;
+        _owed = null;
+        var isMonitor = false;
+        try
+        {
+            isMonitor = HasMonitorChanged?.Invoke(mirroring.Agreed) == true;
+        }
+        finally
+        {
+            mirroring.Agreement.Say(isMonitor ? LogEvent.ScreenMonitorChanged : LogEvent.ScreenTaken);
+        }
+
+        if (!isMonitor && owed.IsNews)
+            Lost?.Invoke(owed.Why);
     }
 
     /// <summary>The bytes of a new picture, whole or in tiles, or 0 when there is none.</summary>

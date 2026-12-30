@@ -673,6 +673,8 @@ public sealed partial class MirrorSocketTests
         mirror.Later(20);
 
         await mirror.ClosedAsync();
+        // The reason comes after the end, because it looks at the monitor first.
+        await Listening.Eventually(() => !lost.IsEmpty);
         Assert.Equal([Core.LogEvent.ScreenTaken], told);
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
         Assert.True(mirror.Mirroring.IsEnded);
@@ -686,6 +688,91 @@ public sealed partial class MirrorSocketTests
         Assert.Equal(asked, mirror.Pictures.Asked);
         Assert.Null(mirror.Listening.Server.CurrentMirroring);
         await mirror.DrawAsync();
+    }
+
+    [Theory]
+    [InlineData("while drawing")]
+    [InlineData("while waiting")]
+    [InlineData("while catching up")]
+    public async Task A_loss_with_another_monitor_is_that_monitors_and_waits_for_no_look_at_it(string when)
+    {
+        var lost = new ConcurrentQueue<PictureLoss>();
+        var changes = new ConcurrentQueue<bool>();
+        var told = new ConcurrentQueue<Core.LogEvent>();
+        using var isAsked = new ManualResetEventSlim();
+        using var answers = new ManualResetEventSlim();
+        using var mirror = await Mirror.StartAsync(lost: lost.Enqueue, monitorChanged: changes.Enqueue);
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        await mirror.AnswerAsync();
+        // Sent isn't read: before that the PC doesn't know that the iPad showed the picture, and says so rightly.
+        await Listening.Eventually(() => mirror.Mirroring.Agreement.HasShown);
+        var (server, world) = (mirror.Listening.Server, mirror.Listening.World);
+        server.Happened = told.Enqueue;
+        mirror.WhileReaching = () =>
+        {
+            isAsked.Set();
+            Assert.True(answers.Wait(TimeSpan.FromSeconds(30)));
+        };
+        world.Reach = world.Reach!.Value with { Monitor = world.Reach.Value.Monitor with { Device = "two" } };
+
+        switch (when)
+        {
+            case "while drawing":
+                mirror.Pictures.Loses = PictureLoss.ModeChanged;
+                world.NowMicros += 20 * Ms;
+                break;
+            case "while waiting":
+                mirror.Pictures.LosesWaiting = PictureLoss.ModeChanged;
+                world.NowMicros += 20 * Ms;
+                break;
+            default:
+                // At the next turn. No picture is due, which would look at the monitor itself.
+                mirror.Pictures.LosesCatchingUp = PictureLoss.Unknown;
+                break;
+        }
+
+        Assert.True(isAsked.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+        // Windows hasn't answered yet, and all has ended: the yes, the connection and the source.
+        Assert.False(server.IsMirroringAgreed);
+        Assert.True(mirror.Mirroring.IsEnded);
+        Assert.True(mirror.Pictures.IsDisposed);
+        await mirror.ClosedAsync();
+        Assert.Empty(told);
+        // Nor does a reason that comes meanwhile take its place.
+        server.StopPictures();
+        answers.Set();
+
+        await Listening.Eventually(() => !changes.IsEmpty);
+        Assert.Equal([Core.LogEvent.ScreenMonitorChanged], told);
+        Assert.Equal([true], changes);
+        Assert.Empty(lost);
+    }
+
+    /// <summary>As with an administrator prompt: the picture is gone, and Windows says nothing about the monitor.</summary>
+    [Fact]
+    public async Task A_loss_with_a_monitor_that_cannot_be_read_keeps_its_own_reason()
+    {
+        var lost = new ConcurrentQueue<PictureLoss>();
+        var changes = new ConcurrentQueue<bool>();
+        var told = new ConcurrentQueue<Core.LogEvent>();
+        using var mirror = await Mirror.StartAsync(lost: lost.Enqueue, monitorChanged: changes.Enqueue);
+        await mirror.OpenAsync();
+        await mirror.ReceiveAsync();
+        await mirror.AnswerAsync();
+        mirror.Listening.Server.Happened = told.Enqueue;
+
+        // In this order: no picture is due before the time goes on, and the source is asked for one before the monitor is.
+        // Without a tick, which would look at the monitor first.
+        mirror.Pictures.Loses = PictureLoss.AdministratorPrompt;
+        mirror.Listening.World.Reach = null;
+        mirror.Listening.World.NowMicros += 20 * Ms;
+
+        await Listening.Eventually(() => !lost.IsEmpty || !changes.IsEmpty);
+        Assert.Equal([PictureLoss.AdministratorPrompt], lost);
+        Assert.Equal([Core.LogEvent.ScreenTaken], told);
+        Assert.Empty(changes);
     }
 
     [Fact]
@@ -797,6 +884,8 @@ public sealed partial class MirrorSocketTests
 
         await mirror.ClosedAsync();
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        // The reason comes after the end.
+        await Listening.Eventually(() => !lost.IsEmpty);
         Assert.Equal([PictureLoss.ModeChanged], lost);
         Assert.Equal(0, mirror.Pictures.Asked);
         Assert.True(mirror.Mirroring.IsEnded);
@@ -836,6 +925,8 @@ public sealed partial class MirrorSocketTests
         // The one picture may still arrive, but nothing promises it: the connection is cut at once, not closed politely.
         await mirror.ClosedAsync();
         await Listening.Eventually(() => mirror.Pictures.IsDisposed);
+        // The reason comes after the end.
+        await Listening.Eventually(() => !lost.IsEmpty);
         Assert.Equal([PictureLoss.Unknown], lost);
         Assert.Equal(1, mirror.Pictures.Made);
         Assert.True(mirror.Mirroring.IsEnded);
@@ -1282,16 +1373,20 @@ public sealed partial class MirrorSocketTests
 
         public Mirroring Mirroring { get; }
 
+        /// <summary>Runs while the monitor is read.</summary>
+        public Action? WhileReaching { get; set; }
+
         public ClientWebSocket Socket { get; private set; } = null!;
 
         public static async Task<Mirror> StartAsync(
             ListenerLimits? limits = null, Action<Exception>? onError = null, Action<Exception>? failed = null,
             Func<WaitHandle>? turns = null, Action<PictureLoss>? lost = null, MirrorScope? agreed = null,
             Func<bool>? signSaysSeen = null, TiledPictures? tiled = null, bool takesTiles = true,
-            Func<bool>? isWatched = null)
+            Func<bool>? isWatched = null, Action<bool>? monitorChanged = null)
         {
             var listening = new Listening(limits, onError: onError, isWatched: isWatched);
             var pictures = new FakePictures();
+            Mirror? mirror = null;
 #if DEBUG
             listening.Server.MirrorTimings = new MirrorTimings();
 #endif
@@ -1304,7 +1399,12 @@ public sealed partial class MirrorSocketTests
                     pictures.Opened++;
                     return pictures;
                 },
-                () => listening.World.Reach, signSaysSeen, failed, turns, lost);
+                () =>
+                {
+                    mirror?.WhileReaching?.Invoke();
+                    return listening.World.Reach;
+                },
+                signSaysSeen, failed, turns, lost, monitorChanged);
             if (tiled is not null)
             {
                 // For a test that asks for a header before it is opened.
@@ -1328,7 +1428,7 @@ public sealed partial class MirrorSocketTests
             _ = await MessageAsync<Message.HelloAck>();
             Assert.True(listening.Server.AnswerMirroring(listening.Server.AskToMirror()!, show: true));
             var offer = await MessageAsync<Message.MirrorOffer>();
-            return new Mirror(listening, pen, client, offer, pictures);
+            return mirror = new Mirror(listening, pen, client, offer, pictures);
 
             async Task<T> MessageAsync<T>()
                 where T : Message

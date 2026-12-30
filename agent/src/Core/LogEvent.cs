@@ -86,6 +86,12 @@ public enum LogEvent
     /// <summary>The port is open, and Windows keeps failing to give connections.</summary>
     NotAccepting = 76,
 
+    /// <summary>
+    /// Windows hasn't said for a while how the main monitor is, so the pen would miss a change of it. Like the pen's other
+    /// lines only while an iPad is connected.
+    /// </summary>
+    MonitorUnread = 77,
+
     /// <summary>More happened than the log takes in one go.</summary>
     LeftOut = 90,
 }

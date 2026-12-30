@@ -31,6 +31,8 @@ internal sealed class RecordingPen : IPenSink
         return true;
     }
 
+    public void Follow(PenRegion monitor) => throw new NotSupportedException("No monitor changes here.");
+
     public void Dispose()
     {
     }

@@ -17,9 +17,18 @@ public static partial class MainMonitor
     private const int NameLength = 32; // CCHDEVICENAME, wingdi.h
     private const int QuarterTurnDeg = 90; // dmDisplayOrientation counts quarter turns: DMDO_90 is 1, wingdi.h
 
-    /// <summary>Null when Windows doesn't say.</summary>
-    public static MonitorPlace? Read()
+    /// <summary>
+    /// Null when Windows doesn't say, or when the monitors changed during the reading. It may wait for Windows while
+    /// those change [NEEDS VERIFICATION], so the server's tick never calls it.
+    /// </summary>
+    public static MonitorPlace? Read() => Read(CornerOfAll);
+
+    /// <param name="cornerOfAll">Asked before and after the rest. A test gives one that changes.</param>
+    internal static MonitorPlace? Read(Func<(int Left, int Top)> cornerOfAll)
     {
+        // First and last: the edges count from the monitor's own corner, so a corner of all from another moment would put
+        // them on another monitor.
+        var corner = cornerOfAll();
         var info = new MonitorInfo { Size = Unsafe.SizeOf<MonitorInfo>() };
         var mode = new Mode { Size = (ushort)Unsafe.SizeOf<Mode>() };
         if (!GetMonitorInfo(MonitorFromPoint(default, Primary), ref info)
@@ -31,11 +40,10 @@ public static partial class MainMonitor
         var characters = MemoryMarshal.Cast<ushort, char>((ReadOnlySpan<ushort>)info.Device);
         var end = characters.IndexOf('\0');
         var name = new string(end < 0 ? characters : characters[..end]);
-        if (!EnumDisplaySettings(name, CurrentMode, ref mode))
+        if (!EnumDisplaySettings(name, CurrentMode, ref mode) || cornerOfAll() != corner)
             return null;
-        var (left, top) = CornerOfAll();
         var edges = new PenRegion(
-            info.Left - left, info.Top - top, info.Right - info.Left, info.Bottom - info.Top);
+            info.Left - corner.Left, info.Top - corner.Top, info.Right - info.Left, info.Bottom - info.Top);
         return new MonitorPlace(name, edges, (int)mode.Orientation * QuarterTurnDeg);
     }
 

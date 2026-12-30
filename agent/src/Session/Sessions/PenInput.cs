@@ -30,7 +30,7 @@ internal sealed partial class PenInput : IPenInput
     private readonly List<FrameFigures> _waiting = [];
 
     /// <param name="sink">The pen. It belongs to the caller.</param>
-    /// <param name="region">The monitor that the pen has.</param>
+    /// <param name="region">The monitor that the pen has at first (<see cref="Follow"/>).</param>
     /// <param name="clock">The agent's time.</param>
     /// <param name="delay">Where the delay figures go, or null to measure nothing.</param>
     /// <param name="desktop">
@@ -62,6 +62,8 @@ internal sealed partial class PenInput : IPenInput
     public float? Pressing01 => _follower.Pressing01;
 
     public PenView? View => _follower.View;
+
+    public PenRegion Monitor => _follower.Monitor;
 
     public bool IsStrokeOpen
     {
@@ -175,6 +177,21 @@ internal sealed partial class PenInput : IPenInput
         }
     }
 
+    public void Follow(PenRegion monitor)
+    {
+        lock (_turn)
+        {
+            try
+            {
+                _follower.Follow(monitor);
+            }
+            finally
+            {
+                FinishWaiting();
+            }
+        }
+    }
+
     public void End()
     {
         lock (_turn)
@@ -264,6 +281,8 @@ internal sealed partial class PenInput : IPenInput
                 Finish(fromUs);
             }
         }
+
+        public void Follow(PenRegion monitor) => sink.Follow(monitor);
 
         public void Dispose() => sink.Dispose();
 

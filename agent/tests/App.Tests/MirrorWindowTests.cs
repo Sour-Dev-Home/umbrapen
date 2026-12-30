@@ -28,6 +28,20 @@ public sealed class MirrorWindowTests : IDisposable
     private readonly List<bool> _keptOut = [];
     private bool _windowsKeepsOut = true;
 
+    private const string Rotated =
+        "Your screen can't be shown while the main monitor is rotated. Turn it back in Windows' display settings, then try again.";
+
+    private const string NotNow = "Your screen can't be shown right now. Try again in a moment.";
+
+    private const string Changed =
+        "Your iPad no longer shows this screen, because the monitor changed. The pen still works. To show it again, choose it here again.";
+
+    private static readonly MonitorPlace Upright = new("one", new PenRegion(0, 0, 1080, 1920), 90);
+    private static readonly MonitorPlace Smaller = new("one", new PenRegion(0, 0, 1280, 720), 0);
+
+    // What the window reads for its words.
+    private MonitorPlace? _monitor;
+
     public MirrorWindowTests()
     {
         _store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
@@ -36,11 +50,15 @@ public sealed class MirrorWindowTests : IDisposable
         // As the program does it, but for the source. Making one would be a failure of any test here.
         AgentWiring.TurnOnMirroring<NoPictures>(
             CrashReports.LeaveOutHeap(), _server, _ => throw new InvalidOperationException("No pictures here."),
-            () => _world.Reach, _posted.Enqueue, () => _window!);
+            () => new MonitorLook(_world.Reach, (_world.Reach?.Monitor ?? _monitor)?.Edges), _posted.Enqueue,
+            () => _window!);
         _connection = new Connection(_server, _store, _world, new TestNetwork().Parts(_server), _ => { });
         _window = new WindowModel(
             _server, _store, _world, _connection,
-            new PenGuard(_world, () => _server.Status.LastPenInputUs));
+            new PenGuard(_world, () => _server.Status.LastPenInputUs))
+        {
+            ReadMonitor = () => _monitor,
+        };
         // No page here to say that the warning is in view.
         _window.PropertyChanged += (_, _) => _window.WarningLooked(WarningPlace.InView);
         _window.SetPauseShortcut(works: true);
@@ -323,17 +341,142 @@ public sealed class MirrorWindowTests : IDisposable
         Assert.False(_server.IsAskingToMirror);
     }
 
-    [Fact]
-    public void It_needs_a_monitor_that_can_be_shown()
+    [Theory]
+    [InlineData("rotated", Rotated)]
+    [InlineData("Windows doesn't say", NotNow)]
+    [InlineData("the pen hasn't followed yet", NotNow)]
+    public void It_needs_a_monitor_that_can_be_shown(string why, string notice)
     {
         _world.Reach = null;
+        _monitor = Now(why);
 
         _window.AskToMirror();
 
         Assert.Equal(WindowPage.Home, _window.Page);
-        Assert.StartsWith("Mirroring can't start, because the main monitor is rotated", _window.Notice!, StringComparison.Ordinal);
+        Assert.Equal(notice, _window.Notice);
+        PlainWordsTests.AssertPlain(notice);
         Assert.False(_server.IsAskingToMirror);
     }
+
+    [Theory]
+    [InlineData("another resolution", true, Changed)]
+    [InlineData("rotated", true, Rotated)]
+    // It never showed a picture, so it doesn't show one "no longer".
+    [InlineData("another resolution", false, NotNow)]
+    public void Another_monitor_says_why_the_iPad_shows_nothing_any_more(string change, bool hasShown, string notice)
+    {
+        if (hasShown)
+            TakeOffer();
+        else
+            Agree();
+        _posted.Clear();
+        var told = new List<Core.LogEvent>();
+        _server.Happened = told.Add;
+        (_world.Reach, _monitor) = (null, Now(change));
+
+        _server.Tick();
+        _window.ScreenChanged();
+        _window.SignLooked(SignFault.OffTheMonitor);
+
+        Assert.Equal([Core.LogEvent.ScreenMonitorChanged], told);
+        Assert.Null(_window.Notice);
+        Assert.Single(_posted);
+        _posted.Dequeue()();
+        Assert.Equal(notice, _window.Notice);
+        PlainWordsTests.AssertPlain(notice);
+        Assert.True(_window.IsConnected);
+    }
+
+    [Fact]
+    public void A_sign_that_a_change_of_the_monitor_moved_away_is_not_blamed()
+    {
+        TakeOffer();
+        _posted.Clear();
+        var told = new List<Core.LogEvent>();
+        _server.Happened = told.Add;
+        (_world.Reach, _monitor) = (null, Smaller);
+
+        // Before any tick, and before Windows' message.
+        _window.SignLooked(SignFault.OffTheMonitor);
+
+        Assert.True(_server.CurrentMirroring!.IsEnded);
+        Assert.Equal([Core.LogEvent.ScreenMonitorChanged], told);
+        Assert.Null(_window.Notice);
+        _posted.Dequeue()();
+        Assert.Equal(Changed, _window.Notice);
+    }
+
+    /// <summary>The notice comes a moment later, and the monitor changed all the same.</summary>
+    [Fact]
+    public void A_change_stays_one_when_Windows_says_nothing_any_more()
+    {
+        TakeOffer();
+        _posted.Clear();
+        (_world.Reach, _monitor) = (null, Smaller);
+        _server.Tick();
+        _monitor = null;
+
+        _posted.Dequeue()();
+
+        Assert.Equal(Changed, _window.Notice);
+    }
+
+    [Fact]
+    public void A_monitor_that_cannot_be_read_is_not_called_another_one()
+    {
+        TakeOffer();
+        _posted.Clear();
+        var told = new List<Core.LogEvent>();
+        _server.Happened = told.Add;
+        _world.Reach = null;
+
+        _server.Tick();
+        _window.ScreenChanged();
+        _window.SignLooked(SignFault.OffTheMonitor);
+
+        Assert.Equal([Core.LogEvent.ScreenTaken], told);
+        Assert.Single(_posted);
+        _posted.Dequeue()();
+        Assert.Equal(
+            "Mirroring stopped, because Windows took the picture away without saying why. The pen still works. To try again, choose it here again.",
+            _window.Notice);
+    }
+
+    [Fact]
+    public void A_sign_that_is_gone_is_the_reason_when_nobody_knows_of_another_monitor()
+    {
+        TakeOffer();
+        _posted.Clear();
+        var told = new List<Core.LogEvent>();
+        _server.Happened = told.Add;
+        _world.Reach = null;
+
+        _window.SignLooked(SignFault.Hidden);
+
+        Assert.Equal([Core.LogEvent.ScreenSignGone], told);
+        Assert.Empty(_posted);
+        Assert.Equal("Mirroring stopped, because its sign was hidden. The pen still works.", _window.Notice);
+    }
+
+    [Fact]
+    public void A_question_that_the_monitor_ended_closes_without_a_word_about_the_iPad()
+    {
+        Ask();
+        _world.Reach = null;
+
+        Later(100);
+
+        Assert.Equal(WindowPage.Home, _window.Page);
+        Assert.Empty(_posted);
+        Assert.Null(_window.Notice);
+    }
+
+    private static MonitorPlace? Now(string what) => what switch
+    {
+        "rotated" => Upright,
+        "Windows doesn't say" => null,
+        _ => Smaller,
+    };
 
     [Fact]
     public void The_question_names_the_monitor_that_a_yes_agrees_to()
@@ -702,7 +845,7 @@ public sealed class MirrorWindowTests : IDisposable
         var now = Assert.NotNull(MainMonitor.Read());
         AgentWiring.OfferTheScreen(
             CrashReports.LeaveOutHeap(), server, _ => throw new InvalidOperationException("Nobody asked for a picture."),
-            () => null, now.Edges, _posted.Enqueue, () => _window);
+            () => null, () => now.Edges, _posted.Enqueue, () => _window);
 
         Assert.NotNull(server.Pictures);
         Assert.Equal(ScreenPictures.WhatItShows, server.WhatPicturesShow);

@@ -110,8 +110,38 @@ public sealed class MadeUpScreensTests
         }
     }
 
-    // Where the pen lands until Umbrapen starts again is decided: on the old rectangle (ADR 0014, "The view"). What
-    // Windows does with a place beside all monitors isn't known here, so it is made up both ways.
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void After_a_change_the_pen_lands_on_the_main_monitor_and_nowhere_else(string after)
+    {
+        var now = MadeUpScreens.Table[after];
+        foreach (var (before, screens) in MadeUpScreens.Table)
+        {
+            // No change for the pen, whatever stands beside it.
+            if (screens.Pen == now.Pen)
+                continue;
+            using var desk = new Desk(screens, (1024, 768), (0, 0, 1));
+            desk.Draw(PenPhase.Down, 0.5f, 0.5f);
+            desk.Follow(now.Pen);
+            Assert.Null(desk.Windows.Contact);
+
+            desk.Windows.Screens = now;
+            foreach (var (x, y) in ((float, float)[])[(0, 0), (1, 1), (0.5f, 0.5f)])
+            {
+                desk.Draw(PenPhase.Down, x, y);
+                var landed = desk.Windows.Contact!.Value;
+                AssertLands(desk.Part.Left, desk.Part.Width, x, landed.X, $"from {before}, at {x}, {y}");
+                AssertLands(desk.Part.Top, desk.Part.Height, y, landed.Y, $"from {before}, at {x}, {y}");
+                Assert.Same(now.Main, now.At(landed.X, landed.Y));
+                desk.Draw(PenPhase.Up, x, y);
+            }
+
+            Assert.Equal(0, desk.Windows.Refused);
+        }
+    }
+
+    // For the moment until the pen has followed (ADR 0014, "The view"): it still has the old rectangle. What Windows does
+    // with a place beside all monitors isn't known here, so it is made up both ways.
     [Theory]
     [MemberData(nameof(Changes))]
     public void Monitors_that_change_during_a_stroke_leave_no_pen_down(
@@ -185,6 +215,8 @@ public sealed class MadeUpScreensTests
         public MadeUpWindows Windows { get; }
 
         public PenRegion Part => _follower.View!.Shown;
+
+        public void Follow(PenRegion monitor) => _follower.Follow(monitor);
 
         /// <summary>One frame, 8 ms after the one before.</summary>
         public void Draw(PenPhase phase, float x, float y)

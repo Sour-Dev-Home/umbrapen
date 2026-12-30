@@ -601,6 +601,8 @@ public sealed class CrashTests : IDisposable
 
         public bool Lift() => Apply(default);
 
+        public void Follow(PenRegion monitor) => throw new NotSupportedException("No monitor changes here.");
+
         // As the real one, whose device ends its contact when it goes.
         public void Dispose() => Lift();
     }

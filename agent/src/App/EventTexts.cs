@@ -31,6 +31,8 @@ internal static class EventTexts
         LogEvent.PenOffGap => "Pen off: Umbrapen fell behind, or the PC slept",
         LogEvent.PenBack => "Pen on again",
         LogEvent.PenFailed => "The pen had a problem",
+        LogEvent.MonitorUnread =>
+            "Windows didn't say how large the main monitor is, so the pen kept the last size",
         LogEvent.ScreenStarted => "PC screen started",
         LogEvent.CrashedWindow => "Umbrapen had a problem and closed: window",
         LogEvent.CrashedPen => "Umbrapen had a problem and closed: pen",

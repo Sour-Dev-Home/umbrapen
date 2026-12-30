@@ -254,12 +254,19 @@ public sealed class MirroringTests
     public void The_pen_reaches_the_whole_of_its_monitor_and_nothing_known_when_Windows_does_not_say()
     {
         MonitorPlace? now = Whole.Monitor;
-        var reach = AgentWiring.PenReach(() => now, Monitor);
-        Assert.Equal(Whole, reach());
+        var penMonitor = Monitor;
+        var reach = AgentWiring.PenReach(() => now, () => penMonitor);
+        Assert.Equal(new MonitorLook(Whole, Monitor), reach());
 
         now = null;
 
-        Assert.Null(reach());
+        Assert.Equal(new MonitorLook(null, null), reach());
+
+        // Another resolution: nothing before the pen has followed, then the new monitor.
+        now = Whole.Monitor with { Edges = new PenRegion(1920, 0, 2560, 1440) };
+        Assert.Equal(new MonitorLook(null, now.Value.Edges), reach());
+        penMonitor = now.Value.Edges;
+        Assert.Equal(new MonitorLook(new MirrorScope(now.Value, penMonitor), penMonitor), reach());
     }
 
     // What Windows says about the sign's window. That it is what the user sees is checked by hand (agent/README.md).

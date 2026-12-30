@@ -184,9 +184,26 @@ inside a drawing area chosen on the PC, moved it with two fingers only, and went
 
 The view is the part of the main monitor that the iPad covers. A smaller one makes the hand more precise. It works in
 every program. **The pen can click anywhere on that monitor,** which the maintainer knows and accepts, and on no
-other. **That monitor is the one that was the main one when Umbrapen started:** if another becomes the main monitor, or its
-place or size changes, the pen keeps to the old rectangle until a restart. Mirroring ends then
-([0016](0016-live-mirroring.md)).
+other. **That monitor is the main one as Windows has it now** (since 2026-12-30; until then the pen kept the rectangle of
+Umbrapen's start until a restart). When another becomes the main monitor, or its place, size or rotation changes, also because
+a monitor to the left comes or goes, the pen follows within about 150 ms, also without an iPad and without mirroring:
+
+- **The order:** mirroring ends first ([0016](0016-live-mirroring.md)), then the pen leaves where it last was, then the new
+  rectangle counts. The stroke under way is over, and only a new touch draws. The view goes back to its start with a new
+  number, and the iPad is told in the same moment. When Windows refuses the lift, the pen's device is removed, which ends the
+  contact, and the pen follows at once. Only a lift that throws keeps the old rectangle, and the next tick tries again.
+- **Until then a stroke under way may still go to the old place.** Nobody can know sooner: Windows changes first.
+- **When Windows doesn't say how the monitor is,** or its monitors change during the look, the pen stays as it is. After 5 s in a
+  row without an answer the event log says so once (77), until there is one again; only while an iPad is connected and the pen
+  isn't off, because the line would otherwise tell when the PC was locked. The pen isn't held for it.
+- **The look has a thread of its own** (every 50 ms), and the tick (every 100 ms) takes the newest result: a call that waits for
+  Windows during a change never holds up the pen's looks. Whether such a call waits at all: `[NEEDS VERIFICATION]`. When
+  Umbrapen closes, it waits a second at most for a look that hangs. **What it costs** (measured on one PC on 2026-12-30, 200 looks,
+  50 ms apart, three times): 40 to 46 µs each on average, so 20 a second take less than 0.1 % of one core.
+- **Windows gets a new pen device** after each change. Whether it needs one: `[NEEDS VERIFICATION]`. So are the pen's places on a
+  real PC with a monitor to the left of the main one.
+- **A monitor that comes or goes only to the right of or below the main one** leaves the main one's edges as they are, so the old
+  pen device is kept. Whether that one still draws at the right place then: `[NEEDS VERIFICATION]`.
 
 - **It starts as the largest part in the middle with the iPad's shape,** so that no strip of the iPad stays empty: in
   each session, and again when the iPad is turned while the view is still there. A view that was moved keeps its middle

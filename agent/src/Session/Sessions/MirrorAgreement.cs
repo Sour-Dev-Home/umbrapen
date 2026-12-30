@@ -175,8 +175,20 @@ internal sealed class MirrorAgreement(
     /// <summary>For good. The first reason counts.</summary>
     public void End(LogEvent why)
     {
-        _ended = true;
-        if (Interlocked.Exchange(ref _isEndSaid, 1) == 0)
-            ended?.Invoke(why);
+        if (TryEnd())
+            Say(why);
     }
+
+    /// <summary>
+    /// The same while the reason isn't known yet. True for the first end only: then its caller owes the reason
+    /// (<see cref="Say"/>), and nobody else can give one.
+    /// </summary>
+    public bool TryEnd()
+    {
+        _ended = true;
+        return Interlocked.Exchange(ref _isEndSaid, 1) == 0;
+    }
+
+    /// <summary>The reason, once, after a <see cref="TryEnd"/> that was the first.</summary>
+    public void Say(LogEvent why) => ended?.Invoke(why);
 }

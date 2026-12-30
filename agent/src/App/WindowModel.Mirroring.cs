@@ -21,9 +21,16 @@ internal sealed partial class WindowModel
     private const string NotKeptOut =
         "Mirroring can't start, because Windows wouldn't keep this window out of the pictures. A pairing code could be seen in them.";
 
-    private const string NoReach =
-        "Mirroring can't start, because the main monitor is rotated or has changed since Umbrapen started. "
-        + "It works after a restart of Umbrapen, on a monitor that isn't rotated.";
+    private const string MonitorRotated =
+        "Your screen can't be shown while the main monitor is rotated. "
+        + "Turn it back in Windows' display settings, then try again.";
+
+    // Windows doesn't say how the monitor is, or the pen hasn't followed a change yet.
+    private const string MonitorNotNow = "Your screen can't be shown right now. Try again in a moment.";
+
+    private const string MonitorChanged =
+        "Your iPad no longer shows this screen, because the monitor changed. The pen still works. "
+        + "To show it again, choose it here again.";
 
     // How long the sign may take to appear after the yes: a yes from long ago isn't meant any more.
     private const long SignWithinUs = SecondUs;
@@ -44,6 +51,9 @@ internal sealed partial class WindowModel
 
     // Since when the sign has had a fault that may pass, or null.
     private long? _signFaultUs;
+
+    /// <summary>The main monitor as Windows has it now, or null when it doesn't say. Only for the words of a notice.</summary>
+    public Func<MonitorPlace?> ReadMonitor { get; init; } = () => null;
 
     /// <summary>The question must be seen: the window comes to the front, wherever it was.</summary>
     public event Action? NeedsAttention;
@@ -104,7 +114,7 @@ internal sealed partial class WindowModel
         // The window goes out last, so that no other refusal has to let it back in. It holds the code and the questions, so
         // without that nobody is asked.
         Notice = PauseShortcut is null ? NeedsShortcut
-            : _server.Reach is null ? NoReach
+            : _server.Reach is null ? (ReadMonitor() is { RotationDeg: not 0 } ? MonitorRotated : MonitorNotNow)
             : !Captures.TryKeepOutForMirroring() ? NotKeptOut
             : null;
         if (Notice is not null)
@@ -175,8 +185,11 @@ internal sealed partial class WindowModel
         _signFaultUs ??= nowUs;
         if (fault is SignFault.NotOnTop or SignFault.Cloaked or SignFault.Elsewhere && nowUs - _signFaultUs < SignPassesWithinUs)
             return;
-        EndPictures(LogEvent.ScreenSignGone);
-        Report($"Mirroring stopped, because its sign {InWords(fault)}. The pen still works.");
+        // Another resolution can move the sign before anybody has heard of it. That has a notice of its own.
+        var isReason = _server.StopPicturesThenLook(LogEvent.ScreenSignGone);
+        FollowMirroring();
+        if (isReason)
+            Report($"Mirroring stopped, because its sign {InWords(fault)}. The pen still works.");
     }
 
     // The yes counts now, if it still stands. The server asks once more whether the question, the session, the monitor
@@ -237,6 +250,15 @@ internal sealed partial class WindowModel
             FollowMirroring();
         }
     }
+
+    /// <summary>
+    /// Another monitor ended the pictures. What helps now depends on whether it is rotated at this moment.
+    /// </summary>
+    /// <param name="hasShown">Whether the iPad showed the screen before.</param>
+    public void MonitorEndedPictures(bool hasShown) => Report(
+        ReadMonitor() is { RotationDeg: not 0 } ? MonitorRotated
+        : hasShown ? MonitorChanged
+        : MonitorNotNow);
 
     /// <summary>Windows changed something about its monitors. Never waits for the server.</summary>
     public void ScreenChanged() => _server.ScreenChanged();

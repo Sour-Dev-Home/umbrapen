@@ -11,8 +11,8 @@ namespace Umbrapen.Core.Pen;
 public readonly record struct MirrorScope(MonitorPlace Monitor, PenRegion Area)
 {
     /// <summary>
-    /// What the pen can reach now, or null when that can't be shown: a rotated monitor, or one that isn't where the
-    /// pen's own monitor was when Umbrapen started.
+    /// What the pen can reach now, or null when that can't be shown: a rotated monitor, or one whose change the
+    /// pen hasn't followed yet.
     /// </summary>
     public static MirrorScope? Of(MonitorPlace monitor, PenRegion penMonitor) =>
         monitor.RotationDeg == 0 && monitor.Edges == penMonitor ? new MirrorScope(monitor, penMonitor) : null;
