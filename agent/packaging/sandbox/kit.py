@@ -10,6 +10,7 @@ the lines below, in this order, and prints nothing of it that isn't in the wante
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import os
@@ -34,7 +35,10 @@ import nuget_packages  # noqa: E402
 KIT = ROOT / "agent" / "artifacts" / "sandbox"
 PACKAGE = ROOT / "agent" / "artifacts" / "package" / "Umbrapen-test.msix"
 PACKED = "Umbrapen-test.msix"
-OURS = ("inside.ps1", "parts.ps1", "Look.cs", "Hook.cs")
+OURS = ("inside.ps1", "parts.ps1", "worker.ps1", "start.ps1","Look.cs", "Hook.cs", "Start.cs")
+# In the names of its window, its helper and its virtual machine. All three ran while the Sandbox did, and none afterwards
+# (docs/raw-sources/ms-windows-sandbox-first-run.md). Any name with this in it counts, in case Microsoft renames one.
+SANDBOX = "windowssandbox"
 # signtool.exe and what its .manifest files name. In the Sandbox it signs a copy with a key that is made there.
 SIGNING = ("signtool.exe", "signtool.exe.manifest", "appxpackaging.dll", "appxsip.dll", "opcservices.dll", "mssign32.dll",
            "wintrust.dll", "wintrust.dll.ini", "Microsoft.Windows.Build.Appx.AppxPackaging.dll.manifest",
@@ -82,32 +86,55 @@ class Line(typing.NamedTuple):
     name: str
     wanted: str  # A pattern for the whole value.
     means: str
+    needs: str = ""  # The lines, with spaces between, without which this one couldn't fail. When one is wrong, this one proves nothing.
 
 
 NUMBER, SOME = "[0-9]{1,6}", "[1-9][0-9]{0,5}"
+# The ways in which inside.ps1 tries to start the installed program, in its order.
+WAYS = {
+    "limited-file": "the Sandbox's own user with fewer rights, from the program's file",
+    "limited-desktop": "the same user, by Windows' command for looking into a package",
+    "limited-activated": "the same user, by the app's name as the Start menu does",
+    "other-user-file": "a second user, from the program's file",
+    "other-user-desktop": "the second user, by Windows' command for looking into a package",
+    "other-user-activated": "the second user, by the app's name",
+}
+WAY_GAVE = ("works|not-tried|not-installed|refused-[0-9A-F]{8}|no-answer|no-worker|no-program|no-window|box|administrator|other-user|unknown-user|"
+            "no-identity")
 # In the order in which inside.ps1 writes them. A line that is missing is a failure. {run} and {package} come from kit.json.
 LINES = [
     Line("run", "{run}", "the results are of this kit, not of an older one"),
     Line("administrator", "yes", "the script may install a certificate in the Sandbox"),
-    Line("network", "off", "the Sandbox has no network"),
-    Line("graphics", "none", "the Sandbox doesn't see the PC's graphics card"),
+    Line("network", "off", "the Sandbox has no network", "network.control"),
+    Line("network.control", "on", "control: a made-up adapter would be noticed"),
+    Line("network.adapters", NUMBER, "network adapters without a connection"),
+    Line("graphics", "none", "the Sandbox doesn't see the PC's graphics card", "graphics.control"),
     Line("graphics.control", "found", "control: a made-up virtual card would be noticed"),
-    Line("in-folder", "read-only", "the Sandbox can't change the PC's files"),
+    Line("in-folder", "read-only", "the Sandbox can't change the PC's files", "in-folder.control"),
     Line("in-folder.control", "writable", "control: the same try works in a folder of its own"),
     Line("package.sha256", "{package}", "it is the package that was put in"),
-    Line("dotnet", "missing", "this Windows has no .NET of its own"),
+    Line("uac", "on|off|unknown", "whether this Windows asks before it gives administrator rights"),
+    Line("user.way", "limited|other-user", "how programs were started without administrator rights"),
+    Line("user.administrator", "no", "what is started that way is no administrator's program", "user.administrator.control"),
+    Line("user.administrator.control", "yes", "control: the script itself is one, by the same question"),
+    Line("pen", "made", "Windows lets such a program make a pen device here"),
+    Line("dotnet", "missing", "this Windows has no .NET of its own", "dotnet.control"),
     Line("dotnet.control", "found", "control: the search finds a made-up one"),
-    Line("vcruntime", "missing", "this Windows has no vcruntime140.dll of its own"),
+    Line("vcruntime", "missing", "this Windows has no vcruntime140.dll of its own", "vcruntime.control"),
     Line("vcruntime.control", "found", "control: the search finds a made-up one"),
-    Line("before.package", "0", "Umbrapen isn't installed yet"),
-    Line("before.program", "0", "Umbrapen isn't running yet"),
+    Line("before.package", "0", "Umbrapen isn't installed yet", "installed.package"),
+    Line("before.program", "0", "Umbrapen isn't running yet", "present.program"),
     Line("before.all-rules", SOME, "control: the firewall's list can be read"),
-    Line("before.rules", "0", "there is no rule for Umbrapen yet"),
-    Line("before.names", "0", "no file has Umbrapen in its name yet"),
+    Line("before.rules", "0", "there is no rule for Umbrapen yet", "rules"),
+    Line("before.names", "0", "no file has Umbrapen in its name yet", "present.names"),
     Line("install.unsigned", "refused-no-signature", "control: Windows refuses the package because it has no signature"),
     Line("install.untrusted", "refused-not-trusted", "control: Windows refuses a signature because it doesn't trust it"),
     Line("install.trusted", "done", "the package installs"),
     Line("installed.package", "1", "Windows lists it once"),
+    Line("installed.rules", "1", "the first user's installation alone brings exactly one firewall rule"),
+    *(Line(f"start.way.{at}", WAY_GAVE, f"what way {at} to start it gave, {words}") for at, words in enumerate(WAYS.values(), 1)),
+    Line("start.removed", "not-needed|done", "the package went away again for the user whose installation wasn't used further"),
+    Line("start.way", "|".join(WAYS), "an ordinary user can start the installed program, and this is the way for all lines below"),
     Line("rules", "1", "there is exactly one firewall rule"),
     Line("rule.program", "package", "the rule is for the installed program"),
     Line("rule.enabled", "yes", "the rule is switched on"),
@@ -119,17 +146,21 @@ LINES = [
     Line("rule.senders", r"\*", "the rule names no senders, as expected from the manifest"),
     Line("rule.networks", "private", "the rule is for private networks only"),
     Line("rule.edge", "deny", "the rule lets nothing in through a router's tunnel"),
-    Line("idle.program", "none", "nothing starts by itself after the installation"),
+    Line("idle.program", "none", "nothing starts by itself after the installation", "present.program"),
     Line("idle.all-tasks", SOME, "control: the list of Windows' tasks can be read"),
     Line("idle.all-services", SOME, "control: the list of Windows' services can be read"),
-    Line("idle.autostart", "0", "nothing is set to start with Windows"),
-    Line("idle.autostart.control", "1", "control: the search finds a made-up entry"),
+    Line("idle.autostart", "0", "nothing is set to start with Windows", "idle.autostart.control"),
+    Line("idle.autostart.control", "2", "control: the search finds two made-up entries, in the user's Run key and as a package's start task"),
     Line("start.program", "1", "Umbrapen starts, once"),
     Line("start.kind", "ordinary", "it isn't the second start that Umbrapen makes after a crash"),
     Line("start.same", "yes", "it is still the same running program 5 seconds later"),
-    Line("start.window", "shown", "its window opens"),
+    Line("start.window", "shown", "its window opens", "start.window.control"),
     Line("start.window.control", "none", "control: another program doesn't count as that window"),
-    Line("start.identity", "package", "it runs with the package's identity"),
+    Line("start.administrator", "no", "the running program has no administrator's rights", "start.administrator.control"),
+    Line("start.administrator.control", "yes", "control: the script has them, by the same question"),
+    Line("start.user", "own", "the running program belongs to the user who started it", "start.user.control"),
+    Line("start.user.control", "other", "control: the script doesn't count as Windows' own"),
+    Line("start.identity", "package", "it runs with the package's identity", "start.identity.control"),
     Line("start.identity.control", "none", "control: another program has no identity"),
     Line("start.dotnet", "own", "it uses the .NET from the package"),
     Line("inside.ran", "yes", "the look from inside worked"),
@@ -142,38 +173,78 @@ LINES = [
     Line("crash.variable", "1", "the setting that asks for memory dumps reached Umbrapen"),
     Line("crash.place", "right", "the setting for the dump's place reached it too"),
     Line("crash.ended", "yes", "the forced crash ended it"),
-    Line("crash.dumps", "0", "the crash left no .NET memory dump"),
+    Line("crash.dumps", "0", "the crash left no .NET memory dump", "control.dumps"),
+    Line("crash.windows-dumps", "0", "Windows itself left no memory dump of a crash either. There is no control for that"),
     Line("again.pairings", "1", "the made-up iPad was still there after the crash"),
     Line("present.program", "1", "control: it runs just before it is removed"),
     Line("present.folder", "yes", "control: the search finds the installed program"),
     Line("present.package-data", "yes", "control: the search finds the package's data"),
     Line("present.pairings", "yes", "control: the search finds the list of iPads"),
     Line("present.pairings-place", "own", "the list of iPads is in the package's own folder"),
-    Line("present.plain-data", "no", "the package made no folder where Umbrapen without a package keeps its files"),
+    Line("present.plain-data", "no", "the package made no folder where Umbrapen without a package keeps its files", "control.plain-data start.way"),
     Line("present.names", SOME, "control: the search finds files named Umbrapen"),
-    Line("present.autostart", "0", "after its starts, too, nothing is set to start with Windows"),
-    Line("uninstall", "done", "it can be removed, also while it runs"),
-    Line("left.package", "0", "Windows doesn't list it any more"),
-    Line("left.program", "0", "it doesn't run any more"),
-    Line("left.rules", "0", "the firewall rule is gone"),
-    Line("left.folder", "no", "the program's folder is gone"),
-    Line("left.package-data", "no", "the package's data is gone"),
-    Line("left.plain-data", "no", "nothing is left in the folder that Umbrapen uses without a package"),
-    Line("left.pairings", "no", "the list of iPads is gone"),
-    Line("left.autostart", "0", "nothing is set to start with Windows"),
-    Line("left.names", NUMBER, "files or folders with Umbrapen in their name that are left"),
+    Line("present.autostart", "0", "after its starts, too, nothing is set to start with Windows", "idle.autostart.control start.way"),
+    Line("uninstall", "done", "it can be removed, also while it runs", "present.program"),
+    Line("left.package", "0", "Windows doesn't list it any more", "installed.package"),
+    Line("left.program", "0", "it doesn't run any more", "present.program"),
+    Line("left.rules", "0", "the firewall rule is gone", "rules"),
+    Line("left.folder", "no", "the program's folder is gone", "present.folder"),
+    Line("left.package-data", "no", "the package's data is gone", "present.package-data"),
+    Line("left.plain-data", "no", "nothing is left in the folder that Umbrapen uses without a package", "control.plain-data start.way"),
+    Line("left.pairings", "no", "the list of iPads is gone", "present.pairings"),
+    Line("left.autostart", "0", "nothing is set to start with Windows", "idle.autostart.control start.way"),
+    Line("left.names", NUMBER, "files or folders with Umbrapen in their name that are left, without the kit's own", "present.names"),
+    Line("left.names.windows", NUMBER, "of these, Windows' own notes about programs that started or crashed"),
+    Line("left.names.kit", SOME, "control: the same search finds the kit's own files, which don't count"),
     Line("control.ran", "yes", "control: the copy without a package starts"),
     Line("control.identity", "none", "control: the copy has no identity"),
     Line("control.sodium", "loaded", "control: libsodium loads in the copy"),
+    Line("control.dumps.before", "0", "no memory dump was there before the copy's crash, so the package's crash left no late one"),
     Line("control.crash.ended", "yes", "control: the same crash ends the copy"),
     Line("control.dumps", SOME, "control: with the file that writes dumps, the same crash leaves one"),
     Line("control.plain-data", "yes", "control: the copy does use the folder without a package"),
     Line("control.no-vcruntime.ran", "yes", "control: the copy without vcruntime140.dll starts"),
     Line("control.no-vcruntime.sodium", "failed", "control: without vcruntime140.dll, libsodium doesn't load"),
-    Line("control.no-dotnet.ran", "no", "no sign of a start without coreclr.dll. The proof of its own .NET is dotnet and start.dotnet"),
+    Line("control.no-dotnet.ran", "no", "no sign of a start without coreclr.dll. The proof of its own .NET is dotnet and start.dotnet",
+         "control.ran"),
     Line("end", "complete", "the script came to its end"),
 ]
-TOLD = {"left.names"}  # Any number passes, and it is shown. The first run will show which upper limit is right.
+# Several answers pass, and the one that came is shown.
+TOLD = {"network.adapters", "uac", "user.way", "start.removed", "start.way", *(f"start.way.{at + 1}" for at in range(len(WAYS))),
+        "left.names", "left.names.windows", "left.names.kit"}
+# What can only be tested when variables reach the installed program, and what needs it to start at all.
+NEED_VARIABLES = {line.name for line in LINES if line.name.startswith(("inside.", "crash.", "again.", "present.pairings"))}
+NEED_A_START = NEED_VARIABLES | {"present.program"} | {
+    line.name for line in LINES if line.name.startswith("start.") and not line.name.startswith(("start.way", "start.removed"))}
+# The steps of inside.ps1, in its own words.
+STEPS = [
+    "The Sandbox itself",
+    "A way to start programs without administrator rights",
+    "What a clean Windows lacks",
+    "Before the installation (this looks through the whole drive)",
+    "Installing",
+    "Ways to start it as an ordinary user. Umbrapen should open its window at least once",
+    "The firewall rule",
+    "Does anything start by itself? (30 seconds)",
+    "The first start. Umbrapen should open its window",
+    "The second start, with a look from inside. It pairs a made-up iPad and then crashes",
+    "The third start. The made-up iPad should still be there",
+    "Removing it while it runs",
+    "The control: the same files without a package, plus the file that writes dumps",
+    "The control: the copy without the file from Visual C++",
+    "The copy without a main file of its .NET. Windows may show an error",
+]
+# Why inside.ps1 stopped. The results hold only the short word, and only these words count.
+REASONS = {
+    "protection": "a setting that protects the PC doesn't work",
+    "no-way": "no way to start a program without administrator rights works",
+    "package-missing": "Windows doesn't list the package after the installation",
+    "order-error": "the program without administrator rights reported an error",
+    "order-timeout": "the program without administrator rights didn't answer in time",
+    "no-worker": "no fresh program without administrator rights could take the place of one that hung",
+    "cut-off": "the Sandbox was closed, or the step didn't end",
+    "other": "something else went wrong, and only the black window says what",
+}
 
 
 class Stop(ValueError):
@@ -300,9 +371,10 @@ def look(kit: pathlib.Path) -> list[str]:
 
 def read_results(folder: pathlib.Path) -> list[str]:
     files = files_in(folder)
-    if files.keys() != {"results.txt"}:
-        raise Stop("there are no results, or there is more than the one file. Nothing of it was read")
-    with files["results.txt"].open("rb") as file:
+    # inside.ps1 writes a new file and then puts it in the old one's place. Closed at that moment, the new one may be there too, or alone.
+    if not files or not files.keys() <= {"results.txt", "results.txt.new"}:
+        raise Stop("there are no results, or there is a file that doesn't belong there. Nothing of it was read")
+    with files["results.txt" if "results.txt" in files else "results.txt.new"].open("rb") as file:
         content = file.read(LARGEST_RESULTS + 1)
     if len(content) > LARGEST_RESULTS:
         raise Stop("the results are too long. They weren't read")
@@ -312,37 +384,119 @@ def read_results(folder: pathlib.Path) -> list[str]:
     return text.decode("ascii").splitlines()
 
 
-def judged(lines: list[str], note: dict[str, str]) -> list[tuple[bool, str]]:
-    """Each wanted line, whether it is right, and what to tell. Nothing from the results is shown but a wanted value."""
+OK, FAIL, NOTHING, UNTESTED = "ok", "FAIL", "proves nothing", "not tested"
+STOPPED = "It stopped"
+
+
+def stopped(given: dict[str, list[str]]) -> str:
+    """Takes the lines about a stop out and says it in the kit's words. If they aren't exactly as inside.ps1 writes them, they stay."""
+    step, why, number = (given.get(f"stopped.{name}", []) for name in ("step", "why", "number"))
+    if not len(step) == len(why) == len(number) == 1 or "end" in given:
+        return ""
+    if step[0] not in map(str, range(1, len(STEPS) + 1)) or why[0] not in REASONS or not re.fullmatch("[0-9A-F]{8}", number[0]):
+        return ""
+    for name in ("step", "why", "number"):
+        del given[f"stopped.{name}"]
+    windows = "" if number[0] == "00000000" else f". Windows' number is {number[0]}"
+    return f"{STOPPED} at step {step[0]} ({STEPS[int(step[0]) - 1]}): {REASONS[why[0]]}{windows}"
+
+
+def judged(lines: list[str], note: dict[str, str]) -> list[tuple[str, str]]:
+    """Each wanted line, whether it is right, and what to tell. Nothing from the results is shown but a wanted value, and after a
+    stop its step, its reason and its number."""
     given: dict[str, list[str]] = {}
     for line in lines:
         name, _, value = line.partition("=")
         given.setdefault(name, []).append(value)
+    stop = stopped(given)
+    # "not-tested" counts only for lines that the way to start it explains.
+    match given.get("start.way"):
+        case ["none"]:
+            excused = NEED_A_START
+        case ["limited-activated" | "other-user-activated"]:
+            excused = NEED_VARIABLES
+        case _:
+            excused = set()
+    # After a stop, everything behind the last line that came is one failure and not many.
+    until = max((at + 1 for at, line in enumerate(LINES) if line.name in given), default=0) if stop else len(LINES)
     answers = []
-    for line in LINES:
+    wrong = {line.name for line in LINES[until:]}
+    for line in LINES[:until]:
         values = given.pop(line.name, [])
+        if values == ["not-tested"] and line.name in excused:
+            answers.append((UNTESTED, f"{line.name}: {line.means}"))
+            wrong.add(line.name)
+            continue
         wanted = line.wanted.format(**note) if line.wanted in ("{run}", "{package}") else line.wanted
         right = len(values) == 1 and re.fullmatch(wanted, values[0]) is not None
         why = "" if right else " (missing)" if not values else " (twice)" if len(values) > 1 else " (another answer)"
         shown = f": {values[0]}" if right and line.name in TOLD else ""
-        answers.append((right, f"{line.name}: {line.means}{shown}{why}"))
+        answers.append((OK if right else FAIL, f"{line.name}: {line.means}{shown}{why}"))
+        if not right:
+            wrong.add(line.name)
+    for at, line in enumerate(LINES):
+        lacking = [name for name in line.needs.split() if name in wrong]
+        if lacking and line.name not in wrong:
+            answers[at] = (NOTHING, f"{line.name}: {line.means} (unproven, because {lacking[0]} failed, is missing or wasn't tested)")
+    if stop:
+        answers.append((FAIL, f"{stop}. {len(LINES) - until} lines after that are missing"))
     if given:
-        answers.append((False, f"{len(given)} lines that don't belong there"))
-    elif [line.partition("=")[0] for line in lines] != [line.name for line in LINES] and all(right for right, _ in answers):
-        answers.append((False, "the lines are in another order"))
+        answers.append((FAIL, f"{len(given)} lines that don't belong there"))
+    elif not wrong and [line.partition("=")[0] for line in lines] != [line.name for line in LINES]:
+        answers.append((FAIL, "the lines are in another order"))
     return answers
 
 
+def running_programs() -> dict[int, str]:
+    """The name of every running program, by its number. Windows only."""
+    class Entry(ctypes.Structure):  # PROCESSENTRY32W
+        _fields_ = [("size", ctypes.c_uint32), ("usage", ctypes.c_uint32), ("process", ctypes.c_uint32), ("heap", ctypes.c_size_t),
+                    ("module", ctypes.c_uint32), ("threads", ctypes.c_uint32), ("parent", ctypes.c_uint32),
+                    ("priority", ctypes.c_int32), ("flags", ctypes.c_uint32), ("name", ctypes.c_wchar * 260)]
+
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+    for ask in (kernel.Process32FirstW, kernel.Process32NextW):
+        ask.argtypes = (ctypes.c_void_p, ctypes.POINTER(Entry))
+    kernel.CloseHandle.argtypes = (ctypes.c_void_p,)
+    snapshot = kernel.CreateToolhelp32Snapshot(2, 0)  # TH32CS_SNAPPROCESS
+    entry, found = Entry(size=ctypes.sizeof(Entry)), {}
+    more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+    while more:
+        found[entry.process] = entry.name
+        more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+    kernel.CloseHandle(snapshot)
+    return found
+
+
+def refuse_while_it_runs() -> None:
+    """A Sandbox that still runs could change the results while they are read."""
+    programs = running_programs()
+    if os.getpid() not in programs:  # The control: a list without this very program shows nothing.
+        raise Stop("the list of running programs can't be read, so nobody knows whether the Sandbox still runs")
+    if any(SANDBOX in name.lower() for name in programs.values()):
+        raise Stop("the Sandbox still runs. Close its window, wait a minute, and say judge again")
+
+
 def judge(kit: pathlib.Path) -> bool:
+    refuse_while_it_runs()
     note = json.loads((kit / "kit.json").read_text(encoding="utf-8"))
     lines = read_results(kit / "out")
     answers = judged(lines, {"run": note["run"], "package": note["files"][PACKED]})
-    for right, text in answers:
-        print(f"{'ok   ' if right else 'FAIL '} {text}")
+    for state, text in answers:
+        print(f"{state:<{len(NOTHING)}}  {text}")
     print(f"The package's SHA-256 begins with {note['files'][PACKED][:12]}.")  # The PC's own value, not the Sandbox's.
-    failed = [text for right, text in answers if not right]
-    if failed:
-        print(f"RESULT: FAILED, {len(failed)} of the lines")
+    failed = [text for state, text in answers if state == FAIL]
+    untested = sum(state == UNTESTED for state, _ in answers)
+    if failed or untested:
+        unproven =sum(state == NOTHING for state, _ in answers)
+        if any(text.startswith("pen: ") for text in failed):
+            print("Without a pen device Umbrapen can't start. Then failed lines about its starts show no fault of the package.")
+        if any(text.startswith(STOPPED) for text in failed):
+            print(f"RESULT: FAILED. {STOPPED} early" + (f", and {len(failed) - 1} lines before that are wrong" if len(failed) > 1 else ""))
+            return False
+        print(f"RESULT: FAILED, {len(failed)} of the lines" + (f". {untested} were not tested" if untested else "")
+              + (f". {unproven} more prove nothing" if unproven else ""))
         return False
     left = int(dict(line.split("=", 1) for line in lines)["left.names"])
     print("RESULT: PASSED, every line" + (f". But {left} files or folders named Umbrapen are left, and somebody must look at their names"

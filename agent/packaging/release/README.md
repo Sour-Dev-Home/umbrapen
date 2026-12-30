@@ -53,6 +53,11 @@ Only the maintainer, on their own PC.
   **So Umbrapen itself has to turn away every sender from outside the own network,** as
   [ADR 0012](../../../docs/adr/0012-when-and-where-the-agent-listens.md), "The firewall rule of a Store install", decided. That ADR
   also says what must be built first. Until then a packaged Umbrapen refuses to listen behind this rule.
+  On a clean Windows the test package brought exactly this one rule, and uninstalling took it away
+  ([in Windows Sandbox](../sandbox/README.md#what-the-runs-showed), 2026-12-30). Whether the rule works wasn't tried: the Sandbox had no network.
+- **Its own .NET, libsodium and `vcruntime140.dll`.** In the same runs it used them on a Windows that has no .NET and no `vcruntime140.dll`. It started
+  there without administrator rights, kept a made-up iPad's pairing, and uninstalling deleted the list. Not tried: an update to a newer version, a start
+  from the Start menu, and the Store's own signature.
 - **Nothing of the attack test.** Its package (`agent/packaging/store-test/attack/`) takes that rule, by a build switch and only under its own
   identity ([rule F6](../../../docs/own-network-check.md)). The guard refuses a package that holds the switch or that identity in any file. As
   its control, `check.sh package` builds the one DLL with the switch into `agent/artifacts/attack-test`, where the guard must find both.

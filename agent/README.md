@@ -241,7 +241,7 @@ stroke over it goes to it.
    an iPad sees your screen. On 2026-12-30 it wasn't on the iPad; nothing is reported about screenshots and screen shares. Then tap with
    the Pencil at the place where "Stop" stands unseen: **one tap** ends the pictures, the pen still draws, and no button stays
    pressed. Do it with the open and the small sign, in each corner. On 2026-12-30 the small one at the top right needed two
-   taps; **the fix wasn't tried by hand yet.** The Magnifier doesn't hide the sign (tried on that day).
+   taps. With the fix, on main `0da1960` and the app's Build 11, one tap on "Stop" was enough on the same day; each corner and both sizes aren't reported. The Magnifier doesn't hide the sign (tried on that day).
 4. **No false alarm.** While it shows, press Win+D twice; go to another virtual desktop and back (Win+Ctrl+Right, Win+Ctrl+Left),
    slowly and several times fast; play a video on the full screen; start a full-screen program; open the Start menu and
    Win+Tab. The sign stays visible and **the pictures go on.** If they stop, the window says why ("because its sign ..."):
@@ -251,7 +251,8 @@ stroke over it goes to it.
    sharp, within a second. The same when the taskbar hides itself or comes back.
 6. **Another screen ends it.** Start again for each: change the resolution; rotate the monitor; with a second monitor
    unplug the main one, make the other one the main monitor, or move the second one to the left of the main one. The pictures
-   and the sign go within a second, and the window says why. **Then, without a restart** (since 2026-12-30, not yet tried by hand):
+   and the sign go within a second, and the window says why. **Then, without a restart** (since 2026-12-30; on
+   that day, on main `0da1960` with the app's Build 11, the pen drew in the right place after another resolution and the screen was shown again. The rest of this list isn't reported):
    - Draw a line to each corner of the main monitor: it lands under the Pencil's place, and never on the other monitor.
    - Choose "Show my screen" again: the question names the new size, and the pictures come. On a rotated monitor the window
      says to turn it back first, and the pen draws all the same.
@@ -392,7 +393,8 @@ Umbrapen's window, a code, the lock screen or an administrator prompt; or if a p
 **Each end, with the question each time.** Write down the words in Umbrapen's window:
 1. An administrator prompt (Win+R, `regedit`, then say no). On 2026-12-30 the picture went and didn't come back by itself.
 2. Another resolution, then back. On 2026-12-30 the picture ended and the window asked for a restart; with the first resolution
-   back it worked without one. Fixed since, not yet tried by hand: now the window says that the monitor changed, and the screen can be
+   back it worked without one. Fixed since, and tried on the same day, on main `0da1960` with the app's Build 11: the pen drew in the right
+   place and the screen was shown again, without a restart; the log said "monitor changed" (46). So now the window says that the monitor changed, and the screen can be
    shown again at once, in the other resolution and in the first one.
 3. A full-screen program, such as a video. **Not tried yet.**
 4. "Add iPad": the pictures are gone before the code shows. So it was on 2026-12-30.
