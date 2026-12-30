@@ -31,7 +31,7 @@ $name = 'UmbrapenFirewallTestPackage' # The Identity in firewall\AppxManifest.xm
 $firstVersion = '1.0.0.0' # The one in the manifest.
 $secondVersion = '1.1.0.0'
 $program = 'PenTest.exe'
-$port = '47810'
+$shownName = 'Umbrapen firewall test package'
 $bin = Join-Path $PSScriptRoot 'bin'
 $root = Join-Path $bin 'firewall' # One folder in it for each version, so that an update changes the program's path.
 $packagesData = Join-Path $env:LOCALAPPDATA 'Packages'
@@ -74,41 +74,13 @@ function Get-ManifestText([string] $version) {
     $text.Replace(" Version=""$firstVersion""", " Version=""$version""")
 }
 
-# What a rule says about itself, without its values: is it about this test?
-function Test-Mention([object[]] $words) {
-    foreach ($word in $words) {
-        if ("$word".IndexOf($name, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $true }
-        if ("$word" -eq 'Umbrapen firewall test package') { return $true }
-    }
-    return $false
-}
-
-function Test-OwnFolder([string] $path) {
-    [Environment]::ExpandEnvironmentVariables($path).StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)
-}
-
-# The list that Umbrapen reads (agent/src/Platform/Firewall.cs), so this sees what Umbrapen would see.
-function Read-Rules {
-    try {
-        $policy = New-Object -ComObject HNetCfg.FwPolicy2 -ErrorAction Stop
-        $all = @($policy.Rules)
-    }
-    catch { $all = @() }
-    # A PC always has rules. An empty list would look like "no rule".
-    if ($all.Count -eq 0) { throw 'no rules' }
-    $own = @($all | Where-Object {
-            (Test-OwnFolder "$($_.ApplicationName)") -or
-            (Test-Mention $_.Name, $_.Description, $_.Grouping, $_.ApplicationName, $_.LocalAppPackageId)
-        })
-    return @{ Total = $all.Count; Own = $own }
-}
-
 # The internal names, which only PowerShell's own list has. Removing by the shown name could take another rule.
 function Find-RuleNames {
     $programs = @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -ErrorAction Stop |
-            Where-Object { Test-OwnFolder "$($_.Program)" } | ForEach-Object { $_.InstanceID })
+            Where-Object { Test-InFolder "$($_.Program)" $root } | ForEach-Object { $_.InstanceID })
     $mentions = @(Get-NetFirewallRule -PolicyStore ActiveStore -ErrorAction Stop |
-            Where-Object { Test-Mention $_.Name, $_.DisplayName, $_.Description, $_.Group } | ForEach-Object { $_.Name })
+            Where-Object { Test-Mention ($_.Name, $_.DisplayName, $_.Description, $_.Group) $name $shownName } |
+            ForEach-Object { $_.Name })
     $programs + $mentions | Select-Object -Unique
 }
 
@@ -120,37 +92,6 @@ function Get-ProgramText([string] $path) {
         if ($path -eq (Join-Path $root "$version\$program")) { return "the test program, version $version" }
     }
     return 'another one'
-}
-
-function Get-NetworkText([int] $profiles) {
-    if ($profiles -eq 0x7FFFFFFF) { return 'all' }
-    $kinds = @(if ($profiles -band 1) { 'domain' }; if ($profiles -band 2) { 'private' }; if ($profiles -band 4) { 'public' })
-    return $kinds -join ' and '
-}
-
-function Get-Word([object] $value, [hashtable] $words) {
-    if ($null -ne $value -and $words.ContainsKey([int] $value)) { return $words[[int] $value] }
-    return "number $value"
-}
-
-# The wanted form is rule F2 of docs/own-network-check.md. The values are those of icftypes.h.
-function Get-Differences($rule, [string] $version) {
-    $fields = @(
-        @('switched on', 'yes', $(if ($rule.Enabled) { 'yes' } else { 'no' })),
-        @('direction', 'in', (Get-Word $rule.Direction @{ 1 = 'in'; 2 = 'out' })),
-        @('action', 'allow', (Get-Word $rule.Action @{ 0 = 'block'; 1 = 'allow' })),
-        @('protocol', 'TCP', (Get-Word $rule.Protocol @{ 6 = 'TCP'; 17 = 'UDP'; 256 = 'all' })),
-        @('port', $port, "$($rule.LocalPorts)"),
-        @('who may connect', '*', "$($rule.RemoteAddresses)"),
-        @('networks', 'private', (Get-NetworkText $rule.Profiles)),
-        @('edge traversal', 'deny', (Get-Word $rule.EdgeTraversalOptions @{
-                    0 = 'deny'; 1 = 'allow'; 2 = 'the program decides'; 3 = 'the user decides'
-                })),
-        @('program', "the test program, version $version", (Get-ProgramText "$($rule.ApplicationName)"))
-    )
-    foreach ($field in $fields) {
-        if ($field[1] -ne $field[2]) { "$($field[0]): wanted $($field[1]), found $($field[2])" }
-    }
 }
 
 # Limits that F2 doesn't speak of. They make a rule narrower, and Umbrapen doesn't read them.
@@ -179,7 +120,7 @@ function Show-RemoveCommands([string[]] $names) {
 function Invoke-Look {
     try {
         $registered = @(Find-Registered)
-        $rules = Read-Rules
+        $rules = Read-Rules $root $name $shownName
         $names = @(Find-RuleNames)
     }
     catch {
@@ -203,7 +144,8 @@ function Invoke-Look {
         $number++
         # Without a package there is no right version, so only the other fields say something.
         $wanted = if ($version) { $version } else { $secondVersion }
-        $differences = @(Get-Differences $rule $wanted | Where-Object { $version -or $_ -notlike 'program:*' })
+        $differences = @(Get-Differences $rule "the test program, version $wanted" (Get-ProgramText "$($rule.ApplicationName)") |
+                Where-Object { $version -or $_ -notlike 'program:*' })
         if ($differences.Count -gt 0) { $isRight = $false }
         Write-Host "  Rule $number$(if ($differences.Count -eq 0) { ' has the wanted form.' } else { ' differs:' })"
         foreach ($line in $differences) { Write-Host "    $line" }
@@ -299,7 +241,7 @@ function Invoke-Add([string] $version, [string] $what) {
 
 function Invoke-Register {
     if (@(Find-Registered).Count -gt 0) { Stop-Here 'It is registered already.' }
-    try { $left = @((Read-Rules).Own) } catch { Stop-Here "Windows Firewall's rules could not be read. Try once more." }
+    try { $left = @((Read-Rules $root $name $shownName).Own) } catch { Stop-Here "Windows Firewall's rules could not be read. Try once more." }
     if ($left.Count -gt 0) {
         Stop-Here 'A rule of an earlier test is still there and would spoil the result. Run "look": it says how to remove it.'
     }

@@ -3,6 +3,7 @@ Run from the repo root: python scripts/tests/test_store_package.py"""
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import re
@@ -132,7 +133,7 @@ class ScriptTextCase(unittest.TestCase):
 
 
 # Functions win over commands of the same name, so the script can only reach these. What it asked for goes into a file.
-# A file named after a package stands for its registration.
+# A file named after a package stands for its registration. The firewall's rules are a JSON file.
 FAKES = """
 function global:Note($what) { Add-Content -LiteralPath $env:FAKE_LOG -Value $what }
 function global:Get-AppxPackage {
@@ -148,7 +149,8 @@ function global:Add-AppxPackage {
     param([switch] $Register, $Path, $ErrorAction)
     $kind = Split-Path (Split-Path $Path) -Leaf
     Note "add:$kind"
-    $name = @{ pen = 'UmbrapenPenTestPackage'; app = 'UmbrapenPackageTest'; attack = 'UmbrapenPackageTest' }[$kind]
+    # The attack test has a folder for each version.
+    $name = if ($kind -eq 'pen') { 'UmbrapenPenTestPackage' } else { 'UmbrapenPackageTest' }
     Set-Content -NoNewline -LiteralPath "$env:FAKE_WINDOWS\\$name" -Value (Split-Path $Path)
 }
 function global:Remove-AppxPackage {
@@ -156,14 +158,40 @@ function global:Remove-AppxPackage {
     Note "remove:$Package"
     Remove-Item -LiteralPath "$env:FAKE_WINDOWS\\$($Package.Split('_')[0])"
 }
-function global:Get-Process { param($Name, $ErrorAction) if ($env:FAKE_RUNNING -eq $Name) { $Name } }
+function global:Get-Process {
+    param($Name, $ErrorAction)
+    if ($env:FAKE_RUNNING -eq $Name) { [pscustomobject] @{ Path = $env:FAKE_RUNNING_PATH } }
+}
+function global:New-Object {
+    param($TypeName, $ArgumentList, $ComObject, $ErrorAction)
+    if (-not $ComObject) { return Microsoft.PowerShell.Utility\\New-Object $TypeName $ArgumentList }
+    if ($ComObject -ne 'HNetCfg.FwPolicy2') { throw "Unexpected: $ComObject" }
+    [pscustomobject] @{ Rules = (Get-Content -Raw -LiteralPath $env:FAKE_FIREWALL | ConvertFrom-Json).rules }
+}
+function global:Get-NetTCPConnection {
+    param($State, $ErrorAction)
+    foreach ($port in $env:FAKE_PORTS.Split(' ')) { if ($port) { [pscustomobject] @{ LocalPort = $port } } }
+}
 function global:Get-ItemProperty {
     param($LiteralPath, $ErrorAction)
     if ($LiteralPath -eq 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock') {
         [pscustomobject] @{ AllowDevelopmentWithoutDevLicense = [int] $env:FAKE_MODE }
     }
 }
-function global:dotnet { Note "dotnet $args"; $global:LASTEXITCODE = 1 }
+function global:git {
+    $global:LASTEXITCODE = [int] ($env:FAKE_GIT -eq 'broken')
+    if ($env:FAKE_GIT -eq 'broken') { return }
+    if ($args -contains 'rev-parse') { 'c0ffee' } elseif ($args -contains 'status') { $env:FAKE_GIT }
+}
+function global:dotnet {
+    $words = @($args | ForEach-Object { $_ })
+    Note "dotnet $words"
+    $global:LASTEXITCODE = 1
+    if (-not $env:FAKE_BUILD) { return }
+    $folder = $words[[array]::IndexOf($words, '-o') + 1]
+    foreach ($file in $env:FAKE_BUILD.Split(' ')) { New-Item -Force -Path (Join-Path $folder $file) -Value 'made up' | Out-Null }
+    $global:LASTEXITCODE = 0
+}
 $words = @($env:FAKE_WORDS.Split(' '))
 & $env:FAKE_SCRIPT @words
 exit $LASTEXITCODE
@@ -171,6 +199,7 @@ exit $LASTEXITCODE
 
 NAMES = {"pen": "UmbrapenPenTestPackage", "app": "UmbrapenPackageTest", "attack": "UmbrapenPackageTest"}
 PROGRAMS = {"pen": "PenTest", "app": "Umbrapen", "attack": "Umbrapen"}
+OLD, NEW = "1.0.0.0", "1.1.0.0"  # The two versions of the attack test.
 
 
 @unittest.skipUnless(os.name == "nt", "Windows PowerShell only")
@@ -186,7 +215,9 @@ class ScriptCase(unittest.TestCase):
         shutil.copy(COMMON, self.script.parent)
         for kind in NAMES:
             (self.script.parent / kind).mkdir()
-            (self.script.parent / kind / "AppxManifest.xml").write_text("made up", encoding="utf-8")
+            (self.script.parent / kind / "AppxManifest.xml").write_text(self.manifest(OLD), encoding="utf-8")
+        self.firewall = self.tmp / "firewall.json"
+        self.set_rules()
         self.local = self.tmp / "local"
         self.other = self.local / "Packages" / "SomebodyElse_fake"
         self.other.mkdir(parents=True)
@@ -203,21 +234,54 @@ class ScriptCase(unittest.TestCase):
     def registered(self, kind: str) -> pathlib.Path:
         return self.windows / NAMES[kind]
 
-    def prepare(self, kind: str) -> None:
-        # Not a manifest, so that the real command would refuse it too.
-        for name in ("AppxManifest.xml", "logos/tile.png", f"{PROGRAMS[kind]}.exe", "page/index.html"):
-            path = self.package(kind) / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("made up", encoding="utf-8")
+    def folder(self, kind: str, version: str = OLD) -> pathlib.Path:
+        return self.package(kind) / version if kind == "attack" else self.package(kind)
 
-    def register(self, kind: str) -> None:
+    @staticmethod
+    def manifest(version: str) -> str:
+        """Not a manifest, so that the real command would refuse it too."""
+        return f'made up Version="{version}"'
+
+    def prepare(self, kind: str) -> None:
+        for version in (OLD, NEW) if kind == "attack" else (OLD,):
+            for name in ("AppxManifest.xml", "logos/tile.png", f"{PROGRAMS[kind]}.exe",
+                         "coreclr.dll" if kind == "attack" else "page/index.html"):
+                path = self.folder(kind, version) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(self.manifest(version), encoding="utf-8")
+
+    def register(self, kind: str, version: str = OLD) -> None:
         self.prepare(kind)
-        self.registered(kind).write_text(str(self.package(kind)), encoding="ascii")
+        self.registered(kind).write_text(str(self.folder(kind, version)), encoding="ascii")
         (self.data(kind) / "LocalCache" / "Local" / "Umbrapen").mkdir(parents=True, exist_ok=True)
 
-    def run_script(self, words: str, answer: str = "", mode: int = 1, running: str = "") -> tuple[int, str]:
+    def rule(self, version: str = OLD, **changes) -> dict:
+        """A rule as Windows' list gives it, in the wanted form."""
+        return {"Name": "Umbrapen attack test", "Description": "", "Grouping": "", "LocalAppPackageId": "",
+                "ApplicationName": str(self.folder("attack", version) / "Umbrapen.exe"), "Enabled": True, "Direction": 1,
+                "Action": 1, "Protocol": 6, "LocalPorts": "47810", "RemoteAddresses": "*", "Profiles": 2,
+                "EdgeTraversalOptions": 0, **changes}
+
+    def set_rules(self, *rules: dict) -> None:
+        own = self.rule(Name="Umbrapen (iPad connection)", ApplicationName="X:\\own\\Umbrapen.exe", RemoteAddresses="LocalSubnet")
+        self.firewall.write_text(json.dumps({"rules": [own, *rules]}), encoding="ascii")
+
+    def look(self, code: int = 0, ports: str = "135", **options) -> str:
+        """Every look in these tests also shows that it changes nothing and names no folder."""
+        before = {path: path.read_bytes() for path in self.tmp.rglob("*") if path.is_file()}
+        found, out = self.run_script("look attack", ports=ports, **options)
+        self.assertEqual(found, code, out)
+        self.assertEqual({path: path.read_bytes() for path in self.tmp.rglob("*") if path.is_file()}, before)
+        self.assertNotIn(self.tmp.name, out)
+        self.assertNotIn("iPad connection", out)
+        return out
+
+    def run_script(self, words: str, answer: str = "", mode: int = 1, running: str = "", running_path: str = "",
+                   ports: str = "", build: str = "", changes: str = "") -> tuple[int, str]:
         env = dict(os.environ, LOCALAPPDATA=str(self.local), FAKE_LOG=str(self.log), FAKE_MODE=str(mode),
-                   FAKE_WINDOWS=str(self.windows), FAKE_RUNNING=running, FAKE_SCRIPT=str(self.script), FAKE_WORDS=words)
+                   FAKE_WINDOWS=str(self.windows), FAKE_RUNNING=running, FAKE_SCRIPT=str(self.script), FAKE_WORDS=words,
+                   FAKE_RUNNING_PATH=running_path, FAKE_PORTS=ports, FAKE_BUILD=build, FAKE_FIREWALL=str(self.firewall),
+                   FAKE_GIT=changes)
         env.pop("PSModulePath", None)  # PowerShell 7's own would hide Windows PowerShell's modules.
         done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", FAKES], env=env,
                               input=answer + "\n", capture_output=True, text=True, timeout=120)
@@ -276,7 +340,7 @@ class ScriptCase(unittest.TestCase):
         self.prepare("attack")
         code, out = self.run_script("register attack", "yes")
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.calls(), ["add:attack"])
+        self.assertEqual(self.calls(), [f"add:{OLD}"])
         self.assertIn("from any sender", out)
         self.assertIn('Start "Umbrapen attack test"', out)
         code, out = self.run_script("remove attack", "yes")
@@ -284,6 +348,162 @@ class ScriptCase(unittest.TestCase):
         self.assertFalse(self.registered("attack").exists())
         self.assertIn("the firewall rule should be gone with it", out)
         self.assertNotIn("firewall-remove.ps1", out)
+
+    def test_the_attack_test_is_built_as_a_release_with_its_own_net(self):
+        """Condition 5 of ADR 0012 asks for the release. The other two stay development builds."""
+        (self.tmp / "agent").mkdir()
+        page = self.tmp / "web" / "dist" / "index.html"
+        page.parent.mkdir(parents=True)
+        page.write_text("made up", encoding="utf-8")
+        for kind in NAMES:
+            with self.subTest(kind):
+                self.log.unlink(missing_ok=True)
+                self.run_script(f"prepare {kind}")
+                words = self.calls()
+                self.assertEqual(words[words.index("-c") + 1], "Release" if kind == "attack" else "Debug")
+                self.assertEqual("-p:SelfContainedRelease=true" in words, kind == "attack")
+
+    def test_prepare_makes_two_versions_of_the_attack_test_that_differ_in_the_version_alone(self):
+        (self.tmp / "agent").mkdir()  # No page of web: a release has none.
+        shutil.copy(ATTACK, self.script.parent / "attack")
+        code, out = self.run_script("prepare attack", build="Umbrapen.exe coreclr.dll")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.calls().count("dotnet"), 1)  # One program for both.
+        files = [{path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+                 for folder in (self.folder("attack", OLD), self.folder("attack", NEW))]
+        first, second = (entry.pop("AppxManifest.xml") for entry in files)
+        self.assertEqual(files[0], files[1])
+        self.assertIn("logos/tile.png", files[0])
+        self.assertEqual(first.replace(b'\r\n', b'\n'), ATTACK.read_bytes().replace(b'\r\n', b'\n'))
+        self.assertEqual(second, first.replace(f' Version="{OLD}"'.encode(), f' Version="{NEW}"'.encode()))
+        self.assertNotEqual(second, first)
+
+    def test_prepare_says_which_commit_the_attack_test_is_and_refuses_one_with_changes(self):
+        """Otherwise nobody knows later which code the result is about."""
+        (self.tmp / "agent").mkdir()
+        self.prepare("attack")
+        for changes, why in ((" M agent/x.cs", "not exactly a commit"), ("?? new.cs", "not exactly a commit"),
+                             ("broken", "Git could not say")):
+            with self.subTest(changes):
+                result = self.run_script("prepare attack", build="Umbrapen.exe coreclr.dll", changes=changes)
+                self.assert_refused(result, why)
+                self.assertNotIn(".cs", result[1])
+                self.assertTrue(self.folder("attack").is_dir())
+        code, out = self.run_script("prepare attack", build="Umbrapen.exe coreclr.dll")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Built from commit c0ffee\n", out)
+        self.log.unlink()
+        self.run_script("prepare pen", changes=" M agent/x.cs")  # The small test may have changes.
+        self.assertIn("dotnet", self.calls())
+
+    def test_prepare_refuses_an_attack_test_without_its_own_net(self):
+        (self.tmp / "agent").mkdir()
+        code, out = self.run_script("prepare attack", build="Umbrapen.exe")
+        self.assertEqual(code, 1, out)
+        self.assertIn("coreclr.dll is missing", out)
+
+    def test_update_puts_the_second_version_over_the_first_and_leaves_the_data(self):
+        self.register("attack")
+        self.assert_refused(self.run_script("update attack", "no"), "That was not a yes.")
+        code, out = self.run_script("update attack", "yes")
+        self.assertEqual((code, self.calls()), (0, [f"add:{NEW}"]), out)
+        self.assertTrue((self.data("attack") / "LocalCache" / "Local" / "Umbrapen").is_dir())
+        self.log.unlink()
+        self.assert_refused(self.run_script("update attack", "yes"), "first version of the attack test is not registered")
+
+    def test_update_refuses_what_would_spoil_the_test_or_touch_the_users_own_files(self):
+        self.prepare("attack")
+        self.assert_refused(self.run_script("update attack", "yes"), "is not registered")
+        self.register("app")  # It has the same name.
+        self.assert_refused(self.run_script("update attack", "yes"), "is not registered")
+        self.register("attack")
+        self.assert_refused(self.run_script("update attack", "yes", running="Umbrapen"), "Umbrapen is running")
+        self.assert_refused(self.run_script("update attack", "yes", mode=0), "Developer mode is off")
+        (self.local / "Umbrapen").mkdir()
+        self.assert_refused(self.run_script("update attack", "yes"), "Umbrapen-before-test")
+        (self.local / "Umbrapen").rmdir()
+        (self.folder("attack", NEW) / "AppxManifest.xml").write_text(self.manifest(OLD), encoding="utf-8")
+        self.assert_refused(self.run_script("update attack", "yes"), "isn't the one in this repository")
+
+    def test_only_the_attack_test_has_look_and_update(self):
+        for words in ("look", "update", "look app", "update app"):
+            with self.subTest(words):
+                self.assert_refused(self.run_script(words, "yes"), "Only the attack test has this.")
+
+    def test_look_says_which_version_is_installed_and_runs_and_whether_the_port_is_open(self):
+        for version in (OLD, NEW):
+            with self.subTest(version):
+                self.register("attack", version)
+                self.set_rules(self.rule(version))
+                out = self.look(ports="135 47810", running="Umbrapen",
+                                running_path=str(self.folder("attack", version) / "Umbrapen.exe"))
+                self.assertIn(f"Installed: the test's, version {version}", out)
+                self.assertIn(f"Running: the test's, version {version}", out)
+                self.assertIn("Port 47810: open", out)
+                self.assertIn("RESULT: exactly one rule, in the wanted form, for the installed version.", out)
+        out = self.look(running="Umbrapen", running_path="X:\\own\\Umbrapen.exe")
+        self.assertIn("Running: another one", out)
+        self.assertIn("Port 47810: closed", out)
+        self.assertIn("Running: none", self.look())
+
+    def test_look_refuses_every_rule_but_the_one_of_the_installed_version(self):
+        self.register("attack", NEW)
+        for rules, line in (([], "Firewall rules of this test: 0"),
+                            ([self.rule(OLD)], f"wanted the test's, version {NEW}, found the test's, version {OLD}"),
+                            ([self.rule(OLD), self.rule(NEW)], "Firewall rules of this test: 2"),
+                            ([self.rule(NEW), self.rule(NEW)], "Firewall rules of this test: 2"),
+                            ([self.rule(NEW, Profiles=6)], "networks: wanted private, found private and public"),
+                            ([self.rule(NEW, ApplicationName=None)], "found none")):
+            with self.subTest(line):
+                self.set_rules(*rules)
+                out = self.look()
+                self.assertIn(line, out)
+                self.assertIn("RESULT: not as wanted.", out)
+        self.register("app")  # The same name, from another folder.
+        for rule in (self.rule(NEW), self.rule(ApplicationName="X:\\elsewhere\\Umbrapen.exe")):
+            self.set_rules(rule)
+            self.assertIn("RESULT: not as wanted.", self.look())
+
+    def test_look_gives_no_good_result_for_an_attack_test_that_is_not_one_of_the_two_versions_here(self):
+        """From another copy of the repository, or from before there were two versions. Both programs are then "another one"."""
+        for place in ("X:\\elsewhere\\bin\\attack\\1.0.0.0", str(self.package("attack"))):
+            with self.subTest(place):
+                self.registered("attack").write_text(place, encoding="ascii")
+                self.set_rules(self.rule(ApplicationName=f"{place}\\Umbrapen.exe"))
+                self.assertIn("RESULT: not as wanted.", self.look())
+
+    def test_look_after_removal_says_whether_the_rule_is_gone(self):
+        self.assertIn("RESULT: the test is not installed, and it has no firewall rule.", self.look())
+        self.set_rules(self.rule())
+        out = self.look()
+        self.assertIn("RESULT: a firewall rule stayed", out)
+        self.assertIn('choose "Disable Rule"', out)
+        self.assertNotIn("before-test", out)
+        (self.local / "Umbrapen-before-test").mkdir()
+        self.assertIn("still in Umbrapen-before-test", self.look())
+
+    def test_look_is_never_a_result_when_windows_cannot_be_asked(self):
+        self.register("attack")
+        self.set_rules(self.rule())
+        self.assertNotIn("RESULT", self.look(code=1, ports=""))
+        self.firewall.write_text('{"rules": []}', encoding="ascii")
+        self.assertNotIn("RESULT", self.look(code=1))
+
+    def test_removing_the_attack_test_takes_both_versions_and_leaves_the_users_own_folder(self):
+        for version in (OLD, NEW):
+            with self.subTest(version):
+                self.register("attack", version)
+                kept = self.local / "Umbrapen-before-test" / "devices.dat"
+                kept.parent.mkdir(exist_ok=True)
+                kept.write_text("the user's", encoding="utf-8")
+                code, out = self.run_script("remove attack", "yes")
+                self.assertEqual(code, 0, out)
+                self.assertNotIn("another folder", out)
+                self.assertFalse(self.registered("attack").exists())
+                self.assertFalse(self.package("attack").exists())
+                self.assertFalse(self.data("attack").exists())
+                self.assertEqual(kept.read_text(encoding="utf-8"), "the user's")
+                self.assertIn("name Umbrapen-before-test Umbrapen again", out)
 
     def test_remove_names_its_package_and_warns_of_another_one_that_stays(self):
         self.register("pen")
@@ -454,6 +674,8 @@ class ScriptCase(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("in the package's own folder: yes", out)
         self.assertIn("name Umbrapen-before-test Umbrapen again", out)
+        self.assertIn("Umbrapen-from-test", out)
+        self.assertNotIn("delete it", out)
         self.assertTrue(own.is_dir())
         self.assertTrue(kept.is_dir())
 

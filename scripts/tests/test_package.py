@@ -19,6 +19,7 @@ import sys
 import tempfile
 import types
 import unittest
+import xml.etree.ElementTree as ElementTree
 import zlib
 from unittest import mock
 
@@ -911,6 +912,14 @@ class RepositoryCase(unittest.TestCase):
         self.assertEqual([name for name, text in sources.items() if identity in text], [])
         self.assertEqual([name for name, text in sources.items() if switch in text], ["Firewall.cs"])
         self.assertRegex(sources["Firewall.cs"], rf"#if ATTACK_TEST\n.* = {switch}\.Identity;\n#else\n.* = null;\n#endif\n")
+
+    def test_a_release_with_the_attack_tests_switch_never_builds_in_the_releases_folder(self):
+        """The attack test's package is a self-contained release too. MSBuild takes the last path whose condition holds."""
+        props = ElementTree.parse(ROOT / "agent/Directory.Build.props").getroot()
+        paths = [(group.get("Condition"), group.findtext("ArtifactsPath")) for group in props.iter("PropertyGroup")
+                 if group.find("ArtifactsPath") is not None]
+        self.assertEqual(paths, [("'$(SelfContainedRelease)' == 'true'", "$(MSBuildThisFileDirectory)artifacts"),
+                                 ("'$(UmbrapenAttackTest)' == 'true'", "$(MSBuildThisFileDirectory)artifacts/attack-test")])
 
     def test_the_logos_are_there_in_their_sizes(self):
         for (name, source), size in zip(check_package.LOGOS.items(), (100, 300, 88), strict=True):

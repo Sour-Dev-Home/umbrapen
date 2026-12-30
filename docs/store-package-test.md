@@ -18,6 +18,7 @@ The Microsoft Store delivers Umbrapen as an MSIX package ([ADR 0004](adr/0004-re
 - **Another test,** about the firewall rule that Windows makes from a package:
   [own-network-check.md](own-network-check.md#step-0-by-hand-what-rule-does-windows-make). And
   [the attack test's package](own-network-check.md#the-attack-tests-package), which has the same name as part 2's: Windows takes one of the two.
+  That one is a release, has two versions, and also tries an update.
 
 **What we expected: it works.** A packaged program can run with the same rights as an ordinary one, and Microsoft's pages for the
 functions that Umbrapen uses name no exception for packages. None of them promises it either. That is why we tested.
@@ -208,8 +209,8 @@ Write down **yes**, **no** or what you saw, for each number. If the pen doesn't 
 4. Type `yes` and press Enter. You should see "The program is gone: UmbrapenPackageTest." **This doesn't show that Windows deletes the files,**
    because the script deletes what Windows left. The [test on a clean Windows](../agent/packaging/sandbox/README.md) shows it, in its lines `left.*`.
 5. Open the Start menu and type "Umbrapen package test". It should find no program.
-6. Open the folder `%LOCALAPPDATA%` again, as before. If there is a new folder `Umbrapen`, it is from the test: delete it. Don't if you started your
-   ordinary Umbrapen after step 4 of "Get ready", because then it may be yours.
+6. Open the folder `%LOCALAPPDATA%` again, as before. If there is a new folder `Umbrapen`, rename it to `Umbrapen-from-test`, delete nothing, and
+   write it down: it is from the test, or yours if you started your ordinary Umbrapen after step 4 of "Get ready".
 7. Rename `Umbrapen-before-test` to `Umbrapen`.
 8. Open PowerShell with "Run as administrator", in the repository's folder, and take the rule away:
 
