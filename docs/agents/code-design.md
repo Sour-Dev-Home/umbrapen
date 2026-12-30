@@ -46,7 +46,7 @@ these apply everywhere.
 ## Performance on the hot path (sample in → pen out)
 
 - No allocation per sample, no LINQ, no string formatting, no logging per sample. Per-session counters only.
-- Measure before optimising elsewhere. Benchmarks live in `Bench/`.
+- Measure before optimising elsewhere.
 
 ## Scope discipline
 

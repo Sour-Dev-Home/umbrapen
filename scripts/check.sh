@@ -616,6 +616,7 @@ script_steps() {
   # The tests only: the look itself uses the network, and is run by hand (docs/when-a-fix-comes-out.md).
   step "fix watch tests" "$py" scripts/tests/test_fixes.py
   step "source headers" guard check_sources.py docs/raw-sources
+  step "instructions name only files that exist" "$py" scripts/guards/check_instructions.py
   # The agent's own steps ask it again, because they alone run the tests.
   if [ "$stage" = public ]; then
     step "agent: one open port" guard check_ports.py agent/src

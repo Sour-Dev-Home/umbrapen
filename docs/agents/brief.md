@@ -3,9 +3,7 @@
 A brief says "follow `docs/agents/brief.md`" plus the task. These are the steps every implementing agent takes. Adapted
 from the maintainer's
 [metaphor-accessibility](https://github.com/Sour-Dev-Home/metaphor-accessibility) (`docs/agents/brief.md` and
-`docs/agents/workflow.md`, GPL-3.0), where each rule came from a measured cost. Steps that name a script apply once
-Phase 1 has built it ([`harness-plan.md`](../harness-plan.md)); until then, say in the report which step you couldn't
-take.
+`docs/agents/workflow.md`, GPL-3.0), where each rule came from a measured cost.
 
 ## Keep your context small
 
@@ -37,25 +35,26 @@ dependencies, workflow or check changes, force-pushes or merges go in your repor
    the change reverted, to see it fail.
 4. **Review before the full run:** spawn a read-only reviewer on `git diff origin/main`, told to disprove that the change
    meets the issue and `AGENTS.md` rules 1, 2 and 7, with findings at `file:line` tagged CONFIRMED or PLAUSIBLE. Wait for
-   it, fix every CONFIRMED finding, and list what you left. It comes before the PR because auto-merge queues the PR at
-   once, and before the full run so its fixes don't force a second one.
-5. **One check run:** stage everything (`git add -A`), then run `bash scripts/check.sh affected` (or `full`) alone in
+   it, fix every CONFIRMED finding, and list what you left. It comes before the PR, and before the full run so its
+   fixes don't force a second one.
+5. **One check run:** stage everything (`git add -A`), then run `bash scripts/check.sh full` alone in
    its own call, and read its summary line. It records the pass for that staged tree; any later edit makes a new tree
-   that runs again, so finish every change first. Never hand a failing or unrun check to CI.
-6. **In the security-review scope** (listed in `scripts/ci/security-stamp.sh`): start `security-reviewer` in the
-   foreground on that staged tree and wait for its stamp before you commit. Never hand back staged, unstamped changes.
+   that runs again, so finish every change first. Never hand a failing or unrun check to CI. A subagent runs the full
+   check only when its brief says so; otherwise the coordinating session does.
+6. **In the security-review scope** (network, pairing, encryption, pen injection, the screen, installer and firewall,
+   signing, CI, scripts, guards, agent configuration): the change needs a review by `security-reviewer` before it is
+   merged. The coordinating session starts it. Say in your report that it is due.
 7. **Commit** with a typed subject (`feat(agent): ...`, at most 72 characters) and a body of at most 5 lines. A plain
    `git commit`: never `--no-verify`, `-n` or `--no-gpg-sign`. Behaviour that needs a human to judge (feel, latency,
    pressure curves) merges behind a testing flag, default off, with written check steps on the issue.
-8. **Deliver:** open a PR (the `pr` skill's template) whose body says `Closes #<issue>`, then
-   `bash scripts/dev/pr-auto.sh`: it pushes (never forces), waits until GitHub shows your new head, then turns on
-   auto-merge. Turning it on before the new head shows let the queue take the old head. Check each push's own exit
-   code, never a pipe's. No checks 5 minutes after a push: GitHub sometimes starts no run; close and reopen the PR,
-   then turn auto-merge on again. Before touching a stuck PR, read the job log and githubstatus.com.
-9. **Report** in the length the brief gives, or 150 words: the PR number, what changed, what you left, and what you
-   couldn't check. One hand-back, when the PR is open or you're blocked; no interim reports.
+8. **Hand back:** a subagent commits locally and reports the commit and its tree; it never pushes. The coordinating
+   session pushes with `bash scripts/dev/send-branch.sh`, opens the PR, and merges it, under the maintainer's standing
+   OK, once every check on GitHub, required or not, has started and passed for exactly that commit. No check at all is
+   not a pass.
+9. **Report** in the length the brief gives, or 150 words: the commit, what changed, what you left, and what you
+   couldn't check. One hand-back, when your commit is ready or you're blocked; no interim reports.
 
 ## Never
 
-Force-push, skip hooks, set the security-review skip variable, bare `git stash`, stack PRs, push to a branch that
+Force-push, skip hooks, set a variable that skips a check, bare `git stash`, stack PRs, push to a branch that
 isn't yours, or commit secrets, signing material, personal information or absolute local paths.

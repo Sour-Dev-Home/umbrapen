@@ -31,7 +31,7 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
   `docs/protocol/vectors/`, `PairingCode` runs `pairing-codes.json`, the handshake and channel
   `noise/cacophony-nnpsk0.json` and `noise/session.json`, the pictures `pictures.json`, `tiles.json` and `noise/mirroring.json`.
 - **`Capabilities.takesTiles` is for an app that does all that `PictureEvent.tiles` says,** or the PC takes an old picture for the
-  present one. Only a development build of the PC program sends tiles yet (ADR 0023). An app that lets packets wait asks
+  present one. The PC program sends tiles, a release too (ADR 0023). An app that lets packets wait asks
   `PictureReader.mayBeOnTheirWay`, with the sizes of those it holds itself and the new one.
 
 ## The pen, the fingers and the bar
@@ -48,6 +48,9 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
     outline in ADR 0014 is the PC's.
   - "Zoom in", "Zoom out" and "Move" are the app's alone (ADR 0014), so their cases are in `ZoomAndMoveTests` and not in the
     shared vectors. For them, a Pencil that lands on the bar takes back no wish that the PC hasn't answered.
+  - The iPad's own switches for fingers (`DrawingInput.fingerSwitches`, ADR 0014) are the app's alone, so their cases are
+    in `FingerSwitchesTests`. The core hears every touch also when they are off, because an app that held one back would
+    hide a resting hand from it.
 - **`DrawingInput` hears of the view through `ClientSession.inputHearsView`,** before the app's `onView`, and asks the session for
   the surface's size at every touch and tick. So the app can't forget to pass either on.
 - **Subtract two times only with `microseconds(from:to:)`:** they are unsigned, and events come late and out of order.
@@ -73,9 +76,10 @@ in, and `MirrorStops` for the Stop button. The manifest is [`Package.swift`](../
 - **When the app leaves the front it calls `suspend()`, not `stop()`:** a `Bye` ends mirroring for good. Without a mirroring
   `suspend()` says `Bye` too. `connect()` brings both back.
 - **An app that applies its own pen feel passes `Capabilities.ownPenFeel`** (ADR 0017). It then sends a pressure above 0 for
-  every touch that draws, and 0 for one that is too light. `onCurve` tells it the PC's curve, at most once in each session and
-  right after `.connected`. An older PC tells none and still puts its own curve on top.
-  The iPad app doesn't use it: its feel starts on Normal.
+  every touch that draws, and 0 for one that is too light. `onCurve` tells it an older PC's curve, at most once in each
+  session and right after `.connected`; a PC since 2026-12-28 sends none, and no PC puts a curve on top of this pressure
+  unless it is too old to know the bit.
+  The iPad app uses it.
 - **`onMirroring` tells of offers and ends, `sendMirrorSignal` sends a touch or a stop.** `ClientSession` itself repeats a stop
   in each new session with that PC and takes no offer from it for 2 s after it, so the app can't forget it. It doesn't know
   when the user stops mirroring on the PC: that shows only on the picture connection.

@@ -56,6 +56,13 @@ repos:
         language: system
         types_or: [file, symlink]
         files: ^docs/raw-sources/
+      # Every commit: a named file can change, move or go, and pre-commit's file filter doesn't see a deletion.
+      - id: check-instructions
+        name: the instructions to the agents name only files that exist
+        entry: python scripts/guards/check_instructions.py
+        language: system
+        pass_filenames: false
+        always_run: true
       - id: check-capture
         name: no test names the calls that read the real screen
         entry: python scripts/guards/check_capture.py
