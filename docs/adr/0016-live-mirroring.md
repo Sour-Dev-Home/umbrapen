@@ -20,7 +20,8 @@
   minute. See "States". Remote control isn't built, and its planned limits (0015) stay. **Reviewed for security on
   2026-12-23,** changed after it, and the changes reviewed the same day: nothing critical or important. **Since then,
   decided by the maintainer the same day:** a hidden page counts as "Away" ("States"). Open: a changed page, and a copied
-  key after a real drop, both under "States"; the steps by hand
+  key after a real drop, both under "States"; what is left of the steps by hand after
+  [2026-12-30](../release-listener-plan.md#what-step-20-showed)
 - **Amended on 2026-12-25, decided by the maintainer: the sign is kept out of captures,** the iPad's pictures and screen
   sharing alike. See the note under "Chosen"
 - **Amended on 2026-12-28, decided by the maintainer: the sign gives way.** The mouse can move it along the top or the bottom
@@ -102,9 +103,9 @@ only, just out of every capture (`WDA_EXCLUDEFROMCAPTURE`,
 an interview no longer see the sign, nor is it in screenshots, so the person at the PC has to say that an iPad sees the
 screen, and the question asks for that. On the monitor the sign is as before, with its Stop button. If Windows refuses,
 mirroring goes on and the sign is in the pictures: it holds no secret. Microsoft gives "no guarantee", and doesn't say
-whether Desktop Duplication is covered `[NEEDS VERIFICATION: on a real iPad]`. Also: whoever holds the iPad doesn't see the
-sign but what lies behind it, which the person at the PC doesn't see, and a click of the pen at its place should still
-reach it, "Stop" included `[NEEDS VERIFICATION: on a real iPad]`. That only ends their own view.
+whether Desktop Duplication is covered; on the maintainer's PC the sign wasn't on the iPad (2026-12-30). Also: whoever holds the
+iPad doesn't see the sign but what lies behind it, which the person at the PC doesn't see, and a click of the pen at its place still
+reaches it, "Stop" included (tried on that day). That only ends their own view.
 
 **The sign gives way (2026-12-28, decided by the maintainer).** The reason: in the middle of the top edge it covered browser
 tabs. As built, since 2026-12-29 in a release too:
@@ -124,6 +125,15 @@ tabs. As built, since 2026-12-29 in a release too:
   for 1 s after, and for 5 s when its words change, and each new sign starts open. It never disappears. The small form has the
   words as its accessible name. "Stop" stands at the end that doesn't move when the size changes, so it stays
   under a pointer that is on it: the right end in the right half of the monitor, the left end in the left half.
+- **The iPad's pen doesn't open the small sign** (since 2026-12-30); it only keeps an open one open. The reason: on that day a tap of
+  the Pencil on the small "Stop" at the right end did nothing, and only the second one stopped the picture. The pen hovers right
+  before it touches, and the hover opened the sign. WPF keeps the pointer's place inside the window
+  ([`MouseDevice.cs:121`][wpf-mouse]), so when the left edge moved, it took the pen to be beside "Stop". It sends a pen's press
+  there without a new place ([`PlayBackCachedDownInputReport`][wpf-pen]). A mouse isn't affected: it is on the sign before the click.
+  Shown by a test with WPF's own handling of the same reports, not with a real pen. While the iPad's pen is in use, and for 2 s
+  after, pointing at the small sign with the mouse doesn't open it either; "Stop" and Ctrl+Alt+P always work.
+  **Known, and rare:** a tap can still miss when the sign opens under the pen: when the pen rests on "Stop" for 2 s and sends
+  nothing, or when new words come between the hover and the touch. The next tap stops the picture.
 - **The size changes at once,** in the same step as the place. Only the way to the edge is eased, for 0.2 s, and not when
   Windows' animations are off.
 - **The cost:** after 5 s nothing on the monitor says in words that an iPad sees it, only the icon does.
@@ -382,7 +392,7 @@ Each is one pull request with its own security review; stop where the last colum
 | 1 | `spec-v0.md`: `SealedPicture`, the offer, `PictureShown`, the view number; both codecs | Vectors; altered, repeated, skipped and oversized packets are refused | — |
 | 2 | `/mirror` with **made-up pictures,** in Debug builds only and **behind the start option;** timings of each stage (capture, copy, compress, seal, send, open, decode, draw), in memory, and since 2026-12-26 in the file that the user saves by hand ("More figures") | Slow reader: never more than 2 on their way; the pen still draws. **A release build has no `/mirror`** (until 2026-12-29). A still screen stays on; 3 s unanswered end it. By hand on the iPad | Opening a picture takes over 4 ms (median), or the pen's transport p95 rises by over 5 ms: then smaller pictures or the changed rectangle first |
 | 3 | The question, the sign, every end, the time limits, **clearing the buffers, the crash-report flag,** still with made-up pictures | Each end cuts the connection, also when the lift throws or hangs, or a capture hangs; no picture passes the check after the mark; buffers are empty; the pen can't start it. **Before step 4, from the review of step 2:** nothing on the window's thread waits for the server's lock while pictures run (today "Add iPad", "Cancel", "Back", closing the window and "Allow" do, and a hung pen call would then also hold up Ctrl+Alt+P and the lock and sleep messages), or those messages are handled on another thread; the sender stops by itself when the ticks stop; forgetting the iPad while a pen call hangs is tested with the real `PenInput` | Any end leaves a picture going |
-| 4 | **Capture of the real screen, cut to the drawing area. It needs the maintainer's explicit OK on the day** | With a fake capture: lock, each cause of `ACCESS_LOST` and an unknown one, removed monitor, another monitor or area; no pixel from outside the area. By hand: lock, administrator prompt, our own windows | Anything is sent while locked, or a code is visible; over 100 ms on film |
+| 4 | **Capture of the real screen, cut to the drawing area. It needs the maintainer's explicit OK on the day** | With a fake capture: lock, each cause of `ACCESS_LOST` and an unknown one, removed monitor, another monitor or area; no pixel from outside the area. By hand: lock (optional, never to be asked of the maintainer; threat 30 has the accepted risk), administrator prompt, our own windows (both fine on 2026-12-30) | Anything is sent while locked, or a code is visible; over 100 ms on film |
 | 5 | The view: zoom, placing, numbers | Vectors for corners; a frame with an old number moves nothing | The picture and the tip differ by more than 1 pixel of the monitor in the vectors |
 | 6 | Instant ink, in the app only ([plan](../native-app-plan.md), step 15) | Fades for a change at the line, not elsewhere; gone after 500 ms | It feels worse than without |
 | 7 | Lower quality on weak Wi-Fi | A made-up slow link: quality, size, then rate | The pen's p95 still rises by over 5 ms |
@@ -448,8 +458,9 @@ the two limits is checked yet.**
   end mirroring all the time. It also can't find a screen that is off, or a user who looks elsewhere. Nor does it look
   for a sign that another program running as the user has made transparent, cut to a shape or shrunk to a few pixels:
   such a program can see the screen without us. Since 2026-12-25 it also can't find that somebody looks at this PC through
-  a capture, where the sign is missing: Remote Desktop, the Magnifier, wireless screens and some USB display adapters may be
-  such cases `[NEEDS VERIFICATION: the Magnifier first, because people need it to see]`.
+  a capture, where the sign is missing: Remote Desktop, wireless screens and some USB display adapters may be
+  such cases `[NEEDS VERIFICATION]`. The Magnifier isn't: the sign shows when the enlarged part contains it (tried on
+  2026-12-30, in one way of using it).
 - **Where it might misfire** `[NEEDS VERIFICATION: by hand, steps in agent/README.md]`: Win+D, another virtual desktop and a
   full-screen video left the sign visible, but that was tried **before** this check existed. A sign that is seen should
   pass it. The doubtful one is a change of virtual desktop during which Windows cloaks it for over half a second. The notice says
@@ -485,7 +496,10 @@ and that the page's strokes and the real ones overlap ("Ink on the iPad" above).
   desktop and not black. On a still screen, nothing may come before something moves.
 - Whether Desktop Duplication respects `WDA_EXCLUDEFROMCAPTURE`: our window mustn't show, also while it asks. Now that
   protected content no longer ends mirroring, the step by hand in `agent/README.md` is the only proof of it.
+  On 2026-12-30 it wasn't on the iPad, with a release and the app.
 - What `ACCESS_LOST` looks like for a lock, an administrator prompt, a change of mode and a full-screen program, and how soon it comes.
+  On 2026-12-30 an administrator prompt and another resolution each ended the picture. After another resolution the window asks for a
+  restart before it shows the screen again, unless the first one is back: known, to be improved.
 - Whether WPF's encoder keeps up at 60 a second on its thread with real pictures, and the time from the PC's light to the
   iPad's, on film.
 - That WPF keeps a bitmap's memory in one place for as long as the bitmap lives: the tests rely on it and pass, no page is cited.
@@ -571,3 +585,6 @@ mirroring.
 
 The agent gains direct calls to Direct3D, with no new package planned. Only the maintainer can use mirroring before the
 native app exists.
+
+[wpf-mouse]: https://github.com/dotnet/wpf/blob/a31f4dd281622c75464ce01118524b3f0fae2eaf/src/Microsoft.DotNet.Wpf/src/PresentationCore/System/Windows/Input/MouseDevice.cs#L121
+[wpf-pen]: https://github.com/dotnet/wpf/blob/a31f4dd281622c75464ce01118524b3f0fae2eaf/src/Microsoft.DotNet.Wpf/src/PresentationCore/System/Windows/Input/Stylus/Wisp/WispStylusDevice.cs#L1656

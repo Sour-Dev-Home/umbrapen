@@ -306,16 +306,16 @@ So the window comes back only when neither reason holds, and a test does just th
 
 | What | Where it stands | Step |
 |---|---|---|
-| The steps by hand with the real screen: every end, the pause, lost connections, the lock, an administrator prompt, a change of resolution, **and that Umbrapen's window isn't in the picture,** for which nothing else is proof | Run once on 2026-12-23 without a list of answers; the window's step was confirmed that day. They were written for the Safari page | 20, with the app |
+| The steps by hand with the real screen: every end, the pause, lost connections, an administrator prompt, a change of resolution, **and that Umbrapen's window isn't in the picture,** for which nothing else is proof | **Done in part on 2026-12-30,** with a release and the app ([what came out](#what-step-20-showed)). Locking the PC isn't asked for any more; nothing is reported about the pause of 10 minutes | 20, with the app |
 | The two limits: opening a picture takes at most 4 ms (median), and the pen's network time (p95) rises by at most 5 ms | Never checked. A release measures nothing, so this takes a development build. The pen's figure is also taken on weak Wi-Fi, before step 18 | 20 |
 | At most 100 ms from the PC's light to the iPad's, on film | 61 ms with made-up pictures; not known for the real screen | 20 |
 | **Lower picture quality on weak Wi-Fi,** which the maintainer chose on 2026-12-22 | **Open, and not built** (ADR 0016, step 7). The release may go out without it, unless the pen's network time (p95) on weak Wi-Fi rises by over 5 ms (decision 8). Nobody has measured that yet, and nothing is built before: the maintainer measures it with a development build and the app | 20 measures; built after that, if so |
 | A test that no file, log or error holds a known test picture (threat 35) | **Built on 2026-12-29,** in both kinds of build (`NoPictureLeftTests`, `NobodyWritesPicturesTests`, `CrashProcessTests`). It can't look at Windows' own crash reports, nor at the page file | 18 |
 | A help text: an interview may forbid a second screen, and people in a call don't see the sign | **Written on 2026-12-29:** [showing your PC's screen](showing-your-screen.md). The maintainer approved the words on that day. **Open: linking it.** So far nothing links to it, neither the program nor the website. The names of the app's buttons in it need a look at the app | 18 |
 | Whether Windows' crash reports leave out the memory of .NET, of the encoder and of Direct3D too (ADR 0016, "Memory and disk") | Not verified. Windows takes the setting, and mirroring stays off without it | Open |
-| A click of the pen at the place of the sign, and whether the sign is really missing from the pictures (ADR 0016, "Chosen") | Not tried on an iPad | 20 |
-| Which causes end the capture and how soon: a lock, an administrator prompt, a change of mode, a full-screen program (ADR 0016, "Capture") | Not known. Every one ends mirroring, so this is about comfort, not safety | 20 |
-| The sign with the Magnifier, which people need to see, and with Remote Desktop: it may be missing there | Not tried. **If the Magnifier hides it, the maintainer decides before the release:** the sign goes back into captures, or mirroring doesn't start while the Magnifier runs | 20 |
+| A click of the pen at the place of the sign, and whether the sign is really missing from the pictures (ADR 0016, "Chosen") | **Tried on 2026-12-30:** the sign is missing from the pictures, and the pen reaches "Stop". The small sign needed two taps; fixed since, and the fix isn't tried on an iPad | 20 |
+| Which causes end the capture and how soon: a lock, an administrator prompt, a change of mode, a full-screen program (ADR 0016, "Capture") | An administrator prompt and another resolution end it (2026-12-30). A full-screen program isn't tried, and a lock won't be. Every one ends mirroring, so this is about comfort, not safety | 20 |
+| The sign with the Magnifier, which people need to see, and with Remote Desktop: it may be missing there | **The Magnifier doesn't hide it** (2026-12-30): it shows when the enlarged part contains it. So the decision that was open here isn't needed. Only that one way of using the Magnifier was tried, and Remote Desktop wasn't | 20 |
 | A PC with two graphics cards, where the capture may fail | Not tried. It ends with a message and the pen goes on | Testers |
 | An altered iPad that is paired shows, drops and returns about once a second for as long as the yes holds (row 36 of the threat model) | **Known, and no cap now,** because an ordinary bad Wi-Fi would hit it. About 24 to 56 MB of buffers are made anew each time, by the code. **Not measured:** the program's memory, and whether the pen and Windows stay quick meanwhile. The attack test or a measurement of its own should look at it | 21, or a measurement |
 | How long mirroring may go on | Decided again on 2026-12-25: it ends 10 minutes after the pause, not 60 (decision 7). **Built on 2026-12-29** | 15 |
@@ -398,6 +398,34 @@ The app's core reads both codes, so no new kind of app is needed.
 
 **The second try, with mirroring (step 20), shows your real screen:** a release has no made-up pictures. So first close everything but an empty drawing, as in `agent/README.md`, "The first capture of the
 real screen", and say yes to it on that day (ADR 0016, step 4). Then that list, with the app in place of the page.
+
+#### What step 20 showed
+
+Tried by the maintainer on 2026-12-30, with a release build of `9ee788b` and the app's Build 11:
+
+| Tried | What came out |
+|---|---|
+| Pairing and a new start | Paired with a code. After a new start nothing was open for over a minute, and the iPad didn't connect. After "Connect iPad" it connected by itself, without a code |
+| The question and the picture | "Show my screen" was grey until the end of the warning. The picture came, and drawing was smooth. Dragging to the edges: nothing odd was reported |
+| Umbrapen's window and the sign | Neither was on the iPad |
+| Fast scrolling of dark text | Sharp after it stopped |
+| "Stop" in the sign | One click of the mouse stopped the picture. **With the Pencil it took two taps** on the small sign at the top right. Fixed since ([why](adr/0016-live-mirroring.md#chosen)); one tap with the fix is still to be tried |
+| The Magnifier | It doesn't hide the sign, which shows when the enlarged part contains it |
+| An administrator prompt | The picture went away and didn't come back by itself |
+| Another resolution | The picture ended, and the window asked for a restart before showing the screen again. With the first resolution back it worked without one. **Known, to be improved** |
+| "Add iPad" | The picture was gone before the code showed |
+| Ctrl+Alt+P | Picture and pen stopped at once. Pressed again, only the pen came back |
+| The iPad's Wi-Fi off and on | Connected again after 11 s, and the picture came back without a question |
+
+**Not tried, and never to be asked for: locking the PC.** Automatic tests show only how Umbrapen reacts to a made-up lock. How Windows
+behaves at a real one stays unverified: what an injected pen does on the lock screen, how fast the message comes, and whether a picture
+still goes out just before the end. The maintainer accepts that risk ([threat 30](threat-model.md)).
+
+The administrator prompt is a related case, because it also shows Windows' secure desktop, but no proof for the lock: the event log had
+"Windows took the picture away" and "pen off: locked" in the same second, and the pen was back 5 s later.
+
+**Not tried in this round, so still open:** a full-screen video, Remote Desktop, the browser on another device while the code shows, the
+Camera app on a made-up code, "Report a problem", crash reports, the film and the other measurements.
 
 Without an iPad, and in the automatic check: the core's test program reads a release code, pairs with the real listener and
 draws a stroke (`agent/tests/Network.Tests/SwiftCore`). It carries packets, not Apple's WebSocket, so only step 4 above tests that.
@@ -485,7 +513,7 @@ Tests first; each new test is seen to fail once. "Review" is the `security-revie
 | 17 | **Built on 2026-12-29. The core takes an offer from a release** and gets made-up pictures through `/mirror`. The core opens each packet and checks the picture's header and size; turning a JPEG into a picture on the screen is the app's own code, which step 20 tries | `agent/tests/Network.Tests/SwiftCore`; `scripts/check.sh` | The mirroring tests of the core and the agent, on the release's code (`check.sh swift`) | No |
 | 18 | **What ADR 0016 still owes:** no known test picture in a file, log or error; two drops within 10 s; the help text; lower quality on weak Wi-Fi, only if the pen's network time (p95) there rises by over 5 ms. **Built on 2026-12-29:** the two tests, which found no fault in the program, and the help text. The maintainer approved its words on that day. **Open:** linking it; lower quality, which waits for the measurement (part 3). Reviewed in step 19 | `agent/tests/App.Tests/Capture/NoPictureLeftTests.cs`, `NobodyWritesPicturesTests.cs`; `agent/tests/Network.Tests/MirrorSocketTests.Drops.cs`; [the help text](showing-your-screen.md) | They are the tests | Yes, for the tests about leaks |
 | 19 | **The security review of mirroring in a release,** all of 14 to 18 together, with rows 31 to 37 of the threat model and rule 7a of the reviewer. **Done on 2026-12-29, on the local commit `7314a2a`, since squashed into the one that added this row's result: no hole in the program,** two important mistakes in the help text (what to do about a lost iPad) and some minor points, all corrected on that day; the sign says "Picture paused" since. One thing is known and not limited: a paired iPad that shows, drops and returns once a second (part 3, and row 36). **Still open before anybody else gets the program:** see [below](#open-before-anybody-else-gets-mirroring) | — | What it finds gets a test first | **Yes, this is one** |
-| 20 | The maintainer tries mirroring with the app: the list of part 3 on a release, the figures and the film with a development build, which can be done any time before | `agent/README.md`, whose steps are written for the Safari page and need the app's words first | — | A result that ADR 0016 calls a reason to stop, stops the release |
+| 20 | The maintainer tries mirroring with the app: the list of part 3 on a release, the figures and the film with a development build, which can be done any time before. **The list was done in part on 2026-12-30** ([what came out](#what-step-20-showed)); the figures and the film are open | `agent/README.md`, whose steps are written for the Safari page and need the app's words first | — | A result that ADR 0016 calls a reason to stop, stops the release |
 | 21 | The attack test on the whole release, parts A and B, with `/mirror` (part 5). **Part A done on 2026-12-29:** it has the rows about `/mirror` and six more breaks, and [the whole round](own-network-check.md#the-round-with-mirror) passed on main commit `5cf2e31c`, after the review of step 19. It runs again if a later review changes the listener or `/mirror`. **Decided on 2026-12-29:** for the first release only, two or more addresses may keep the pictures away after a drop for as long as the attack lasts, and the pen for up to one minute; then a new yes is needed, right after the attack perhaps a second one (part 5). **Left:** part B | `agent/tests/Attack/` | The controls of part 5 | Results are looked at |
 
 The tests of `Core`, `Session`, `Network` and `App` pass as a release (2026-12-29), and `check.sh agent`, which is part of the full check, runs
@@ -496,9 +524,10 @@ them so, each with a number of tests that must run at least. The other test proj
 As of the review in step 19, compared with ADR 0016, 0020 and 0023. ADR 0020's condition 2, the three security reviews, is met,
 and [the tiles](adr/0023-pictures-in-tiles.md) (step 4) were fine by hand on an iPad on 2026-12-29, with a development build.
 
-- **Step 20, by hand:** the app and the real screen, on a release, with all of ADR 0016's steps by hand: what ends the capture (a lock, an
-  administrator prompt), the sign's place, a click of the pen on it, and that it is missing from the pictures. ADR 0023's step 4 is repeated with it.
-- **The Magnifier:** the maintainer decides if it hides the sign (part 3).
+- **Step 20, by hand:** most of it was fine on a release on 2026-12-30 ([what came out](#what-step-20-showed)). Left: one tap of the pen on
+  "Stop" with the fix, a full-screen video, the pause of 10 minutes, the app switcher and the locked iPad (ADR 0023, step 4), and the rest
+  that is named there. The maintainer is never asked to lock the PC; the risk is accepted, not tested.
+- **Another resolution** asks for a restart of Umbrapen before the screen can be shown again. Known, to be improved.
 - **Three measurements,** with a development build: opening a picture takes at most 4 ms (median), the pen's network time (p95) rises by at most
   5 ms, also on weak Wi-Fi, and at most 100 ms from the PC's light to the iPad's, on film. If the pen's time rises by more on weak Wi-Fi,
   lower picture quality is built first.
@@ -508,7 +537,7 @@ and [the tiles](adr/0023-pictures-in-tiles.md) (step 4) were fine by hand on an 
   the website.
 - **The other conditions of [ADR 0020](adr/0020-what-a-release-listens-for.md#before-anyone-else-gets-a-release):** the own-network check and ADR 0012's
   conditions 1 to 6, the fuzzer's long run, the Camera app tried on a made-up code, pairing and drawing with a release on the
-  maintainer's PC, the weekly look for fixes with the notices and one trial of shipping one, and the exact version of .NET.
+  maintainer's PC (done on 2026-12-30), the weekly look for fixes with the notices and one trial of shipping one, and the exact version of .NET.
 
 **Only the maintainer can:** subscribe to `dotnet/announcements`; say yes to showing their real screen, on the day (step 20); scan with the Camera app and the iPad; run the firewall script as administrator; part B with a second
 device; everything at Apple and at Microsoft; the yes at the end.

@@ -47,12 +47,14 @@ does the iPad's own Auto-Lock, which is often shorter than 10 minutes.
 - The table, 4,693 samples: Pencil to Windows 12 ms (median) and 25 ms (p95), off by up to 18.7 ms; Pencil to page 8 and
   20 ms; the PC's program under 0.1 ms. The page's figures are rounded up to the edge of a bucket.
 - Normal feels best and stays the default. "Half size" kept the pen inside its area.
-- **Not tried:** a real lock, sleep, administrator prompt or change of user (threat 30).
+- **Not tried:** a real lock, sleep or change of user (threat 30). An administrator prompt was, on 2026-12-30: it switched the
+  pen off.
 
 To build before the tools, each with its own security review:
 - **24:** The pen could press "Add iPad" and "Allow" in Umbrapen's own window (threat 28). **Built.**
-- **28:** Nothing detected that the PC is locked, so the pen didn't stop then (threat 30). **Built.** Left to do by
-  hand: the checks in threat 30's row, and how fast `WTS_SESSION_LOCK` arrives.
+- **28:** Nothing detected that the PC is locked, so the pen didn't stop then (threat 30). **Built.** Not
+  verified: the checks by hand in threat 30's row, and how fast `WTS_SESSION_LOCK` arrives. The maintainer accepted that
+  risk on 2026-12-30 and is never to be asked to lock the PC for a test.
 - **30:** The pen settings were saved on the window's thread, so a disk that hung also held up Pause and Ctrl+Alt+P.
   **Built, and gone on 2026-12-28** with the settings themselves: the PC saves none any more (ADR 0014, "The switches leave
   the PC").
