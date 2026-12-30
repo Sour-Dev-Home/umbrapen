@@ -23,7 +23,7 @@ internal static class IPadRole
     public static async Task<Note> PenAsync(string what)
     {
         using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var isOpen = await Http.OpensPenAsync(TestNetwork.Pc, TestNetwork.Port, patience.Token);
+        var isOpen = await Http.OpensPenAsync(TestNetwork.Pc, TestNetwork.PortOf(what), patience.Token);
         return new Note { What = what, Numbers = { ["ok"] = isOpen ? 1 : 0 } };
     }
 
@@ -45,12 +45,9 @@ internal static class IPadRole
             Numbers =
             {
                 ["page"] = page.Contains(Http.PageText, StringComparison.Ordinal) ? 1 : 0,
-                ["empty404"] = isEmpty && WithoutDate(page) == WithoutDate(missing) ? 1 : 0,
+                ["empty404"] = isEmpty && Http.WithoutDate(page) == Http.WithoutDate(missing) ? 1 : 0,
             },
         };
-
-        static string WithoutDate(string answer) => string.Join(
-            '\n', answer.Split('\n').Where(line => !line.StartsWith("Date: ", StringComparison.Ordinal)));
     }
 
     /// <summary>Pairs with the code's secret, and the user on the PC allows it.</summary>
@@ -171,7 +168,7 @@ internal static class IPadRole
     /// </summary>
     public static async Task<Note> WatchAsync(string what, int seconds)
     {
-        var port = what == "watch.timed" ? TestNetwork.TimedPort : TestNetwork.Port;
+        var port = TestNetwork.PortOf(what);
         var untilUs = Note.NowUs + (seconds * 1_000_000L);
         var (at, seen) = (new List<long>(), new List<long>());
         while (Note.NowUs < untilUs)
@@ -358,7 +355,8 @@ internal static class IPadRole
         }
     }
 
-    private static async Task<bool> TrySendAsync(PenSession session, ulong dueUs, ushort stroke)
+    /// <summary>One pen frame. False when the connection is over.</summary>
+    public static async Task<bool> TrySendAsync(PenSession session, ulong dueUs, ushort stroke)
     {
         var sample = new PenSample(
             dueUs, 0.5f, 0.5f, 0.5f, float.NaN, float.NaN, float.NaN, PenPhase.Move, default, 0);
@@ -389,7 +387,8 @@ internal static class IPadRole
         }
     }
 
-    private static bool IsOver(Exception failure) =>
+    /// <summary>Whether this only says that a connection is over or was refused.</summary>
+    public static bool IsOver(Exception failure) =>
         failure is WebSocketException or OperationCanceledException or IOException or SocketException
             or HttpRequestException or BrokenRuleException or InvalidOperationException or ObjectDisposedException;
 }

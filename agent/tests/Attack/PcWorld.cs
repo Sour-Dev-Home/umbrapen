@@ -21,10 +21,37 @@ internal sealed class PcWorld(Func<long>? now = null)
     public static readonly byte[] PairedId = [.. Enumerable.Repeat((byte)0xA, 16)];
     public static readonly byte[] PairedKey = [.. Enumerable.Repeat((byte)1, 32)];
 
+    // For the rows about /mirror, on ports of their own: the iPad, another one, one that is removed at the start, and the
+    // first one again after it was removed and paired anew.
+    public const byte First = 0xB1;
+    public const byte Second = 0xB2;
+    public const byte Gone = 0xB3;
+    public const byte Again = 0xB4;
+
     private readonly ConcurrentDictionary<string, byte[]> _keys = new() { [Convert.ToHexString(PairedId)] = PairedKey };
     private readonly ConcurrentQueue<(long DueUs, long DelayUs)> _frames = new();
     private long _input;
     private long _tooOld;
+    private int _stroke;
+
+    public static (byte[] Id, byte[] Key) KeyOf(byte who) =>
+        ([.. Enumerable.Repeat(who, 16)], [.. Enumerable.Repeat(who, 32)]);
+
+    public void Pair(byte who) => TryAdd(KeyOf(who).Id, KeyOf(who).Key, "iPad");
+
+    public void Forget(byte who) => _keys.TryRemove(Convert.ToHexString(KeyOf(who).Id), out _);
+
+    /// <summary>The stroke of the last frame that reached the pen.</summary>
+    public int Stroke => Volatile.Read(ref _stroke);
+
+    /// <summary>What the pen reaches: a monitor that doesn't exist, or null while nobody knows.</summary>
+    public MirrorScope? Reach
+    {
+        get => _isReachKnown ? MadeUpPictures.Monitor : null;
+        set => _isReachKnown = value is not null;
+    }
+
+    private volatile bool _isReachKnown = true;
 
     public Action<PairingRequest>? OnAsk { get; set; }
 
@@ -73,8 +100,10 @@ internal sealed class PcWorld(Func<long>? now = null)
     public void Handle(Message message, long nowUs, long? ageUs = null, Arrival arrival = default)
     {
         Interlocked.Increment(ref _input);
-        if (message is Message.PenFrame frame)
-            _frames.Enqueue(((long)frame.SentUs, nowUs - (long)frame.SentUs));
+        if (message is not Message.PenFrame frame)
+            return;
+        Volatile.Write(ref _stroke, frame.Stroke);
+        _frames.Enqueue(((long)frame.SentUs, nowUs - (long)frame.SentUs));
     }
 
     public void Skip(Message.PenFrame frame) => Interlocked.Increment(ref _tooOld);

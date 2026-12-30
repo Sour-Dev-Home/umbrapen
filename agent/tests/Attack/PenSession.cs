@@ -8,27 +8,24 @@ namespace Umbrapen.Attack;
 internal sealed class PenSession : IDisposable
 {
     private readonly SemaphoreSlim _sending = new(1);
-    private readonly ClientWebSocket _socket = new();
-    private readonly SocketsHttpHandler _handler = new() { UseProxy = false };
-    private readonly HttpMessageInvoker _invoker;
+    private readonly IPadSocket _socket = new();
     private readonly TestClient _client;
 
-    private PenSession(byte[] keyId, byte[] key, int port)
-    {
-        _client = new TestClient(keyId, key);
-        _invoker = new HttpMessageInvoker(_handler);
-        _socket.Options.SetRequestHeader("Origin", $"http://{TestNetwork.Pc}:{port}");
-    }
+    private PenSession(byte[] keyId, byte[] key) => _client = new TestClient(keyId, key);
+
+    /// <summary>
+    /// The iPad's clock is then the time of the PC's last ping, for a PC whose own clock doesn't go as fast as this one.
+    /// </summary>
+    public bool FollowsThePcsClock { get; init; }
 
     /// <summary>Opens the WebSocket and says nothing yet.</summary>
     public static async Task<PenSession> ConnectAsync(
-        byte[] keyId, byte[] key, CancellationToken cancel, int port = TestNetwork.Port)
+        byte[] keyId, byte[] key, CancellationToken cancel, int port = TestNetwork.Port, bool followsThePcsClock = false)
     {
-        var session = new PenSession(keyId, key, port);
+        var session = new PenSession(keyId, key) { FollowsThePcsClock = followsThePcsClock };
         try
         {
-            await session._socket.ConnectAsync(
-                new Uri($"ws://{TestNetwork.Pc}:{port}/pen"), session._invoker, cancel);
+            await session._socket.ConnectAsync("/pen", port, cancel);
             return session;
         }
         catch
@@ -60,9 +57,13 @@ internal sealed class PenSession : IDisposable
     }
 
     /// <summary>All of it, for the iPad that is paired.</summary>
-    public static async Task<PenSession> OpenAsync(CancellationToken cancel, int port = TestNetwork.Port)
+    public static Task<PenSession> OpenAsync(CancellationToken cancel, int port = TestNetwork.Port) =>
+        OpenAsync((PcWorld.PairedId, PcWorld.PairedKey), port, followsThePcsClock: false, cancel);
+
+    public static async Task<PenSession> OpenAsync(
+        (byte[] Id, byte[] Key) who, int port, bool followsThePcsClock, CancellationToken cancel)
     {
-        var session = await ConnectAsync(PcWorld.PairedId, PcWorld.PairedKey, cancel, port);
+        var session = await ConnectAsync(who.Id, who.Key, cancel, port, followsThePcsClock);
         try
         {
             await session.BeginAsync(cancel);
@@ -80,7 +81,7 @@ internal sealed class PenSession : IDisposable
         await _sending.WaitAsync(cancel);
         try
         {
-            await _socket.SendAsync(_client.Seal(create), WebSocketMessageType.Binary, true, cancel);
+            await _socket.Socket.SendAsync(_client.Seal(create), WebSocketMessageType.Binary, true, cancel);
         }
         finally
         {
@@ -90,16 +91,19 @@ internal sealed class PenSession : IDisposable
 
     /// <summary>A packet that this session doesn't seal.</summary>
     public async Task SendRawAsync(byte[] packet, CancellationToken cancel) =>
-        await _socket.SendAsync(packet, WebSocketMessageType.Binary, true, cancel);
+        await _socket.Socket.SendAsync(packet, WebSocketMessageType.Binary, true, cancel);
 
     /// <summary>The PC's next message. A ping is answered first.</summary>
     /// <exception cref="WebSocketException">The connection is over.</exception>
     public async Task<Message?> ReceiveAsync(CancellationToken cancel)
     {
         var message = _client.Open(await ReceiveRawAsync(cancel));
-        var nowUs = (ulong)Note.NowUs;
         if (message is Message.Ping ping)
+        {
+            var nowUs = FollowsThePcsClock ? ping.SentUs : (ulong)Note.NowUs;
             await SendAsync(seq => new Message.Pong(seq, ping.SentUs, nowUs, nowUs), cancel);
+        }
+
         return message;
     }
 
@@ -107,14 +111,15 @@ internal sealed class PenSession : IDisposable
     public async Task LeaveAsync(CancellationToken cancel)
     {
         await SendAsync(seq => new Message.Bye(seq, 1), cancel);
-        await _socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cancel);
+        await _socket.Socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cancel);
     }
+
+    /// <summary>Is gone without a word, as after a lost connection.</summary>
+    public void Drop() => _socket.Socket.Abort();
 
     public void Dispose()
     {
         _socket.Dispose();
-        _invoker.Dispose();
-        _handler.Dispose();
         _client.Dispose();
         _sending.Dispose();
     }
@@ -122,9 +127,7 @@ internal sealed class PenSession : IDisposable
     private async Task<byte[]> ReceiveRawAsync(CancellationToken cancel)
     {
         var buffer = new byte[2000];
-        var result = await _socket.ReceiveAsync(new ArraySegment<byte>(buffer), cancel);
-        return result.MessageType == WebSocketMessageType.Close
-            ? throw new WebSocketException("The PC closed the connection.")
-            : buffer[..result.Count];
+        var length = await _socket.ReceiveAsync(buffer, cancel);
+        return length > 0 ? buffer[..length] : throw new WebSocketException("The PC closed the connection.");
     }
 }

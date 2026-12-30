@@ -37,12 +37,16 @@ internal sealed partial class Judge
     private readonly bool _isRelease;
 
     /// <summary>What a round says at its end. Also who was kept out, because that alone doesn't miss a row.</summary>
-    public static string LastLine(List<Row> rows, bool isShort)
+    public static string LastLine(List<Row> rows, bool isShort, bool isOnlyMirror = false)
     {
         var said = rows.TrueForAll(row => row.Verdict == Verdict.Passed) ? "every row passed" : "not passed";
-        var keptOut = rows.Where(row => row.Seen.Contains(KeptOut, StringComparison.Ordinal)).Select(row => row.Name).ToList();
-        return (isShort ? "SHORT ROUND, NOT A RESULT: " : "RESULT: ") + said
-            + (keptOut.Count == 0 ? "" : $", but {KeptOut}: {string.Join(", ", keptOut)}");
+        foreach (var what in new[] { KeptOut, PicturesKeptOut })
+        {
+            var keptOut = rows.Where(row => row.Seen.Contains(what, StringComparison.Ordinal)).Select(row => row.Name).ToList();
+            said += keptOut.Count == 0 ? "" : $", but {what}: {string.Join(", ", keptOut)}";
+        }
+
+        return (isShort ? "SHORT ROUND, NOT A RESULT: " : isOnlyMirror ? "ONLY /mirror, NOT A RESULT: " : "RESULT: ") + said;
     }
 
     private (Verdict, string) RightBuild()
@@ -80,7 +84,7 @@ internal sealed partial class Judge
             .Select(join => (join.Began + join.Took - Math.Max(to, join.Began)) / MsUs)
             .DefaultIfEmpty(double.PositiveInfinity).First();
 
-        var isMissed = late * 100 > during.Count || Number("draw." + kind, "stayed") != 1 || Number("open." + kind, "ok") != 1
+        var isMissed = late > 0 || Number("draw." + kind, "stayed") != 1 || Number("open." + kind, "ok") != 1
             || Number($"pc.{kind}.after", "broken") != 0 || Number($"pc.{kind}.after", "isOpen") != 1
             || afterMs > (isOne ? JoinWithinMs : AfterSilenceMs) || (isOne && longestMs > JoinWithinMs);
 

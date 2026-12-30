@@ -27,6 +27,18 @@ internal static class TestNetwork
     /// <summary>Another one, whose look at the network takes too long once.</summary>
     public const int SlowPort = 40005;
 
+    /// <summary>One that shows an iPad made-up pictures. The rows about <c>/mirror</c> have ports of their own.</summary>
+    public const int MirrorPort = 40006;
+
+    /// <summary>The same, for others behind the iPad's own address.</summary>
+    public const int MirrorOwnPort = 40007;
+
+    /// <summary>The same, whose look at the network takes too long once.</summary>
+    public const int MirrorSlowPort = 40008;
+
+    /// <summary>The same, on a fast clock, for an iPad that is left alone.</summary>
+    public const int MirrorTimedPort = 40009;
+
     public const int PrefixBits = 24;
 
     public static readonly IPAddress Pc = IPAddress.Parse("198.18.1.10");
@@ -54,6 +66,19 @@ internal static class TestNetwork
         "stranger3" => Stranger3,
         _ => throw new ArgumentException("No such device at home.", nameof(role)),
     };
+
+    /// <summary>Which of the PC's ports a step is about, by its name.</summary>
+    public static int PortOf(string what)
+    {
+        return Has("mirror-own") ? MirrorOwnPort
+            : Has("mirror-slow") ? MirrorSlowPort
+            : Has("mirror-timed") ? MirrorTimedPort
+            : Has("mirror") ? MirrorPort
+            : Has("timed") ? TimedPort
+            : Port;
+
+        bool Has(string part) => what.Contains(part, StringComparison.Ordinal);
+    }
 
     /// <summary>Whether an address lies in one of the test's three networks.</summary>
     public static bool Contains(IPAddress address) =>

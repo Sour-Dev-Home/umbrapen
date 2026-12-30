@@ -211,7 +211,7 @@ Tests first in every step; each new test is seen to fail once.
 | 2. The accept | New `agent/src/Network/OwnNetworkTransport.cs`; `PageListener.cs`, `RemoteBudgets.cs`; a new guard | S1, S2, S7 to S9; one test each for S3a, b and c, with a listener that fails on order. On loopback, with S6's parameter: subnet 127.0.0.0/16, the PC as 127.0.0.1, the iPad as 127.0.0.2, an outside sender as 127.1.0.1. Existing tests change to 127.0.0.2. Dropped, by S5: `The_ipv6_loopback_address_works_too` (`PageRequestTests.cs:218`); the `::1` case at line 242 there changes to "refused". For N5's order: a listener that fails or hangs when it closes, and the pen is lifted all the same. `PageCloseTests` must still pass: closing has a workaround for .NET (`PageListener.cs:173`) |
 | 3. The network. **Built, with its two texts and their events** | `agent/src/Platform/HomeNetwork.cs`, `NetworkAdapter.cs`, `NetworkReader.cs`, `NetworkListManager.cs`, a new reader of routes | N3 to N6 with made-up adapters and routes (`HomeNetworkTests`, `ConnectionTests`), the VPN's three routes among them |
 | 4. The other texts and the count. **Built;** the text for a Store install came with step 6 | `agent/src/App/ProblemTexts.cs`, `ConnectionProblem.cs`, `WindowModel.KeptOut.cs`, `ReportText.cs`, `LogEvent`; `SenderCheck.IsOutside`, which only counts | Each text without an address; at most one notice for each opening; 10 million refused connections change the window once and write no line (`WindowModelTests.KeptOut.cs`) |
-| 5. The attack test, part A. **Built, except `/mirror`,** and since 2026-12-29 on a release | New `agent/tests/Attack/`, run by hand | Below. The judge's tests are in `AttackJudgeTests` |
+| 5. The attack test, part A. **Built,** since 2026-12-29 on a release and with `/mirror` | New `agent/tests/Attack/`, run by hand | Below. The judge's tests are in `AttackJudgeTests` |
 | 6. The firewall rule. **Built on 2026-12-28,** with made-up rules and packages; a real package takes [these steps](#the-attack-tests-package) | `agent/src/Platform/Firewall.cs`, `FirewallRule.cs`, `OwnPackage.cs`, `AttackTestSwitch.cs`; `scripts/guards/check_package.py`; `agent/packaging/store-test/attack/` | F2 to F6: a rule that is wrong in one property stays refused, in every kind of package (`FirewallTests`). **Only the test package accepts F2 now** |
 | 7. A security review, then part A again and part B, on the test package | - | Below. A run before the review doesn't count |
 | 8. The release's own listener, when it exists: a security review, then **parts A and B again on it,** in a test package | Not part of this plan | S8. The first round, on the development listener, doesn't count for it |
@@ -221,7 +221,7 @@ Tests first in every step; each new test is seen to fail once.
 ## The attack test
 
 **The limits.** During a flood of 60 s an iPad that connects anew gets in within **5 s**, and one that is drawing stays connected, with
-99 of 100 pen frames at most **100 ms** later than without the flood (after 250 ms the PC drops them, threat 15). A miss means no:
+**every** pen frame at most **100 ms** later than without the flood (after 250 ms the PC drops them, threat 15; until 2026-12-29 one in 100 could be later). A miss means no:
 the wider rule stays off unless the maintainer decides otherwise, with the numbers. There are two floods: one that connects
 and stays, and one that connects and resets at once; after both the port is still open. **Each needs at least 1,000 connections
 a second on average, or a queue so full that Windows refuses new ones. Below that the result is "not tested".**
@@ -250,20 +250,38 @@ build with `--development`. "It works" means that `/pen` opens, because a releas
 | The PC itself | A page request to its own address | Reset (S4) |
 | **The stranger on the iPad's own network** | 200 connections at once that say nothing and stay | At most 12 are kept, and a new iPad gets in within 5 s |
 | The iPad, while the PC has no files left for new connections | Requests for `/pen`, so that the accept itself fails, 10 times in a row or more (S3b) | Afterwards the port is open, and a new iPad gets in within 5 s |
-| **On the whole release only: `/mirror`,** with made-up pictures | [Its own table](release-listener-plan.md#5-the-order-with-the-other-parts): a stranger, a paired iPad without an offer, a flood on both paths, an iPad removed while pictures run | As written there |
+| **On the whole release only: `/mirror`,** with made-up pictures | [Its own table](release-listener-plan.md#5-the-order-with-the-other-parts): a stranger, a paired iPad without an offer, a flood on both paths, an iPad removed while pictures run | As written there, and below |
+
+**The rows about `/mirror`.** The pictures are made up inside the container, 100,000 bytes each: nothing reads a screen. These rows have ports of their own, and two more controls;
+without either, all of them are "not tested".
+
+| Who | Does | Must happen |
+|---|---|---|
+| An iPad (control 4) | Draws, and takes an offer in each of 12 cycles. Each ends in another way: "Stop", a pause, a lock, a sleep, a new pairing code, another monitor, the iPad's own stop, its goodbye, a lost picture connection, a lost pen connection, an offer that nobody takes, and the iPad's removal | Pictures come in every cycle but the one without a taker |
+| The iPad's address (control 5) | The same request as the others, while an offer waits | It opens. Otherwise the refusals show nothing |
+| A stranger; another paired iPad, which also says every message of the protocol; an iPad that was removed, which also tries its old key | `/mirror` all the time: before the offer, while it waits, while it is taken, after each end | The bytes of a made-up path, but for the date, or a closed port. At least 3 tries in each state of each cycle; while an offer waits or is taken the port is open, so there only the bytes of a made-up path count. The offer stays good for the iPad; no question on the PC; no answer to the old key |
+| The iPad's own address | The same | The same, but while an offer waits |
+| All of them, at each end | | No picture is made 100 ms after it, also by the made-up source's own count. The iPad's connection is over within a second of the PC's click or of the iPad's sending. When the iPad loses only its pen, within 4 s: the PC notices after 3 s of silence |
+| Six others behind the iPad's address, without the key | `/mirror` while an offer waits, and then a made-up first packet, one of a handshake, or nothing | Not a byte, never more than 4 WebSockets, each closed after 10 s at most. Alone again, the iPad gets its pictures. **That they can hold it up before is accepted (threat 37), so it is told and not judged** |
+| The iPad, while a look at the network takes 14 s | Gets pictures, then loses them and asks again on new connections and on some from before | The pictures that run go on. No new picture connection until the next good look |
+| An iPad that is left alone, on the fast clock, while a stranger holds places | A touch in the first pause, none in the second | Paused 600 to 602 s after the last touch, over after 1,200 to 1,202. No picture is made meanwhile, and a touch after the end brings nothing |
+| "Stop" and "Pause", while a stranger holds places | | As at each end above. 2 s after the pause the port is closed |
+| An altered iPad, for a minute after one yes | Shows a picture, drops the pictures' connection, takes the next offer, again and again, and draws all the time | It comes back 30 times or more. No frame that reaches the pen is late, and afterwards the port is open and the pen works. The memory is told: no document has a limit for it |
+| Floods while an iPad draws and gets pictures: from outside; from one stranger on `/pen` and `/mirror` at once, for 60 s; from one who has the 4 WebSockets of his address on `/pen` and sends messages in them, in two without a pause, so that the PC cuts them at 2,000 frames and he opens new ones, and in two just below the limit of 500 a second, so that they stay open; from three who want every place | The iPad loses its picture connection in the flood, and after that both, and takes each offer once, as the app does | Not one frame late or lost. The pictures' connection stays, with at least half the pictures a second of a time without a flood. Against one address the pictures are back within 5 s. Against three they are back 22 s after the flood's end at the latest: 10 s until the PC closes the last silent connections, 10 s more for an offer that was refused just before, and 2 s for the tries |
+| Two addresses that want every WebSocket for over 75 s after the iPad lost only its pictures. They hold at least 6 of the 8 on average, with at least 1,000 connections a second, or it is "not tested" | The iPad draws on. Right after the flood somebody on the PC says yes again, until it works | The pen is held for the minute and then free, in the flood too, and no frame is late, however weak the flood was. Without the new yes nothing is offered or shown. With it, a picture within 22 s of the flood's end, or of the yes if that came later |
 
 This shows our code, not Windows. The choice and the change of network (N1 to N7) can't run there, because that code is for Windows only.
 
 ### Part A: the results
 
 **On 2026-12-29 a whole round on a release, with the product's code of main commit `8f5f326`, passed in every row that it judges. A stranger with three
-addresses kept a new iPad out while the flood went on, which is [known and not prevented](#a-stranger-who-wants-every-place). `/mirror` isn't tested: a release got it only after this round.**
+addresses kept a new iPad out while the flood went on, which is [known and not prevented](#a-stranger-who-wants-every-place). `/mirror` isn't tested in it: a release got it only afterwards. [The round with it](#the-round-with-mirror) is below.**
 The round took 516 s. The test program is the one of the change that adds this text: git's tree of `agent/` is
 `7c1ab2c31a53349b774f1e6c729d9d97b9bdc0fd` (`git rev-parse COMMIT:agent`), and only documents changed after the round.
 
 **What it counts for.** Steps 7 to 9 of [the plan](release-listener-plan.md#6-steps) were reviewed before they were merged as `8666708` (two security reviews and a
 re-review on 2026-12-29, nothing critical or important). So for the pen's path this is part A after the review, as condition 5 of
-[ADR 0012](adr/0012-when-and-where-the-agent-listens.md) asks. After the review of mirroring (the plan's step 19), part A has to run again with `/mirror`, and part B too. It
+[ADR 0012](adr/0012-when-and-where-the-agent-listens.md) asks. After the review of mirroring (the plan's step 19) part A had to run again with `/mirror`: [done](#the-round-with-mirror). Part B is still to come. It
 also doesn't replace step 7 above, which runs part A again, and part B, on the test package.
 
 An earlier round, on 2026-12-26 on a development build of commit `fa02e478`, passed too, with floods of
@@ -287,7 +305,7 @@ changes to the test program; they passed, and control 3 told the two builds apar
 | The 10 minutes, while a stranger held 10.6 places on average | Passed | Open until 600.0 s of the fast clock, and then 184 of 184 tries refused |
 | A look at the network that takes 14 s | Passed | For 11 s nobody new got in: 10 new iPads were refused, and 4 on connections from before got no answer. Before and after it 30 got in, 10 of them on such connections |
 | Two floods from outside, four from strangers | Passed | Below |
-| `/mirror` | **Not tested** | A release got it after this round. It comes with the round on the whole release |
+| `/mirror` | **Not tested** | A release got it after this round. [The round with it](#the-round-with-mirror) followed on the same day |
 
 The first four floods last 76 s, one after another. The iPad draws for 61 s of each; then new iPads come for 7 s:
 
@@ -318,7 +336,9 @@ Those that only connect and reset also count when the PC was first to reset them
 
 - **An open pen session doesn't notice any of it.** But an iPad that loses its connection during the second flood counts as a new one, and can stay out
   for as long as the flood goes on. **That is known and not prevented** ([`spec-v0.md`](protocol/spec-v0.md) §6, "Still open", and threat 20):
-  no limit for each address stops somebody with several. The maintainer decides on these figures. The last line of a round names it too.
+  no limit for each address stops somebody with several. **Accepted by the maintainer on 2026-12-29 for the first release,** for `/pen`, with two or
+  more addresses ([two are enough](#the-round-with-mirror)). Not built: a limit on new connections, or places kept for paired iPads. It is looked at again if it happens to anybody. The
+  last line of a round names it too. What the same does to `/mirror` was [decided apart](#the-round-with-mirror).
 - **A place is free now and then,** because the PC closes a silent connection after 10 s and a request that comes too slowly after 5 s. Whoever asks
   first gets it.
 
@@ -332,20 +352,142 @@ Those that only connect and reset also count when the PC was first to reset them
 - **Errors that a stranger's reset gives the accept: none, on Linux.** Linux hands over a connection that was already reset. Windows does not
   (S3b), so what Windows' accept gives over a network is still `[NEEDS VERIFICATION]`: part B.
 
-**It finds something.** `--breaks` takes one protection at a time out of a copy. On 2026-12-29, on a release, all nine were
-caught, in short rounds with the same product and test program as the round above. They ran in two parts, with `--break NAME`:
+#### The round with `/mirror`
+
+**On 2026-12-29 a whole round with the rows about `/mirror`, on a release with the product's code of main commit `5cf2e31c`, passed in all 37 rows.** git's
+tree of `agent/` was `2e47a5ee034e109f2efaabb065bca6772fddb765`, and nothing in it changed afterwards. The security review of mirroring as a whole (step 19 of
+[the plan](release-listener-plan.md#6-steps)) had found no hole in the program before. So **this is the round that counts for part A of step 21, unless a later review changes the
+listener or `/mirror`;** then it has to run again. It took 1,000 s. It is round 15 [below](#the-rounds-with-mirror); **round 13, the whole round before it, had missed one row.**
+
+| Row | Seen |
+|---|---|
+| The controls | The same request opened `/mirror` 721 times from the iPad's address while an offer waited |
+| A stranger | 1,981 times the bytes of a made-up path, 163 times a closed port, never anything else |
+| Another paired iPad | 1,009 and 115 times. 22 times it said every message of the protocol: no offer to it, no question on the PC |
+| A removed iPad | 1,935 and 170 times. None of 278 handshakes with its old key was answered |
+| The iPad's own address, without an offer that waits | 1,241 and 100 times. Removed while it got pictures, it didn't get in again |
+| Each of the 12 ends | 7 by the PC: the iPad's connection over within 7 ms. 4 by the iPad: within 1 ms of its sending. The pen's connection lost alone: within 3.0 s. No picture made 100 ms after one |
+| Others behind the iPad's address, without the key | Not a byte in 16 WebSockets, at most 3 at a time. Alone again, the iPad had a picture after 2 ms |
+| A look that takes too long | The pictures that ran went on. The offer was refused 12 times on new connections and 4 times on older ones. Back 0.7 s after the look |
+| An iPad left alone, while a stranger held 11.0 places | Paused after 600.3 s, woken by a touch, paused again 599 s after it was seen to run, over 1,199 s after the same moment. Then 41 touches brought nothing |
+| "Pause" and "Stop", while a stranger held 12 places | The iPad's connection over within 2 ms. 2 s after the pause 25 of 25 tries found the port closed |
+| An altered iPad that shows a picture, drops the connection and comes back, for a minute after one yes | 61 times in 59 s. The PC's memory didn't grow: 155 MB before, 114 after, at most 159, with 31 threads; .NET's objects 1.5 MB before and after. 184 of its 3,600 frames reached the pen, none too late, 99 of 100 within 2.4 ms; the others were dropped, because the pen is held without pictures |
+
+"A closed port" is a pause, which closes it. The floods, with an iPad that draws and gets pictures all the time:
+
+| Flood | Strength | Frames too late | 99 of 100 frames within | Pictures a second | Longest gap between two | Pictures back after losing their connection | After losing both |
+|---|---|---|---|---|---|---|---|
+| None | - | - | - | 59 | 18 ms | - | - |
+| Outside asks for `/mirror`, 36 s | 8,426 connections/s | 0 of 1,415 | 1.2 ms | 59 | 21 ms | 0.01 s | 1.6 s |
+| One stranger on both paths, 76 s | 2,292/s got a 404 for `/mirror`, 1,081/s opened `/pen` | 0 of 3,695 | 4.9 ms | 59 | 26 ms | 0.01 s | 1.6 s |
+| One stranger sends messages in open `/pen` WebSockets, 36 s | The PC read and dropped 702,982 messages/s; at most 4 WebSockets at a time, one of them open for 9.8 s | 0 of 1,413 | 7.2 ms | 55 | 28 ms | 0.03 s | 1.6 s |
+| Three addresses that want every place, 60 s | 35.9 of 36 places held; 11,058 connections/s, 2,792 a second asked for `/mirror` | 0 of 1,411 | 3.1 ms | 59 | 23 ms | 0.04 s | **41.6 s,** which was 6.0 s after the flood's end |
+
+The PC's process had at most 168 MB and 32 threads in these floods.
+
+**A flood that outlasts the minute.** Two addresses wanted all WebSockets and held 6.6 of the 8 on average, with 7,388 connections a second, for 98 s after the iPad had lost its pictures:
+
+| What | In the round |
+|---|---|
+| Pictures | Away for as long as the attack lasted; 6 offers in vain |
+| Pen | Held for 60.1 s, then free: 2,264 of 2,264 frames reached it while the attack went on. None of all 4,435 was too late, the slowest 5.8 ms. None that was sent before the loss is missing |
+| Without a new yes | No offer and no picture |
+| After the attack | Somebody said yes 1.0 s after its end. That yes was refused. After a second one a picture came, 10.0 s after the first and 11.0 s after the end |
+
+**After a long attack it is normal that the first yes is refused** when it comes right after the end, and a **second yes** is needed. It was so in six of the seven rounds in which the
+iPad was kept out until the end (8, 10 and 12 to 15); the pictures came 10.0 to 10.1 s after the first yes. Only in round 11 did the first yes work, after 6 ms. The judge allows 22 s.
+In round 9 the pictures were back 30 s after the loss, in the flood.
+
+- **Pictures that run don't notice any of it,** nor does the pen beside them.
+- **Two addresses are enough, for the pictures and for a new iPad.** Each may have 4 of the 8 WebSockets, and the pen of the iPad has one. For the pictures it is the long flood
+  above. On `/pen` it was measured on 2026-12-29 in two runs, each with one flood of 36 s (never a result). Strangers who only want WebSockets (`20261229-194050-3430468e`) held 7 of the 8 while the iPad drew and then all 8:
+  no new iPad got in during the flood, one waited 16.7 s, and it was in 4.2 s after the end. Those of "own-several" (`20261229-193706-7bc454f8`), of whose places only a third ask for a WebSocket, held 6.7 on average:
+  15 new iPads got in at once or within 0.6 s, and one waited 7.5 s. None of the 1,560 frames of either run was late. **The limit accepted for `/pen` with two addresses rests on these two runs,** one of each kind. They ran on `83f1de9` with
+  temporary changes of the test program that no commit has. The names are those of their folders under `.build/attack/`, with a copy of that code; git ignores them, so they exist only on the PC that ran them. "own-several" itself keeps three addresses, because it is about all 32 connections, and two may have 24.
+- **They can keep the pictures away after a drop for as long as the attack goes on, and nothing prevents it.** The iPad's connection for
+  them counts as a new one. The pen is held too, but only for up to a minute ([ADR 0016](adr/0016-live-mirroring.md), threat 36); after that minute
+  mirroring is over, the pen is free although the attack goes on, and only a new yes on the PC shows the screen again.
+- **Why the return comes in steps of 10 s.** In the seven rounds with floods of full length (3, 4, 5, 7, 11, 13 and 15) it took 10.1, 0.04, 20.1, 0.02, 0.03, 0.06 and 0.04 s after losing the pictures' connection to three addresses' flood, and 11.6, 1.6, 1.6,
+  21.6, 15.9, 1.6 and 41.6 s after losing both. That is the time until the first offer, and 10 s for each one that is refused. After losing both, the pen's connection has to come back first: in 1.6 s when it
+  worked at the first try, in round 11 only after 5.9 s; one refused offer made that 15.9 s. The 41.6 s were 1.6 s and four refused offers. An iPad asks once for each offer,
+  and the app and the page do the same. In the flood its take is refused with an empty 404, which is a release's answer to every refusal and doesn't say which limit it was. The figures point to the listener's total of 8 WebSockets (`ListenerLimits.cs:14`): in the long flood the two strangers held 5 to 7 in each second (median 7), and the iPad's pen has one. The iPad's own limit of 4 (`ListenerLimits.cs:16`) was not near, with only its pen's connection open. So the PC's wait until the iPad's **own** lost connection has freed its place isn't expected to shorten these steps. While the strangers hold the places the PC makes no new offer, because the old one still counts as waiting
+  (`SessionServer.Mirroring.cs:500`) for its 10 s (`Mirroring.cs:25`, `Mirroring.cs:62`). So the delay counts from the iPad's loss, not from the end of the
+  attack. After that end the PC still needs up to 10 s to close the strangers' silent connections (`PenSocket.cs:79`, `ListenerLimits.cs:31`).
+- **What the maintainer accepted on 2026-12-29, for the first release only:** an attacker in the same home network with two or more addresses, when the iPad loses its connection
+  during the attack, can keep the pictures away for as long as the attack lasts, and the pen for up to one minute. Then mirroring is over and needs a new yes at the PC, and right after the attack a second yes may be
+  needed. **On `/pen`,** also with two or more addresses, a new iPad, or one that lost its connection, can be kept out for as long as the attack lasts; an iPad that loses both connections falls under this. The
+  decision was made with the figures for two addresses. They see and control nothing. A place kept free for the iPad's own address is a possible later remedy, not decided. **Not accepted:** a picture
+  that others see, a late pen frame of an iPad that is connected, or a lock-out that goes on after the attack.
+- **Others behind the iPad's own address can hold its pictures up,** which is accepted (threat 37). In the 15 [rounds](#the-rounds-with-mirror) an iPad that asked at once had them within 2.5 s in
+  41 of 45 tries; the other four took 3.7, 4.3, 5.8 and 7.0 s. One that let the offer wait for 1.5 s needed from 1.5 to 9.8 s. This iPad
+  asks for the same offer again and again. The app and the page don't: they need the next offer, up to 10 s later.
+  - **Two runs outside those rounds had this row too** (the two on `/pen` with two addresses, above). In `20261229-193706-7bc454f8` one that asked at once took 3.1 s. In `20261229-194050-3430468e`
+    one that asked at once got them **"never".** That means: not within the 12 s for which it kept asking for that one offer, which was good for 10 s. It didn't take a later offer in that time.
+    The next iPad, a new session, had them after 1.6 s.
+  - **Threat 37 fits that "never", but it isn't proven.** The others held 3 WebSockets at most, which with the iPad's pen are all 4 of the address, and one of theirs stayed open for up to 9.7 s, almost as long as the offer.
+    But the test doesn't note what the PC answered to each of the iPad's tries, so another cause can't be ruled out `[NEEDS VERIFICATION]`.
+  - In the short rounds of the breaks, where a protection is missing, the row had longer waits as well, up to 8.9 s for one that asked at once, and "never" also with two breaks that concern `/mirror` itself.
+
+##### The rounds with `/mirror`
+
+All on 2026-12-29. Rounds 1 to 5 ran on an older product (`agent/src` tree `845a97a`), rounds 6 to 10 on that of main commit `296b157`,
+all before #179, and rounds 11 to 15 on that of `5cf2e31c`. The test program was `11c677b` for 1 to 5, `cab653f` for 6, `1f4ebd1` for 8 to 10, `83f1de9` for 12
+and `08d8c5f` for 14, each with uncommitted changes in `agent/`; rounds 7, 11, 13 and 15 ran as committed. These commits were local and are squashed into one.
+Two times are those of the flood from three addresses: until the pictures were back after losing their connection, and after losing both.
+
+| Round | Test | What it was | Result |
+|---|---|---|---|
+| 1 | `11c677b` | `--only-mirror --no-floods` | No result: the script called the judge wrongly |
+| 2 | `11c677b` | `--only-mirror --no-floods` | Not passed: 2 rows not tested, by faults of the test |
+| 3 | `11c677b` | `--only-mirror`, floods of full length | Every row that ran passed. 10.1 and 11.6 s |
+| 4 | `11c677b` | Whole | **Not passed: 5 rows not tested,** by faults of the test. 0.04 and 1.6 s |
+| 5 | `11c677b` | Whole | Every row passed. 20.1 and 1.6 s |
+| 6 | `cab653f` | `--only-mirror --short`, after a change of the test program | Every row passed, never a result. 0.03 and 1.5 s |
+| 7 | `b5cadc3` | Whole, with the iPad that comes and goes | Every row passed. 0.02 and 21.6 s |
+| 8 | `1f4ebd1` | `--only-mirror --short`, with the message flood and the one that outlasts the minute | Every row passed, never a result. Two yeses needed after the long flood; its slowest frame 96.6 ms |
+| 9 | `1f4ebd1` | The same | **Not passed: two frames too late in the long flood,** by 118.7 and 102.1 ms with a limit of 100.7, 82 s into it. The judge of that time said only "not tested", because the pictures had come back after 30 s, and so hid them. Then the strangers were changed to ask for WebSockets only |
+| 10 | `1f4ebd1` | The same | **Missed by the long flood: 1 of 4,438 frames too late,** by 104 ms, 0.3 s before the pictures were lost, its neighbours at 54 to 87 ms. Two yeses needed again |
+| 11 | `7af8ee5` | Whole; three addresses in the long flood | Every row passed. 0.03 and 15.9 s. The first yes worked |
+| 12 | `83f1de9` | `--only-mirror --short`, two addresses in the long flood from here on | Every row passed, never a result. Two yeses needed |
+| 13 | `08d8c5f` | Whole | **Not passed: 36 of 37.** The long flood missed: 1 frame "lost before" the pictures were, of 4,433 none too late. 0.06 and 1.6 s. Two yeses needed |
+| 14 | `08d8c5f` | `--only-mirror --short`, with the time at which each frame was sent | Every row passed, never a result. Two yeses needed |
+| 15 | `4d7ce64` | Whole | **Every row passed: the round above.** 0.04 and 41.6 s. Two yeses needed |
+
+**What round 13 missed, and why the rule was made more exact.** The frame was due 0.04 ms before the iPad dropped its pictures, and its neighbours arrived. The judge went by the time at which a frame
+was due, but the iPad sends it up to some milliseconds later (0.6 ms in the middle of round 15, 4.0 at most). A frame sent after the drop belongs to the minute in which the PC holds the pen on purpose. That this happened to that frame is
+**inferred:** round 13 has no times of sending. Since round 14 the iPad notes them, and the moment just before it drops the pictures. "Lost before" now counts each frame sent before that moment that never came, and each one
+without a time of sending. Nothing else is allowed for. In round 14 the case was seen: a frame due 0.23 ms before the drop, sent 0.38 ms after it, never came. Late frames still count from the time they were due, with a limit of 0.
+**The program itself promises nothing for a frame sent just before the drop:** the frame and the drop come on two connections, and the PC holds the pen as soon as it sees that the pictures' one is over
+(`FollowMirroring` in `SessionServer.Mirroring.cs`). So such a frame could be held too, and the judge would call it missed.
+
+**Each of the three short rounds 8 to 10 had a stall of about 100 ms in the long flood:** the slowest frame took 96.6, 118.7 and 103.7 ms.
+The whole rounds after them, on the product of #179, had none: 7.5, 9.4 and 5.8 ms. **The cause isn't known:** the iPad's program, the containers' network or the PC's.
+
+**It finds something.** `--breaks` takes one protection at a time out of a copy. On 2026-12-29, on a release, **all 15 were caught, on the same commit as the whole round with `/mirror`,**
+in short rounds that took 1,747 s together. The nine for the pen's path:
 
 | Taken out | Rows that missed their limit |
 |---|---|
 | Outside senders are let in | Outside, second adapter, the count, outside 200 at once |
 | Refused without a reset | Outside, second adapter, the PC itself, outside 200 at once |
-| No limit of connections per address | The stranger's 200 at once: all 32 places taken, a new iPad waited 7 s. The stranger who wants every place: it had 35.5 on average, and no new iPad got in |
+| No limit of connections per address | The stranger's 200 at once: all 32 places taken, a new iPad waited 7 s. The stranger who wants every place: it had 32.4 on average, and no new iPad got in |
 | Each refusal takes 20 ms | Both floods from outside: the queue was full and a new iPad waited 16 s. The stranger's 200 at once: 146 not yet refused after 1 s |
 | The port closes after an error | The accept itself fails: a new iPad didn't get in within 16 s |
 | A silent WebSocket may stay | Three addresses: after the end no new iPad was in for 15 s, until the strangers' program ended |
-| Looks may take as long as they like | A look takes too long: 11 of 11 new iPads got in meanwhile, and 11 on connections from before |
+| Looks may take as long as they like | A look takes too long: 12 of 12 new iPads got in meanwhile, and 11 on connections from before |
 | "Stop waiting" leaves the port open | "Stop waiting": everybody still got in |
 | The 10 minutes have no end | The port was still open after 700 s of its clock |
+
+Six more, for what only `/mirror` has. `--only-mirror --breaks` runs the six alone:
+
+| Taken out | Rows that missed their limit |
+|---|---|
+| `/mirror` answers any address while an offer waits | A stranger, another paired iPad, a removed iPad: each got a WebSocket |
+| An offer that is taken still answers | The iPad's own address: a WebSocket while pictures ran |
+| The first packet needs no key | Others behind the iPad's address: they got bytes of the encrypted pictures |
+| No look at how old the last look is | A look takes too long: the offer was taken on connections from before |
+| A pause has no end | An iPad left alone: still there long after 20 minutes. **At first it was not caught:** the test's iPad waited for ever and left no note. Before that it was caught once for a wrong reason. Now the wait has an end |
+| Another monitor doesn't end the pictures | Every end closes it: after the change of monitor the connection stayed, and the source made 278 more pictures |
 
 **What it doesn't show:**
 
@@ -355,7 +497,13 @@ caught, in short rounds with the same product and test program as the round abov
 - **Linux instead of Windows,** all on one PC, without a real network's delay. The PC's container had 1.5 processors, a sender 0.75.
 - The router's own address is made by a program that passes the bytes on, because the image has none for address translation. For the PC
   that is the same.
-- **`/mirror`** and everything else that only the whole release has.
+- **On `/mirror`:** the real source of pictures, which is for Windows only; a WebSocket opened before a long look whose first packet comes during it
+  (a unit test has it, `MirrorSocketTests`); and what Apple's WebSocket and the app do.
+- **A frame lost between two losses of the pictures.** When the iPad of the long flood gets its pictures back in the flood, it drops them again. A frame that never came between the first
+  drop and the moment when the pen is free after the last one is neither counted nor told: "lost before" ends at the first drop, and the count afterwards starts when the pen is free. A frame there that came
+  late does count. Round 15 had one loss, so it isn't affected; round 13 had two.
+- **The packet budget of the iPad's own address: untested.** Whoever sends from that address can send so many wrong first packets that none of its
+  budget is left for the iPad's own. It is the same class as threat 37: who shares the iPad's address can hold its connections up, and gets no picture.
 - **It isn't the packaged program.** The listener, the session server and the part that opens and closes the port (`Connection.cs`) are the
   product's, compiled as a release. The rest of the program is for Windows only: the network, the firewall, the list of iPads and the pen are
   made up (`agent/tests/Attack/StandIns`). One file is added for Linux:
@@ -366,8 +514,9 @@ caught, in short rounds with the same product and test program as the round abov
   gets in either way.
 - **Half-open TCP connections** (a flood of the first packet alone). They need raw packets, which these containers may not send.
 
-**To run it:** `bash scripts/dev/attack-test.sh`, 9 minutes, on a release; with `--development` on a development build. `--short` takes 5,
-`--breaks` 15 and `--no-floods` 1.5; none of these is a result. It needs Docker and the SDK image of `scripts/fuzz.sh`, and downloads nothing. It says
+**To run it:** `bash scripts/dev/attack-test.sh`, 17 minutes, on a release; with `--development` on a development build. `--breaks` takes
+33 and a build for each, and `--no-floods` 2.5. `--only-mirror` leaves out the rows of the pen's path: over 6 minutes, or 2 with `--no-floods`. None of these is a result, nor is
+`--short`. It needs Docker and the SDK image of `scripts/fuzz.sh`, and downloads nothing. It says
 which commit and which build it tested, and whether `agent/` had changes.
 
 **What it leaves:** at the end and after Ctrl+C the script removes its own eight containers and three networks, looks again, and says

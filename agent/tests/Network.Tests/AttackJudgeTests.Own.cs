@@ -11,7 +11,6 @@ public sealed partial class AttackJudgeTests
     private const string NotTested = nameof(Verdict.NotTested);
 
     private const long Second = 1_000_000;
-    private const long HoldEndUs = StartUs + (36 * Second);
 
     private void PutOwn()
     {
@@ -109,8 +108,8 @@ public sealed partial class AttackJudgeTests
     }
 
     [Theory]
-    [InlineData("own-one", 1_300, 14, Missed)]
-    [InlineData("own-one", 1_300, 13, Passed)]
+    [InlineData("own-one", 1_300, 1, Missed)] // Not even one of 1,300 may be late.
+    [InlineData("own-one", 1_300, 0, Passed)]
     [InlineData("own-one", 1_199, 0, NotTested)] // Under 20 s of drawing
     public void A_held_floods_frames_have_the_usual_limit(string kind, int frames, int late, string verdict)
     {
@@ -184,15 +183,18 @@ public sealed partial class AttackJudgeTests
     [Fact]
     public void The_last_line_of_a_round_names_who_was_kept_out()
     {
+        // The long flood is there to keep the pictures out, so a round that passes always says that.
+        const string Pictures = ", but the iPad's pictures were KEPT OUT: flood: mirror-long";
         Assert.Equal(
-            "RESULT: every row passed, but a new iPad was KEPT OUT: flood: own-several", Judge.LastLine(Rows(), isShort: false));
+            "RESULT: every row passed, but a new iPad was KEPT OUT: flood: own-several" + Pictures,
+            Judge.LastLine(Rows(), isShort: false));
 
         Tries("back.own-several", (22 * Second, 200_000), (46 * Second, 200_000));
-        Assert.Equal("RESULT: every row passed", Judge.LastLine(Rows(), isShort: false));
-        Assert.Equal("SHORT ROUND, NOT A RESULT: every row passed", Judge.LastLine(Rows(), isShort: true));
+        Assert.Equal("RESULT: every row passed" + Pictures, Judge.LastLine(Rows(), isShort: false));
+        Assert.Equal("SHORT ROUND, NOT A RESULT: every row passed" + Pictures, Judge.LastLine(Rows(), isShort: true));
 
         _notes["pc.closing.left"].Numbers["connections"] = 1;
-        Assert.Equal("RESULT: not passed", Judge.LastLine(Rows(), isShort: false));
+        Assert.Equal("RESULT: not passed" + Pictures, Judge.LastLine(Rows(), isShort: false));
     }
 
     [Fact]
@@ -291,7 +293,9 @@ public sealed partial class AttackJudgeTests
         Assert.Equal(Verdict.Missed, Row("the 10 minutes close the port").Verdict);
     }
 
-    private void Holds(string kind, long each, params string[] who)
+    private void Holds(string kind, long each, params string[] who) => HoldsFor(36, kind, each, who);
+
+    private void HoldsFor(int seconds, string kind, long each, params string[] who)
     {
         foreach (var one in who)
         {
@@ -300,11 +304,12 @@ public sealed partial class AttackJudgeTests
                 What = $"hold.{kind}.{one}",
                 Numbers =
                 {
-                    ["fromUs"] = StartUs, ["toUs"] = HoldEndUs, ["perSecond"] = 1_600, ["resetsPerSecond"] = 1_500,
+                    ["fromUs"] = StartUs, ["toUs"] = StartUs + (seconds * Second), ["perSecond"] = 1_600,
+                    ["resetsPerSecond"] = 1_500, ["asked"] = 9_000,
                 },
-                DueUs = [.. Enumerable.Range(1, 35).Select(i => StartUs + (i * Second))],
-                EachSecond = [.. Enumerable.Repeat(each, 35)],
-                DelayUs = [.. Enumerable.Repeat(4L, 35)],
+                DueUs = [.. Enumerable.Range(1, seconds - 1).Select(i => StartUs + (i * Second))],
+                EachSecond = [.. Enumerable.Repeat(each, seconds - 1)],
+                DelayUs = [.. Enumerable.Repeat(4L, seconds - 1)],
             };
         }
     }

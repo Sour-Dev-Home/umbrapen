@@ -22,7 +22,10 @@ internal sealed class Note
     /// <summary>When each pen frame was due at the iPad, on the clock that all containers share.</summary>
     public long[] DueUs { get; init; } = [];
 
-    /// <summary>From the PC alone: how long after it was due each frame of <see cref="DueUs"/> reached the pen.</summary>
+    /// <summary>
+    /// How long after it was due each frame of <see cref="DueUs"/> reached the pen, from the PC. From the iPad of the long
+    /// flood: how long after that it began to send it, or -1.
+    /// </summary>
     public long[] DelayUs { get; init; } = [];
 
     /// <summary>

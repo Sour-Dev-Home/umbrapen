@@ -36,12 +36,15 @@ internal sealed partial class Judge
 
     private readonly Dictionary<string, Note> _notes = [];
     private readonly int _floodSeconds;
+    private readonly bool _isOnlyMirror;
 
     /// <param name="notes">Everything that the containers wrote.</param>
     /// <param name="isShort">Whether short floods are enough. Such a round is for trying things out, never a result.</param>
     /// <param name="isRelease">Which build was to be attacked: a release, or a development build with its page.</param>
-    public Judge(IEnumerable<Note> notes, bool isShort, bool isRelease = true)
+    /// <param name="isOnlyMirror">Whether only the rows about <c>/mirror</c> were tried. Never a result either.</param>
+    public Judge(IEnumerable<Note> notes, bool isShort, bool isRelease = true, bool isOnlyMirror = false)
     {
+        _isOnlyMirror = isOnlyMirror;
         foreach (var note in notes)
             _notes[note.What] = note;
         _floodSeconds = isShort ? ShortFloodSeconds : FloodSeconds;
@@ -74,10 +77,21 @@ internal sealed partial class Judge
             Try("Stop waiting closes the port", StopCloses),
             Try("the 10 minutes close the port", TimeCloses),
         ];
-        if (controls.TrueForAll(control => control.Verdict == Verdict.Passed))
-            return [.. controls, .. rows];
-        return [.. controls, .. rows.Select(row => row with { Verdict = Verdict.NotTested, Seen = "a control failed" })];
+        var mirrorControls = After(controls, MirrorControls());
+        return
+        [
+            .. controls,
+            .. _isOnlyMirror ? [] : After(controls, rows),
+            .. mirrorControls,
+            .. After(mirrorControls, MirrorRows()),
+        ];
     }
+
+    /// <summary>These rows say something only when each of these controls passed.</summary>
+    private static List<Row> After(List<Row> controls, List<Row> rows) =>
+        controls.TrueForAll(control => control.Verdict == Verdict.Passed)
+            ? rows
+            : [.. rows.Select(row => row with { Verdict = Verdict.NotTested, Seen = "a control failed" })];
 
     private static Row Try(string name, Func<(Verdict Verdict, string Seen)> look)
     {
@@ -193,7 +207,7 @@ internal sealed partial class Judge
         var (during, late, lost) = Frames(kind, from, to, medianUs);
 
         var (slowest, failed) = (Number("join." + kind, "slowestMs"), Number("join." + kind, "failed"));
-        var isLimitMissed = late * 100 > during.Count || Number("draw." + kind, "stayed") != 1 || failed > 0
+        var isLimitMissed = late > 0 || Number("draw." + kind, "stayed") != 1 || failed > 0
             || slowest > JoinWithinMs || Number("open." + kind, "ok") != 1 || Number($"pc.{kind}.after", "broken") != 0
             || (!isStranger && Change("pc." + kind, "senders") != 0);
         // An average hides a flood that ended early. So its strong seconds are counted, and every second in which the new
@@ -236,13 +250,13 @@ internal sealed partial class Judge
         return (during, during.Count(delay => delay > medianUs + LaterByUs), during.Count(delay => delay == long.MaxValue));
     }
 
-    private (long MedianUs, bool IsEnough) Quiet()
+    private (long MedianUs, bool IsEnough) Quiet(string kind = "quiet")
     {
-        var delays = _notes[Known("frames.quiet")].DelayUs.Order().ToList();
+        var delays = _notes[Known("frames." + kind)].DelayUs.Order().ToList();
         if (delays.Count == 0)
             throw new KeyNotFoundException("no frame without a flood");
         var median = delays[delays.Count / 2];
-        var isEnough = median is >= 0 and < QuietMedianUs && delays.Count == _notes[Known("draw.quiet")].DueUs.Length;
+        var isEnough = median is >= 0 and < QuietMedianUs && delays.Count == _notes[Known("draw." + kind)].DueUs.Length;
         return (median, isEnough);
     }
 

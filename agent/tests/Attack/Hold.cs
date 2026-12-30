@@ -39,10 +39,15 @@ internal sealed class Hold : IDisposable
     private readonly ConcurrentDictionary<string, long> _ends = new();
     private long _connected;
     private long _byResetters; // Of these. Above its 12 places the PC is often the first to reset one.
+    private long _asked; // For the pictures.
+    private readonly byte[]? _mirrorRequest;
 
-    private Hold(int port, int places, int seconds, int stayFor)
+    private readonly bool _isAfterSockets;
+
+    private Hold(int port, int places, int seconds, int stayFor, bool asksForPictures, bool isAfterSockets)
     {
-        _port = port;
+        (_port, _isAfterSockets) = (port, isAfterSockets);
+        _mirrorRequest = asksForPictures ? Http.Open("/mirror", port) : null;
         (_sinceUs, _isSocket) = (new long[places], new bool[places]);
         _over = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
         _end = new CancellationTokenSource(TimeSpan.FromSeconds(seconds + stayFor));
@@ -59,8 +64,9 @@ internal sealed class Hold : IDisposable
         ArgumentOutOfRangeException.ThrowIfGreaterThan(seconds + stayFor, LongestSeconds);
         TestNetwork.Check(TestNetwork.AtHome(role), TestNetwork.Pc);
         using var hold = new Hold(
-            kind == "timed" ? TestNetwork.TimedPort : TestNetwork.Port,
-            kind == "own-one" ? WantedByOne : PlacesOfAnAddress, seconds, stayFor);
+            TestNetwork.PortOf(kind),
+            kind == "own-one" ? WantedByOne : PlacesOfAnAddress, seconds, stayFor,
+            asksForPictures: kind.StartsWith("mirror", StringComparison.Ordinal), isAfterSockets: kind == "mirror-long");
         var fromUs = Note.NowUs;
         var counting = hold.CountAsync();
         await Task.WhenAll(
@@ -74,6 +80,7 @@ internal sealed class Hold : IDisposable
             {
                 ["fromUs"] = fromUs, ["toUs"] = fromUs + (seconds * 1_000_000L), ["connected"] = hold._connected,
                 ["perSecond"] = hold._connected / (double)seconds, ["resetsPerSecond"] = hold._byResetters / (double)seconds,
+                ["asked"] = hold._asked,
             },
             Errors = new Dictionary<string, long>(hold._ends),
             DueUs = atUs,
@@ -114,6 +121,22 @@ internal sealed class Hold : IDisposable
         {
             using var socket = await TryConnectAsync(isResetter: true);
             socket?.LingerState = new LingerOption(true, 0);
+            // Against the port that shows pictures they ask for these too, and don't wait for the answer.
+            if (socket is not null && _mirrorRequest is not null)
+                AskFor(socket, _mirrorRequest);
+        }
+    }
+
+    private void AskFor(Socket socket, byte[] request)
+    {
+        try
+        {
+            socket.Send(request);
+            Interlocked.Increment(ref _asked);
+        }
+        catch (SocketException)
+        {
+            // The PC was first to reset it.
         }
     }
 
@@ -122,8 +145,16 @@ internal sealed class Hold : IDisposable
         while (!_over.IsCancellationRequested)
         {
             // One that gets no WebSocket says nothing instead, so that no place stays free.
-            if (place % 3 != 0 || !await HoldOneAsync(place, isSocket: true))
+            // In the long flood every place wants a WebSocket and retakes it at once, so that the 8 stay taken without a gap
+            // for the iPad. Elsewhere a third do, and the rest hold a plain connection so that no place stays free.
+            if (_isAfterSockets)
+            {
+                await HoldOneAsync(place, isSocket: true);
+            }
+            else if (place % 3 != 0 || !await HoldOneAsync(place, isSocket: true))
+            {
                 await HoldOneAsync(place, isSocket: false);
+            }
 
             await Task.Delay(AgainAfterMs);
         }
