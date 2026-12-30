@@ -21,7 +21,8 @@
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts</ArtifactsPath>
   </PropertyGroup>
   <!-- The build for the attack test (F6 in docs/own-network-check.md) too, so that its switch never gets into the DLLs of
-       the daily build or of the release. -->
+       the daily build or of the release. After the group above, because it is a self-contained release as well, and the
+       last path counts. -->
   <PropertyGroup Condition="'$(UmbrapenAttackTest)' == 'true'">
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <ArtifactsPath>$(MSBuildThisFileDirectory)artifacts/attack-test</ArtifactsPath>

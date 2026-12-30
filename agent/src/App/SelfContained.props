@@ -1,6 +1,7 @@
 <Project>
-  <!-- The release that people get: it brings its own .NET, for x64 PCs. Only `bash scripts/check.sh package` builds it,
-       with -p:SelfContainedRelease=true, which imports this file. The daily build never sees it. -->
+  <!-- The release that people get: it brings its own .NET, for x64 PCs. `bash scripts/check.sh package` builds it,
+       with -p:SelfContainedRelease=true, which imports this file. The attack test's package, which is never released, is
+       built with it too (packaging/store-test/package-test.ps1). The daily build never sees it. -->
   <PropertyGroup>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

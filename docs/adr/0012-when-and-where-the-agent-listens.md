@@ -101,7 +101,7 @@ closed when a VPN or virtual network overlaps; home-type addresses only (10.x, 1
 from outside, and a flood may slow the iPad within the attack test's limits; a test package that accepts the wider rule, on the
 maintainer's own PC and network, never released. None of this is the yes of condition 6.
 
-**Conditions, all of them and in this order, before a release accepts the wider rule:**
+**Conditions, all of them and in this order, before a release accepts the wider rule** (4 and 5 changed on 2026-12-30, below the list):
 
 1. The rule that Windows really makes from the manifest has been read, and it has the accepted form.
 2. The check at the accept and its rules are built, and each rule has a test that fails without it. Cable and Wi-Fi together (rule
@@ -115,3 +115,18 @@ maintainer's own PC and network, never released. None of this is the yes of cond
    review of mirroring ([the plan](../release-listener-plan.md), steps 19 and 21).
 6. The maintainer has seen the results and says yes. The change that switches the wider rule on has its own security review, and
    changes this section, ADR 0011 and the threat model too.
+
+**Conditions 4 and 5 changed on 2026-12-30 by the maintainer, for the first release only:**
+
+- **Part A** has passed on the release with `/mirror` too, on 2026-12-29 ([the round](../own-network-check.md#the-round-with-mirror)).
+- **In place of part B: [one short test](../own-network-check.md#the-attack-tests-package)** by the maintainer with the iPad, on the whole release in the test
+  package: draw, set the network to public (the port closes and the iPad stays out), and an update that keeps the pairing. **Not done yet.**
+- **Conditions 4 and 5 count as met** when part A and this one short test have passed on the release. The rest of both, the reviews and the guard, stays as written.
+- **The rest of part B is dropped, and the risk is accepted:** the attempt from another network, the floods from a second device, a VPN, switching to another
+  network, cable and Wi-Fi together, and the request from WSL or on the wrong adapter. The first two passed between containers and need a second device by
+  hand, and a stranger without a pairing can neither draw nor see the screen. The others have automatic tests with made-up networks, but for the wrong adapter.
+- **What stays unproven on a real network,** so part B hasn't passed: that a real device from another network is turned away; what a flood does over Wi-Fi;
+  that the port closes when a VPN reaches into the home network, and at a real switch between two networks; cable and Wi-Fi together (N7 comes later, with its
+  own review); and that Windows never takes a made-up home address on a virtual adapter `[NEEDS VERIFICATION]`.
+  [What there is instead](../own-network-check.md#left-out-and-what-stays-unproven).
+- **Looked at again** if testers report trouble or the listener changes. Condition 6 stays as it is.

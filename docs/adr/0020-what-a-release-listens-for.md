@@ -1,6 +1,6 @@
 # 0020. A release listens for the pen and for the picture of the screen, and for nothing else
 
-- Status: **Accepted** (2026-12-25). **The pen's part is built since 2026-12-29** (the plan, steps 7 to 9). It was reviewed on that day before it was merged (two security reviews and a re-review, nothing critical or important), and part A of the attack test passed on it afterwards. **Since the same day a release also asks the question about mirroring and has its sign** (step 15), with the two rows about the pause and the window, which are built in every build, **and it shows the screen at `/mirror`** (step 16, reviewed for security on that day, too). That round of part A was run before a release had `/mirror`; part A with it, and part B, follow after the review of mirroring as a whole (steps 19 and 21). The conditions under "Before anyone else gets a release" still hold.
+- Status: **Accepted** (2026-12-25). **The pen's part is built since 2026-12-29** (the plan, steps 7 to 9). It was reviewed on that day before it was merged (two security reviews and a re-review, nothing critical or important), and part A of the attack test passed on it afterwards. **Since the same day a release also asks the question about mirroring and has its sign** (step 15), with the two rows about the pause and the window, which are built in every build, **and it shows the screen at `/mirror`** (step 16, reviewed for security on that day, too). That round of part A was run before a release had `/mirror`; part A with it passed on the same day, after the review of mirroring as a whole (steps 19 and 21). In place of part B, one short test by hand is still to come (changed on 2026-12-30, below). The conditions under "Before anyone else gets a release" still hold.
   Rows marked **M** were put to the maintainer one by one (the plan, part 7). They also said yes to 0018, to count once its own security review has passed
 - Deciders: the maintainer
 - Carries out "What a release of the PC program must gain" of [0019](0019-native-app-through-testflight.md). Builds on
@@ -42,7 +42,9 @@ needs no page: address, port and secret are in the pairing code.
 ## Before anyone else gets a release
 
 1. The own-network check is in it, and conditions 1 to 6 of ADR 0012 are met. Parts A and B of the attack test have run again on
-   the whole release, now with a flood from the same network and with `/mirror`.
+   the whole release, now with a flood from the same network and with `/mirror`. **Changed on 2026-12-30 by the maintainer, for the first release
+   only:** part A did (2026-12-29). In place of part B comes one short test with the iPad, still to be done; the rest of part B is
+   dropped and the risk accepted, to be looked at again if testers report trouble or the listener changes ([ADR 0012](0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install), at its end).
 2. Three security reviews find nothing critical or important: of the listener, of 0018, and of mirroring in a release.
 3. The coverage-guided fuzzer has had its long run on the release's code (ADR 0011, condition 3).
 4. The Camera app has been tried once on a made-up code of a release, and what it offers is noted.
