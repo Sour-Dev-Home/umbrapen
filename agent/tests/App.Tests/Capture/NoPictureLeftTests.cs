@@ -437,9 +437,10 @@ public sealed class NoPictureLeftTests
                 new DelayStats(() => new GcPauses(0, 0)), new DelayFiles(Path.Combine(_folder, "delay"), _time, _ => { }),
                 _timings);
             figures.Save();
-            // They count pictures that the iPad showed.
-            Assert.Equal(_seen.Length > 0, File.ReadAllText(Assert.Single(
-                Directory.GetFiles(Path.Combine(_folder, "delay")))).Contains("Pictures", StringComparison.OrdinalIgnoreCase));
+            // What is searched has figures of the pictures. Not the time between two: that is left out when it was over a
+            // second, and on a slow machine the made-up clock runs on for longer than that while one is made.
+            Assert.Contains("\nMake: ", File.ReadAllText(Assert.Single(
+                Directory.GetFiles(Path.Combine(_folder, "delay")))), StringComparison.Ordinal);
 #endif
             // The file is written on another thread, and free after that.
             _log.Dispose();
@@ -622,7 +623,9 @@ public sealed class NoPictureLeftTests
 
         public Watched Open(MirrorScope agreed)
         {
-            // On the thread that makes the pictures, as the real one.
+            // On the thread that makes the pictures, as the real one. The program gives that one less than the others, for the
+            // pen. Beside other tests on a slow machine it then got no time to make a picture for half a minute.
+            Thread.CurrentThread.Priority = ThreadPriority.Normal;
             _desktop = new FakeDesktop(monitor.Width, monitor.Height) { WhileWaiting = Change };
             Repaint(monitor);
             // Not all of the monitor, so that a picture of the whole of it goes too.
