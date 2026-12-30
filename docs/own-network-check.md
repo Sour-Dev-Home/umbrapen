@@ -401,8 +401,8 @@ In round 9 the pictures were back 30 s after the loss, in the flood.
 - **Pictures that run don't notice any of it,** nor does the pen beside them.
 - **Two addresses are enough, for the pictures and for a new iPad.** Each may have 4 of the 8 WebSockets, and the pen of the iPad has one. For the pictures it is the long flood
   above. On `/pen` it was measured on 2026-12-29 in two runs, each with one flood of 36 s (never a result). Strangers who only want WebSockets (`20261229-194050-3430468e`) held 7 of the 8 while the iPad drew and then all 8:
-  no new iPad got in during the flood, one waited 16.7 s, and it was in 4.2 s after the end. Those of "own-several" (`20261229-193706-7bc454f8`), of whose places only a third ask for a WebSocket, held 6.7 on average:
-  15 new iPads got in at once or within 0.6 s, and one waited 7.5 s. None of the 1,560 frames of either run was late. **The limit accepted for `/pen` with two addresses rests on these two runs,** one of each kind. They ran on `83f1de9` with
+  no new iPad got in during the flood. That is one iPad, the only one that tried: it asked in the last 12.5 s, waited 16.7 s, and was in 4.2 s after the end. Those of "own-several" (`20261229-193706-7bc454f8`), of whose places only a third ask for a WebSocket, held 6.7 on average:
+  15 new iPads got in at once or within 0.6 s, and one waited 7.5 s, until 3.8 s after the end. None of the 1,560 frames of either run was late. **The limit accepted for `/pen` with two addresses rests on these two runs,** one of each kind. They ran on `83f1de9` with
   temporary changes of the test program that no commit has. The names are those of their folders under `.build/attack/`, with a copy of that code; git ignores them, so they exist only on the PC that ran them. "own-several" itself keeps three addresses, because it is about all 32 connections, and two may have 24.
 - **They can keep the pictures away after a drop for as long as the attack goes on, and nothing prevents it.** The iPad's connection for
   them counts as a new one. The pen is held too, but only for up to a minute ([ADR 0016](adr/0016-live-mirroring.md), threat 36); after that minute
@@ -501,7 +501,7 @@ Six more, for what only `/mirror` has. `--only-mirror --breaks` runs the six alo
   (a unit test has it, `MirrorSocketTests`); and what Apple's WebSocket and the app do.
 - **A frame lost between two losses of the pictures.** When the iPad of the long flood gets its pictures back in the flood, it drops them again. A frame that never came between the first
   drop and the moment when the pen is free after the last one is neither counted nor told: "lost before" ends at the first drop, and the count afterwards starts when the pen is free. A frame there that came
-  late does count. Round 15 had one loss, so it isn't affected; round 13 had two.
+  late does count. Round 15 had one loss, so it isn't affected; rounds 8 and 13 had two.
 - **The packet budget of the iPad's own address: untested.** Whoever sends from that address can send so many wrong first packets that none of its
   budget is left for the iPad's own. It is the same class as threat 37: who shares the iPad's address can hold its connections up, and gets no picture.
 - **It isn't the packaged program.** The listener, the session server and the part that opens and closes the port (`Connection.cs`) are the
