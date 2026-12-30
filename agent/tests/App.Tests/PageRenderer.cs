@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,8 +22,16 @@ internal sealed class PageRenderer
     [ThreadStatic]
     private static MainWindow? _before;
 
+    // The file of the picture before this one.
+    [ThreadStatic]
+    private static Task? _writing;
+
     private readonly Border _page;
     private bool _isLetGo;
+
+    // Set when the page was taken from a window of its own.
+    private MainWindow? _own;
+    private WindowModel? _model;
 
     public PageRenderer(WindowModel model, int width = PageWidth, int height = PageHeight)
     {
@@ -38,6 +47,7 @@ internal sealed class PageRenderer
         }
 
         _before = window;
+        (_own, _model) = (window, model);
         _page = Page(content, width, height);
         _page.DataContext = model;
     }
@@ -71,6 +81,12 @@ internal sealed class PageRenderer
         _isLetGo = true;
         _page.DataContext = null;
         _page.Child = null;
+        if (_own is { } own)
+        {
+            // The model would keep every window that was ever made on it, and tell each of them of every change.
+            _model!.PropertyChanged -= (PropertyChangedEventHandler)Delegate.CreateDelegate(
+                typeof(PropertyChangedEventHandler), own, "OnModelChanged");
+        }
     }
 
     /// <summary>Whether paper was dark in the last picture.</summary>
@@ -87,13 +103,28 @@ internal sealed class PageRenderer
             (int)(size.Width * Dpi / 96), (int)(size.Height * Dpi / 96), Dpi, Dpi, PixelFormats.Pbgra32);
         picture.Render(_page);
         IsDark = Contrast.Luminance(((SolidColorBrush)_page.FindResource("PaperBrush")).Color) < 0.5;
+        // The PNG is made while the next page is laid out. Frozen, another thread may read the picture.
+        picture.Freeze();
+        WaitForPicture();
+        _writing = Task.Run(() => Write(picture, name));
+        return [.. All<TextBlock>().Select(t => t.Text).Where(t => t.Length > 0)];
+    }
+
+    /// <summary>Waits for the last picture's file, and throws what writing it threw.</summary>
+    public static void WaitForPicture()
+    {
+        _writing?.GetAwaiter().GetResult();
+        _writing = null;
+    }
+
+    private static void Write(BitmapSource picture, string name)
+    {
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(picture));
         var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "pages"));
         using var png = new MemoryStream();
         encoder.Save(png);
         Save(png.ToArray(), Path.Combine(folder.FullName, $"{name}.png"));
-        return [.. All<TextBlock>().Select(t => t.Text).Where(t => t.Length > 0)];
     }
 
     /// <summary>A test may draw the same picture again at once, while a virus scanner still reads the first.</summary>

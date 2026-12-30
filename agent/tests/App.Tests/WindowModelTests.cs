@@ -1063,6 +1063,7 @@ public sealed partial class WindowModelTests : IDisposable
         Assert.False(app.HasAgent);
         Assert.DoesNotContain(true, app.Windows.OfType<System.Windows.Window>().Select(w => w.IsVisible));
         app.Shutdown();
+        PageRenderer.WaitForPicture();
     }
 
     /// <summary>

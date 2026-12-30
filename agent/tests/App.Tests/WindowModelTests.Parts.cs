@@ -130,9 +130,13 @@ public sealed partial class WindowModelTests
             // What faded before must not hold the light back for good after the setting changed.
             all.Resources[SystemParameters.ClientAreaAnimationKey] = false;
             Mouse(control, isOver: true);
-            // Twice as long as a fade takes.
-            var from = System.Diagnostics.Stopwatch.StartNew();
-            DrainUntil(() => from.ElapsedMilliseconds > 400);
+            // Twice as long as a fade takes, by WPF's own clock, which moves the fade: on a busy PC that clock can be
+            // behind the PC's.
+            var isPast = false;
+            var time = new System.Windows.Media.Animation.DoubleAnimation(1, new Duration(TimeSpan.FromMilliseconds(400)));
+            time.Completed += (_, _) => isPast = true;
+            new UIElement().BeginAnimation(UIElement.OpacityProperty, time);
+            DrainUntil(() => isPast);
             Assert.Equal(lit, light.Opacity);
             Mouse(control, isOver: false);
         }
@@ -214,7 +218,7 @@ public sealed partial class WindowModelTests
 
         // It starts from where it was, also when its colours change in the same moment.
         // WPF's own clock moves it, also while a busy PC lets this thread wait. So slow that DrainUntil gives up first.
-        ground.Resources["StateGlide"] = new Duration(TimeSpan.FromSeconds(20));
+        ground.Resources["StateGlide"] = new Duration(TimeSpan.FromSeconds(11));
         var before = ColourNow();
         _window.SetPaused(true);
         Refresh();

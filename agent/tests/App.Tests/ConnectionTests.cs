@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Windows.Media;
 using Umbrapen.Core.Protocol;
 using Umbrapen.Network;
 using Umbrapen.Platform;
@@ -579,26 +580,39 @@ public sealed class ConnectionTests : IDisposable
     [Fact]
     public void Who_reads_the_count_while_ports_close_never_sees_a_sender_twice_or_none()
     {
-        const int Ports = 30_000;
+        // Enough that the two threads also meet on a PC where they share a core with others.
+        const int Ports = 1_000_000;
         var isOver = false;
+        // Senders that are about to be refused, and those that have been. Apart only while one comes in, so that at a
+        // close a count of one too many shows as well as one too few.
+        long coming = 0;
         long before = 0;
         string? wrong = null;
+        using var isReading = new ManualResetEventSlim();
         var reader = new Thread(() =>
         {
             while (!Volatile.Read(ref isOver) && wrong is null)
             {
                 var least = Volatile.Read(ref before);
                 var count = _connection.Refused.All;
-                var most = Volatile.Read(ref before) + 1;
+                var most = Volatile.Read(ref coming);
                 if (count < least || count > most)
                     wrong = $"{count}, and not {least} to {most}";
+                isReading.Set();
             }
         });
+        // No picture of a code: drawing one for each port took nearly all of this test's time, and none is looked at.
+        var noPicture = new DrawingImage();
+        noPicture.Freeze();
+        _network.OnDraw = (_, _) => noPicture;
         _connection.StartPairing();
         reader.Start();
+        // The ports close quickly: on a busy PC they could all be over before the reader has had a turn.
+        isReading.Wait(TestContext.Current.CancellationToken);
 
         for (var i = 1; i <= Ports && reader.IsAlive; i++)
         {
+            Volatile.Write(ref coming, i);
             _network.RefuseFromThePc();
             Volatile.Write(ref before, i);
             _server.HidePairingCode();
