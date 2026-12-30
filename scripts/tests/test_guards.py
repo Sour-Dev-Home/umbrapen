@@ -15,6 +15,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import warnings
 import zipfile
@@ -27,6 +28,7 @@ import building_pc  # noqa: E402
 import check_capture  # noqa: E402
 import check_crypto_import  # noqa: E402
 import check_files  # noqa: E402
+import check_instructions  # noqa: E402
 import check_ports  # noqa: E402
 import check_private  # noqa: E402
 import check_release  # noqa: E402
@@ -1650,6 +1652,145 @@ class SigningMaterial(GuardCase):
 
     def test_normal_file_passes(self):
         self.assertEqual(self.files(self.file("ok.md", "x"))[0], 0)
+
+
+class Instructions(unittest.TestCase):
+    """The guard that keeps the instructions to the agents from naming what the repository doesn't have."""
+
+    def setUp(self):
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        # A hook hands these down, and they would point git at the real repository.
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        patch = mock.patch.dict(os.environ, env, clear=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.git("init", "-q")
+        self.write(".gitignore", "/BRIEF.md\naudit/\n")
+        self.write("scripts/dev/send.sh", "")
+        self.write("docs/plan.md", "")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+
+    def write(self, name: str, text: str) -> None:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def check(self, known: dict | None = None) -> list[str]:
+        self.git("add", "-A")
+        return check_instructions.problems(self.root, known or {})
+
+    def test_a_missing_script_is_found_in_every_kind_of_file(self):
+        documents = ["AGENTS.md", "web/CLAUDE.md", "docs/agents/brief.md", ".claude/agents/reviewer.md"]
+        for document in documents:
+            self.write(document, "Text.\nRun `bash scripts/ci/stamp.sh stamp` then.\n")
+        self.assertEqual(self.check(), sorted(f"{document}:2: scripts/ci/stamp.sh" for document in documents))
+
+    def test_a_missing_link_is_found(self):
+        self.write("docs/agents/brief.md", "See [the plan](../plan.md) and\n[more](../gone.md#part).\n")
+        self.assertEqual(self.check(), ["docs/agents/brief.md:2: ../gone.md"])
+
+    def test_a_link_is_read_from_its_own_folder_only(self):
+        self.write("docs/agents/brief.md", "[the plan](docs/plan.md)\n")
+        self.assertEqual(self.check(), ["docs/agents/brief.md:1: docs/plan.md"])
+
+    def test_names_that_exist_pass(self):
+        self.write("agent/tests/Day.Tests/Rule.cs", "")
+        self.write("agent/src/Core/A.cs", "")
+        self.write("docs/protocol/vectors/noise/session.json", "")
+        self.write("agent/AGENTS.md",
+                   "`tests/Day.Tests` `Rule.cs:3` `src/Core` `../docs/plan.md`, `scripts/dev/send.sh`.\n"
+                   "[plan](../docs/plan.md) [web](https://example.invalid/a.md) `Core/A.cs`\n"
+                   "`docs/protocol/vectors/` and `noise/session.json`, `docs/plan.md#part`.\n")
+        self.assertEqual(self.check(), [])
+
+    def test_local_things_and_patterns_are_not_looked_at(self):
+        self.write("AGENTS.md", "`BRIEF.md` `audit/` `audit/a/b.py` `~/.claude/notes.md` `C:\\Users\\...`\n"
+                                "`web/*.ts` `<issue>/a.md` `/pen` `origin/main` `git diff origin/main...HEAD`\n"
+                                "`Float.pi / 2` `UMBRAPEN_LONG_TESTS=16`\n")
+        self.assertEqual(self.check(), [])
+
+    def test_a_renamed_file_is_found(self):
+        self.write("AGENTS.md", "`scripts/dev/send.sh`\n`send.sh`\n")
+        self.assertEqual(self.check(), [])
+        self.git("mv", "scripts/dev/send.sh", "scripts/dev/push.sh")
+        self.assertEqual(self.check(), ["AGENTS.md:1: scripts/dev/send.sh", "AGENTS.md:2: send.sh"])
+
+    def test_a_file_that_git_does_not_track_is_found(self):
+        self.write("AGENTS.md", "`scripts/dev/new.sh`\n")
+        self.git("add", "-A")
+        self.write("scripts/dev/new.sh", "")
+        self.assertEqual(check_instructions.problems(self.root, {}), ["AGENTS.md:1: scripts/dev/new.sh"])
+
+    def test_wrapped_spans_and_code_blocks_are_read(self):
+        self.write("AGENTS.md", "`a\nb` then `run\nx/gone.sh`\n\n```\nbash y/gone.sh\n```\n")
+        self.assertEqual(self.check(), ["AGENTS.md:3: x/gone.sh", "AGENTS.md:6: y/gone.sh"])
+
+    def test_a_long_line_of_link_openings_is_read_quickly(self):
+        start = time.monotonic()
+        check_instructions.names("](" * 4000)
+        # A linear reading takes milliseconds, the slow pattern took over 20 s.
+        self.assertLess(time.monotonic() - start, 10)
+
+    def test_tilde_and_unclosed_fences_are_read_and_reported(self):
+        self.write("AGENTS.md", "~~~\nbash y/gone.sh\n~~~\n\n```\nbash x/gone.sh\n")
+        self.assertEqual(self.check(), ["AGENTS.md:5: a code fence that doesn't close",
+                                        "AGENTS.md:2: y/gone.sh", "AGENTS.md:6: x/gone.sh"])
+
+    def test_a_stray_backtick_is_reported(self):
+        self.write("AGENTS.md", "Fine `docs/plan.md`.\n\nA ` stray, then\n`x/gone.sh`.\n")
+        self.assertEqual(self.check()[:1], ["AGENTS.md:3: an odd number of backticks in this paragraph"])
+
+    def test_a_reference_link_is_read(self):
+        self.write("AGENTS.md", "[a]: docs/plan.md\n[b]: <docs/gone.md#part>\n[c]: https://example.invalid/a.md\n")
+        self.assertEqual(self.check(), ["AGENTS.md:2: docs/gone.md"])
+
+    def test_an_absolute_link_and_a_magic_name_are_findings(self):
+        self.write("AGENTS.md", "[a](/docs/plan.md)\n`:(bad)a/x.sh`\n")
+        self.assertEqual(self.check(), ["AGENTS.md:1: /docs/plan.md", "AGENTS.md:2: :(bad)a/x.sh"])
+
+    def test_gits_own_error_text_is_not_printed(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(check_instructions.main(), 1)
+        self.assertEqual(out.getvalue(), "check_instructions.py: git ls-files failed\n")
+
+    def test_instructions_that_are_a_link_are_not_followed(self):
+        self.write("target.txt", "`x/gone.sh`\n")
+        self.write("AGENTS.md", "target.txt")
+        self.git("add", "-A")
+        blob = subprocess.run(["git", "hash-object", "-w", "AGENTS.md"], cwd=self.root, check=True,
+                              capture_output=True, text=True).stdout.strip()
+        self.git("update-index", "--cacheinfo", f"120000,{blob},AGENTS.md")
+        # As on a PC that can't make links: the file holds the target's name.
+        self.write("AGENTS.md", "`x/gone.sh`\n")
+        self.assertEqual(check_instructions.problems(self.root, {}), ["AGENTS.md:1: a link, not a file"])
+
+    def test_an_entry_covers_its_name_in_its_file_alone(self):
+        self.write("AGENTS.md", "`docs/other.md`\n")
+        self.write("docs/agents/brief.md", "`docs/other.md`\n")
+        known = {("AGENTS.md", "docs/other.md"): "another repository's"}
+        self.assertEqual(self.check(known), ["docs/agents/brief.md:1: docs/other.md"])
+
+    def test_an_entry_that_is_not_needed_fails(self):
+        self.write("AGENTS.md", "`docs/plan.md`\n")
+        for name in ("docs/plan.md", "docs/unnamed.md"):
+            with self.subTest(name):
+                self.assertEqual(self.check({("AGENTS.md", name): "why"}),
+                                 [f"check_instructions.py: the entry for {name} in AGENTS.md isn't needed any more"])
+
+    def test_no_instructions_at_all_fails(self):
+        self.assertEqual(self.check(), ["check_instructions.py: no files to check"])
+
+    def test_the_real_repository_passes(self):
+        # Its own git variables, as the hook set them.
+        mock.patch.stopall()
+        self.assertEqual(check_instructions.problems(ROOT, check_instructions.KNOWN), [])
 
 
 if __name__ == "__main__":

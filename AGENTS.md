@@ -6,21 +6,26 @@ and git-ignored. Read it first, every session, if you have it.
 
 ## Where we are
 
-**Phase 1: repo setup and milestone 1.** The grilling closed on 2026-12-21 (ADRs 0009 to 0011). The agent
-listens on the network only as [ADR 0012](docs/adr/0012-when-and-where-the-agent-listens.md) says, and any change to
-that needs the conditions in [ADR 0011](docs/adr/0011-security-model-noise-pairing-and-limits.md). Phase 0 closed on
-2026-12-21, and ADRs 0001–0007 were accepted.
+**The first release to testers is being finished,** for Windows through the Microsoft Store and for the iPad through
+TestFlight.
 
-**Next: the native iPad app,** decided by the maintainer on 2026-12-23. TestFlight delivers it, and GitHub signs it from
-a third private repository; xtool is dropped. The decisions are in [ADR 0019](docs/adr/0019-native-app-through-testflight.md) (partly Proposed), the
-steps in [`docs/native-app-plan.md`](docs/native-app-plan.md), the conditions for keys and accounts in
-[`docs/security-summary.md`](docs/security-summary.md), part 1. **Still no Apple sign-in, payment, signing or device steps by
-agents:** the maintainer does those from written instructions.
+- **Windows:** the steps and what is still open are in [`docs/release-listener-plan.md`](docs/release-listener-plan.md),
+  part 6. The release has been tried by hand with a real iPad, and the package has been installed once in Windows Sandbox
+  (both on 2026-12-30). The agent listens on the network only as
+  [ADR 0012](docs/adr/0012-when-and-where-the-agent-listens.md) and
+  [ADR 0020](docs/adr/0020-what-a-release-listens-for.md) say, and any change to that needs the conditions in
+  [ADR 0011](docs/adr/0011-security-model-noise-pairing-and-limits.md).
+- **iPad:** the app is in a private repository of its own and comes through TestFlight, signed from a third private one
+  ([ADR 0019](docs/adr/0019-native-app-through-testflight.md)). The conditions for keys and accounts are in
+  [`docs/security-summary.md`](docs/security-summary.md), part 1. **Still no Apple sign-in, payment, signing or device
+  steps by agents:** the maintainer does those from written instructions.
+- **Showing the PC's screen on the iPad** is part of the first release ([ADR 0016](docs/adr/0016-live-mirroring.md),
+  [ADR 0023](docs/adr/0023-pictures-in-tiles.md)).
 
-The checklist is [`docs/harness-plan.md`](docs/harness-plan.md); open questions are in
-[`docs/grilling-backlog.md`](docs/grilling-backlog.md).
+Decisions are in [`docs/adr/`](docs/adr/). [`docs/harness-plan.md`](docs/harness-plan.md) and
+[`docs/grilling-backlog.md`](docs/grilling-backlog.md) hold older plans and open questions.
 
-Update this section when the phase changes.
+Update this section with the pull request that makes it untrue.
 
 ## Ground rules
 
@@ -45,13 +50,13 @@ Update this section when the phase changes.
    committed: they live in CI secrets or stay local and git-ignored.
 6. **Credit what you borrow.** An idea or code from another project is credited by name, repository, licence, commit and
    file, where it's used and in `CREDITS.md`. Check the licence before copying anything.
-7. **A change in behaviour needs a test that fails without it** (from Phase 1 on). Run each new test once with the
-   change reverted, to see it fail. Docs-only changes are exempt.
+7. **A change in behaviour needs a test that fails without it**. Run each new test once with the change reverted, to see it
+   fail. Docs-only changes are exempt.
 
 ## How we work
 
 - **Implementing agents follow [`docs/agents/brief.md`](docs/agents/brief.md).** Security reviews use the
-  `security-reviewer` agent (`.claude/agents/`), read-only, before anything in the review scope is committed.
+  `security-reviewer` agent (`.claude/agents/`), read-only, before anything in the review scope is merged.
 
 - **Edit with the Edit and Write tools,** never sed or perl in place: a hook refuses those.
 - **Bound tool output** (under about 50 lines), and never let trimming hide a failure: `set -o pipefail`, and read the
@@ -67,7 +72,7 @@ Update this section when the phase changes.
   each decision in an ADR (`docs/adr/`) or the issue it belongs to; read existing decisions before asking again.
 - **Commit and push only when the maintainer asks.** No stacked PRs. Don't make anything public or push anywhere
   without the maintainer's explicit OK. The session that the maintainer works with has a standing OK for finished feature
-  branches, after review and a passed full check: it pushes them with `bash scripts/dev/send-branch.sh`. Subagents
-  don't run it: they hand their staged work back.
+  branches, after review and a passed full check: it pushes them with `bash scripts/dev/send-branch.sh` and
+  merges them once every check on GitHub has passed. Subagents don't run it: they hand their local commit back.
 - **Design tokens** for any UI, with smooth ease-in-out transitions.
 - **Report:** verdict or result first, then what you could not check, stated as plainly as what you did.

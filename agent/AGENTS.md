@@ -1,9 +1,11 @@
 # The Windows agent (C#, .NET 10)
 
-- **Check:** `bash scripts/check.sh agent` from the repository root: locked restore, format, build, tests.
+- **Check:** `bash scripts/check.sh agent` from the repository root: locked restore, format, build, tests. The full check
+  also builds a release and runs its tests.
 - **The release that people get:** `bash scripts/check.sh package` builds it for x64 with its own .NET, into
   `agent/artifacts/publish/Umbrapen.App/release_win-x64`, and searches it. By hand, before each release: no other check
-  and no CI runs it. It never starts the program.
+  and no CI runs it. It never starts the program. `agent/packaging/sandbox/` tries the package on a clean Windows; only
+  the maintainer starts it.
 - **A newer .NET:** the steps are [below](#a-newer-net-in-the-release).
 - **The version number** of the program is `Version` in `Directory.Build.props`, and nowhere else.
 - **Random input:** those tests run a few fixed seeds. `UMBRAPEN_LONG_TESTS=30` runs 30 times as many, by hand only.

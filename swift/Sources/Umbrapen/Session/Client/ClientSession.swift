@@ -72,8 +72,9 @@ public final class ClientSession {
     /// `onStatus` told of every change. `onView` gets the part of the PC's monitor to show, and nil once its session is over.
     /// An app without `onMirroring` never shows a picture.
     ///
-    /// `onCurve` gets the curve that the PC's user chose, at most once in each session and right after `.connected`. Only an
-    /// app with `Capabilities.ownPenFeel` is told one, and never by an older PC, which puts that curve on top.
+    /// `onCurve` gets an older PC's curve, at most once in each session and right after `.connected`. Only an app with
+    /// `Capabilities.ownPenFeel` is told one. A PC since 2026-12-28 sends none, and one too old to know the bit sends none
+    /// either, but puts its curve on top.
     public convenience init(
         opener: any TransportOpener, clock: any SessionClock, storage: any PairingStorage, deviceName: String,
         capabilities: Capabilities, surface: @escaping () -> SurfaceSize, onStatus: @escaping (SessionStatus) -> Void,

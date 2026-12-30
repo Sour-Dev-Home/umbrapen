@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Security review of pending changes in this project. Run it before a release, and before committing anything that touches the network listener, pairing or encryption, pen input injection, screen capture or mirroring, the installer or firewall rules, signing, CI workflows, scripts, the guards or the agent config. Read-only; it reports findings and doesn't fix them.
+description: Security review of pending changes in this project. Run it before a release, and before merging anything that touches the network listener, pairing or encryption, pen input injection, screen capture or mirroring, the installer or firewall rules, signing, CI workflows, scripts, the guards or the agent config. Read-only; it reports findings and doesn't fix them.
 tools: Read, Grep, Glob, Bash
 ---
 <!-- A prompt, not a doc: no top heading, and the checklist numbering runs on across sections. -->
@@ -19,7 +19,7 @@ Read the surrounding code too, not just the changed lines.
 
 1. **Read the recorded check; don't start a run.** Once `scripts/check.sh` exists, the caller's full run records its
    summary for the staged tree (`git write-tree`) in the git folder. Read it; if it is missing or for another tree,
-   report that and stop without stamping. Never start `full` yourself. Every warning in the summary is a finding.
+   report that and stop, with no verdict. Never start `full` yourself. Every warning in the summary is a finding.
 2. **Secrets and signing material.** No Apple ID, app-specific password, session token, anisette data, Team ID,
    certificate, private key, provisioning profile, device UDID or serial in committed files, logs, test fixtures or CI
    output. CI reads signing material only from secrets, only in jobs that can't run a fork's code.
@@ -39,7 +39,7 @@ Read the surrounding code too, not just the changed lines.
    one port, and the uninstaller removes it.
 6. **Packets are untrusted input.** Lengths, counts, coordinates, pressure and tilt values are bounded before use; no
    integer overflow in size maths; a malformed packet is dropped, never crashes the agent. Parser changes come with
-   test vectors (`spec/`) and a fuzz or property test.
+   test vectors (`docs/protocol/vectors/`) and a fuzz or property test.
 7. **What injection can do.** Three separate paths, and nothing else:
    - **Pen:** only for the authenticated pen session, never a pairing session.
    - **Taps and tools** (ADRs 0013 and 0014): the message names a gesture or a tool, never a key. The agent maps it to a
@@ -134,10 +134,3 @@ conditions before you review anything here). Whoever controls signing controls t
 List the findings, most severe first. For each: severity (critical, important or minor), `file:line`, what's wrong, a
 concrete failure scenario, and the fix. Say which checks you ran, and which you couldn't run and why. If you find
 nothing, say so plainly; don't pad the report.
-
-## Stamp
-
-Once `scripts/ci/security-stamp.sh` exists (Phase 1, `docs/harness-plan.md` item 9): as your last step, only when you
-found nothing critical or important, run `bash scripts/ci/security-stamp.sh stamp` and put the hash it prints in your
-report. Never stamp after any critical or important finding, after a review you couldn't finish, or when the scope
-isn't staged. Never set the skip variable; that override is the maintainer's.

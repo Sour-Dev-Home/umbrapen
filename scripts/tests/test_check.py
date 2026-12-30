@@ -287,7 +287,8 @@ class CheckCommand(unittest.TestCase):
                      "tests/test_store_package", "tests/test_fixes",
                      "tests/test_firewall_package", "guards/check_sources", "guards/check_private",
                      "guards/check_files", "guards/check_release", "guards/check_self_contained",
-                     "guards/check_capture", "guards/check_crypto_import", "guards/check_ports"):
+                     "guards/check_capture", "guards/check_crypto_import", "guards/check_ports",
+                     "guards/check_instructions"):
             self.python_stub(f"scripts/{name}.py")
         for name in ("scripts/guards/swift_pins.py", "Package.resolved"):
             self.write(name, (ROOT / name).read_text(encoding="utf-8"))
