@@ -284,7 +284,9 @@ checks.
 3. What WPF's encoder needs for one call with a small piece, and whether 4 pieces cost 4 times that.
 4. What part of the 23.2 ms depends on the size: the answer to a keep-alive that went alone tells the rest.
 5. Whether a lossless kind is smaller **and** faster than JPEG for text and flat areas.
-6. On the iPad: opening small JPEGs, and painting into a texture.
+6. On the iPad: opening small JPEGs, and painting into a texture. **Measured in part on 2026-12-30:** decoding, with the wait for the app, took 21.0 ms
+   (p50), and from a picture's arrival to the display 37.9 / 60.4 ms (p50 / p95), the biggest part known on the iPad. Not split by the picture's size
+   ([all figures](../release-listener-plan.md#what-was-measured)).
 7. Whether 8 KB really covers most single letters, and what the full read costs when the screen comes to rest.
 
 ## Over UDP later

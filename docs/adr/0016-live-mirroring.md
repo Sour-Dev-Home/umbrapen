@@ -35,7 +35,7 @@
   minutes after the last touch at the latest, in every build and for everybody. This replaces the hour in "Chosen", "States" and the question's words
   below, and the "70 minutes". On the same day: Umbrapen's window is kept out of captures from just before the mirroring question until mirroring is over, besides the code and
   "Allow", in every build, which replaces the decision of 2026-12-23 ("Our own windows"); and the first release may go out without step 7 (lower quality), unless
-  the pen's network time (p95) on weak Wi-Fi rises by over 5 ms
+  the pen's network time (p95) on weak Wi-Fi rises by over 5 ms. **Changed on 2026-12-30, by the maintainer:** that isn't measured before the first release
 - **Proposed on 2026-12-26: [0023](0023-pictures-in-tiles.md), pictures in tiles,** which would carry out "Format, next" and step 9. Until it
   is accepted, this record counts as it stands. Its step 3 is built, since 2026-12-29 in a release's code too: only a client that says it takes tiles gets them, so far the maintainer's test builds of
 the app. No release is given to anyone before the checks by hand of its step 4. One
@@ -130,7 +130,8 @@ tabs. As built, since 2026-12-29 in a release too:
   before it touches, and the hover opened the sign. WPF keeps the pointer's place inside the window
   ([`MouseDevice.cs:121`][wpf-mouse]), so when the left edge moved, it took the pen to be beside "Stop". It sends a pen's press
   there without a new place ([`PlayBackCachedDownInputReport`][wpf-pen]). A mouse isn't affected: it is on the sign before the click.
-  Shown by a test with WPF's own handling of the same reports, not with a real pen. While the iPad's pen is in use, and for 2 s
+  Shown by a test with WPF's own handling of the same reports, and by hand on 2026-12-30, on main `0da1960` with the app's Build 11: one
+  tap of the Pencil on "Stop" stopped the picture. While the iPad's pen is in use, and for 2 s
   after, pointing at the small sign with the mouse doesn't open it either; "Stop" and Ctrl+Alt+P always work.
   **Known, and rare:** a tap can still miss when the sign opens under the pen: when the pen rests on "Stop" for 2 s and sends
   nothing, or when new words come between the hover and the touch. The next tap stops the picture.
@@ -392,10 +393,10 @@ Each is one pull request with its own security review; stop where the last colum
 | 1 | `spec-v0.md`: `SealedPicture`, the offer, `PictureShown`, the view number; both codecs | Vectors; altered, repeated, skipped and oversized packets are refused | — |
 | 2 | `/mirror` with **made-up pictures,** in Debug builds only and **behind the start option;** timings of each stage (capture, copy, compress, seal, send, open, decode, draw), in memory, and since 2026-12-26 in the file that the user saves by hand ("More figures") | Slow reader: never more than 2 on their way; the pen still draws. **A release build has no `/mirror`** (until 2026-12-29). A still screen stays on; 3 s unanswered end it. By hand on the iPad | Opening a picture takes over 4 ms (median), or the pen's transport p95 rises by over 5 ms: then smaller pictures or the changed rectangle first |
 | 3 | The question, the sign, every end, the time limits, **clearing the buffers, the crash-report flag,** still with made-up pictures | Each end cuts the connection, also when the lift throws or hangs, or a capture hangs; no picture passes the check after the mark; buffers are empty; the pen can't start it. **Before step 4, from the review of step 2:** nothing on the window's thread waits for the server's lock while pictures run (today "Add iPad", "Cancel", "Back", closing the window and "Allow" do, and a hung pen call would then also hold up Ctrl+Alt+P and the lock and sleep messages), or those messages are handled on another thread; the sender stops by itself when the ticks stop; forgetting the iPad while a pen call hangs is tested with the real `PenInput` | Any end leaves a picture going |
-| 4 | **Capture of the real screen, cut to the drawing area. It needs the maintainer's explicit OK on the day** | With a fake capture: lock, each cause of `ACCESS_LOST` and an unknown one, removed monitor, another monitor or area; no pixel from outside the area. By hand: lock (optional, never to be asked of the maintainer; threat 30 has the accepted risk), administrator prompt, our own windows (both fine on 2026-12-30) | Anything is sent while locked, or a code is visible; over 100 ms on film |
+| 4 | **Capture of the real screen, cut to the drawing area. It needs the maintainer's explicit OK on the day** | With a fake capture: lock, each cause of `ACCESS_LOST` and an unknown one, removed monitor, another monitor or area; no pixel from outside the area. By hand: lock (optional, never to be asked of the maintainer; threat 30 has the accepted risk), administrator prompt, our own windows (both fine on 2026-12-30) | Anything is sent while locked, or a code is visible; over 100 ms on film (**missed on 2026-12-30 for changes of the whole screen,** typically about 117 ms, and accepted by the maintainer for the first release on that day) |
 | 5 | The view: zoom, placing, numbers | Vectors for corners; a frame with an old number moves nothing | The picture and the tip differ by more than 1 pixel of the monitor in the vectors |
 | 6 | Instant ink, in the app only ([plan](../native-app-plan.md), step 15) | Fades for a change at the line, not elsewhere; gone after 500 ms | It feels worse than without |
-| 7 | Lower quality on weak Wi-Fi | A made-up slow link: quality, size, then rate | The pen's p95 still rises by over 5 ms |
+| 7 | Lower quality on weak Wi-Fi | A made-up slow link: quality, size, then rate | The pen's p95 still rises by over 5 ms. **Near the router the step isn't needed:** with the picture the p95 didn't rise on 2026-12-30 (6.7 ms without it, 5.9 with it). Weak Wi-Fi isn't measured |
 | 8 | The iPad's 37 ms, one evening | Film | — |
 | 9 | The changed rectangle; then decide on H.264 and the native app | Random changes and dropped pictures: no changed area is missing on the page | — |
 
@@ -500,10 +501,12 @@ and that the page's strokes and the real ones overlap ("Ink on the iPad" above).
   On 2026-12-30 it wasn't on the iPad, with a release and the app.
 - What `ACCESS_LOST` looks like for a lock, an administrator prompt, a change of mode and a full-screen program, and how soon it comes.
   On 2026-12-30 an administrator prompt and another resolution each ended the picture. After another resolution the window asked for a
-  restart before it showed the screen again, unless the first one was back. Fixed since, on the same day ("The agreement" above), and not
-  yet tried by hand.
-- Whether WPF's encoder keeps up at 60 a second on its thread with real pictures, and the time from the PC's light to the
-  iPad's, on film.
+  restart before it showed the screen again, unless the first one was back. Fixed since, on the same day ("The agreement" above), and
+  tried by hand: on main `0da1960` with the app's Build 11, the pen drew in the right place after another resolution and the
+  screen was shown again, without a restart. It was logged as "monitor changed" (46).
+- Whether WPF's encoder keeps up at 60 a second on its thread with real pictures. On 2026-12-30 it was 51 while moving.
+- The time from the PC's light to the iPad's, on film, for small changes such as strokes. For changes of the whole screen it was typically about
+  117 ms on 2026-12-30, 75 to about 185 ([all figures](../release-listener-plan.md#what-was-measured)).
 - That WPF keeps a bitmap's memory in one place for as long as the bitmap lives: the tests rely on it and pass, no page is cited.
 
 **Step 5, the view, built on 2026-12-23.** The gesture and the PC's rules are in
