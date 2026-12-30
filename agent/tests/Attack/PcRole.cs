@@ -23,6 +23,13 @@ internal sealed class PcRole : IDisposable
     private readonly MadeUpPc _slow = new(TestNetwork.SlowPort, new PcWorld());
     private readonly TimedPc _timed = new();
     private readonly PcWorld _controlWorld = new();
+
+    // Those that show pictures.
+    private readonly MadeUpPc _mirror = new(TestNetwork.MirrorPort, new PcWorld(), mirrors: true);
+    private readonly MadeUpPc _mirrorOwn = new(TestNetwork.MirrorOwnPort, new PcWorld(), mirrors: true);
+    private readonly MadeUpPc _mirrorSlow = new(TestNetwork.MirrorSlowPort, new PcWorld(), mirrors: true);
+    private readonly TimedMirrorPc _mirrorTimed = new();
+    private readonly Dictionary<string, MirrorScript> _scripts;
     private readonly SessionServer _controlServer;
     private readonly PenListener _control;
     private long _ticks;
@@ -41,6 +48,12 @@ internal sealed class PcRole : IDisposable
         pc.Set([TestNetwork.Pc, TestNetwork.PcSecond]);
         _control = Listeners.Start(
             TestNetwork.ControlPort, TestNetwork.Outside, pc, _controlServer, _controlWorld, () => true);
+        _scripts = new Dictionary<string, MirrorScript>
+        {
+            ["mirror-path"] = new(_mirror, "mirror-path"),
+            ["mirror-attacked"] = new(_mirror, "mirror-attacked"),
+            ["mirror-own"] = new(_mirrorOwn, "mirror-own"),
+        };
     }
 
     /// <summary>Runs until the container ends.</summary>
@@ -81,7 +94,8 @@ internal sealed class PcRole : IDisposable
         await using var writer = new StreamWriter(stream) { AutoFlush = true };
         await writer.WriteLineAsync($"{question} {name}");
         using var reader = new StreamReader(stream);
-        return await reader.ReadLineAsync(patience.Token) ?? throw new IOException("The PC didn't answer.");
+        var answer = await reader.ReadToEndAsync(patience.Token);
+        return answer.Length > 0 ? answer.TrimEnd() : throw new IOException("The PC didn't answer.");
     }
 
     public void Dispose()
@@ -89,6 +103,10 @@ internal sealed class PcRole : IDisposable
         _pc.Dispose();
         _slow.Dispose();
         _timed.Dispose();
+        _mirror.Dispose();
+        _mirrorOwn.Dispose();
+        _mirrorSlow.Dispose();
+        _mirrorTimed.Dispose();
         _control.Dispose();
         _controlServer.Dispose();
     }
@@ -98,6 +116,9 @@ internal sealed class PcRole : IDisposable
     {
         _pc.Run(OnTick);
         _slow.Run();
+        _mirror.Run();
+        _mirrorOwn.Run();
+        _mirrorSlow.Run();
         _pc.Click();
         _slow.Click();
         // Not at once: the pen is still off in the first second.
@@ -126,12 +147,44 @@ internal sealed class PcRole : IDisposable
 
     private string Answer(string question, string name)
     {
+        // Where the name says so, it is about the one that shows pictures.
+        var pc = TestNetwork.PortOf(name) == TestNetwork.MirrorPort ? _mirror : _pc;
         switch (question)
         {
+            case "script":
+                _scripts[name].Start();
+                return "";
+            case "states":
+                return string.Join('\n', _scripts[name].Notes().Select(note => note.Line()));
+            case "show":
+                // To the iPad that comes next, and only once.
+                pc.World.Pair(PcWorld.Again);
+                pc.Click();
+                _ = Task.Run(() => pc.Show(TimeSpan.FromSeconds(20)));
+                return "";
+            case "show-until-seen":
+                pc.Yeses.Clear();
+                _ = Task.Run(() => pc.ShowUntilSeen(TimeSpan.FromSeconds(40)));
+                return "";
+            case "yes":
+                return new Note { What = name, Numbers = { ["tries"] = pc.YesesTried }, DueUs = [.. pc.Yeses] }.Line();
+            case "slow-mirror":
+                _mirrorSlow.World.Pair(PcWorld.First);
+                _mirrorSlow.Click();
+                _ = Task.Run(() => _mirrorSlow.Show(TimeSpan.FromSeconds(20)));
+                return "";
+            case "slow-mirror-look":
+                _mirrorSlow.SlowDownOneLook(SlowLookMs);
+                return "";
+            case "start-mirror-timed":
+                _mirrorTimed.Start();
+                return "";
+            case "mirror-timed":
+                return _mirrorTimed.Result(name).Line();
             case "status":
-                return Status(name).Line();
+                return Status(name, pc).Line();
             case "frames":
-                var frames = _pc.World.TakeFrames();
+                var frames = pc.World.TakeFrames();
                 return new Note
                 {
                     What = name,
@@ -150,7 +203,7 @@ internal sealed class PcRole : IDisposable
                 var code = _pc.ShowCode();
                 return $"{Convert.ToHexString(code.KeyId)} {Convert.ToHexString(code.Secret)}";
             case "click":
-                return Clicked(name, () => _pc.Click()).Line();
+                return Clicked(name, () => pc.Click()).Line();
             case "stop":
                 return Clicked(name, () => _pc.Stop()).Line();
             case "no-files":
@@ -160,7 +213,7 @@ internal sealed class PcRole : IDisposable
                 _slow.SlowDownOneLook(SlowLookMs);
                 return "";
             case "held":
-                var (fromUs, toUs) = _slow.Held;
+                var (fromUs, toUs) = (TestNetwork.PortOf(name) == TestNetwork.MirrorSlowPort ? _mirrorSlow : _slow).Held;
                 return new Note { What = name, Numbers = { ["fromUs"] = fromUs, ["toUs"] = toUs } }.Line();
             case "start-timed":
                 _timed.Start();
@@ -183,10 +236,10 @@ internal sealed class PcRole : IDisposable
         };
     }
 
-    private Note Status(string name)
+    private Note Status(string name, MadeUpPc pc)
     {
         GC.Collect();
-        var (listener, port) = (_pc.Listener!, _pc.Port!);
+        var (listener, port) = (pc.Listener!, pc.Port!);
         return new Note
         {
             What = name,
@@ -195,12 +248,14 @@ internal sealed class PcRole : IDisposable
                 ["accepted"] = port.Accepted,
                 ["turnedAway"] = listener.TurnedAway,
                 ["senders"] = listener.Remotes.Remotes,
-                ["input"] = _pc.World.Input,
-                ["tooOld"] = _pc.World.TooOld,
-                ["dropped"] = _pc.DroppedPackets + listener.DroppedMessages,
+                ["input"] = pc.World.Input,
+                ["tooOld"] = pc.World.TooOld,
+                ["dropped"] = pc.DroppedPackets + listener.DroppedMessages,
                 ["broken"] = listener.IsBroken ? 1 : 0,
-                ["isOpen"] = _pc.IsOpen ? 1 : 0,
-                ["connections"] = Connections(TestNetwork.Port),
+                ["isOpen"] = pc.IsOpen ? 1 : 0,
+                ["isAgreed"] = pc.Server.IsMirroringAgreed ? 1 : 0,
+                ["pictures"] = pc.Made,
+                ["connections"] = Connections(TestNetwork.PortOf(name)),
                 ["noFilesInARow"] = port.NoFilesInARow,
                 ["fullSeconds"] = _fullSeconds,
                 ["memoryMb"] = Environment.WorkingSet / 1048576.0,
@@ -208,7 +263,7 @@ internal sealed class PcRole : IDisposable
                 ["threads"] = Threads(),
                 ["files"] = Directory.EnumerateFileSystemEntries("/proc/self/fd").Count(),
             },
-            Errors = port.Errors.Concat(_pc.Problems.GroupBy(one => one)
+            Errors = port.Errors.Concat(pc.Problems.GroupBy(one => one)
                 .Select(one => new KeyValuePair<string, long>("port: " + one.Key, one.Count()))).ToDictionary(),
         };
     }

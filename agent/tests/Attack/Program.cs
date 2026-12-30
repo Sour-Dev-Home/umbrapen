@@ -6,8 +6,8 @@ var number = args.Length > 0 && int.TryParse(args[^1], CultureInfo.InvariantCult
 switch (args)
 {
     // On this PC.
-    case ["judge", var file, var mode, var broken, ("release" or "development") and var build]:
-        return Report(file, mode == "short", broken, build == "release");
+    case ["judge", var file, var mode, var broken, ("release" or "development") and var build, ("all" or "mirror") and var rows]:
+        return Report(file, mode == "short", broken, build == "release", rows == "mirror");
     case ["break", var name, var folder]:
         Break.All.Single(one => one.Name == name).ApplyToCopy(folder);
         return 0;
@@ -61,6 +61,9 @@ switch (args)
     case ["flood", var kind, _]:
         Print(await Flood.RunAsync(kind, number));
         return 0;
+    case ["messages", var kind, _]:
+        Print(await Messages.RunAsync(kind, number));
+        return 0;
     case ["hold", var kind, var role, var seconds, _]:
         Print(await Hold.RunAsync(kind, role, int.Parse(seconds, CultureInfo.InvariantCulture), number));
         return 0;
@@ -80,6 +83,16 @@ switch (args)
             "watch" => [await IPadRole.WatchAsync(name, number)],
             "slow-new" => [await IPadRole.SlowNewAsync(name, number)],
             "slow-early" => [await IPadRole.SlowEarlyAsync(name, number)],
+            "mirror-cycles" => await MirrorRole.CyclesAsync(name),
+            "mirror-show" => await MirrorRole.ShowAsync(name, number),
+            "mirror-long" => await LongLoss.RunAsync(name, number),
+            "mirror-returns" => await ComesAndGoes.RunAsync(name, number),
+            "mirror-own" => [await OwnAddress.RunAsync(name)],
+            "mirror-slow" => await MirrorTimes.SlowAsync(name, number),
+            "mirror-left" => await MirrorTimes.LeftAloneAsync(name, number),
+            "mirror-stranger" => [await PathTries.StrangerAsync(name, number)],
+            "mirror-other" => await PathTries.OtherIPadAsync(name, number),
+            "mirror-removed" => await PathTries.RemovedIPadAsync(name, number),
             _ => throw new ArgumentException("No such work for the iPad."),
         });
         return 0;
@@ -91,10 +104,10 @@ switch (args)
 static void Print(params Note[] notes) => Array.ForEach(notes, note => note.Print());
 
 // 0: everything passed, or a broken copy was caught in all its rows. 1: not so.
-static int Report(string file, bool isShort, string broken, bool isRelease)
+static int Report(string file, bool isShort, string broken, bool isRelease, bool isOnlyMirror)
 {
     var notes = File.ReadLines(file).Where(line => line.StartsWith('{')).Select(Note.Read).ToList();
-    var rows = new Judge(notes, isShort, isRelease).Rows();
+    var rows = new Judge(notes, isShort, isRelease, isOnlyMirror).Rows();
     foreach (var row in rows)
     {
         var verdict = row.Verdict switch { Verdict.Passed => "passed    ", Verdict.Missed => "MISSED    ", _ => "not tested" };
@@ -121,6 +134,6 @@ static int Report(string file, bool isShort, string broken, bool isRelease)
         return unseen.Count == 0 ? 0 : 1;
     }
 
-    Console.WriteLine(Judge.LastLine(rows, isShort));
+    Console.WriteLine(Judge.LastLine(rows, isShort, isOnlyMirror));
     return rows.TrueForAll(row => row.Verdict == Verdict.Passed) ? 0 : 1;
 }

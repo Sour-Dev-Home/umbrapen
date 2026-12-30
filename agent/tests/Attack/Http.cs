@@ -17,9 +17,15 @@ internal static class Http
     public static byte[] Get(string path) =>
         Encoding.ASCII.GetBytes($"GET {path} HTTP/1.1\r\nHost: {Host}:{TestNetwork.Port}\r\n\r\n");
 
-    /// <summary>The request that opens the pen's WebSocket, as the app would send it to that port of the PC.</summary>
-    public static byte[] OpenPen(int port = TestNetwork.Port) => Encoding.ASCII.GetBytes(
-        $"GET /pen HTTP/1.1\r\nHost: {Host}:{port}\r\nOrigin: http://{Host}:{port}\r\n"
+    /// <summary>
+    /// The request that opens the pen's WebSocket, as the app would send it to that port of the PC. That such a one is right
+    /// shows the iPad: from its address it opens.
+    /// </summary>
+    public static byte[] OpenPen(int port = TestNetwork.Port) => Open("/pen", port);
+
+    /// <summary>The same for any path, such as the pictures' <c>/mirror</c>.</summary>
+    public static byte[] Open(string path, int port) => Encoding.ASCII.GetBytes(
+        $"GET {path} HTTP/1.1\r\nHost: {Host}:{port}\r\nOrigin: http://{Host}:{port}\r\n"
         + "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n"
         + "Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n\r\n");
 
@@ -70,7 +76,13 @@ internal static class Http
     public static async Task<string> AskAsync(string path, CancellationToken cancel)
     {
         using var socket = await ConnectAsync(TestNetwork.Pc, TestNetwork.Port, cancel);
-        await socket.SendAsync(Get(path), cancel);
+        return await ExchangeAsync(socket, Get(path), cancel);
+    }
+
+    /// <summary>The same for any request, on a connection that is there already. A WebSocket's answer ends with its head.</summary>
+    public static async Task<string> ExchangeAsync(Socket socket, byte[] request, CancellationToken cancel)
+    {
+        await socket.SendAsync(request, cancel);
         var text = new StringBuilder();
         var buffer = new byte[4096];
         try
@@ -83,6 +95,8 @@ internal static class Http
                 if (count == 0)
                     return text.ToString();
                 text.Append(Encoding.ASCII.GetString(buffer, 0, count));
+                if (IsOpenPen(buffer.AsSpan(0, count)))
+                    return text.ToString();
             }
         }
         catch (OperationCanceledException)
@@ -90,4 +104,7 @@ internal static class Http
             return text.ToString();
         }
     }
+
+    public static string WithoutDate(string answer) => string.Join(
+        '\n', answer.Split('\n').Where(line => !line.StartsWith("Date: ", StringComparison.Ordinal)));
 }

@@ -1553,9 +1553,18 @@ class AttackTest(unittest.TestCase):
     def test_the_script_knows_every_break_of_the_program(self):
         source = (ROOT / "agent/tests/Attack/Break.cs").read_text(encoding="utf-8")
         names = re.findall(r'new\(\s*"([a-z-]+)"', source)
-        listed = re.search(r"all_breaks=\(([^)]*)\)", self.script.read_text(encoding="utf-8"))
+        script = self.script.read_text(encoding="utf-8")
+        listed = [re.search(rf"^{name}=\(([^)]+)\)", script, re.M) for name in ("all_breaks", "mirror_breaks")]
         self.assertGreater(len(names), 1)
-        self.assertEqual(listed and sorted(listed[1].split()), sorted(names))
+        self.assertEqual(all(listed) and sorted(" ".join(one[1] for one in listed).split()), sorted(names))
+        # Those run with the rows about /mirror alone, which nothing else can miss.
+        self.assertEqual(listed[1][1].split(), [name for name in names if name.startswith("mirror-")])
+
+    def test_the_rows_about_mirror_can_run_alone_with_each_kind_of_round(self):
+        for options in ([], ["--no-floods"], ["--short"], ["--breaks"], ["--break", "mirror-no-key"]):
+            with self.subTest(options=options):
+                self.assertEqual(self.run_with("--only-mirror", *options), (1, True))
+        self.assertEqual(self.run_with("--only-mirrors"), (2, False))
 
 
 def run_in_parallel() -> int:

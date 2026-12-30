@@ -835,6 +835,21 @@ W3C Pointer Events 3, section 4.1.5 (`docs/raw-sources/w3c-pointer-events-tilt-c
   - **Still open:** someone who floods new, captured handshakes of one device can keep that device from connecting
     while the flood lasts; it connects at its first resend afterwards. 25 addresses can use up the budget for
     everyone, so that no new connection gets through; 2 can hold all WebSockets and 3 all connections. Proven connections keep their budget throughout.
+    **Accepted on 2026-12-29 for the first release, for `/pen`:** somebody with two or more addresses can keep a new iPad, or
+    one that lost its connection, out while the attack goes on; an iPad that draws isn't disturbed. Neither a limit on new
+    connections nor places kept for paired iPads is built. It is looked at again if it happens to anybody.
+    **Accepted on the same day, for the first release only, for `/mirror`:** an attacker in the home network with two or
+    more addresses, when the iPad loses its connection during the attack, can keep the pictures away for as long as the
+    attack lasts, and the pen for up to one minute. Then mirroring is over, the pen is free, and only a new yes at the PC
+    shows the screen again; right after the attack a second yes may be needed. An iPad that loses both connections falls,
+    for the pen, under the limit for `/pen` above. They see and control nothing. A place kept free for the iPad's own
+    address is a possible later remedy, not decided. Not accepted: a picture that others see, a late pen frame of an iPad
+    that is connected, or a lock-out that goes on after the attack.
+    **Measured on 2026-12-29: two addresses are enough for both,** because each may have 4 of the 8 WebSockets.
+    While the attack goes on it can hold up the pictures after a new yes too, for the same reason; no row measures that.
+    An iPad that asks for each offer once needs 10 s for each try that is refused, because the agent makes no new offer
+    while the last one still waits. So after the attack it can take up to about 20 s: 10 s until the silent connections
+    are closed, and 10 s for an offer that was refused just before.
     One device can claim several addresses, so it can do all of this alone, and it can cut the iPad off below this
     level anyway, by claiming the PC's address. A connection stays proven after its session ends, until its device is
     removed; and whoever delivers a captured sealed packet before the original does is proven too, until then as well.

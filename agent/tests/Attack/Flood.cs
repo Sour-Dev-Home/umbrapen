@@ -19,9 +19,20 @@ internal sealed class Flood
     private const int StrangerWorkers = 12;
     private const int LongestSeconds = 120;
 
+    /// <summary>Asks for the pictures from outside.</summary>
+    public const string MirrorOutside = "mirror-outside";
+
+    /// <summary>
+    /// A stranger's on both paths: two of three ask for the pictures, and one opens the pen's WebSocket. Only the first
+    /// ones' 404 counts for its strength.
+    /// </summary>
+    public const string MirrorOne = "mirror-one";
+
     private static readonly TimeSpan OneConnection = TimeSpan.FromSeconds(3);
 
     private readonly string _kind;
+    private readonly int _port;
+    private long _pens;
     private readonly ConcurrentDictionary<string, long> _errors = new();
     private long _tried;
     private long _connected;
@@ -30,12 +41,12 @@ internal sealed class Flood
     private readonly long _fromUs = Note.NowUs;
     private readonly long[] _eachSecond = new long[LongestSeconds + 10]; // The last connections may end later
 
-    private Flood(string kind) => _kind = kind;
+    private Flood(string kind) => (_kind, _port) = (kind, TestNetwork.PortOf(kind));
 
     public static IPAddress SenderOf(string kind) => kind switch
     {
-        "outside-stay" or "outside-reset" => TestNetwork.Outside,
-        "stranger-missing" or "stranger-pen" => TestNetwork.Stranger,
+        "outside-stay" or "outside-reset" or MirrorOutside => TestNetwork.Outside,
+        "stranger-missing" or "stranger-pen" or MirrorOne => TestNetwork.Stranger,
         _ => throw new ArgumentException("No such flood.", nameof(kind)),
     };
 
@@ -46,7 +57,7 @@ internal sealed class Flood
         var flood = new Flood(kind);
         using var over = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
         var workers = SenderOf(kind).Equals(TestNetwork.Stranger) ? StrangerWorkers : OutsideWorkers;
-        await Task.WhenAll(Enumerable.Range(0, workers).Select(_ => Task.Run(() => flood.WorkAsync(over.Token))));
+        await Task.WhenAll(Enumerable.Range(0, workers).Select(i => Task.Run(() => flood.WorkAsync(i, over.Token))));
         var toUs = Note.NowUs;
         return new Note
         {
@@ -54,7 +65,7 @@ internal sealed class Flood
             Numbers =
             {
                 ["fromUs"] = flood._fromUs, ["toUs"] = toUs, ["tried"] = flood._tried, ["connected"] = flood._connected,
-                ["reset"] = flood._reset, ["expected"] = flood._expected,
+                ["reset"] = flood._reset, ["expected"] = flood._expected, ["pens"] = flood._pens,
                 ["perSecond"] = flood._connected / ((toUs - flood._fromUs) / 1e6),
             },
             Errors = new Dictionary<string, long>(flood._errors),
@@ -72,16 +83,34 @@ internal sealed class Flood
     private void NoteConnected()
     {
         Interlocked.Increment(ref _connected);
-        if (_kind.StartsWith("outside", StringComparison.Ordinal))
+        if (_kind.Contains("outside", StringComparison.Ordinal))
             CountThisSecond();
     }
 
+    /// <summary>What this one asks for, or null when it says nothing.</summary>
+    private byte[]? RequestOf(int worker) => _kind switch
+    {
+        "stranger-pen" => Http.OpenPen(_port),
+        "stranger-missing" => Http.Get(Http.Missing),
+        MirrorOutside => Http.Open("/mirror", _port),
+        MirrorOne => IsForThePen(worker) ? Http.OpenPen(_port) : Http.Open("/mirror", _port),
+        _ => null,
+    };
+
+    private bool IsForThePen(int worker) => _kind == "stranger-pen" || (_kind == MirrorOne && worker % 3 == 0);
+
     /// <summary>Only the answer that belongs to the request shows that it went all the way. Others are counted apart.</summary>
-    private void NoteAnswer(ReadOnlySpan<byte> answer)
+    private void NoteAnswer(ReadOnlySpan<byte> answer, bool isForThePen)
     {
         const int StatusBytes = 12; // "HTTP/1.1 503"
-        if (answer.StartsWith(_kind == "stranger-pen" ? "HTTP/1.1 101 "u8 : "HTTP/1.1 404 "u8))
+        if (answer.StartsWith(isForThePen ? "HTTP/1.1 101 "u8 : "HTTP/1.1 404 "u8))
         {
+            if (isForThePen && _kind == MirrorOne)
+            {
+                Interlocked.Increment(ref _pens);
+                return;
+            }
+
             Interlocked.Increment(ref _expected);
             CountThisSecond();
             return;
@@ -93,9 +122,10 @@ internal sealed class Flood
         _errors.AddOrUpdate(name, 1, (_, count) => count + 1);
     }
 
-    private async Task WorkAsync(CancellationToken over)
+    private async Task WorkAsync(int worker, CancellationToken over)
     {
         var buffer = new byte[4096];
+        var request = RequestOf(worker);
         while (!over.IsCancellationRequested)
         {
             Interlocked.Increment(ref _tried);
@@ -104,20 +134,18 @@ internal sealed class Flood
             var isConnected = false;
             try
             {
-                using var socket = await Http.ConnectAsync(TestNetwork.Pc, TestNetwork.Port, patience.Token);
+                using var socket = await Http.ConnectAsync(TestNetwork.Pc, _port, patience.Token);
                 isConnected = true;
                 NoteConnected();
                 // Every one of our closes is a reset: nothing is left waiting on either side.
                 socket.LingerState = new LingerOption(true, 0);
                 if (_kind == "outside-reset")
                     continue;
-                if (_kind == "stranger-pen")
-                    await socket.SendAsync(Http.OpenPen(), patience.Token);
-                else if (_kind == "stranger-missing")
-                    await socket.SendAsync(Http.Get(Http.Missing), patience.Token);
+                if (request is not null)
+                    await socket.SendAsync(request, patience.Token);
                 // One that stays waits here for as long as it may.
                 var count = await socket.ReceiveAsync(buffer, _kind == "outside-stay" ? over : patience.Token);
-                NoteAnswer(buffer.AsSpan(0, count));
+                NoteAnswer(buffer.AsSpan(0, count), IsForThePen(worker));
             }
             catch (SocketException failure)
             {

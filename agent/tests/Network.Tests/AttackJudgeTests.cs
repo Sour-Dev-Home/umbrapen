@@ -51,6 +51,7 @@ public sealed partial class AttackJudgeTests
         }
 
         PutOwn();
+        PutMirror();
         foreach (var kind in Judge.Floods.Append("own-one").Append("own-several"))
             Put("peaks." + kind, ("memoryMb", 90), ("threads", 30));
     }
@@ -59,7 +60,7 @@ public sealed partial class AttackJudgeTests
     public void A_round_within_every_limit_passes()
     {
         Assert.All(Rows(), row => Assert.True(row.Verdict == Verdict.Passed, row.ToString()));
-        Assert.Equal(20, Rows().Count);
+        Assert.Equal(20 + 2 + 15, Rows().Count);
     }
 
     [Theory]
@@ -221,9 +222,9 @@ public sealed partial class AttackJudgeTests
     }
 
     [Theory]
-    [InlineData(1, true)]
-    [InlineData(2, false)]
-    public void One_frame_in_100_may_be_late(int latePer100, bool isPassed)
+    [InlineData(0, true)]
+    [InlineData(1, false)] // Not even one frame in a hundred may be late now.
+    public void An_older_flood_allows_no_late_frame(int latePer100, bool isPassed)
     {
         Draw("stranger-pen", i => i % 100 < latePer100 ? 100_301 : 100_300);
 
@@ -343,7 +344,13 @@ public sealed partial class AttackJudgeTests
     {
         var due = Enumerable.Range(0, frames).Select(i => StartUs + (i * (long)FrameUs)).ToArray();
         var came = due.Select((dueUs, i) => (dueUs, delay: delayUs(i))).Where(frame => frame.delay is not null).ToArray();
-        _notes["draw." + what] = new Note { What = "draw." + what, Numbers = { ["stayed"] = 1 }, DueUs = due };
+        _notes["draw." + what] = new Note
+        {
+            What = "draw." + what,
+            Numbers = { ["stayed"] = 1 },
+            DueUs = due,
+            DelayUs = [.. due.Select(_ => 100L)], // How long after that it was sent
+        };
         _notes["frames." + what] = new Note
         {
             What = "frames." + what,

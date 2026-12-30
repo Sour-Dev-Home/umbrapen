@@ -49,7 +49,34 @@ internal sealed record Break(string Name, string File, string Text, string By, s
         new(
             "wait-has-no-end", "src/App/Connection.Waiting.cs", "UntilUs = clock.NowMicros + WaitingUs",
             "UntilUs = long.MaxValue", ["the 10 minutes close the port"]),
+        new(
+            "mirror-any-address", "src/Session/Sessions/SessionServer.Mirroring.cs",
+            "sender.Equals(active.Peer.RemoteAddress)", "(sender.Equals(active.Peer.RemoteAddress) || true)",
+            ["mirror: a stranger", "mirror: another paired iPad", "mirror: a removed iPad"]),
+        new(
+            "mirror-taken-stays", "src/Session/Sessions/SessionServer.Mirroring.cs",
+            "_mirroring is { CanBind: true } mirroring && !mirroring.MustStop",
+            "_mirroring is { } mirroring && !mirroring.MustStop", ["mirror: the iPad's own address"]),
+        new(
+            "mirror-no-key", "src/Session/Sessions/Mirroring.cs", "return _connection is null ? false : Fail();",
+            "{\n                if (_connection is not null)\n                    return Fail();\n"
+            + "                Interlocked.Exchange(ref _boundUs, nowUs);\n"
+            + "                Volatile.Write(ref _connection, from);\n"
+            + "                Answer(0, nowUs);\n                return true;\n            }",
+            ["mirror: others behind the iPad's address"]),
+        new(
+            "mirror-no-look", "src/Network/PenRequests.cs", "target == MirrorPath && listener.IsWatched()",
+            "target == MirrorPath", ["mirror: a look takes too long"]),
+        new(
+            "mirror-has-no-end", "src/Session/Sessions/MirrorAgreement.cs", "EndAfterPausedUs = 10 * 60_000_000L",
+            "EndAfterPausedUs = 1_000 * 60_000_000L", ["mirror: an iPad left alone"]),
+        new(
+            "mirror-goes-on", "src/Session/Sessions/SessionServer.Mirroring.cs", "if (!isAgreed)",
+            "if (!isAgreed && Reach is not null)", ["mirror: every end closes it"]),
     ];
+
+    /// <summary>Whether only the rows about <c>/mirror</c> can notice it, so the others needn't be run.</summary>
+    public bool IsOfMirror => Name.StartsWith("mirror", StringComparison.Ordinal);
 
     /// <summary>The file's text with the protection gone.</summary>
     /// <exception cref="InvalidOperationException">The text isn't there exactly once.</exception>

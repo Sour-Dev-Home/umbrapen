@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # attack-test.sh: part A of the attack test (docs/own-network-check.md), between throwaway containers on this PC.
-#   attack-test.sh                 the whole round on a release, about 9 minutes
-#   attack-test.sh --short         short floods, about 4 minutes. For trying things out, NEVER A RESULT
+#   attack-test.sh                 the whole round on a release, about 17 minutes
+#   attack-test.sh --short         short floods, over 6 minutes. For trying things out, NEVER A RESULT
 #   attack-test.sh --breaks        takes one protection at a time out of a copy, and shows which row notices
 #   attack-test.sh --break NAME    one of them
-#   attack-test.sh --no-floods     only what comes without the floods, about a minute. NEVER A RESULT either
+#   attack-test.sh --no-floods     only what comes without the floods, about 2 minutes. NEVER A RESULT either
+#   --only-mirror                  only the rows about the PC's pictures. NEVER A RESULT. With any of the above
 #   --development                  attacks a development build with its page. With any of the above
 #   --keep                         leaves the three networks there, and uses them again the next time
 #
@@ -15,33 +16,40 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 usage() {
-  sed -n '2,9s/^# \{0,1\}//p' "scripts/dev/attack-test.sh" >&2
+  sed -n '2,10s/^# \{0,1\}//p' "scripts/dev/attack-test.sh" >&2
   exit 2
 }
 
 # The SDK image that scripts/fuzz.sh uses (DEPENDENCIES.md).
 image="mcr.microsoft.com/dotnet/sdk@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60"
-length=long keep=no build=release breaks=()
+length=long keep=no build=release rows=all every_break=no breaks=()
 kinds=(outside-stay outside-reset stranger-missing stranger-pen own-one own-several)
+mirror_kinds=(mirror-outside mirror-one mirror-messages mirror-several mirror-long)
 # Those of agent/tests/Attack/Break.cs. A name becomes a folder's, so no other is taken.
 all_breaks=(let-outside-in no-reset no-limit-per-address refuse-slowly close-after-an-error silent-may-stay
   no-look-needed stop-does-nothing wait-has-no-end)
+# What only the rows about /mirror can notice.
+mirror_breaks=(mirror-any-address mirror-taken-stays mirror-no-key mirror-no-look mirror-has-no-end mirror-goes-on)
 is_break() {
   local one
-  for one in "${all_breaks[@]}"; do [ "$one" != "$1" ] || return 0; done
+  for one in "${all_breaks[@]}" "${mirror_breaks[@]}"; do [ "$one" != "$1" ] || return 0; done
   return 1
 }
 while [ $# -gt 0 ]; do
   case "$1" in
     --short) length=short; shift ;;
-    --breaks) breaks=("${all_breaks[@]}"); shift ;;
+    --breaks) every_break=yes; shift ;;
     --break) { [ $# -ge 2 ] && is_break "$2"; } || usage; breaks+=("$2"); shift 2 ;;
     --development) build=development; shift ;;
     --keep) keep=yes; shift ;;
-    --no-floods) length=short kinds=(); shift ;;
+    --no-floods) length=short kinds=() mirror_kinds=(); shift ;;
+    --only-mirror) rows=mirror; shift ;;
     *) usage ;;
   esac
 done
+[ "$rows" = all ] || kinds=() all_breaks=()
+kinds+=("${mirror_kinds[@]}")
+[ "$every_break" = no ] || breaks=("${all_breaks[@]}" "${mirror_breaks[@]}")
 if [ -L .build ] || [ -L .build/attack ]; then
   echo ".build is a link. Remove it" >&2
   exit 1
@@ -348,6 +356,139 @@ hold_flood() {
   after_flood "$kind"
 }
 
+# --- the rows about /mirror, on ports of their own
+
+# An iPad that draws and gets made-up pictures, and what the PC saw of it. It loses its connections once it has drawn.
+mirror_show() {
+  local kind="$1" draw="$2"
+  step "discard.$kind" pc ask frames "discard.$kind"
+  step "show.$kind" pc ask show "$kind"
+  step "draw.$kind" ipad as ipad mirror-show "$kind" "$draw"
+}
+
+mirror_flood() {
+  local kind="$1" draw=26 flood=36 stay=0 before pids=() sender
+  [ "$kind" != mirror-one ] || { draw=64 flood=76; }
+  [ "$length" = long ] || { draw=10 flood=16; }
+  # Each try that the PC refuses costs the iPad 10 s, and it has to lose its connections twice in the flood.
+  [ "$kind" != mirror-several ] || flood=$((draw + 34))
+  before_flood "$kind"
+  mirror_show "$kind" "$draw" &
+  local showing=$!
+  sleep 3
+  case "$kind" in
+    mirror-outside) step "flood.$kind" outside flood "$kind" "$flood" & pids+=($!) ;;
+    mirror-one) step "flood.$kind" stranger flood "$kind" "$flood" & pids+=($!) ;;
+    mirror-messages) step "flood.$kind" stranger messages "$kind" "$flood" & pids+=($!) ;;
+    *)
+      stay=15
+      for sender in stranger stranger2 stranger3; do
+        step "hold.$kind.$sender" "$sender" hold "$kind" "$sender" "$flood" "$stay" &
+        pids+=($!)
+      done
+      ;;
+  esac
+  wait "$showing"
+  wait "${pids[@]}"
+  after_flood "$kind"
+}
+
+# The iPad loses its pictures while two addresses want every WebSocket for longer than the minute after which the PC
+# gives up. Two are enough, because each may have 4 of the 8 WebSockets and the iPad's pen has one (spec-v0 §6). Right
+# after the flood somebody on the PC says yes again. As long in a short round, because the minute is.
+mirror_long() {
+  local kind=mirror-long flood=105 before pids=() sender
+  before_flood "$kind"
+  step "show.$kind" pc ask show "$kind"
+  step "draw.$kind" ipad as ipad mirror-long "$kind" 134 &
+  pids+=($!)
+  sleep 3
+  for sender in stranger stranger2; do
+    step "hold.$kind.$sender" "$sender" hold "$kind" "$sender" "$flood" 15 &
+    pids+=($!)
+  done
+  sleep "$((flood + 1))"
+  step "again.$kind" pc ask show-until-seen "$kind"
+  wait "${pids[@]}"
+  step "pc.$kind.yes" pc ask yes "pc.$kind.yes"
+  after_flood "$kind"
+}
+
+# An altered iPad that takes offer after offer once somebody has said yes.
+mirror_returns() {
+  local kind=mirror-returns seconds=60 before
+  [ "$length" = long ] || seconds=10
+  before_flood "$kind"
+  step "show.$kind" pc ask show "$kind"
+  step "returns.$kind" ipad as ipad mirror-returns "$kind" "$seconds"
+  after_flood "$kind"
+}
+
+# mirror_cycles SCRIPT ROLE=WHO...: these ask for /mirror until the iPad has gone through all cycles of the script. WHO is
+# stranger, other (another paired iPad) or removed.
+mirror_cycles() {
+  local script="$1" asking=() one
+  shift
+  step "script.$script" pc ask script "$script"
+  for one in "$@"; do
+    step "tries.$script.${one#*=}" "${one%=*}" as "${one%=*}" "mirror-${one#*=}" "tries.$script.${one#*=}" 115 &
+    asking+=($!)
+  done
+  step "cycles.$script" ipad as ipad mirror-cycles "$script"
+  sleep 1
+  for one in "$@"; do inside "${one%=*}" touch "/tmp/over.$script"; done
+  wait "${asking[@]}"
+  step "pc.$script" pc ask states "$script"
+}
+
+# Others behind the iPad's own address, who have no key.
+mirror_own() {
+  step script.own pc ask script mirror-own
+  step own.mirror-own stranger3 as stranger3 mirror-own own.mirror-own
+  step pc.mirror-own pc ask states mirror-own
+}
+
+mirror_slow() {
+  step slow-mirror pc ask slow-mirror now
+  step mirror-slow stranger2 as stranger2 mirror-slow mirror-slow 40 &
+  local slow=$!
+  sleep 5
+  step slow-mirror-look pc ask slow-mirror-look now
+  wait "$slow"
+  step pc.mirror-slow.held pc ask held pc.mirror-slow.held
+}
+
+mirror_timed() {
+  step start-mirror-timed pc ask start-mirror-timed now
+  step hold.mirror-timed stranger2 hold mirror-timed stranger2 62 0 &
+  local holding=$!
+  step mirror-timed stranger as stranger mirror-left mirror-timed 110
+  step pc.mirror-timed pc ask mirror-timed pc.mirror-timed
+  wait "$holding"
+}
+
+mirror_beside() {
+  local all=()
+  mirror_cycles mirror-path stranger=stranger stranger2=other stranger3=removed &
+  all+=($!)
+  mirror_own &
+  all+=($!)
+  mirror_slow &
+  all+=($!)
+  mirror_timed &
+  all+=($!)
+  wait "${all[@]}"
+}
+
+# "Stop" and "Pause" for the pictures, while a stranger wants every place. Only one: two of them have all 8 WebSockets.
+mirror_attacked() {
+  step click.mirror-attacked pc ask click click.mirror-attacked
+  step hold.mirror-attacked.stranger2 stranger2 hold mirror-attacked stranger2 12 0 &
+  local holding=$!
+  mirror_cycles mirror-attacked stranger3=stranger
+  wait "$holding"
+}
+
 # "Stop waiting" while somebody holds places, and "Connect iPad" again to see that the way there still works.
 stop_waiting() {
   step click.closing pc ask click click.closing
@@ -383,7 +524,7 @@ rows_beside() {
   step pc.timed pc ask timed pc.timed
 }
 
-small_rows() {
+controls() {
   step control.pen ipad as ipad pen control.pen
   step control.build ipad as ipad build control.build
   step control.outside outside control
@@ -394,7 +535,9 @@ small_rows() {
   step control.pairing ipad as ipad pair control.pairing $code
   # The code took the place of the first click, and only the iPad that it paired is still expected.
   step click.small pc ask click click.small
+}
 
+small_rows() {
   # None of these takes long or gets in, so they may run together. The count is compared for all of them.
   step pc.small.before pc ask status pc.small.before
   step small.outside outside small outside &
@@ -427,7 +570,10 @@ small_rows() {
   step hidden outside hidden
   step pc.hidden.after pc ask status pc.hidden.after
   wait "$relay"
+}
 
+# Alone: without files the PC's process takes no connection on any port, the ones for /mirror among them.
+no_files_left() {
   step pc.no-files.before pc ask status pc.no-files.before
   step knock ipad as ipad knock knock 5 &
   local knock=$!
@@ -452,28 +598,60 @@ round() {
     sleep 0.1
   done
   step pc.start pc ask status pc.start
-  rows_beside &
-  local beside=$!
-  small_rows
-  wait "$beside"
-  if [ $# -gt 0 ]; then
-    step discard.quiet pc ask frames discard
-    step draw.quiet ipad as ipad draw draw.quiet 10
-    step frames.quiet pc ask frames frames.quiet
+  controls
+  local beside=()
+  if [ "$rows" = all ]; then
+    rows_beside &
+    beside+=($!)
   fi
+  mirror_beside &
+  beside+=($!)
+  [ "$rows" != all ] || small_rows
+  wait "${beside[@]}"
+  [ "$rows" != all ] || no_files_left
+  floods "$@"
+  step pc.end pc ask status pc.end
+  mirror_attacked &
+  local attacked=$!
+  [ "$rows" != all ] || stop_waiting
+  wait "$attacked"
+  step pc.mirror-end pc ask status pc.mirror-end
+  end_containers || true # The clean-up at the end says what is left, and the notes are there
+  cat "$steps"/*.jsonl >"$folder/notes.jsonl"
+  echo "round: $((SECONDS - started)) s"
+  echo "tested: $tested"
+  dotnet "$out/plain/app/Umbrapen.Attack.dll" judge "$folder/notes.jsonl" "$length" "$broken" "$build" "$rows" |
+    tee "$folder/judge.txt"
+}
+
+# Each after a while without one, for whichever port it goes against.
+floods() {
+  local kind has_quiet=no has_mirror_quiet=no
   for kind in "$@"; do
+    if [[ "$kind" == mirror-* ]]; then
+      if [ "$has_mirror_quiet" = no ]; then
+        has_mirror_quiet=yes
+        mirror_show mirror-quiet 10
+        step frames.mirror-quiet pc ask frames frames.mirror-quiet
+        mirror_returns
+      fi
+      case "$kind" in
+        mirror-long) mirror_long ;;
+        *) mirror_flood "$kind" ;;
+      esac
+      continue
+    fi
+    if [ "$has_quiet" = no ]; then
+      has_quiet=yes
+      step discard.quiet pc ask frames discard
+      step draw.quiet ipad as ipad draw draw.quiet 10
+      step frames.quiet pc ask frames frames.quiet
+    fi
     case "$kind" in
       own-*) hold_flood "$kind" ;;
       *) one_flood "$kind" ;;
     esac
   done
-  step pc.end pc ask status pc.end
-  stop_waiting
-  end_containers || true # The clean-up at the end says what is left, and the notes are there
-  cat "$steps"/*.jsonl >"$folder/notes.jsonl"
-  echo "round: $((SECONDS - started)) s"
-  echo "tested: $tested"
-  dotnet "$out/plain/app/Umbrapen.Attack.dll" judge "$folder/notes.jsonl" "$length" "$broken" "$build" | tee "$folder/judge.txt"
 }
 
 # copy_and_build FOLDER BREAK: the product and the program in a folder of their own.
@@ -517,6 +695,7 @@ else
   length=short
   for broken in "${breaks[@]}"; do
     copy_and_build "$out/$broken" "$broken"
+    [[ "$broken" == mirror-* ]] && rows=mirror || rows=all
     case "$broken" in
       refuse-slowly) floods=(outside-stay outside-reset) ;;
       no-limit-per-address) floods=(own-one) ;;

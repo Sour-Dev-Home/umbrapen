@@ -31,14 +31,19 @@ internal sealed class MadeUpPc : IDisposable
     private readonly int _number;
     private volatile bool _isOver;
     private QrSecret? _code;
+    private long _made;
 
     // Of the looks.
     private int _slowMs;
+    private int _yesesTried;
     private long _lastLookUs = Note.NowUs;
     private long _heldFromUs;
     private long _heldToUs;
 
-    public MadeUpPc(int number, PcWorld world)
+    /// <param name="number">The port's.</param>
+    /// <param name="world">Everything around the server.</param>
+    /// <param name="mirrors">Whether it can show an iPad pictures, which are made up. Each time somebody says yes first.</param>
+    public MadeUpPc(int number, PcWorld world, bool mirrors = false)
     {
         _number = number;
         World = world;
@@ -49,9 +54,20 @@ internal sealed class MadeUpPc : IDisposable
             _server, new DeviceStore(() => world.Devices), world,
             new ConnectionParts(Find, () => FirewallAccess.Allowed, Listen, KeepCode) { WaitsAtStart = false },
             problem => Problems.Enqueue(problem.ToString()));
+        if (!mirrors)
+            return;
+        // The sign on the screen is always there and always says it.
+        _server.EnableMirroring(
+            agreed => new MadeUpPictures(agreed, () => Interlocked.Increment(ref _made)), () => world.Reach, () => true,
+            failure => Problems.Enqueue("pictures: " + failure.GetType().Name));
     }
 
     public PcWorld World { get; }
+
+    public SessionServer Server => _server;
+
+    /// <summary>How many pictures were made.</summary>
+    public long Made => Interlocked.Read(ref _made);
 
     /// <summary>The listener that was opened last, also when it is closed by now.</summary>
     public PenListener? Listener { get; private set; }
@@ -78,6 +94,7 @@ internal sealed class MadeUpPc : IDisposable
         Repeat("sessions", ServerTickMs, () =>
         {
             _server.Tick();
+            _server.SignSeen();
             onTick?.Invoke();
         });
         Repeat("connection", LookMs, Look);
@@ -87,6 +104,7 @@ internal sealed class MadeUpPc : IDisposable
     public void Step()
     {
         _server.Tick();
+        _server.SignSeen();
         _connection.Tick();
     }
 
@@ -95,6 +113,67 @@ internal sealed class MadeUpPc : IDisposable
 
     /// <summary>"Stop waiting".</summary>
     public void Stop() => _connection.StopWaiting();
+
+    /// <summary>"Pause", in the order of the program's window (WindowModel.cs). The next look closes the port.</summary>
+    public void Pause()
+    {
+        var connected = _server.Status.ConnectedKeyId;
+        _server.Pause();
+        _connection.Pause(connected);
+    }
+
+    public void Resume()
+    {
+        _server.Resume();
+        _connection.Resume();
+    }
+
+    /// <summary>"Remove", in the window's order.</summary>
+    public void Remove(byte who)
+    {
+        var id = PcWorld.KeyOf(who).Id;
+        _server.Removing(id);
+        World.Forget(who);
+        _server.Remove(id);
+    }
+
+    /// <summary>
+    /// "Mirroring", and a yes to its question, as soon as the pen may draw. False when it can't be asked in this time.
+    /// </summary>
+    public bool Show(TimeSpan within)
+    {
+        for (var untilUs = Note.NowUs + (long)within.TotalMicroseconds; Note.NowUs < untilUs; Thread.Sleep(10))
+        {
+            if (_server.AskToMirror() is { } question)
+                return _server.AnswerMirroring(question, show: true);
+        }
+
+        return false;
+    }
+
+    /// <summary>When somebody said yes in <see cref="ShowUntilSeen"/>.</summary>
+    public ConcurrentQueue<long> Yeses { get; } = new();
+
+    /// <summary>How often somebody tried to say yes in <see cref="ShowUntilSeen"/>, also when the PC didn't take it.</summary>
+    public int YesesTried => Volatile.Read(ref _yesesTried);
+
+    /// <summary>Says yes, and again whenever that is over, until the iPad has taken an offer.</summary>
+    public void ShowUntilSeen(TimeSpan within)
+    {
+        Volatile.Write(ref _yesesTried, 0);
+        for (var untilUs = Note.NowUs + (long)within.TotalMicroseconds; Note.NowUs < untilUs; Thread.Sleep(10))
+        {
+            if (_server.CurrentMirroring is { IsConnected: true })
+                return;
+            // Noted before, because the offer goes out with the yes.
+            var atUs = Note.NowUs;
+            if (_server.IsMirroringAgreed)
+                continue;
+            Interlocked.Increment(ref _yesesTried);
+            if (Show(TimeSpan.FromSeconds(1)))
+                Yeses.Enqueue(atUs);
+        }
+    }
 
     /// <summary>"Add iPad", and what the code holds.</summary>
     public QrSecret ShowCode() =>
