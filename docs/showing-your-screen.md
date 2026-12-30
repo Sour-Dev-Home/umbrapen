@@ -23,7 +23,8 @@ question.
 ## How to see that it is on
 
 A small sign on your main monitor says "iPad sees this screen." After a few seconds only its picture and "Stop" are left.
-Point at it with the mouse to read it again. You can drag it aside with the mouse. Another window can cover the sign. It
+Point at it with the mouse to read it again. While the iPad's pen is in use, and for 2 seconds after, pointing at it doesn't
+open it, but "Stop" and Ctrl+Alt+P work as usual. You can drag it aside with the mouse. Another window can cover the sign. It
 may also be missing when you use Windows' Magnifier, or look at this PC from another one. If you aren't sure, stop it: press
 Ctrl+Alt+P once, and look at Umbrapen's window. It must say "Paused" now. If it doesn't, click "Pause" there: the keys do
 nothing when another program uses them, and they switch the pen on again when it was paused before.
