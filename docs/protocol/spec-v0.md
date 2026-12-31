@@ -548,7 +548,7 @@ The view is the part of the main monitor that the iPad covers
 
 The wire format of [ADR 0016](../adr/0016-live-mirroring.md). **Built so far (step 4): in development builds, behind
 a start option of the agent: `--mirror-test` for made-up pictures, `--mirror-screen` for the real screen, run by the
-maintainer once on 2026-12-23, who reports that mirroring works; the steps by hand have no other answer yet.** A release
+maintainer once on 2026-12-23, who reports that mirroring works** ([the later steps by hand](../release-listener-plan.md#what-step-20-showed)). A release
 asks the question without an option, and has the same `/mirror` for the real screen (since 2026-12-29).
 A `PictureShown` that arrives in a pen session, and a `MirrorOffer`
 that reaches the agent, are dropped, like a message that can't be read. The agreement, the limits in time and every end
