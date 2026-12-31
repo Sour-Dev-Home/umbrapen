@@ -92,6 +92,9 @@ public enum LogEvent
     /// </summary>
     MonitorUnread = 77,
 
+    /// <summary>One more of the reasons from 60 to 69: Windows didn't say which rules its firewall has.</summary>
+    FirewallUnclear = 78,
+
     /// <summary>More happened than the log takes in one go.</summary>
     LeftOut = 90,
 }

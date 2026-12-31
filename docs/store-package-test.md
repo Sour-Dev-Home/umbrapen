@@ -18,7 +18,8 @@ The Microsoft Store delivers Umbrapen as an MSIX package ([ADR 0004](adr/0004-re
 - **Another test,** about the firewall rule that Windows makes from a package:
   [own-network-check.md](own-network-check.md#step-0-by-hand-what-rule-does-windows-make). And
   [the attack test's package](own-network-check.md#the-attack-tests-package), which has the same name as part 2's: Windows takes one of the two.
-  That one is a release, has two versions, and also tries an update.
+  That one is a release, has two versions, and also tries an update. **It passed on 2026-12-30:** pairing, drawing and an update that kept the iPad.
+  It doesn't replace part 2, which also tries pressure, tilt, undo, the pause key and mirroring.
 
 **What we expected: it works.** A packaged program can run with the same rights as an ordinary one, and Microsoft's pages for the
 functions that Umbrapen uses name no exception for packages. None of them promises it either. That is why we tested.
@@ -47,8 +48,9 @@ Developer mode lets Windows take programs from a folder, without a signature. Th
 - **Turn it off the same day.** While it is on, any program that runs in your account can register unsigned packages, just as
   this test does.
 
-Whether switching it off also removes the firewall rules and the features: `[NEEDS VERIFICATION]`. So look before and after. This
-command only reads, and needs no administrator:
+**On the maintainer's Windows 11 nothing of it was left** after it was off again: the SSH services, their firewall rules and the number of inbound rules were
+the same as before (2026-12-30). Whether the feature "Windows Developer Mode" stays installed wasn't looked at `[NEEDS VERIFICATION]`, and another version of
+Windows can differ. So look before and after. This command only reads, and needs no administrator:
 
 ```powershell
 Get-Service | Where-Object { "$($_.Name) $($_.DisplayName)" -match 'ssh' } | Format-Table Name, DisplayName, Status, StartType
@@ -238,7 +240,7 @@ Write down **yes**, **no** or what you saw, for each number. If the pen doesn't 
 ## What may stay after either part
 
 Lines about the installation in Windows' own event logs `[NEEDS VERIFICATION]`, the ordinary build output (`bin`, `obj`) in the
-repository, and perhaps what developer mode installed, its firewall rules for SSH included `[NEEDS VERIFICATION]`: the
+repository, and perhaps something that developer mode installed. No service or firewall rule for SSH was left on 2026-12-30, and the
 [second look](#developer-mode-look-before-and-after) tells. Don't delete the repository's folder before `remove`: Windows would
 point at nothing.
 
@@ -286,7 +288,7 @@ received by processes in the same App Container", which would make it useless fo
 | Pen, `SendInput` | Expected the same. No page says so directly | [trust] |
 | Files in local application data | **Differs.** New files go to a private folder; files that exist already in the usual folder are opened and changed there. Another page says that full-trust programs write to the usual folder. **So Umbrapen doesn't rely on either:** in a package it uses the package's `LocalCache\Umbrapen` itself (`OwnFolder.cs`, [ADR 0020](adr/0020-what-a-release-listens-for.md)) | [data], [family] |
 | Key protection (DPAPI) | Expected the same: it depends on the user, and the page names no packages. After uninstalling, the package's files should be gone, so every iPad pairs again | [data], [trust] |
-| Firewall rule | **Differs, and blocks a release.** A way is chosen and being prepared, not in force: [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install) | [firewall] |
+| Firewall rule | **Differs.** The package's rule is accepted in a Store install since 2026-12-30, reviewed for security on that day; a real Store install is still unseen: [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install) | [firewall] |
 | Start at login (Umbrapen has none yet) | Differs: a `startupTask` in the manifest, active after the first start. The user can turn it off in Task Manager, and then the program can't turn it on again | [firewall] |
 | A second copy that Umbrapen starts (the crash message, `--after-problem`) | **Unknown.** By default, a process that a packaged program starts runs outside the package. So the first copy tells it the package's family name, and it finds the same event log either way. Outside the package its "Start again" says "Windows couldn't start Umbrapen. Please open it yourself.", because a copy started from there would be an ordinary one, with other files. No page says whether the package's own program is an exception | [data] |
 | Showing the running copy at a second start | Unknown: no page read names events between processes `[NEEDS VERIFICATION]` | - |

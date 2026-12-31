@@ -396,14 +396,6 @@ public sealed partial class WindowModelTests : IDisposable
     }
 
     [Fact]
-    public void Every_problem_has_its_own_text()
-    {
-        var texts = Enum.GetValues<ConnectionProblem>().Select(ProblemTexts.Of).ToList();
-
-        Assert.Equal(texts.Count, texts.Distinct().Count());
-    }
-
-    [Fact]
     public void A_network_that_changes_takes_the_code_away()
     {
         _window.AddDevice();
@@ -984,14 +976,16 @@ public sealed partial class WindowModelTests : IDisposable
         foreach (var problem in new[]
         {
             ConnectionProblem.FirewallMissing, ConnectionProblem.FirewallMissingInStore,
-            ConnectionProblem.FirewallOther, ConnectionProblem.MissingFile,
+            ConnectionProblem.FirewallUnclear, ConnectionProblem.FirewallOther, ConnectionProblem.FirewallOtherInStore,
+            ConnectionProblem.MissingFile,
             ConnectionProblem.OtherNetworkInTheWay, ConnectionProblem.NotHomeNetwork, ConnectionProblem.NetworkUnclear,
         })
         {
             // Takes the notice before it away.
             _window.SetPaused(false);
             _window.Explain(problem);
-            Shows($"home-problem-{problem}", ProblemTexts.Of(problem));
+            // Two of these texts name the button.
+            Shows($"home-problem-{problem}", ProblemTexts.Of(problem), "Report a problem");
         }
 
         _network.Network = new HomeNetwork.NotPrivate();

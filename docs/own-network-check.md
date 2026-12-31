@@ -1,8 +1,8 @@
 # Only the own network: the rules, the plan and the attack test
 
 The decision is in [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install). **Steps 1 to
-4 and 6 of [the plan](#the-plan) are built, step 6 on 2026-12-28. The wider firewall rule is not in force** until the ADR's conditions are
-met: only the attack test's own package takes it, and no Store install. "Outside sender" means a device that isn't on the subnet of
+4, 6 and 9 of [the plan](#the-plan) are built. The wider firewall rule is accepted in a package from the Store** since the maintainer's
+yes on 2026-12-30, and in the attack test's own package. That change was reviewed for security on the same day, with nothing critical or important. "Outside sender" means a device that isn't on the subnet of
 the one adapter Umbrapen listens on.
 
 ## Where the check sits
@@ -105,9 +105,9 @@ beside it, and S1 closes the hotspot's guests.
 | # | Rule | Today |
 |---|---|---|
 | F1 | The narrow rule of the script is accepted, as now | Built |
-| F2 | **Accepted, new:** a rule for any sender (`*`), only when everything else is as narrow as before: allow, TCP, our one port, our own program's path, the private profile alone, edge traversal "deny". And only when Umbrapen runs from a package with [the Store's signature][windows]: a package installed from loose files or signed by somebody else doesn't count | **Built for the test package of F6 only.** The Store's signature doesn't count yet: that is step 9 of the plan. A package that Windows doesn't name clearly doesn't count either (`Firewall.TakesAnySender`, `OwnPackage`) |
+| F2 | **Accepted, new:** a rule for any sender (`*`), only when everything else is as narrow as before: allow, TCP, our one port, our own program's path, the private profile alone, edge traversal "deny". And only when Umbrapen runs from a package with [the Store's signature][windows]: a package installed from loose files or signed by somebody else doesn't count | **Built,** since 2026-12-30 for the Store's signature (`Firewall.TakesAnySender`, `OwnPackage`). It counts when `GetCurrentPackageFullName` names a package, [`GetStagedPackageOrigin` says 3][origin] (the Store) for it, and the program that runs is in the folder that `GetCurrentPackagePath` gives. The last one is there because [any program can be started with a package's identity](raw-sources/ms-windows-start-as-an-ordinary-user.md). An error, every other origin (loose files, a developer's signature, a company's, Windows' own, unknown) and a copy started without the identity are a no. **Shown with made-up packages only:** one with the real Store signature is first seen in the private audience `[NEEDS VERIFICATION]`. Also unknown: what Windows says when somebody registers a Store package's files again in developer mode, and whether the folder fits when an app was moved to another drive. If it doesn't, the port stays closed |
 | F3 | Refused: any other rule for our program. All ports, a list or a range of ports; UDP or all protocols; the public or domain profile, also together with private; a list of addresses; a block rule; [edge traversal][windows] "allow" and both kinds of "defer", which are for tunnels from the internet | Built, in every kind of package. Edge traversal is read since 2026-12-28, also for the narrow rule |
-| F4 | Every other copy still needs the narrow rule | Built. A package from the Store is such a copy for now |
+| F4 | Every other copy still needs the narrow rule | Built |
 | F5 | One refused rule beside a good one is enough to stay closed. No rule, or a list that can't be read, too. The rules are read at each opening, not while the port is open | Built |
 | F6 | **The test package:** a build switch accepts F2 without the Store's signature, so that the attack test can reach the port. The switch works only under the test package's own identity (`UmbrapenPackageTest`). It is never released: a guard opens **the very package that is uploaded** and refuses it when it has the switch's mark or that identity. The test package is the control, where both must be found | Built: the switch is `-p:UmbrapenAttackTest=true`, which only `package-test.ps1 prepare attack` and the guard's control set. It adds the type `AttackTestSwitch`, which holds the identity, to `Umbrapen.Platform.dll`. `check_package.py` looks for both in every file of the `.msix`. Its control is that DLL, built with the switch from the same sources, and the test package's manifest |
 
@@ -170,13 +170,15 @@ PC, encryption, the limits per address, and a port that is open only when needed
 | The same beside the code, where there is no "Add iPad" | "Umbrapen can't take connections right now. Choose Cancel, then ask for a new code. If that doesn't help, restart Windows." |
 | The same when the code has expired | "Umbrapen can't take connections right now. Choose Show a new code to try again. If that doesn't help, restart Windows." |
 | The same while an iPad is connected: only in the list of iPads, where "Add iPad" would end that connection | "Umbrapen can't take new connections right now. Add iPad would disconnect the iPad that is connected." |
-| Another firewall rule (F3) | Today's text |
-| No rule, in a Store install | "Windows Firewall doesn't let your iPad in yet. Install Umbrapen again from the Microsoft Store and try again." `[NEEDS VERIFICATION: that this makes the rule]` |
+| Another firewall rule (F3) | "Another rule in Windows Firewall is in the way. An administrator has to remove it: see "Windows Firewall" in Umbrapen's instructions. Then try again." |
+| The same in a Store install | "Another rule in Windows Firewall is in the way. Choose Report a problem, and we'll help you." |
+| Windows doesn't say which rules there are (F5) | "Windows didn't say whether its firewall lets your iPad in. Try again, or restart Windows." |
+| No rule, in a Store install | "Windows Firewall doesn't let your iPad in yet. Install Umbrapen again from the Microsoft Store, then pair your iPad again. If that doesn't help, choose Report a problem." `[NEEDS VERIFICATION: that this makes the rule]` |
 | An outside sender was turned away, **while a code shows or Umbrapen waits,** once each time | "A device on another network tried to connect and was turned away. If it was your iPad, connect it to the same Wi-Fi as this PC and turn off the iPad's VPN." Beside the code, below this and the two texts about accepting there: "Scan it inside the Umbrapen app, and don't let anyone else scan it." |
 
-All of them are built. The program shows the one for a Store install when Windows says that its package [comes from the Store][windows]; that answer
-chooses the words and nothing else. **Installing again takes the paired iPads away** ([key protection](store-package-test.md#what-microsofts-pages-say)),
-so that text must never promise that they stay; it doesn't. When the rules can't be read, a Store install still gets the ordinary text. When a case of
+All of them are built. The program shows those for a Store install when Windows says that its package [comes from the Store][origin]. Since 2026-12-30
+the same answer also decides about F2. **Installing again takes the paired iPads away** ([key protection](store-package-test.md#what-microsofts-pages-say)),
+so the text says to pair again. When a case of
 N1 to N6 begins **while the port is open,** the window first says that the network changed, and the next click on "Add iPad" or "Connect iPad"
 gives the reason.
 
@@ -212,10 +214,10 @@ Tests first in every step; each new test is seen to fail once.
 | 3. The network. **Built, with its two texts and their events** | `agent/src/Platform/HomeNetwork.cs`, `NetworkAdapter.cs`, `NetworkReader.cs`, `NetworkListManager.cs`, a new reader of routes | N3 to N6 with made-up adapters and routes (`HomeNetworkTests`, `ConnectionTests`), the VPN's three routes among them |
 | 4. The other texts and the count. **Built;** the text for a Store install came with step 6 | `agent/src/App/ProblemTexts.cs`, `ConnectionProblem.cs`, `WindowModel.KeptOut.cs`, `ReportText.cs`, `LogEvent`; `SenderCheck.IsOutside`, which only counts | Each text without an address; at most one notice for each opening; 10 million refused connections change the window once and write no line (`WindowModelTests.KeptOut.cs`) |
 | 5. The attack test, part A. **Built,** since 2026-12-29 on a release and with `/mirror` | New `agent/tests/Attack/`, run by hand | Below. The judge's tests are in `AttackJudgeTests` |
-| 6. The firewall rule. **Built on 2026-12-28,** with made-up rules and packages; a real package takes [these steps](#the-attack-tests-package) | `agent/src/Platform/Firewall.cs`, `FirewallRule.cs`, `OwnPackage.cs`, `AttackTestSwitch.cs`; `scripts/guards/check_package.py`; `agent/packaging/store-test/attack/` | F2 to F6: a rule that is wrong in one property stays refused, in every kind of package (`FirewallTests`). **Only the test package accepts F2 now** |
-| 7. A security review, then part A again and part B, on the test package. **Changed on 2026-12-30 for the first release:** one [short test](#the-attack-tests-package) in place of part B, once, on the whole release (step 8) | - | Below. A run before the review doesn't count |
-| 8. The release's own listener, when it exists: a security review, then **parts A and B again on it,** in a test package. **Part A done on 2026-12-29; the short test is still to come** | Not part of this plan | S8. The first round, on the development listener, doesn't count for it |
-| 9. The maintainer's yes, after seeing the results | The ADRs, `threat-model.md`, `spec-v0.md` §6 | F2 is switched on for the Store's signature, in a change of its own **with its own security review.** That change also settles the words of F3 in a Store install: "An administrator has to remove it" fits no rule that came with the package, because installing again brings it back, and the two texts would send people round in a circle |
+| 6. The firewall rule. **Built on 2026-12-28,** with made-up rules and packages; a real package takes [these steps](#the-attack-tests-package) | `agent/src/Platform/Firewall.cs`, `FirewallRule.cs`, `OwnPackage.cs`, `AttackTestSwitch.cs`; `scripts/guards/check_package.py`; `agent/packaging/store-test/attack/` | F2 to F6: a rule that is wrong in one property stays refused, in every kind of package (`FirewallTests`). At that step only the test package accepted F2 |
+| 7. A security review, then part A again and part B, on the test package. **Changed on 2026-12-30 for the first release:** one [short test](#the-attack-tests-package) in place of part B, once, on the whole release (step 8). **Passed on 2026-12-30** | - | Below. A run before the review doesn't count |
+| 8. The release's own listener, when it exists: a security review, then **parts A and B again on it,** in a test package. **Part A passed on 2026-12-29, and the [short test](#the-attack-tests-package) in place of part B on 2026-12-30** | Not part of this plan | S8. The first round, on the development listener, doesn't count for it |
+| 9. The maintainer's yes, after seeing the results. **Said on 2026-12-30, built and reviewed for security on that day, with nothing critical or important. The maintainer approved the new words on the same day** | `Firewall.cs`, `OwnPackage.cs`, the ADRs, `threat-model.md`, `spec-v0.md` §6 | F2 is switched on for the Store's signature, in a change of its own **with its own security review.** Every deviation from F2 stays refused there (`FirewallTests`), and behind the wider rule an outside sender, a public network and another adapter in the way stay out (`ConnectionPartsTests`). The words of F3 in a Store install changed too: "An administrator has to remove it" fits no rule that came with the package, because installing again brings it back, and the two old texts would have sent people round in a circle |
 | Later. N7, a step of its own with its own review | As step 3 | Two adapters that differ in one thing each stay closed; by hand, cable and Wi-Fi together (of part B, 6; left out for the first release) |
 
 ## The attack test
@@ -281,8 +283,8 @@ The round took 516 s. The test program is the one of the change that adds this t
 
 **What it counts for.** Steps 7 to 9 of [the plan](release-listener-plan.md#6-steps) were reviewed before they were merged as `8666708` (two security reviews and a
 re-review on 2026-12-29, nothing critical or important). So for the pen's path this is part A after the review, as condition 5 of
-[ADR 0012](adr/0012-when-and-where-the-agent-listens.md) asks. After the review of mirroring (the plan's step 19) part A had to run again with `/mirror`: [done](#the-round-with-mirror). In place of part B one [short test by hand](#the-attack-tests-package) is still to come, on the test
-package (decided on 2026-12-30, for the first release). This round doesn't replace it.
+[ADR 0012](adr/0012-when-and-where-the-agent-listens.md) asks. After the review of mirroring (the plan's step 19) part A had to run again with `/mirror`: [done](#the-round-with-mirror). In place of part B one [short test by hand](#the-attack-tests-package) passed on 2026-12-30, on
+the test package (for the first release). This round didn't replace it.
 
 An earlier round, on 2026-12-26 on a development build of commit `fa02e478`, passed too, with floods of
 about the same strength. On 2026-12-29 the development build only had the rows without floods again, in a short round and before the last
@@ -545,7 +547,7 @@ They should go when that machine restarts `[NEEDS VERIFICATION]`.
 | Number below | Now |
 |---|---|
 | 1, the rule | Done on 2026-12-26 |
-| 2, and of 6 and 7 the public network, with the iPad | **Kept,** as [one short test](#the-attack-tests-package), together with an update from version 1 to version 2. **Not done yet** |
+| 2, and of 6 and 7 the public network, with the iPad | **Kept,** as [one short test](#the-attack-tests-package), together with an update from version 1 to version 2. **Passed on 2026-12-30** |
 | 3, a device from another network | **Dropped, the risk accepted** |
 | 4, the floods from a second device | **Dropped, the risk accepted** |
 | 5, WSL and the wrong adapter | **Dropped, the risk accepted** |
@@ -585,16 +587,33 @@ The list as it was planned:
 ### The attack test's package
 
 **One short test by the maintainer, with their PC and iPad alone** (decided on 2026-12-30). It answers two questions: does an update keep the
-paired iPad, and does the port close when Windows calls the network public? About 10 minutes for steps 8 to 23, and about 10 more to get ready and to clean up `[NEEDS VERIFICATION]`.
+paired iPad, and does the port close when Windows calls the network public?
 
-**`prepare attack` ran for real once,** on 2026-12-30 from a state of the code before it was merged, and made both versions. **Installing, updating, the firewall rule and every
-step after them are untried,** so each "you should see" is `[NEEDS VERIFICATION]`. The script itself was tested with made-up Windows commands.
+**Done on 2026-12-30, and all of it passed,** on a release built from main commit `bf99510` with nothing changed:
+
+| Tried | What came out |
+|---|---|
+| Version 1.0.0.0 installed | `look`: exactly one rule, in the wanted form. The iPad was paired and drew |
+| The network set to public, with the iPad connected | The port was closed and the iPad's connection gone about 0.3 s after Windows reported the change |
+| While it stayed public | Closed for all of the 25 s, and nobody connected. The steps ask for 30 s |
+| Private again | The port was open about 3 s later, after a click on "Connect iPad". The iPad connected about 9 s after that, by a tap on "Search for my PC", because its automatic tries had ended |
+| The update to 1.1.0.0 | One rule, for the new version's place. The iPad was still paired, connected without a code about 4 s after the port opened, and drew |
+| The control: version 1.1.0.0 started from its folder, outside its package | "Another rule in Windows Firewall is in the way.", and no code. So the switch really depends on the package. It made a new folder `Umbrapen` in the usual place, as a program outside a package does |
+| Removed | The third answer of `remove`, about the usual folder, was yes, because of the control. The program, its data in the package and its rule were gone |
+| Developer mode off again | The SSH services, their firewall rules and the number of inbound rules were the same as before the test |
+
+The port and the connection were read several times a second from outside the program. **Not confirmed one by one:** the words in the window while the
+network was public.
+
+**The steps stay here to repeat the test,** for example when the listener changes.
 
 **What is tested:** the release as people get it, with its own .NET, and one difference: the switch of rule F6, which takes a firewall rule for any
 sender. The guard for the Store refuses a package with that switch or with this test's name.
 
 **While it is installed, only Umbrapen itself keeps other networks away from the open port. So remove it the same day.** Your own Umbrapen's
 firewall rule isn't touched. Its iPads and settings wait in a renamed folder.
+
+**Closing the window doesn't quit Umbrapen.** Wherever a step says "quit", right-click its icon near the clock and choose "Quit".
 
 **You can stop after any step:** go to [the way back](#the-way-back). Also when something looks different from what is written here: write it down first.
 
@@ -647,7 +666,8 @@ account. Replace your name and folders before you send anything else. `look` sho
 16. Choose "Connect iPad". You should see "Windows treats this network as public". Wait half a minute: the iPad must stay out. **Does it connect? Write
     that down, and quit the test at once.**
 17. Choose "Private network" again, in the same place as in step 14. Choose "Connect iPad" in Umbrapen. You should see the iPad connect and draw.
-18. Quit "Umbrapen attack test" from its icon near the clock.
+    If it doesn't connect by itself, tap "Search for my PC" on the iPad.
+18. Quit "Umbrapen attack test" with "Quit" at its icon near the clock. Closing the window isn't enough.
 19. Install version 2 over it. Type `yes`. You should see "Done."
 
     ```powershell
@@ -658,16 +678,20 @@ account. Replace your name and folders before you send anything else. `look` sho
 21. Start "Umbrapen attack test" from the Start menu. **You should see your iPad in the list.** Is it gone? Write that down: it is the result. Then take
     the way back.
 22. Choose "Connect iPad" and open the app on the iPad. You should see that it connects **without a code,** and a line that you draw.
-23. Look. You should see "Running: the test's, version 1.1.0.0" and "Port 47810: open". That was the test. Now the way back.
+23. Look. You should see "Running: the test's, version 1.1.0.0" and "Port 47810: open".
+24. **The control.** Quit "Umbrapen attack test" with "Quit" at its icon. **Only if your own folder is still called `Umbrapen-before-test`,** or you never had
+    one: in File Explorer, open the repository's folder, then `agent\packaging\store-test\bin\attack\1.1.0.0`, and start `Umbrapen.exe`. It is the same
+    program behind the same rule, but outside its package. Choose "Add iPad". You should see "Another rule in Windows Firewall is in the way."
+    **Does a code show?** Then the name of the package isn't checked: write that down. Quit it in both cases, at its icon. That was the test. Now the way back.
 
 #### The way back
 
 Do all of it, also after stopping early.
 
 1. In Settings, "Network & internet", "Properties": choose "Private network" again, if it says "Public network".
-2. Quit "Umbrapen attack test" from its icon near the clock.
-3. Remove it. It first says where the test kept its files: yes, yes and no are right. Write down only these three words, not the lines: they
-   show your account's name. Type `yes`. You should see "The program is gone: UmbrapenPackageTest."
+2. Quit "Umbrapen attack test" with "Quit" at its icon near the clock. Closing the window isn't enough.
+3. Remove it. It first says where the test kept its files: yes, yes and no are right. **After step 24 the third is yes** (seen on 2026-12-30), because a program outside its package
+   keeps its files in the usual folder. Write down only these three words, not the lines: they show your account's name. Type `yes`. You should see "The program is gone: UmbrapenPackageTest."
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\package-test.ps1 remove attack
@@ -679,8 +703,8 @@ Do all of it, also after stopping early.
    powershell -ExecutionPolicy Bypass -File agent\packaging\store-test\package-test.ps1 look attack
    ```
 
-5. Press Win+R, type `%LOCALAPPDATA%` and press Enter. Is there a new folder `Umbrapen`? There should be none. If there is one, rename it to
-   `Umbrapen-from-test`, delete nothing, and write it down.
+5. Press Win+R, type `%LOCALAPPDATA%` and press Enter. Is there a new folder `Umbrapen`? After step 24 there is one, from the control (seen on 2026-12-30);
+   without that step there should be none. If there is one, rename it to `Umbrapen-from-test`, delete nothing, and write it down.
 6. Rename `Umbrapen-before-test` to `Umbrapen`.
 7. If developer mode was off in step 4 of "Get ready", turn it off again. Then take the
    [second look](store-package-test.md#developer-mode-look-before-and-after) and compare it with your note.
@@ -690,9 +714,9 @@ Do all of it, also after stopping early.
 
 - **The dropped parts of part B:** [below](#left-out-and-what-stays-unproven).
 - **A Store update.** Both versions come from folders, without a signature, and hold the same program: only the version number and the folder differ. So it
-  shows whether Windows keeps the pairings and renews the rule, and not that a newer program can read an older one's files.
-- **That the switch works only under this test's name.** Before, a step started the same program from its folder, where "Add iPad" had to say
-  that another rule is in the way. It is left out to keep the test short, and the maintainer wasn't asked about that. `FirewallTests` checks it with made-up packages.
+  shows that Windows keeps the pairings and renews the rule, and not that a newer program can read an older one's files.
+- **A package with another name.** The control shows that the switch does nothing outside a package. That it does nothing in a package with another name is
+  shown by `FirewallTests` alone, with made-up packages.
 
 #### Left out, and what stays unproven
 
@@ -729,7 +753,7 @@ both, the steps look and say what to do:
 |---|---|
 | A test package `UmbrapenFirewallTestPackage`, for your account, and its build | `remove` |
 | Perhaps one firewall rule, which Windows makes for the package | It should go with the package. If it stays, `look` shows how to remove it |
-| Developer mode, if it is off. With it, Windows adds developer features and **firewall rules for SSH**, a way to reach the PC from the network ([source](raw-sources/ms-msix-ways-to-install.md)) | The same switch. Whether the SSH rules go too: `[NEEDS VERIFICATION]`. Step 13 looks |
+| Developer mode, if it is off. With it, Windows adds developer features and **firewall rules for SSH**, a way to reach the PC from the network ([source](raw-sources/ms-msix-ways-to-install.md)) | The same switch. On the maintainer's Windows 11 no SSH rule was left after it was off again (2026-12-30). Another version of Windows can differ, so step 13 looks |
 
 **Who can connect meanwhile?** To the test program nobody: it opens no port, and nobody starts it. So the rule lets nobody in, if Windows ties
 it to that program. That is one of the things we want to find out, so your own Umbrapen is closed during the test.
@@ -923,6 +947,7 @@ A Store package for a private audience would answer more, without a certificate,
 [socket]: raw-sources/dotnet-socket-errors-and-reset.md
 [rule]: raw-sources/ms-firewall-rule-properties.md
 [host]: raw-sources/ms-strong-host-model-and-network-id.md
+[origin]: raw-sources/ms-package-origin-and-path.md
 [windows]: raw-sources/ms-routes-networks-and-package-signature.md
 [routes]: raw-sources/ms-route-table-and-adapter-state.md
 [vpn]: raw-sources/docker-networks-and-vpn-routes.md

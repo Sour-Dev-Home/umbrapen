@@ -98,6 +98,7 @@ public sealed class ConnectionTests : IDisposable
     [InlineData(FirewallAccess.Missing, nameof(ConnectionProblem.FirewallMissing))]
     [InlineData(FirewallAccess.MissingInStore, nameof(ConnectionProblem.FirewallMissingInStore))]
     [InlineData(FirewallAccess.OtherRules, nameof(ConnectionProblem.FirewallOther))]
+    [InlineData(FirewallAccess.OtherRulesInStore, nameof(ConnectionProblem.FirewallOtherInStore))]
     public void Without_exactly_the_firewall_rule_nothing_listens(FirewallAccess access, string problem)
     {
         _network.Firewall = access;
@@ -128,7 +129,7 @@ public sealed class ConnectionTests : IDisposable
             _server, _store, _world, parts with { AskFirewall = () => throw failure }, _lost.Add);
 
         Assert.Equal(new PairingStart.Refused(ConnectionProblem.NetworkUnclear), noNetwork.StartPairing());
-        Assert.Equal(new PairingStart.Refused(ConnectionProblem.FirewallMissing), noFirewall.StartPairing());
+        Assert.Equal(new PairingStart.Refused(ConnectionProblem.FirewallUnclear), noFirewall.StartPairing());
         Assert.Empty(_network.Opened);
     }
 

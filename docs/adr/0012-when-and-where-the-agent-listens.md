@@ -63,8 +63,9 @@ code's life. Mirroring keeps its own times (ADR 0016): an iPad away for over a m
 
 ## The firewall rule of a Store install
 
-- Status: **Chosen to be prepared on 2026-12-25 by the maintainer; not in force before the conditions are met** (below).
-  Until then every other part of this ADR holds as it is, and Umbrapen refuses to listen behind a wider rule.
+- Status: **Chosen on 2026-12-25 by the maintainer, who said yes to it on 2026-12-30** after seeing the results (condition 6 below). The
+  program takes the wider rule in a package from the Store since the change of that day. **Its own security review on the same day found
+  nothing critical or important.** A package with the real Store signature is still unseen, and none may be uploaded yet. Every other part of this ADR holds as it is.
 
 **The problem.** A package's manifest can ask for a firewall rule, but such a rule has no field for who may connect
 ([`ms-msix-firewall-and-startup.md`](../raw-sources/ms-msix-firewall-and-startup.md)). So a Store install would lack the limit
@@ -75,9 +76,9 @@ installs the package `[NEEDS VERIFICATION]`.
 **What the program does itself, in every build.** Since 2026-12-29 a release has the same listener as a development build, without the
 page ([ADR 0020](0020-what-a-release-listens-for.md)). The listener closes every connection whose sender isn't on the local subnet
 (`Admit` in `agent/src/Network/OwnNetworkTransport.cs`, with `agent/src/Network/LocalSubnet.cs`), before it handles anything it sent. The
-subnet is that of the one adapter it listens on (`Start` in `agent/src/App/ConnectionParts.cs`). But Umbrapen also refuses to listen behind a
-rule that is wider than the local subnet (`agent/src/Platform/Firewall.cs:74-77` and `109-114`), so **as it is, it would not open its port with the
-manifest's rule.**
+subnet is that of the one adapter it listens on (`Start` in `agent/src/App/ConnectionParts.cs`). Umbrapen also refuses to listen behind a
+rule that is wider than the local subnet (`Firewall.Check`). Until 2026-12-30 that held for the manifest's rule in a Store install too; now
+that one form is accepted there.
 
 | Option | What it costs |
 |---|---|
@@ -89,9 +90,9 @@ manifest's rule.**
 
 | Decision | Chosen | Rejected | What we gave up | Revisit when |
 |---|---|---|---|---|
-| Who keeps senders from outside away in a Store install | **Umbrapen itself.** It closes every connection from outside the own network, without an administrator prompt | Administrator rights; our own installer (both above) | **One of two layers.** Today Windows Firewall and the program each turn an outside sender away. Then only the program does, and a mistake in its check lets that sender reach the pairing and the encryption. Windows also answers outside senders while the port is open, so they can see it and flood it | Windows lets a package's rule name the local subnet |
+| Who keeps senders from outside away in a Store install | **Umbrapen itself.** It closes every connection from outside the own network, without an administrator prompt | Administrator rights; our own installer (both above) | **One of two layers.** Elsewhere Windows Firewall and the program each turn an outside sender away. In a Store install only the program does, and a mistake in its check lets that sender reach the pairing and the encryption. Windows also answers outside senders while the port is open, so they can see it and flood it | Windows lets a package's rule name the local subnet |
 | Where the check sits | **At the accept, before Kestrel gets the connection** | Where it is now: Kestrel has already read from the sender and given it one of our 32 places ([source](../raw-sources/kestrel-accept-path.md)) | A small transport of our own to maintain | Kestrel offers a check there |
-| Which wider rule is accepted | **One form only:** any sender, but our own program, TCP, our one port, the private profile, no edge traversal, and only when Umbrapen runs from a package with the Store's signature. For the attack test, a test package that is never released accepts it too | Every other rule for our program, as now | — | The rule that Windows makes from the manifest looks different `[NEEDS VERIFICATION]` |
+| Which wider rule is accepted | **One form only:** any sender, but our own program, TCP, our one port, the private profile, no edge traversal, and only when Umbrapen runs from a package with the Store's signature and is itself one of that package's files. For the attack test, a test package that is never released accepts it too | Every other rule for our program | — | The rule that Windows makes from the manifest looks different. For packages from loose files it had this form on 2026-12-26 and 2026-12-30 ([seen](../own-network-check.md#step-0-by-hand-what-rule-does-windows-make)); that of a real Store install is unseen `[NEEDS VERIFICATION]` |
 | Other adapters | **The port stays closed when another adapter's subnet overlaps the own one, or has a route into it,** also a VPN's or a virtual one. Cable and Wi-Fi in the same home network may be used together, but as a later step of its own; until then that stays closed too | Counting only private networks with a router, as now | Some PCs with a VPN or virtual machines must switch those off first | People report it |
 
 The rules one by one, the plan and the attack test are in [`own-network-check.md`](../own-network-check.md).
@@ -99,7 +100,7 @@ The rules one by one, the plan and the attack test are in [`own-network-check.md
 **Decided on 2026-12-25 by the maintainer:** cable and Wi-Fi together, as a later step;
 closed when a VPN or virtual network overlaps; home-type addresses only (10.x, 172.16 to 172.31, 192.168.x); the port may be seen
 from outside, and a flood may slow the iPad within the attack test's limits; a test package that accepts the wider rule, on the
-maintainer's own PC and network, never released. None of this is the yes of condition 6.
+maintainer's own PC and network, never released. None of this was the yes of condition 6, which came on 2026-12-30.
 
 **Conditions, all of them and in this order, before a release accepts the wider rule** (4 and 5 changed on 2026-12-30, below the list):
 
@@ -120,8 +121,17 @@ maintainer's own PC and network, never released. None of this is the yes of cond
 
 - **Part A** has passed on the release with `/mirror` too, on 2026-12-29 ([the round](../own-network-check.md#the-round-with-mirror)).
 - **In place of part B: [one short test](../own-network-check.md#the-attack-tests-package)** by the maintainer with the iPad, on the whole release in the test
-  package: draw, set the network to public (the port closes and the iPad stays out), and an update that keeps the pairing. **Not done yet.**
-- **Conditions 4 and 5 count as met** when part A and this one short test have passed on the release. The rest of both, the reviews and the guard, stays as written.
+  package: draw, set the network to public (the port closes and the iPad stays out), and an update that keeps the pairing. **Passed on 2026-12-30,** on main commit `bf99510`
+  ([what came out](../own-network-check.md#the-attack-tests-package)).
+- **So conditions 4 and 5 are met for the first release:** part A and this one short test passed on the release, and the reviews and the guard stand as written.
+- **Condition 6: the maintainer saw the results and said yes on 2026-12-30.** The change that switches the rule on for the Store's signature followed on the
+  same day, and its own security review found nothing critical or important. **So condition 6 is met.** The switch for uploading,
+  `READY_FOR_STORE`, stays off until the maintainer's yes to that, in a commit of its own.
+- **How the program knows the Store's signature** (`OwnPackage`): Windows names the package that the program runs from, says that its origin is the Store
+  ([source](../raw-sources/ms-package-origin-and-path.md)), and the program's file is in that package's folder. An error, another origin or an unclear
+  answer is a no. The folder counts because any program can be started with a package's identity.
+- **No test shows a package with the real Store signature:** the tests use made-up packages, and the attack test's package has no signature. That is first
+  seen in the private audience `[NEEDS VERIFICATION]`. If Windows answers differently there, Umbrapen stays closed and says that another rule is in the way.
 - **The rest of part B is dropped, and the risk is accepted:** the attempt from another network, the floods from a second device, a VPN, switching to another
   network, cable and Wi-Fi together, and the request from WSL or on the wrong adapter. The first two passed between containers and need a second device by
   hand, and a stranger without a pairing can neither draw nor see the screen. The others have automatic tests with made-up networks, but for the wrong adapter.
@@ -129,4 +139,4 @@ maintainer's own PC and network, never released. None of this is the yes of cond
   that the port closes when a VPN reaches into the home network, and at a real switch between two networks; cable and Wi-Fi together (N7 comes later, with its
   own review); and that Windows never takes a made-up home address on a virtual adapter `[NEEDS VERIFICATION]`.
   [What there is instead](../own-network-check.md#left-out-and-what-stays-unproven).
-- **Looked at again** if testers report trouble or the listener changes. Condition 6 stays as it is.
+- **Looked at again** if testers report trouble or the listener changes.

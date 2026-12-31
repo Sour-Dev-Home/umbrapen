@@ -18,7 +18,13 @@ public class FirewallTests
     /// <summary>What Windows makes from a package's manifest (F2, seen in step 0 of docs/own-network-check.md).</summary>
     private static readonly FirewallRule AnySender = Ours with { RemoteAddresses = "*" };
 
-    private static readonly OwnPackage? TestPackage = OwnPackage.From($"{TestIdentity}_1.0.0.0_x64__0abc", 1);
+    private const string FullName = "1Quix.Umbrapen_1.0.0.0_x64__0abc";
+
+    private static readonly OwnPackage? TestPackage = Package($"{TestIdentity}_1.0.0.0_x64__0abc", 1);
+
+    /// <summary>One whose folder holds the program that runs.</summary>
+    private static OwnPackage? Package(string fullName, int origin) =>
+        OwnPackage.From(fullName, origin, holdsProgram: true);
 
     /// <summary>Each differs from the script's rule in one property. The rule for any sender is not among them.</summary>
     private static readonly (string What, Func<FirewallRule, FirewallRule> Change)[] _wrong =
@@ -48,27 +54,43 @@ public class FirewallTests
         ("edge traversal, unknown", rule => rule with { EdgeTraversal = 4 }),
     ];
 
-    /// <summary>Every kind of package, with the switch's identity or without the switch. Only the last one counts.</summary>
+    /// <summary>
+    /// Every kind of package, with the switch's identity or without the switch. The origins are Windows' own list
+    /// (raw-sources/ms-package-origin-and-path.md). Only the last four count.
+    /// </summary>
     private static readonly (string What, OwnPackage? Package, string? SwitchedFor, bool Counts)[] _packages =
     [
         ("none", null, null, false),
         ("none, with the switch", null, TestIdentity, false),
-        ("unreadable", OwnPackage.From("", 0), null, false),
-        ("unreadable, with the switch", OwnPackage.From(TestIdentity, 0), TestIdentity, false),
-        ("loose files of another identity", OwnPackage.From("Somebody.Else_1.0.0.0_x64__0abc", 1), null, false),
-        ("another identity, with the switch", OwnPackage.From("Somebody.Else_1.0.0.0_x64__0abc", 1), TestIdentity, false),
-        ("a longer name", OwnPackage.From($"{TestIdentity}2_1.0.0.0_x64__0abc", 1), TestIdentity, false),
-        ("other capitals", OwnPackage.From("umbrapenpackagetest_1.0.0.0_x64__0abc", 1), TestIdentity, false),
-        ("the test identity as the publisher", OwnPackage.From($"Else_1.0.0.0_x64__{TestIdentity}", 1), TestIdentity, false),
-        ("the Store's", OwnPackage.From("1Quix.Umbrapen_1.0.0.0_x64__0abc", 3), null, false),
-        ("the Store's, with the switch", OwnPackage.From("1Quix.Umbrapen_1.0.0.0_x64__0abc", 3), TestIdentity, false),
+        ("unreadable", Package("", 0), null, false),
+        ("unreadable, but from the Store", Package("", 3), null, false),
+        ("unreadable, with the switch", Package(TestIdentity, 0), TestIdentity, false),
+        ("of an unknown origin", Package(FullName, 0), null, false),
+        ("loose files", Package(FullName, 1), null, false),
+        ("part of Windows", Package(FullName, 2), null, false),
+        ("a developer's without a signature", Package(FullName, 4), null, false),
+        ("signed by somebody else", Package(FullName, 5), null, false),
+        ("a company's", Package(FullName, 6), null, false),
+        ("of an origin that nobody knows yet", Package(FullName, 7), null, false),
+        ("of an impossible origin", Package(FullName, -1), null, false),
+        ("the Store's, for a program outside it", OwnPackage.From(FullName, 3, holdsProgram: false), null, false),
+        ("another identity, with the switch", Package("Somebody.Else_1.0.0.0_x64__0abc", 1), TestIdentity, false),
+        ("a longer name", Package($"{TestIdentity}2_1.0.0.0_x64__0abc", 1), TestIdentity, false),
+        ("other capitals", Package("umbrapenpackagetest_1.0.0.0_x64__0abc", 1), TestIdentity, false),
+        ("the test identity as the publisher", Package($"Else_1.0.0.0_x64__{TestIdentity}", 1), TestIdentity, false),
         ("the test identity without the switch", TestPackage, null, false),
-        ("the test identity from the Store", OwnPackage.From($"{TestIdentity}_1.0.0.0_x64__0abc", 3), null, false),
-        ("both", TestPackage, TestIdentity, true),
+        ("the Store's", Package(FullName, 3), null, true),
+        ("the Store's, with the switch", Package(FullName, 3), TestIdentity, true),
+        ("the test identity from the Store", Package($"{TestIdentity}_1.0.0.0_x64__0abc", 3), null, true),
+        ("the test identity with the switch", TestPackage, TestIdentity, true),
     ];
 
+    /// <summary>What a refused rule gives: the window has words of its own for a Store install.</summary>
+    private static FirewallAccess RefusedIn(OwnPackage? package) =>
+        package is { IsFromStore: true } ? FirewallAccess.OtherRulesInStore : FirewallAccess.OtherRules;
+
     [Fact]
-    public void A_rule_for_any_sender_counts_in_the_test_package_with_the_switch_and_nowhere_else()
+    public void A_rule_for_any_sender_counts_in_a_package_from_the_Store_and_in_the_attack_tests_build_alone()
     {
         foreach (var (what, package, switchedFor, counts) in _packages)
         {
@@ -103,7 +125,7 @@ public class FirewallTests
                     foreach (var rules in new FirewallRule[][] { [bad], [good, bad], [bad, good] })
                     {
                         var access = Firewall.Check(rules, Program, Port, package, switchedFor);
-                        Assert.True(access == FirewallAccess.OtherRules, $"{what}, {good.RemoteAddresses}: {whatPackage}");
+                        Assert.True(access == RefusedIn(package), $"{what}, {good.RemoteAddresses}: {whatPackage}");
                     }
                 }
             }
@@ -195,10 +217,14 @@ public class FirewallTests
 
     /// <summary>These tests run on a build without the switch, as a release is.</summary>
     [Fact]
-    public void An_ordinary_build_takes_a_rule_for_any_sender_in_no_package()
+    public void An_ordinary_build_takes_a_rule_for_any_sender_from_the_Store_alone()
     {
         foreach (var (what, package, _, _) in _packages)
-            Assert.True(FirewallAccess.OtherRules == Firewall.Check([AnySender], Program, Port, package), what);
+        {
+            var expected = package is { IsFromStore: true } ? FirewallAccess.Allowed : FirewallAccess.OtherRules;
+            Assert.True(expected == Firewall.Check([AnySender], Program, Port, package), what);
+        }
+
         Assert.DoesNotContain(typeof(Firewall).Assembly.GetTypes(), type => type.Name.Contains("AttackTest"));
     }
 
@@ -208,7 +234,7 @@ public class FirewallTests
     [InlineData("Some.Name_1.2.3.0_x64__0abc", 0, "Some.Name", false)]
     [InlineData("Some.Name_1.2.3.0_x64__0abc", 5, "Some.Name", false)]
     public void A_packages_full_name_tells_its_identity(string fullName, int origin, string name, bool isFromStore) =>
-        Assert.Equal(new OwnPackage(name, isFromStore), OwnPackage.From(fullName, origin));
+        Assert.Equal(new OwnPackage(name, isFromStore), Package(fullName, origin));
 
     [Theory]
     [InlineData("")]
@@ -216,10 +242,67 @@ public class FirewallTests
     [InlineData("_1.2.3.0_x64__0abc")]
     [InlineData("Some.Name_1.2.3.0_x64_0abc")]
     [InlineData("Some_Name_1.2.3.0_x64__0abc")]
-    public void An_unclear_name_is_no_package(string fullName) => Assert.Null(OwnPackage.From(fullName, 3));
+    public void An_unclear_name_is_no_package(string fullName) => Assert.Null(Package(fullName, 3));
+
+    /// <summary>A program from anywhere can be started with the identity of a package that the Store signed.</summary>
+    [Theory]
+    [InlineData(@"X:\WindowsApps\Some", @"X:\WindowsApps\Some\Umbrapen.exe", true)]
+    [InlineData(@"X:\WindowsApps\Some\", @"x:\windowsapps\some\Umbrapen.exe", true)]
+    [InlineData(@"X:\WindowsApps\Some", @"X:\WindowsApps\Some2\Umbrapen.exe", false)]
+    [InlineData(@"X:\WindowsApps\Some", @"X:\WindowsApps\Some\..\Umbrapen.exe", false)]
+    [InlineData(@"X:\WindowsApps\Some", @"X:\Build\Umbrapen.exe", false)]
+    [InlineData(@"X:\WindowsApps\Some", @"Y:\WindowsApps\Some\Umbrapen.exe", false)]
+    [InlineData(@"X:\WindowsApps\Some", "Umbrapen.exe", false)]
+    [InlineData(@"X:\WindowsApps\Some", "", false)]
+    [InlineData("", @"\\server\Umbrapen.exe", false)]
+    [InlineData(@"\", @"\\server\share\Umbrapen.exe", false)]
+    public void Only_a_program_in_the_packages_folder_belongs_to_it(string folder, string program, bool isInside) =>
+        Assert.Equal(isInside, OwnPackage.Holds(folder, program));
+
+    [Theory]
+    [InlineData(0, 4u, "abc")]
+    [InlineData(0, 5u, null)] // More than there is room for.
+    [InlineData(0, 1u, null)]
+    [InlineData(0, 0u, null)]
+    [InlineData(122, 4u, null)] // Too long: ERROR_INSUFFICIENT_BUFFER, winerror.h.
+    [InlineData(OwnFolder.NoPackage, 4u, null)]
+    public void An_answer_that_failed_or_has_an_odd_length_is_none(int result, uint length, string? text) =>
+        Assert.Equal(text, OwnPackage.TextOf(result, ['a', 'b', 'c', '\0'], length));
+
+    [Theory]
+    [InlineData(@"X:\Apps", 0, 3, true)]
+    [InlineData(null, 0, 3, false)] // Windows didn't name the folder.
+    [InlineData(@"X:\Other", 0, 3, false)]
+    [InlineData(@"X:\Apps", 87, 3, false)] // The call failed: ERROR_INVALID_PARAMETER, winerror.h.
+    [InlineData(@"X:\Apps", 0, 5, false)]
+    public void One_answer_that_fails_is_enough_for_no_package_from_the_Store(
+        string? folder, int result, int origin, bool isFromStore)
+    {
+        var asked = new List<string>();
+        var package = OwnPackage.Join(Program, FullName, folder, name =>
+        {
+            asked.Add(name);
+            return (result, origin);
+        });
+
+        Assert.Equal(new OwnPackage("1Quix.Umbrapen", isFromStore), package);
+        Assert.Equal([FullName], asked);
+        var expected = isFromStore ? FirewallAccess.Allowed : FirewallAccess.OtherRules;
+        Assert.Equal(expected, Firewall.Check([AnySender], Program, Port, package));
+    }
 
     [Fact]
-    public void Windows_says_that_the_tests_run_from_no_package() => Assert.Null(OwnPackage.Read());
+    public void Without_a_name_there_is_no_package() =>
+        Assert.Null(OwnPackage.Join(Program, null, @"X:\Apps", _ => (0, 3)));
+
+    [Fact]
+    public void Windows_says_that_the_tests_run_from_no_package()
+    {
+        Assert.Null(OwnPackage.Read(Environment.ProcessPath!));
+
+        var length = 1u;
+        Assert.Equal(OwnFolder.NoPackage, NativeMethods.GetCurrentPackagePath(ref length, new char[1]));
+    }
 
     [Fact]
     public void Windows_can_be_asked_where_a_package_comes_from()

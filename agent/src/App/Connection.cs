@@ -396,13 +396,14 @@ internal sealed partial class Connection(
             {
                 FirewallAccess.Allowed => null,
                 FirewallAccess.OtherRules => ConnectionProblem.FirewallOther,
+                FirewallAccess.OtherRulesInStore => ConnectionProblem.FirewallOtherInStore,
                 FirewallAccess.MissingInStore => ConnectionProblem.FirewallMissingInStore,
                 _ => ConnectionProblem.FirewallMissing,
             };
         }
         catch (Exception error) when (IsFromWindows(error))
         {
-            return ConnectionProblem.FirewallMissing;
+            return ConnectionProblem.FirewallUnclear;
         }
     }
 

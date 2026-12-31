@@ -109,6 +109,63 @@ public sealed class ConnectionPartsTests : IDisposable
         Assert.True(ports[0].IsClosed);
     }
 
+    /// <summary>The wider rule takes away the firewall's layer and none of ours (F2, S1, N1, N3).</summary>
+    [Fact]
+    public async Task Behind_the_rule_of_a_Store_package_strangers_and_a_network_in_the_way_stay_out()
+    {
+        const string program = @"X:\Apps\Umbrapen.exe";
+        FirewallRule[] rules =
+        [
+            new(program, IsEnabled: true, IsInbound: true, IsAllow: true, Protocol: 6, "47810", "*", Profiles: 2,
+                EdgeTraversal: 0),
+        ];
+        var package = new OwnPackage("1Quix.Umbrapen", IsFromStore: true);
+        var world = new World();
+        using var store = DeviceStore.Open(Path.Combine(_folder, "devices.dat"), TimeProvider.System);
+        using var server = new SessionServer(store, world, world, world, world);
+        var pc = new PcAddresses();
+        var check = new SenderCheck(
+            IPAddress.Loopback, new LocalSubnet(IPAddress.Loopback, 16), pc, loopbackForTests: true);
+        var ports = new List<OrderedPort>();
+        var facts = TestNetwork.Facts(TestNetwork.Home);
+        var parts = new ConnectionParts(
+            () => ConnectionParts.Look(() => facts, pc),
+            () => Firewall.Check(rules, program, ConnectionParts.Port, package),
+            (_, isWatched) => ConnectionParts.Of(PenListener.Start(
+                new IPEndPoint(IPAddress.Loopback, 0), check, server, world, isWatched, open: at =>
+                {
+                    ports.Add(new OrderedPort(at));
+                    return ports[^1];
+                })),
+            DrawnCode.Draw)
+        {
+            WaitsAtStart = false,
+        };
+        using var connection = new Connection(server, store, world, parts, _ => { });
+        var inTheWay = TestNetwork.Facts(
+            TestNetwork.Home, Vpn with { Address = IPAddress.Parse("192.168.1.200") });
+        foreach (var (changed, problem) in new[]
+        {
+            (inTheWay, ConnectionProblem.OtherNetworkInTheWay),
+            (TestNetwork.Facts(TestNetwork.Home with { Category = NetworkCategory.Public }), ConnectionProblem.NotPrivate),
+        })
+        {
+            facts = TestNetwork.Facts(TestNetwork.Home);
+            // The control: the iPad gets in.
+            Assert.StartsWith("HTTP/1.1 404", await AskAsync(connection.StartPairing()), StringComparison.Ordinal);
+            await RefusedAsync(ports[^1], IPAddress.Parse("127.1.0.1"));
+            Assert.Equal(ports.Count, connection.Refused.FromOutside);
+
+            facts = changed;
+            connection.Tick();
+            Assert.False(connection.IsOpen);
+            Assert.True(ports[^1].IsClosed);
+            Assert.Equal(new PairingStart.Refused(problem), connection.StartPairing());
+        }
+
+        Assert.Equal(2, ports.Count);
+    }
+
     private static CancellationToken Patience() => new CancellationTokenSource(TimeSpan.FromSeconds(30)).Token;
 
     /// <summary>Connects from there, and waits until the listener has reset it.</summary>

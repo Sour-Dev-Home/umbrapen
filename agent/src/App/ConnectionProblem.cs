@@ -21,14 +21,20 @@ internal enum ConnectionProblem
     /// <summary>Windows didn't say clearly which network the PC is on.</summary>
     NetworkUnclear,
 
-    /// <summary>The firewall has no rule for the agent, or couldn't be asked.</summary>
+    /// <summary>The firewall has no rule for the agent.</summary>
     FirewallMissing,
+
+    /// <summary>Windows didn't say which rules the firewall has.</summary>
+    FirewallUnclear,
 
     /// <summary>The firewall has no rule for the agent, which was installed from the Microsoft Store.</summary>
     FirewallMissingInStore,
 
     /// <summary>The firewall has a rule for the agent that the script didn't make.</summary>
     FirewallOther,
+
+    /// <summary>The firewall has another rule for the agent, which was installed from the Microsoft Store.</summary>
+    FirewallOtherInStore,
 
     /// <summary>Windows or another program has the port.</summary>
     PortTaken,

@@ -48,7 +48,7 @@ public sealed class EventLogTests : IDisposable
             + "ScreenNotShown 54, ScreenTwice 55, ScreenFailed 56, ScreenClosed 57, NoNetwork 60, "
             + "NetworkNotPrivate 61, SeveralNetworks 62, FirewallMissing 63, FirewallOther 64, PortTaken 65, "
             + "NoPage 66, NetworkChanged 67, OtherNetworkInTheWay 68, NotHomeNetwork 69, CrashedWindow 70, CrashedPen 71, CrashedNetwork 72, CrashedPicture 73, "
-            + "CrashedOther 74, NetworkUnclear 75, NotAccepting 76, MonitorUnread 77, LeftOut 90",
+            + "CrashedOther 74, NetworkUnclear 75, NotAccepting 76, MonitorUnread 77, FirewallUnclear 78, LeftOut 90",
             string.Join(", ", Enum.GetValues<LogEvent>().Select(what => $"{what} {(int)what}")));
         Assert.Equal(
             "None 0, OlderView 1, NoSurface 2, TooFast 3, AfterInterruption 4, StartNotReceived 5, WindowsRefused 6, "
