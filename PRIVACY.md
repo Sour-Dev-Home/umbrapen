@@ -21,16 +21,15 @@ that is just starting. Then the search could reach the VPN's network: its owner 
 devices there that answer could get the random number, but never what you draw.
 
 **Your PC's screen on the iPad:** after you allow it on the PC, pictures of your main monitor go
-to the iPad, encrypted. Umbrapen doesn't save them. Only development builds have this so far.
+to the iPad, encrypted. Umbrapen doesn't save them.
 
 ## On the PC
 
 Where the files are depends on how you got Umbrapen. Neither kind reads or changes the other's files.
 
 - **From the Microsoft Store:** in `LocalCache\Umbrapen`, in the folder of `%LOCALAPPDATA%\Packages` that Windows made for
-  Umbrapen. Microsoft says that Windows doesn't back this place up to the cloud. Uninstalling Umbrapen should delete the
-  files, with every pairing and its key. **We haven't tried any of this yet:** neither that the files are there, nor that
-  uninstalling deletes them.
+  Umbrapen. Microsoft says that Windows doesn't back this place up to the cloud. Uninstalling Umbrapen deletes the
+  files, with every pairing and its key. We tried this with a test package, not yet with the Store's own copy.
 - **Any other copy:** in `%LOCALAPPDATA%\Umbrapen`. They stay when you delete the program.
 
 To delete everything yourself, close Umbrapen and delete what is in its folder (you then pair again). The firewall rule,

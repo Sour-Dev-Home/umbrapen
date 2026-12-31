@@ -28,7 +28,7 @@ test("before the release there is no link to a store on any page", () => {
   site.settings(false, appStore); // Even with links that are already there.
   site.build();
   const page = site.read("index.html");
-  for (const words of ["Microsoft Store: not out yet", "App Store: not out yet", "under the pen isn’t ready yet"]) assert.ok(page.includes(words), words);
+  for (const words of ["Microsoft Store: not out yet", "App Store: not out yet", "The first version will also show your PC’s screen under the pen, once you allow that on the PC."]) assert.ok(page.includes(words), words);
   for (const name of ["index.html", "privacy.html", "support.html", "404.html"]) {
     assert.doesNotMatch(site.read(name), /class="store"|apps\.microsoft|apps\.apple|testflight\.apple/, name);
   }
@@ -43,19 +43,17 @@ for (const [link, words, times] of [[appStore, "Get it in the App Store", 0], [t
     const page = site.build().read("index.html");
     assert.ok(page.includes(`href="${microsoftStore}">Get it in the Microsoft Store</a>`));
     assert.ok(page.includes(`href="${link}">${words}</a>`));
-    assert.doesNotMatch(page, /not out yet|being tested|isn’t ready yet/i);
+    assert.doesNotMatch(page, /not out yet|being tested|the first version will/i);
     assert.equal(count(page, APPLE), times, "only a link to TestFlight says, twice, what Apple sends us");
     assert.equal(count(page, MONITOR), 1);
   });
 }
 
-for (const left of ["not released yet", "Only development builds"]) {
-  test(`a released site doesn't say that it isn't. PRIVACY.md does today, and this alone stops it: ${left}`, () => {
-    const site = copy();
-    site.release(appStore, left);
-    site.refuses(new RegExp(`privacy\\.html: says “${left}”`));
-  });
-}
+test("a released site doesn't say that it isn't. PRIVACY.md does today, and this alone stops it", () => {
+  const site = copy();
+  site.settings(true, appStore);
+  site.refuses(/privacy\.html: says “not released yet”/);
+});
 
 test("no page of a released site says it in other words either", () => {
   const site = copy();
@@ -65,7 +63,7 @@ test("no page of a released site says it in other words either", () => {
   check(site.upload, expected);
   const page = site.read("404.html");
   for (const words of ["Only development builds", "not out yet", "not released yet", "isn’t released", "isn't released", "being tested",
-    "isn’t ready yet", "isn't ready yet"]) {
+    "isn’t ready yet", "isn't ready yet", "The first version will"]) {
     site.write("site/upload/404.html", `${page}<p>${words}</p>`);
     assert.throws(() => check(site.upload, expected), new RegExp(`404\\.html: says “${words}”`), words);
   }

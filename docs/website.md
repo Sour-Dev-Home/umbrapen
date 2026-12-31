@@ -50,8 +50,7 @@ build stops at anything else, and at `[NEEDS VERIFICATION]`. Nothing links to a 
 the build fills in.
 
 **At the release:** in `site/settings.ts` write both links and `released: true`. The build stops if a link is missing, or if a page
-still says that Umbrapen isn't out. Two sentences in `PRIVACY.md` say so today: "It is not released yet" and "Only development
-builds have this so far". The start page then also says that the iPad can show your PC's screen: check that the release really does.
+still says that Umbrapen isn't out. One sentence in `PRIVACY.md` says so today: "It is not released yet". The start page then also says that the iPad can show your PC's screen: check that the release really does.
 With a TestFlight link it adds that Apple sends us crash logs and usage data.
 
 ## Look at it on this PC

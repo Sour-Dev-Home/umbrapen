@@ -69,8 +69,19 @@
               </Style>
             </Button.Style>
           </Button>
-          <!-- With an iPad, a row below has it. -->
+          <!-- With an iPad, the rows below have these two. -->
           <Button Content="Report a problem" Click="OnReport">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource FieldButton}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasDevices}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <Button Content="Privacy" Click="OnPrivacy">
             <Button.Style>
               <Style TargetType="Button" BasedOn="{StaticResource FieldButton}">
                 <Style.Triggers>
@@ -90,7 +101,8 @@
         <Button Content="iPads" Style="{StaticResource Row}" app:Round.Now="{Binding Devices.Count}" Click="OnDevices"
                 AutomationProperties.Name="{Binding Devices.Count, StringFormat='iPads, {0}'}" />
         <!-- A development build adds one here (HomePage.Measurements.cs). -->
-        <Button Content="Report a problem" Style="{StaticResource Row}" BorderThickness="0" Click="OnReport" />
+        <Button Content="Report a problem" Style="{StaticResource Row}" Click="OnReport" />
+        <Button Content="Privacy" Style="{StaticResource Row}" BorderThickness="0" Click="OnPrivacy" />
       </StackPanel>
     </app:Sheet.Rows>
   </app:Sheet>

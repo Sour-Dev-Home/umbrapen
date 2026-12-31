@@ -72,12 +72,13 @@ public sealed partial class NobodyWritesPicturesTests
     {
         string[] starts =
         [
+            // The page about privacy and Windows' network settings, both fixed addresses (WindowModel.Privacy.cs).
+            "Umbrapen.App.Agent..ctor",
 #if DEBUG
             // The folder of the saved figures.
             "Umbrapen.App.Agent.DelayFolderIn",
 #endif
             "Umbrapen.App.CrashMessage.StartUmbrapen",
-            "Umbrapen.App.NoticePart.OnNetworkSettings",
         ];
 
         Assert.Equal(

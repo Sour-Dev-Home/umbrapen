@@ -116,6 +116,7 @@ internal sealed class Agent : IDisposable
                 System.Windows.Clipboard.GetText, TimeProvider.System, () => _connection.Refused.All))
         {
             ReadMonitor = MainMonitor.Read,
+            StartOutside = address => Process.Start(address)?.Dispose(),
         };
         prompt.Window = Window;
         // A notice of its own, so that it doesn't use up the one report of a later error.

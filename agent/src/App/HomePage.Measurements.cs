@@ -17,8 +17,8 @@ internal sealed partial class HomePage
             Converter = (IValueConverter)FindResource("ShownIn"),
         });
         row.Click += (_, _) => Model.OpenMeasurements();
-        // Before "Report a problem", which stays the last one, without a line under it.
-        Rows.Children.Insert(Rows.Children.Count - 1, row);
+        // Before "Report a problem" and "Privacy", the last one, which has no line under it.
+        Rows.Children.Insert(Rows.Children.Count - 2, row);
     }
 }
 #endif

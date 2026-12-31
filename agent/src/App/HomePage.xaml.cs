@@ -53,4 +53,6 @@ internal sealed partial class HomePage : UserControl
     private void OnDevices(object sender, RoutedEventArgs e) => Model.OpenDevices();
 
     private void OnReport(object sender, RoutedEventArgs e) => Model.OpenReport();
+
+    private void OnPrivacy(object sender, RoutedEventArgs e) => Model.OpenPrivacy();
 }

@@ -53,10 +53,13 @@ public sealed partial class WindowModelTests : IDisposable
         _server.Watch = new StrokeWatch(_log.AddLost, _ => { });
 #if DEBUG
         var figures = new DelayModel(_delay, new DelayFiles(DelayFolder, _time, _opened.Add), mirror: _mirror);
-        _window = new WindowModel(_server, _store, _world, _connection, Guard(), figures, Report());
+        _window = new WindowModel(_server, _store, _world, _connection, Guard(), figures, Report())
 #else
-        _window = new WindowModel(_server, _store, _world, _connection, Guard(), Report());
+        _window = new WindowModel(_server, _store, _world, _connection, Guard(), Report())
 #endif
+        {
+            StartOutside = StartNothing,
+        };
         prompt.Window = _window;
         _window.PropertyChanged += (_, changed) =>
         {
@@ -967,7 +970,8 @@ public sealed partial class WindowModelTests : IDisposable
         TheMessagesAfterACrash();
         Shows(
             "home-empty", "Add your iPad", "Draw in any Windows program with your Pencil.", "Show the code",
-            "Report a problem");
+            "Report a problem", "Privacy");
+        PrivacyIsBesideTheReport("home-empty-privacy");
         ShowsTheReport(Shows);
         WaitsOnTheHomePage(Shows);
 #if DEBUG
@@ -992,6 +996,7 @@ public sealed partial class WindowModelTests : IDisposable
         ButtonsSettle();
         _window.AddDevice();
         Shows("home-public", _window.Notice!, "Open network settings");
+        NetworkSettingsOpen("home-public-settings");
         _network.Network = new HomeNetwork.Found(TestNetwork.Home);
         _window.AddDevice();
         Shows("code", ScanTitle, StaysPaired, "Works for another 120 seconds", "Cancel");
@@ -1028,8 +1033,9 @@ public sealed partial class WindowModelTests : IDisposable
         for (var i = 0; i < 20; i++)
             _server.Tick();
         Refresh();
-        Shows("home", "Ready to draw", "iPad is connected.", "Pause", "iPads", "2", "Report a problem");
+        Shows("home", "Ready to draw", "iPad is connected.", "Pause", "iPads", "2", "Report a problem", "Privacy");
         TheFirstPageLeadsToTheseOnly();
+        PrivacyIsBesideTheReport("home-privacy");
         ShowsHint("home-pen", _window.AddDevice);
         _window.OpenDevices();
         Shows("ipads", "iPads", "iPad", "Connected", "My iPad", "Remove", "Add iPad", "Back");
@@ -1439,6 +1445,7 @@ public sealed partial class WindowModelTests : IDisposable
                 "Measurements",
 #endif
                 "Report a problem",
+                "Privacy",
             ],
             rows.Children.OfType<Button>().Select(row => row.Content));
     }

@@ -13,7 +13,7 @@ const LONGEST_LINE = 2000; // Cloudflare's limit for a line in _headers
 const FIXED = ["_headers", "apple-touch-icon.png", "favicon.ico", "gabarito-OFL.txt", "icon.svg", "robots.txt", "social.png"];
 /** Files that the build names after their content. No .js: scripts stand in the page. */
 const GENERATED = /^assets\/[\w-]+\.[\w-]{8}\.(css|svg|webp|woff2)$/;
-const NOT_OUT = /only development builds|not out yet|not released yet|isn[’']t released|being tested|isn[’']t ready yet/i;
+const NOT_OUT = /only development builds|not out yet|not released yet|isn[’']t released|being tested|isn[’']t ready yet|the first version will/i;
 /** Written here a second time on purpose: a change in _headers alone can't loosen it. */
 const policyFor = (hashes: string[]) => `default-src 'none'; script-src ${sources(hashes)}; style-src 'self'; img-src 'self'; `
   + "font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";

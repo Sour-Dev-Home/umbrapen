@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -29,7 +28,5 @@ internal sealed partial class NoticePart : UserControl
         BringIntoView(new Rect(0, 0, 1, 1));
     }
 
-    // A fixed address of Windows' own settings app.
-    private void OnNetworkSettings(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("ms-settings:network-status") { UseShellExecute = true })?.Dispose();
+    private void OnNetworkSettings(object sender, RoutedEventArgs e) => ((WindowModel)DataContext).OpenNetworkSettings();
 }
