@@ -387,20 +387,21 @@ The five screenshots, with their captions (at most 200 characters each):
 ## 5. Before the upload
 
 `READY_FOR_STORE` in `scripts/guards/check_package.py` is off, and `package store` refuses until then. **Only your yes turns it on,** in a commit of its own with a
-security review. As of 2026-12-30:
+security review. As of 2026-12-31:
 
 **For the switch:** the six conditions of [ADR 0012](adr/0012-when-and-where-the-agent-listens.md#the-firewall-rule-of-a-store-install)
 
 - [x] The [short test with the iPad](own-network-check.md#the-attack-tests-package). It passed on 2026-12-30 and completes conditions 4 and 5.
-- [ ] Condition 6: you saw the results and said yes on 2026-12-30. Left: the security review of the change that accepts the rule. That change also
-  brings ADR 0012, [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md) and the [threat model](threat-model.md) up to date.
+- [x] Condition 6: you saw the results and said yes on 2026-12-30. The change that accepts the rule passed its security review and is merged. It also
+  brought ADR 0012, [ADR 0011](adr/0011-security-model-noise-pairing-and-limits.md) and the [threat model](threat-model.md) up to date.
 
 **From [the plan](release-listener-plan.md#6-steps) and [ADR 0020](adr/0020-what-a-release-listens-for.md#before-anyone-else-gets-a-release)**
 
-- [ ] The rest of step 20 by hand, and what is [open about showing the screen](release-listener-plan.md#open-before-anybody-else-gets-mirroring).
-- [ ] The fuzzer's long run.
+- [ ] The rest of step 20 by hand: the pause after 10 minutes and the end after 10 more, a full-screen video, and the iPad's app switcher and unlocking while the screen shows. Then what else is
+  [open about showing the screen](release-listener-plan.md#open-before-anybody-else-gets-mirroring).
+- [x] The fuzzer's long run. Nothing was found ([the run](../agent/tests/Fuzz/README.md)).
 - [ ] The Camera app tried once on a made-up code.
-- [ ] You get .NET's notices, the weekly look runs, and shipping a fix was tried once ([how](when-a-fix-comes-out.md)).
+- [ ] You get .NET's notices ([how](when-a-fix-comes-out.md)), and your calendar reminds you of the weekly look.
 
 **Words that must be true on that day**
 
@@ -409,7 +410,7 @@ security review. As of 2026-12-30:
 - [ ] **A release of the website is online with the new texts:** Privacy, and that the first version will also show the screen. They are changed in the repository only
   ([how](website.md#how-a-change-goes-live)). `released: true` doesn't fit yet, because it wants both links and tells everyone.
 - [x] The program has a link to the privacy policy, "Privacy" on its first page. The agreement asks for a prominent one, "such as within your App" [A].
-- [ ] [Troubleshooting](troubleshooting.md) still says "[to come with the installer]" twice about the firewall.
+- [x] [Troubleshooting](troubleshooting.md) says what to do about the firewall with a copy from the Store.
 
 **The package**
 
@@ -421,7 +422,8 @@ security review. As of 2026-12-30:
 
 ### Before submission 2
 
-- [ ] The Store's copy has worked on your PC, also through one update.
+- [ ] The Store's copy has worked on your PC, also through one update. That update is also the trial of
+  [shipping a fix](when-a-fix-comes-out.md), so follow those steps as if it were urgent.
 - [ ] ADR 0019 allows testers other than you (the app's plan, [step 18](native-app-plan.md#18-testers-in-small-groups)), and TestFlight's public link works.
 - [ ] **The website says that Umbrapen is out, and is online before the post:** both store links and `released: true` in `site/settings.ts`, and "It is not released
   yet" gone from the start of [Privacy](../PRIVACY.md) ([how](website.md#how-a-change-goes-live)). Both links must work by then.

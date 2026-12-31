@@ -38,6 +38,10 @@ the features didn't grow. Logs and inputs are in `.build/fuzz/`.
 3. It becomes a normal test that fails without the fix, and an invalid vector when the decoder must refuse the message
    (spec-v0 §9).
 
+**The long run before the first release:** on 2026-12-30 and 31, on the code of main `bf99510`, an hour for each of the 7 targets, first with `--release` and then
+without. Nothing was found, in about 139 million inputs with `--release` and 141 million without. `src/Core` and `src/Session` were the same as on main
+`8e45669`, but for one new number for the event log (`LogEvent`). After a later change to them the last release's run doesn't count for the new code.
+
 **What to know:**
 - The project isn't in `Umbrapen.slnx`: no normal build, format check or lock file check restores it, and only the script
   finds out that a change broke it. `check.sh` still wants its lock file. The instrumented copies exist only in the image.

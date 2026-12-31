@@ -43,7 +43,7 @@ It also ends with 2 when a list looks no longer kept: its newest entry is over 1
 advisory, and then the script can't tell it from any other new version. If the notes name a security fix, treat it as a
 report below.
 
-The first real run also has to show that the script reads the real answers: it was written without having seen one.
+The script was written without having seen a real answer. Its first real run, on 2026-12-28, read every list.
 
 ## When it reports something
 
@@ -54,6 +54,8 @@ The first real run also has to show that the script reads the real answers: it w
    For a package: change `agent/Directory.Packages.props` (libsodium comes with NSec), then "A new package" in the same
    file, with its hashes, licence texts and `DEPENDENCIES.md`.
 3. You try the new version, upload it, and replace the download.
+
+**These steps are tried once** with the first update of the Store's copy, while only you have it, and before any tester gets one (your decision, 2026-12-30).
 
 ## What an update still lacks
 
