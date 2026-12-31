@@ -101,7 +101,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     public bool CopyReport(string? part = null)
     {
         var isCopied = false;
-        UseClipboard(() => isCopied = ProblemReport?.Copy(part) == true);
+        WhileBusy(() => isCopied = ProblemReport?.Copy(part) == true);
         return isCopied;
     }
 
@@ -109,18 +109,17 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
     public string PasteIntoReport()
     {
         var text = "";
-        UseClipboard(() => text = ProblemReport?.Paste() ?? "");
+        WhileBusy(() => text = ProblemReport?.Paste() ?? "");
         return text;
     }
 
-    // While another program has the clipboard, Windows keeps this waiting, and a click made in that time is handled only
-    // afterwards.
-    private void UseClipboard(Action use)
+    // For what can wait for another program, the pen or the disk: a click made in that time is handled only afterwards.
+    private void WhileBusy(Action work)
     {
         var fromUs = _clock.NowMicros;
         try
         {
-            use();
+            work();
         }
         finally
         {
@@ -409,7 +408,7 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
             // Asked before the pause, which ends the session. It waits for nothing.
             var connected = _server.Status.ConnectedKeyId;
             // The pen first, before anything that the page does when it is left.
-            EndSession(_server.Pause);
+            WhileBusy(() => EndSession(_server.Pause));
             GoHome();
             _connection.Pause(connected);
         }
@@ -466,8 +465,12 @@ internal sealed partial class WindowModel : INotifyPropertyChanged, IReportHost
         Notice = null;
         // Before the list, which may wait for the disk (ADR 0016, "Ending").
         _server.Removing(device.KeyId.Span);
-        var isSaved = _store.Remove(device.KeyId.Span);
-        EndSession(() => _server.Remove(device.KeyId.Span));
+        var isSaved = false;
+        WhileBusy(() =>
+        {
+            isSaved = _store.Remove(device.KeyId.Span);
+            EndSession(() => _server.Remove(device.KeyId.Span));
+        });
         if (!isSaved)
             Notice = $"{device.Name} is removed, but only until a restart: the list couldn't be saved. Please pair it and remove it again.";
         else if (_store.IsOldListLeft)

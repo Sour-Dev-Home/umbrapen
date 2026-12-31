@@ -59,13 +59,10 @@ export class Copy {
     this.write(name, text.replace(old, () => changed));
   }
 
-  /** Both links, and PRIVACY.md without the two sentences that a release makes untrue. A test can leave one of them in. */
-  release(appStore = "https://apps.apple.com/app/id1", left = ""): void {
+  /** Both links, and PRIVACY.md without the sentence that a release makes untrue. */
+  release(appStore = "https://apps.apple.com/app/id1"): void {
     this.settings(true, appStore);
-    for (const [untrue, changed] of [
-      ["It is not released yet, and this page", "This page"],
-      [" Only development builds have this so far.", ""],
-    ] as const) if (!left || !untrue.includes(left)) this.change("PRIVACY.md", untrue, changed);
+    this.change("PRIVACY.md", "It is not released yet, and this page", "This page");
   }
 
   settings(released: boolean, appStore: string, microsoftStore = "https://apps.microsoft.com/detail/abc123"): void {

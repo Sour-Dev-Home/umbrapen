@@ -38,7 +38,7 @@ const mail = mailLink(supportMail(fileURLToPath(new URL("..", root))), "mail");
 <li class="step"><h3>Scan the code</h3><p>Press “Add iPad” on your PC and scan its code in the app. When your iPad says it’s waiting, choose “Allow” on the PC.</p></li>
 <li class="step"><h3>Draw</h3><p>Open Krita, or another program that works with Windows Ink. The iPad’s screen can stay dark while you look at your monitor. {released
   ? "Or it shows your PC’s screen under the pen, once you allow that on the PC."
-  : "Showing your PC’s screen under the pen isn’t ready yet."}</p></li>
+  : "The first version will also show your PC’s screen under the pen, once you allow that on the PC."}</p></li>
 </ol></div>
 </section>
 
@@ -63,7 +63,7 @@ const mail = mailLink(supportMail(fileURLToPath(new URL("..", root))), "mail");
 <section>
 <TwoEdges kind="fact" title="What you need"><ul class="lines"><li>An iPad with iPadOS 26 or later</li><li>An Apple Pencil that works with it</li><li>A PC with Windows 11</li><li>Both on the same home network, not a guest network or a phone’s hotspot</li><li>That network set to “private” in Windows. A VPN can block the connection</li></ul></TwoEdges>
 <TwoEdges kind="fact" title="What we tested"><div><p>One iPad so far: an iPad Air (3rd generation) with the first Apple Pencil. On the PC, Krita on Windows 11.</p><p>That Pencil can’t show where it is before it touches. So <b>hovering is untested</b>, also on iPads that have it.</p></div></TwoEdges>
-<TwoEdges kind="fact" title="Not a drawing app."><p>You draw in a program on your PC, and your drawing stays there.{!released && " Umbrapen is only the pen."}</p></TwoEdges>
+<TwoEdges kind="fact" title="Not a drawing app."><p>You draw in a program on your PC, and your drawing stays there.</p></TwoEdges>
 <TwoEdges kind="fact" title="Not a remote desktop."><p>It works at home, on one network. It brings your pen and a few buttons to the PC in front of you.{released && " If you allow it on the PC, the iPad also shows your main monitor. Whoever holds the iPad can then see it and use the PC."}</p></TwoEdges>
 </section>
 
