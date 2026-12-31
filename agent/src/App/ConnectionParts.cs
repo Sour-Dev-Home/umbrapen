@@ -39,7 +39,8 @@ internal sealed record ConnectionParts(
         var pc = new PcAddresses();
         return new(
             () => Look(NetworkReader.Read, pc),
-            () => Firewall.Check(Firewall.Read(), Environment.ProcessPath!, Port, OwnPackage.Read()),
+            () => Firewall.Check(
+                Firewall.Read(), Environment.ProcessPath!, Port, OwnPackage.Read(Environment.ProcessPath!)),
             (adapter, isWatched) => Start(adapter, pc, server, clock, isWatched, onError),
             CodeImage.Draw)
         {

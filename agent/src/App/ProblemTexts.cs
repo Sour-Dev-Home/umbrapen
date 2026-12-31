@@ -31,7 +31,8 @@ internal static class ProblemTexts
         ConnectionProblem.NotHomeNetwork => LogEvent.NotHomeNetwork,
         ConnectionProblem.NetworkUnclear => LogEvent.NetworkUnclear,
         ConnectionProblem.FirewallMissing or ConnectionProblem.FirewallMissingInStore => LogEvent.FirewallMissing,
-        ConnectionProblem.FirewallOther => LogEvent.FirewallOther,
+        ConnectionProblem.FirewallUnclear => LogEvent.FirewallUnclear,
+        ConnectionProblem.FirewallOther or ConnectionProblem.FirewallOtherInStore => LogEvent.FirewallOther,
         ConnectionProblem.PortTaken => LogEvent.PortTaken,
         // Its older name, and the number that logs have for it.
         ConnectionProblem.MissingFile => LogEvent.NoPage,
@@ -56,11 +57,16 @@ internal static class ProblemTexts
             "Windows didn't say clearly which network this PC is on. Try again, or restart Windows.",
         ConnectionProblem.FirewallMissing =>
             "Windows Firewall doesn't let your iPad in yet. An administrator has to allow it once: see \"Windows Firewall\" in Umbrapen's instructions. Then try again.",
+        ConnectionProblem.FirewallUnclear =>
+            "Windows didn't say whether its firewall lets your iPad in. Try again, or restart Windows.",
         // [NEEDS VERIFICATION: that installing it again makes the rule]
         ConnectionProblem.FirewallMissingInStore =>
-            "Windows Firewall doesn't let your iPad in yet. Install Umbrapen again from the Microsoft Store and try again.",
+            "Windows Firewall doesn't let your iPad in yet. Install Umbrapen again from the Microsoft Store, then pair your iPad again. If that doesn't help, choose Report a problem.",
         ConnectionProblem.FirewallOther =>
             "Another rule in Windows Firewall is in the way. An administrator has to remove it: see \"Windows Firewall\" in Umbrapen's instructions. Then try again.",
+        // No word about removing it or installing again: that brings the package's own rule back.
+        ConnectionProblem.FirewallOtherInStore =>
+            "Another rule in Windows Firewall is in the way. Choose Report a problem, and we'll help you.",
         ConnectionProblem.PortTaken =>
             $"Another program uses the port that Umbrapen needs ({ConnectionParts.Port}). Close it, or restart Windows, and try again.",
         ConnectionProblem.MissingFile =>

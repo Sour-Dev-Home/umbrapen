@@ -10,11 +10,14 @@ public enum FirewallAccess
     MissingInStore,
 
     /// <summary>
-    /// Only rules as narrow as the one of <c>scripts/firewall-allow.ps1</c>. In the package for the attack test also the
-    /// one that Windows makes from its manifest (F2 in docs/own-network-check.md).
+    /// Only rules as narrow as the one of <c>scripts/firewall-allow.ps1</c>. In a package from the Microsoft Store, and in
+    /// the one for the attack test, also the one that Windows makes from its manifest (F2 in docs/own-network-check.md).
     /// </summary>
     Allowed,
 
     /// <summary>Another rule for the program blocks it, or lets more in.</summary>
     OtherRules,
+
+    /// <summary>The same in a package from the Microsoft Store, where installing again brings the package's rule back.</summary>
+    OtherRulesInStore,
 }

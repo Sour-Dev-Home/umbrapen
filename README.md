@@ -20,8 +20,9 @@ core in [`swift/`](swift/), and the page that stands in for the app during devel
 - A Windows agent injects it as a real pen through Windows' synthetic pointer API. Apps that read Windows Ink see a pen.
 
 ## Windows Firewall
-Windows Firewall keeps your iPad out until an administrator of the PC lets it in, once. If Umbrapen says that this is
-missing, or that another rule is in the way, follow [the steps for Windows Firewall](agent/README.md#windows-firewall).
+A copy from the Microsoft Store will bring its own rule for Windows Firewall. For any other copy, the firewall keeps your iPad out
+until an administrator of the PC lets it in, once: follow [the steps for Windows Firewall](agent/README.md#windows-firewall). What
+Umbrapen's messages about it mean is in [troubleshooting](docs/troubleshooting.md).
 
 ## Help and privacy
 - Something doesn't work: [troubleshooting](docs/troubleshooting.md).

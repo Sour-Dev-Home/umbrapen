@@ -15,8 +15,11 @@ It builds the release with its own .NET, searches it, packs it and searches the 
 
 ## The package for the Store
 
-**Not yet: no package may be uploaded before all six conditions of [ADR 0012](../../../docs/adr/0012-when-and-where-the-agent-listens.md),
-"The firewall rule of a Store install", are met.** Until then `package store` refuses: `READY_FOR_STORE` in `scripts/guards/check_package.py` is off.
+**Not yet: `package store` refuses while `READY_FOR_STORE` in `scripts/guards/check_package.py` is off.** It needs all six conditions of
+[ADR 0012](../../../docs/adr/0012-when-and-where-the-agent-listens.md), "The firewall rule of a Store install".
+The maintainer said yes to the wider rule on 2026-12-30 (condition 6), and Umbrapen takes it in a package from the Store since then. That
+change's security review found nothing critical or important on the same day, so all six are met for the first release. **Left:** the maintainer's yes to turning
+the switch on, in a commit of its own with a security review.
 
 Only the maintainer, on their own PC.
 
@@ -51,13 +54,15 @@ Only the maintainer, on their own PC.
 - **The firewall rule:** inbound, TCP, port 47810, private networks, this program. **It isn't limited to the local subnet,** because a
   manifest has no field for that ([source](../../../docs/raw-sources/ms-msix-firewall-and-startup.md)).
   **So Umbrapen itself has to turn away every sender from outside the own network,** as
-  [ADR 0012](../../../docs/adr/0012-when-and-where-the-agent-listens.md), "The firewall rule of a Store install", decided. That ADR
-  also says what must be built first. Until then a packaged Umbrapen refuses to listen behind this rule.
+  [ADR 0012](../../../docs/adr/0012-when-and-where-the-agent-listens.md), "The firewall rule of a Store install", decided. It
+  listens behind this rule only when Windows says that the package comes from the Store. So the package to look at refuses it. What Windows says about
+  a package of ours with the Store's real signature is first seen in the private audience `[NEEDS VERIFICATION]`.
   On a clean Windows the test package brought exactly this one rule, and uninstalling took it away
   ([in Windows Sandbox](../sandbox/README.md#what-the-runs-showed), 2026-12-30). Whether the rule works wasn't tried: the Sandbox had no network.
 - **Its own .NET, libsodium and `vcruntime140.dll`.** In the same runs it used them on a Windows that has no .NET and no `vcruntime140.dll`. It started
-  there without administrator rights, kept a made-up iPad's pairing, and uninstalling deleted the list. Not tried: an update to a newer version, a start
-  from the Start menu, and the Store's own signature.
+  there without administrator rights, kept a made-up iPad's pairing, and uninstalling deleted the list. Not tried there: an update to a newer version and a start
+  from the Start menu, which [the attack test's package](../../../docs/own-network-check.md#the-attack-tests-package) did on 2026-12-30. Not tried at all: the
+  Store's own signature.
 - **Nothing of the attack test.** Its package (`agent/packaging/store-test/attack/`) takes that rule, by a build switch and only under its own
   identity ([rule F6](../../../docs/own-network-check.md)). The guard refuses a package that holds the switch or that identity in any file. As
   its control, `check.sh package` builds the one DLL with the switch into `agent/artifacts/attack-test`, where the guard must find both.

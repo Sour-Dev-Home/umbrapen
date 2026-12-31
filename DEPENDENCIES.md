@@ -10,6 +10,16 @@ A pull request that adds or removes one changes this file too. Packages they pul
 Once a week, `python scripts/dev/look_for_fixes.py` looks for fixes of .NET, NSec, libsodium and QRCoder
 ([when a fix comes out](docs/when-a-fix-comes-out.md)).
 
+**libsodium stays at 1.0.22 until a newer NSec brings another** (looked at on 2026-12-30, for 1.0.23).
+
+- NSec 26.4.0, the newest, doesn't work with it. Its package asks for `[1.0.22, 1.0.23)`, and at its first use it throws
+  unless libsodium calls itself 26.4 (ektrah/nsec at `02c51bb`: `src/Cryptography/Sodium.cs:27`,
+  `src/Interop/Interop.Version.cs:9`). 1.0.23 calls itself 26.5 (jedisct1/libsodium at `b31e160`:
+  `builds/msvc/version.h:9`). So don't force it with a package reference of our own.
+- Its `ChangeLog` (same commit) names no security fix. For X25519 and ChaCha20 it names only more speed. Two commits that
+  it doesn't name touch them too: `95a9160`, against branches on RISC-V and 32-bit PowerPC, and `10e35f9`, which refuses
+  messages over 256 GiB. Neither reaches an x64 PC with our short messages.
+
 | Dependency | Owner | Pin | Why | What it can touch |
 |---|---|---|---|---|
 | `NSec.Cryptography` (MIT) | Klaus Hartke (ektrah) | 26.4.0, `agent/Directory.Packages.props` | X25519 and ChaCha20-Poly1305 for the encrypted session (ADR 0011). It brings the native `libsodium` package, 1.0.22, which on Windows needs `VCRUNTIME140.dll` of the Visual C++ Redistributable (NSec's `docs/install.md`). The self-contained release brings that file, the row below | Every key and message, inside the agent's process |

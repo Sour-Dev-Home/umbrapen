@@ -63,26 +63,31 @@ public static class Firewall
     public static FirewallAccess Check(IEnumerable<FirewallRule> rules, string program, int port, OwnPackage? package) =>
         Check(rules, program, port, package, SwitchedFor);
 
-    /// <param name="switchedFor">The one package whose rule may be for any sender, or nothing: then none may.</param>
+    /// <param name="switchedFor">The attack test's package, whose rule may be for any sender too, or nothing.</param>
     internal static FirewallAccess Check(
         IEnumerable<FirewallRule> rules, string program, int port, OwnPackage? package, string? switchedFor)
     {
+        var isFromStore = package is { IsFromStore: true };
         var own = rules.Where(r => r.IsEnabled && r.IsInbound && MayBeFor(r, program)).ToList();
         if (own.Count == 0)
-            return package is { IsFromStore: true } ? FirewallAccess.MissingInStore : FirewallAccess.Missing;
+            return isFromStore ? FirewallAccess.MissingInStore : FirewallAccess.Missing;
         var takesAnySender = TakesAnySender(package, switchedFor);
-        return own.All(r => IsFor(r, program) && IsNarrow(r, port)
-            && (IsForTheSubnet(r) || (takesAnySender && r.RemoteAddresses == AnySender)))
-            ? FirewallAccess.Allowed
-            : FirewallAccess.OtherRules;
+        if (own.All(r => IsFor(r, program) && IsNarrow(r, port)
+            && (IsForTheSubnet(r) || (takesAnySender && r.RemoteAddresses == AnySender))))
+        {
+            return FirewallAccess.Allowed;
+        }
+
+        return isFromStore ? FirewallAccess.OtherRulesInStore : FirewallAccess.OtherRules;
     }
 
     /// <summary>
-    /// F2 and F6: only the package for the attack test, by its own identity and only in a build with the switch. The
-    /// Store's signature doesn't count: that needs the maintainer's yes (ADR 0012, condition 6).
+    /// F2 and F6: a package from the Store, by the maintainer's yes of 2026-12-30 (ADR 0012, condition 6), and the one
+    /// for the attack test, by its own identity and only in a build with the switch. The program itself then turns the
+    /// senders from outside away.
     /// </summary>
     private static bool TakesAnySender(OwnPackage? package, string? switchedFor) =>
-        switchedFor is not null && package is { Name: var name } && name == switchedFor;
+        package is { } own && (own.IsFromStore || (switchedFor is not null && own.Name == switchedFor));
 
     private static bool IsFor(FirewallRule rule, string program) =>
         rule.Program is { } path && IsSame(Plain(path), Plain(program));

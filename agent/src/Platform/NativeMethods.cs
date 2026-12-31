@@ -30,6 +30,10 @@ internal static partial class NativeMethods
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     public static partial int GetCurrentPackageFamilyName(ref uint length, [Out] char[] family);
 
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    public static partial int GetCurrentPackagePath(ref uint length, [Out] char[] path);
+
     // Not in kernel32.dll (tried: docs/raw-sources/ms-routes-networks-and-package-signature.md).
     [LibraryImport("api-ms-win-appmodel-runtime-l1-1-1.dll", StringMarshalling = StringMarshalling.Utf16)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

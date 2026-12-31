@@ -54,8 +54,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 LOCAL_IDENTITY = ROOT / "agent" / "packaging" / "release" / "identity.local.json"
 TESTS = ROOT / "agent" / "tests" / "App.Tests" / "bin" / "Debug" / "net10.0-windows"
 
-# Off until all six conditions of ADR 0012, "The firewall rule of a Store install", are met. Only the maintainer's yes turns
-# it on, in a commit of its own with a security review.
+# The six conditions of ADR 0012, "The firewall rule of a Store install", are met since 2026-12-30, for the first release: the
+# change that accepts the wider rule was reviewed on that day. This stays off all the same. Only the maintainer's yes to
+# uploading turns it on, in a commit of its own with a security review.
 READY_FOR_STORE = False
 
 PORT = "47810"  # agent/src/App/ConnectionParts.cs. test_package.py compares them.

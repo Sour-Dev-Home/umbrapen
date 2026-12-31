@@ -64,8 +64,16 @@ public sealed partial class PlainWordsTests
             "Windows didn't say clearly which network this PC is on. Try again, or restart Windows.",
             texts[ConnectionProblem.NetworkUnclear]);
         Assert.Equal(
-            "Windows Firewall doesn't let your iPad in yet. Install Umbrapen again from the Microsoft Store and try again.",
+            "Windows Firewall doesn't let your iPad in yet. Install Umbrapen again from the Microsoft Store, then pair your iPad again. If that doesn't help, choose Report a problem.",
             texts[ConnectionProblem.FirewallMissingInStore]);
+        Assert.Equal(
+            "Another rule in Windows Firewall is in the way. Choose Report a problem, and we'll help you.",
+            texts[ConnectionProblem.FirewallOtherInStore]);
+        Assert.Equal(
+            "Windows didn't say whether its firewall lets your iPad in. Try again, or restart Windows.",
+            texts[ConnectionProblem.FirewallUnclear]);
+        // The report that comes with it doesn't claim more than Windows said either.
+        Assert.Equal("FirewallUnclear", ProblemTexts.EventOf(ConnectionProblem.FirewallUnclear).ToString());
     }
 
     /// <summary>What an error says of itself can hold a path or a type. The program never even asks for it.</summary>
