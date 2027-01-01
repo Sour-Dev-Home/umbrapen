@@ -325,8 +325,9 @@ before a release shows it (decided by the maintainer, 2026-12-23). The limits on
 | 53 | `port` | u16 | Little-endian, not 0 |
 
 - **It has no `:`, `/`, `.` or `@`,** so that no part of it, the address included, looks like a link. What the Camera app
-  offers for plain text, a web search for example, is `[NEEDS VERIFICATION: step 13 of the plan]`: such a search would send
-  the secret away, though it works once and for 2 minutes only.
+  offers for it was tried on 2027-01-01, on a made-up code: it offers to search the web for the whole code
+  ([what came out](../release-listener-plan.md#what-step-20-showed)). Such a search would send the secret away, though it
+  works once and for 2 minutes only.
 - **A reader refuses everything else:** other letters, spaces around it, another version or length, padding, and unused bits
   that aren't 0. Of web addresses it takes only `http://`, an IPv4 address, `:`, the port, `/#` and the 66 characters of a
   development build's code, with each number written the shortest way. In both forms it refuses port 0 and an address that

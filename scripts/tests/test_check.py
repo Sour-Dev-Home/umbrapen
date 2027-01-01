@@ -134,6 +134,12 @@ class Icons(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             return make_icons.main(check=True), out.getvalue()
 
+    def test_the_store_tile_is_300_by_300(self):
+        path = make_icons.write_tile(self.png.parent)
+        data = path.read_bytes()
+        self.assertEqual(path.name, "store-tile-300.png")
+        self.assertEqual((int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")), (300, 300))
+
     def test_other_packing_of_the_same_pixels_passes(self):
         with mock.patch.object(zlib, "compress", lambda data, _: ZLIB_COMPRESS(data, 0)):
             packed = make_icons.png(make_icons.draw(16, make_icons.app_icon))

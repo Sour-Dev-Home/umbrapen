@@ -48,14 +48,16 @@ needs no page: address, port and secret are in the pairing code.
 2. Three security reviews find nothing critical or important: of the listener, of 0018, and of mirroring in a release.
 3. The coverage-guided fuzzer has had its long run on the release's code (ADR 0011, condition 3). **Done on 2026-12-31,** nothing found
    ([the run](../../agent/tests/Fuzz/README.md)).
-4. The Camera app has been tried once on a made-up code of a release, and what it offers is noted.
+4. The Camera app has been tried once on a made-up code of a release, and what it offers is noted. **Done on 2027-01-01:** it offers to search the web for the
+   whole code, which is the accepted risk in the row "The code".
 5. The maintainer has paired and drawn with a release on their own PC, and has gone through 0016's steps by hand with the app and the real screen.
    **Changed on 2026-12-30 by the maintainer, for the first release only:** stopping from the iPad, removing it, quitting,
    and stopping while the Wi-Fi is gone aren't repeated on a release. Automatic tests cover the PC's side; in a development build, a stop from the iPad and a
    connection that didn't come back are on record. **The accepted risk:** a release, or the iPad's side, could behave differently; the maintainer alone has
    the first copy from the Store.
-   **Still to do by hand,** a development build is enough: the pause after 10 minutes without a touch and the end after 10 more (never seen by hand so far),
-   a full-screen video, and the iPad's app switcher and unlocking while the screen shows.
+   **The rest was done by hand on 2027-01-01,** with a development build, which the maintainer accepted as enough: the pause after 10 minutes without a touch
+   and the end after 10 more, a full-screen video, and the iPad's app switcher and unlocking while the screen shows
+   ([what came out](../release-listener-plan.md#what-step-20-showed)).
 6. A check for fixes of .NET, NSec with libsodium and QRCoder runs once a week, the maintainer has subscribed to `dotnet/announcements` (all
    of it, because its security notices can't be had alone), and the way to ship a fix has been tried once.
    **Changed on 2026-12-30 by the maintainer:** that trial needs a copy from the Store to update. So it is the first update of the Store's copy, while only the

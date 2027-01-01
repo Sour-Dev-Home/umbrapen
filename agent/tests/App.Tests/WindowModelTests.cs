@@ -967,6 +967,10 @@ public sealed partial class WindowModelTests : IDisposable
             Assert.All(shown, PlainWordsTests.AssertPlain);
         }
 
+#if !DEBUG
+        using (var fresh = new WindowModelTests())
+            fresh.DrawsTheStorePictures();
+#endif
         TheMessagesAfterACrash();
         Shows(
             "home-empty", "Add your iPad", "Draw in any Windows program with your Pencil.", "Show the code",
