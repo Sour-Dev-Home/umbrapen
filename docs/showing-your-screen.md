@@ -48,6 +48,7 @@ isn't enough.
 - **There is no time limit while somebody touches the iPad.**
 - After 10 minutes without a touch it pauses, and the iPad gets no pictures. The sign says "Picture paused." For 10 minutes
   more, a touch on the iPad starts it again without asking you. After that it is over. The pen goes on working.
+- If Windows turns the PC's monitor off while the iPad shows the screen, it usually ends too. Don't count on that.
 - If the connection is lost, the same iPad can come back within a minute without asking you.
 
 So if you leave the PC or the iPad, stop it first.

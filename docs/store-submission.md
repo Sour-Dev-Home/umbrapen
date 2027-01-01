@@ -179,7 +179,7 @@ See your PC's screen on your iPad and draw right on it with Apple Pencil. Your P
 
 ### Description
 
-**Not approved yet: a draft. Don't paste it before the maintainer has said yes to it.** What it depends on must stand at the beginning (policy 10.2.4) [P]. No web addresses in it [L].
+**Approved by the maintainer on 2027-01-01, word for word.** What it depends on must stand at the beginning (policy 10.2.4) [P]. No web addresses in it [L].
 
 ```text
 Umbrapen shows your PC's screen on your iPad, and you draw on it with Apple Pencil. You need two halves: this program on your PC, and the Umbrapen app on your iPad. Neither works without the other.
@@ -335,7 +335,25 @@ addresses. Put it online only after the code has run out. Where it goes is your 
 
 ## 3. The pictures
 
-Nothing here is made yet. Made-up drawings only, in a Windows account with a made-up name. No file names, taskbar icons, notifications, codes or iPad names that are real.
+**Made by code** (2027-01-01): screenshots 2 to 5 and the app tile. **Still to make:** screenshot 1, a drawing, which comes later. Made-up content only, and no file names, taskbar icons, notifications, codes or iPad names that are real.
+
+**How to make them.** From the repository root, on Windows:
+
+```bash
+dotnet build agent/tests/App.Tests -c Release
+agent/tests/App.Tests/bin/Release/net10.0-windows/Umbrapen.App.Tests.exe -method "*Every_page_shows_its_texts_in_both_themes"
+python agent/icons/make_icons.py --tile agent/tests/App.Tests/bin/Release/net10.0-windows/pages
+```
+
+They are then in `agent/tests/App.Tests/bin/Release/net10.0-windows/pages/`, never committed: `store-2-ready.png`,
+`store-3-question.png`, `store-4-add.png`, `store-5-report.png` and `store-tile-300.png`. The files that end in
+`-window.png` are only checks; don't upload them. The test draws Umbrapen's own pages in the light look, 1.75 times as large, on a plain
+ground, without opening a window and without the Windows title bar ([the code](../agent/tests/App.Tests/WindowModelTests.Store.cs)).
+Only a release build draws them, because a development build's pages have more on them. The Windows build number in
+the report is made up.
+
+**Approved by the maintainer on 2027-01-01:** screenshots 2 to 5, their captions and the app tile, with the "What
+happened?" box of 5 empty.
 
 | Picture | What the Store asks [L] | Ours |
 |---|---|---|
@@ -354,7 +372,7 @@ The five screenshots, with their captions (at most 200 characters each):
 5. "Report a problem" with a made-up report. "You read a report before you send it. Umbrapen never sends one by itself."
 
 - **While the screen is shown, a screenshot has neither the sign nor Umbrapen's window** ([ADR 0016](adr/0016-live-mirroring.md),
-  [help](showing-your-screen.md#how-to-see-that-it-is-on)). So 3 may need a picture that the program's own tests make, and the sign is seen only in the film.
+  [help](showing-your-screen.md#how-to-see-that-it-is-on)). So 3 comes from the program's own tests, and the sign is seen only in the film.
 - Never show a real pairing code.
 - A drawing program's own window shows its name and icon. Crop to the canvas, or use one whose terms allow the picture.
 
@@ -372,12 +390,12 @@ The five screenshots, with their captions (at most 200 characters each):
 | Terms | **Microsoft's standard ones:** the field stays empty. They say "as is", and forbid taking the program apart; for the source Apache-2.0 still holds. Whether they meet what .NET's license asks is a reading, not advice ([open point](release-listener-plan.md#open-for-the-maintainer-the-terms-of-what-the-release-brings-along)) |
 | Backups to OneDrive, and the accessibility box | **Both unticked** |
 | Short description | **Approved as it stands in part 2** |
+| Long description | **Approved word for word on 2027-01-01,** as it stands in part 2 |
 
 ### Still open
 
 | Question | Recommendation |
 |---|---|
-| **The long description** | Not approved yet. Read it in part 2 and say yes, or what to change. Submission 1 needs it too |
 | Are testers from more than one country wanted? | **Decide before the post.** With one country, readers elsewhere may be turned away by the Store, and how it decides that is `[NEEDS VERIFICATION]`. Try it with submission 1, or say in the post which country it is for |
 | Kind of account | **Keep the individual one while it is free.** Microsoft wants a company account for whoever acts "in relation to" their trade or profession [A]. The listing says that we plan to charge, so decide this before any price, best with a lawyer. A change means a new account |
 | The name that people see | "Published by" shows the account's publisher name, from submission 2 on to everyone with the link. If you don't want that, solve it before then |
@@ -397,11 +415,12 @@ security review. As of 2026-12-31:
 
 **From [the plan](release-listener-plan.md#6-steps) and [ADR 0020](adr/0020-what-a-release-listens-for.md#before-anyone-else-gets-a-release)**
 
-- [ ] The rest of step 20 by hand: the pause after 10 minutes and the end after 10 more, a full-screen video, and the iPad's app switcher and unlocking while the screen shows. Then what else is
-  [open about showing the screen](release-listener-plan.md#open-before-anybody-else-gets-mirroring).
+- [x] The rest of step 20 by hand (2027-01-01, [what came out](release-listener-plan.md#what-step-20-showed)).
+- [ ] What else is [open about showing the screen](release-listener-plan.md#open-before-anybody-else-gets-mirroring).
 - [x] The fuzzer's long run. Nothing was found ([the run](../agent/tests/Fuzz/README.md)).
-- [ ] The Camera app tried once on a made-up code.
-- [ ] You get .NET's notices ([how](when-a-fix-comes-out.md)), and your calendar reminds you of the weekly look.
+- [x] The Camera app tried once on a made-up code (2027-01-01). It offers to search the web for it.
+- [x] You get .NET's notices ([how](when-a-fix-comes-out.md)), since 2027-01-01.
+- [ ] Your calendar reminds you of the weekly look.
 
 **Words that must be true on that day**
 
@@ -418,7 +437,8 @@ security review. As of 2026-12-31:
 - [ ] The full check passed for exactly this commit, and the commit has its tag.
 - [ ] The Windows App Certification Kit found nothing. Microsoft runs it too [L]. Whether it takes a package without a signature is `[NEEDS VERIFICATION]`.
 - [ ] The file's SHA-256 is the one that the guard printed.
-- [ ] The long description is approved, and the film, the pictures and the group are ready.
+- [x] The long description is approved (2027-01-01).
+- [ ] The film, the pictures and the group are ready.
 
 ### Before submission 2
 

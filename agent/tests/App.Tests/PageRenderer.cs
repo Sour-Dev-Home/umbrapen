@@ -110,6 +110,33 @@ internal sealed class PageRenderer
         return [.. All<TextBlock>().Select(t => t.Text).Where(t => t.Length > 0)];
     }
 
+    /// <summary>
+    /// Saves the page as a screenshot for the Store, and gives the file: 1920 x 1080, with the page in the middle of a
+    /// plain ground. WPF draws it at that size, so nothing is enlarged. Afterwards the page is only good to let go.
+    /// </summary>
+    public string SaveForStore(string name)
+    {
+        ObjectDisposedException.ThrowIf(_isLetGo, this);
+        const int width = 1920;
+        const int height = 1080;
+        const double scale = 1.75;
+        const double corner = 12;
+
+        _page.Clip = new RectangleGeometry(new Rect(0, 0, _page.Width, _page.Height), corner, corner);
+        _page.LayoutTransform = new ScaleTransform(scale, scale);
+        _page.HorizontalAlignment = HorizontalAlignment.Center;
+        _page.VerticalAlignment = VerticalAlignment.Center;
+        var ground = new Border { Child = _page, Width = width, Height = height };
+        ground.SetResourceReference(Border.BackgroundProperty, "LineBrush");
+        Arrange(ground);
+
+        var picture = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        picture.Render(ground);
+        WaitForPicture();
+        Write(picture, name);
+        return Path.Combine(AppContext.BaseDirectory, "pages", $"{name}.png");
+    }
+
     /// <summary>Waits for the last picture's file, and throws what writing it threw.</summary>
     public static void WaitForPicture()
     {
@@ -134,14 +161,16 @@ internal sealed class PageRenderer
         file.Write(picture);
     }
 
-    private void Arrange()
+    private void Arrange() => Arrange(_page);
+
+    private static void Arrange(FrameworkElement root)
     {
-        var size = new Size(_page.Width, _page.Height);
-        _page.Measure(size);
-        _page.Arrange(new Rect(size));
+        var size = new Size(root.Width, root.Height);
+        root.Measure(size);
+        root.Arrange(new Rect(size));
         // Bindings and templates finish their work here.
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-        _page.UpdateLayout();
+        root.UpdateLayout();
     }
 
     /// <summary>

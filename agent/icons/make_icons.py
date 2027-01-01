@@ -2,6 +2,7 @@
 the clock, and the logos of a package. README.md beside this file says what each is for.
 
 Usage: python agent/icons/make_icons.py [--check]
+       python agent/icons/make_icons.py --tile FOLDER   writes only the Store listing's app tile
 
 --check writes nothing and fails when a file doesn't show what this script draws, is missing or is one too many;
 scripts/check.sh runs it. It compares pixels and not bytes, because another version of zlib packs them differently.
@@ -265,6 +266,14 @@ def problems(files):
     ]
 
 
+def write_tile(folder):
+    """The app tile of the Store listing (docs/store-submission.md). It is uploaded by hand and never committed."""
+    path = folder / "store-tile-300.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png(draw(300, app_icon)))
+    return path
+
+
 def main(check: bool) -> int:
     files = everything()
     if not check:
@@ -278,4 +287,7 @@ def main(check: bool) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(check="--check" in sys.argv[1:]))
+    if sys.argv[1:2] == ["--tile"]:
+        print(write_tile(pathlib.Path(sys.argv[2])))
+    else:
+        sys.exit(main(check="--check" in sys.argv[1:]))

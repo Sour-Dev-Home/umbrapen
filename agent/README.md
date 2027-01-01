@@ -82,10 +82,11 @@ The program is then `agent/artifacts/publish/Umbrapen.App/release_win-x64/Umbrap
 address. In this folder:
 
 ```bash
-dotnet run --project tests/App.Tests -- -method "*Every_page_shows_its_texts_in_both_themes"
+dotnet run -c Release --project tests/App.Tests -- -method "*Every_page_shows_its_texts_in_both_themes"
 ```
 
-Open `tests/App.Tests/bin/Debug/net10.0-windows/pages/code-light.png` and point the iPad's Camera app at it.
+Open `tests/App.Tests/bin/Release/net10.0-windows/pages/code-light.png` and point the iPad's Camera app at it. The picture in `bin/Debug` holds the
+development build's code, which is another one: its page says "For the test page, use the Camera app."
 
 What a release does otherwise:
 1. **Nothing is open at the start.** Start it with a paired iPad and don't click anything. The window offers "Connect iPad" and
@@ -396,7 +397,7 @@ Umbrapen's window, a code, the lock screen or an administrator prompt; or if a p
    back it worked without one. Fixed since, and tried on the same day, on main `0da1960` with the app's Build 11: the pen drew in the right
    place and the screen was shown again, without a restart; the log said "monitor changed" (46). So now the window says that the monitor changed, and the screen can be
    shown again at once, in the other resolution and in the first one.
-3. A full-screen program, such as a video. **Not tried yet.**
+3. A full-screen program. A video didn't end it on 2027-01-01. Another program, such as a game, isn't tried yet.
 4. "Add iPad": the pictures are gone before the code shows. So it was on 2026-12-30.
 5. *Optional, never to be asked of the maintainer:* Win+L while you draw. Unlock: nothing comes back by itself, and the iPad
    never showed the lock screen.
